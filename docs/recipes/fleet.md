@@ -54,4 +54,4 @@ Change `V` and `SHA` together. With each release, the script here is pinned to i
 
 ## Jamf Pro and Intune
 
-The same script runs on Jamf Pro and Intune with another token line, which reads a file only root can read, placed by a small package. Those recipes are added after each has run on a real MDM.
+[Jamf Pro](jamf.md) and [Intune](intune.md) run the same script with another token line, which reads a file only root can read, placed by a small package.

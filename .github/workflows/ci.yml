@@ -90,17 +90,40 @@ jobs:
         run: go test ./...
       - name: Run the version command
         run: go run ./cmd/trustabl-discover version
-      # The Fleet script, run as root against a local archive and a fake
-      # Console. The program is built at the script's version.
-      - name: Run the MDM script as root
+      # The MDM scripts, run as root against a local archive and a fake
+      # Console. The program is built at the scripts' version.
+      - name: Run the MDM scripts as root
         if: runner.os != 'Windows'
         run: |
           v=$(sed -n 's/^V=//p' docs/recipes/fleet/trustabl-discover.sh)
           mkdir -p "$RUNNER_TEMP/mdm-bin"
           go build -trimpath -ldflags "-X github.com/trustabl/shadow-ai/cli.version=$v" \
             -o "$RUNNER_TEMP/mdm-bin/trustabl-discover" ./cmd/trustabl-discover
-          sudo env "PATH=$PATH" bash scripts/test-mdm.sh docs/recipes/fleet/trustabl-discover.sh \
-            "$RUNNER_TEMP/mdm-bin/trustabl-discover" "$RUNNER_TEMP/mdm-fleet"
+          scripts="fleet/trustabl-discover.sh jamf/trustabl-discover.sh intune/trustabl-discover-macos.sh"
+          if [ "$RUNNER_OS" = Linux ]; then scripts="$scripts intune/trustabl-discover-linux.sh"; fi
+          for s in $scripts; do
+            sudo env "PATH=$PATH" bash scripts/test-mdm.sh "docs/recipes/$s" \
+              "$RUNNER_TEMP/mdm-bin/trustabl-discover" "$RUNNER_TEMP/mdm-${s%%/*}-${s##*/}"
+          done
+      # The Intune script for Windows, run as an administrator against a local
+      # archive and a fake Console. The task it installs runs as SYSTEM.
+      - name: Run the Intune script for Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $v = [regex]::Match((Get-Content -Raw docs/recipes/intune/trustabl-discover-windows.ps1), "(?m)^\`$V = '([^']+)'").Groups[1].Value
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\mdm-bin" | Out-Null
+          go build -trimpath -ldflags "-X github.com/trustabl/shadow-ai/cli.version=$v" -o "$env:RUNNER_TEMP\mdm-bin\trustabl-discover.exe" ./cmd/trustabl-discover
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & .\scripts\test-mdm-windows.ps1 docs\recipes\intune "$env:RUNNER_TEMP\mdm-bin\trustabl-discover.exe" "$env:RUNNER_TEMP\mdm-windows"
+      - name: Lint the PowerShell scripts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = 'docs/recipes/intune/trustabl-discover-windows.ps1', 'scripts/test-mdm-windows.ps1',
+            "$env:RUNNER_TEMP/mdm-windows/daily.ps1"
+          $found = foreach ($f in $files) { Invoke-ScriptAnalyzer -Path $f -Severity Warning, Error }
+          if ($found) { $found | Format-Table -AutoSize -Wrap; exit 1 }
       - name: Test with the race detector
         if: runner.os == 'Linux'
         env:

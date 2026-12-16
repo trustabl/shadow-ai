@@ -11,12 +11,14 @@ Files to copy for running Trustabl Discover in CI and through an MDM. Each one i
 | [Bitbucket Pipelines](bitbucket.md) | [bitbucket-pipelines.yml](bitbucket/bitbucket-pipelines.yml) | The pull request check. | Not yet run |
 | [Jenkins](jenkins.md) | [Jenkinsfile](jenkins/Jenkinsfile) | The pull request check, in a Multibranch Pipeline. | Not yet run |
 | [Fleet](fleet.md) | [trustabl-discover.sh](fleet/trustabl-discover.sh) | Scans each Mac once a day as root and sends the report to your Console. | Not yet run |
+| [Jamf Pro](jamf.md) | [trustabl-discover.sh](jamf/trustabl-discover.sh) | The same, with Jamf Pro. | Not yet run |
+| [Intune](intune.md) | [macOS](intune/trustabl-discover-macos.sh), [Linux](intune/trustabl-discover-linux.sh), [Windows](intune/trustabl-discover-windows.ps1) | The same, with Intune, on macOS, Linux and Windows. | Not yet run |
 
 Not yet run means the recipe has not run on that CI system or MDM. Each one is marked run once it has.
 
 ## Before the first release
 
-Trustabl Discover has no release yet. Until it has, the SHA-256 line beside its version (`S=` in the CI files, `SHA=` in the Fleet script) holds zeros, so the check fails and nothing is installed. The GitHub recipes check the build attestation instead, and their download fails until the release exists. With each release, the maintainers pin these files to it, so copy them from here.
+Trustabl Discover has no release yet. Until it has, the SHA-256 line beside its version (`S=` in the CI files, `SHA` in the MDM scripts) holds zeros, so the check fails and nothing is installed. The GitHub recipes check the build attestation instead, and their download fails until the release exists. With each release, the maintainers pin these files to it, so copy them from here.
 
 ## What each recipe does
 
@@ -43,6 +45,4 @@ A source whose tool or variable the build machine has shows as not connected, be
 
 ## How they are tested
 
-CI checks every recipe on each change. The YAML parses, the shell passes shellcheck, the versions and SHA-256 values agree across the recipes, and each CI recipe's shell runs against stand-ins for the network and the CI tools ([scripts/test-recipes.sh](../../scripts/test-recipes.sh)). The Fleet script runs as root on Linux and macOS against a local archive and a fake Console ([scripts/test-mdm.sh](../../scripts/test-mdm.sh)). None of this is a run on the CI system or the MDM itself, so each recipe stays marked not yet run until it has had one.
-
-Jamf Pro and Intune recipes are added after each has run on a real MDM.
+CI checks every recipe on each change. The YAML parses, the shell passes shellcheck, the versions and SHA-256 values agree across the recipes, and each CI recipe's shell runs against stand-ins for the network and the CI tools ([scripts/test-recipes.sh](../../scripts/test-recipes.sh)). The macOS and Linux MDM scripts run as root on Linux and macOS against a local archive and a fake Console ([scripts/test-mdm.sh](../../scripts/test-mdm.sh)). On Windows, the Intune script installs its task, which runs as SYSTEM against the same kind of stand-ins ([scripts/test-mdm-windows.ps1](../../scripts/test-mdm-windows.ps1)), and PSScriptAnalyzer checks the PowerShell. None of this is a run on the CI system or the MDM itself, so each recipe stays marked not yet run until it has had one.

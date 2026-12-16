@@ -2,8 +2,8 @@
 # Pin the recipes in docs/recipes to a Trustabl Discover release. In each
 # script that checks the archive it downloads, V= gets the version and the
 # SHA-256 line beside it (S= or SHA=) gets that archive's checksum from the
-# release's checksums.txt. The GitHub recipes get the version in their step
-# names, release tag and archive names.
+# release's checksums.txt; in a PowerShell script, $V and $SHA do. The GitHub
+# recipes get the version in their step names, release tag and archive names.
 #
 # Usage: pin-recipes.sh VERSION CHECKSUMS [RECIPES_DIR]
 #   VERSION      the release version without the v, for example 1.2.3
@@ -59,6 +59,22 @@ while IFS= read -r -d '' f; do
     touched=1
   fi
 
+  # A PowerShell script names its archive on its $A = line.
+  if grep -Eq '^[[:space:]]*[$]A = "trustabl-discover_[$][{]V[}]_' "$f"; then
+    name=$(sed -nE 's/^[[:space:]]*[$]A = "trustabl-discover_[$][{]V[}]_([a-z0-9_]+[.]zip)"$/\1/p' "$f")
+    [ -n "$name" ] && [[ $name != *$'\n'* ]] || die "$f: cannot read the archive name on its one \$A line"
+    sum=$(sha_of "trustabl-discover_${version}_$name")
+    grep -Eq "^[[:space:]]*[\$]V = '" "$f" || die "$f has no \$V line"
+    grep -Eq "^[[:space:]]*[\$]SHA = '[0-9a-f]{64}'\$" "$f" || die "$f has no SHA-256 line beside \$V"
+    edit "$f" "s/^([[:space:]]*)[\$]V = '[^']*'\$/\\1\$V = '$version'/"
+    edit "$f" "s/^([[:space:]]*)[\$]SHA = '[0-9a-f]{64}'\$/\\1\$SHA = '$sum'/"
+    for v in $(sed -nE "s/^[[:space:]]*[\$]V = '([^']*)'\$/\\1/p" "$f"); do
+      [ "$v" = "$version" ] || die "$f: \$V still says $v"
+    done
+    grep -Eq "^[[:space:]]*[\$]SHA = '$sum'\$" "$f" || die "$f: its SHA-256 line was not pinned"
+    touched=1
+  fi
+
   # The version in step names, the release tag and archive names.
   if grep -Eq 'Install Trustabl Discover |gh release download v[^ ]+ --repo trustabl/shadow-ai' "$f"; then
     edit "$f" "s/(Install Trustabl Discover )[^ ]+/\1$version/g"
@@ -74,7 +90,7 @@ while IFS= read -r -d '' f; do
     $(sed -nE 's/.*trustabl-discover_([^_ $]+)_linux_amd64.*/\1/p' "$f"); do
     [ "$v" = "$version" ] || die "$f still names version $v"
   done
-  if grep -Eq '(^|[=[:space:]])0{64}$' "$f"; then
+  if grep -Eq "(^|[=[:space:]'])0{64}'?\$" "$f"; then
     die "$f still has a SHA-256 of zeros"
   fi
   echo "pinned ${f#"$dir"/}"
