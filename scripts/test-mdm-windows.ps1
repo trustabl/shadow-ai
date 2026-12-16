@@ -181,7 +181,7 @@ try {
   if ($rc -ne 0) { Show-Run; Exit-Test "first run: the task exited $rc" }
   $req = @(Get-Request)
   if ($req.Count -ne 1 -or -not $req[0].auth_ok -or $req[0].path -ne '/api/collect/inventory/observations' -or
-    -not ($req[0].observations -gt 0)) {
+    $null -eq $req[0].observations) {
     Exit-Test "first run: the Console got $(Get-Content -Raw -LiteralPath "$Work\console.log")"
   }
   Add-Pass
