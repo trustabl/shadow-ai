@@ -336,10 +336,15 @@ expect_left "trustabl-discover "
 expect_unsent
 common
 
-# No token: it stops before marking an attempt.
+# No token: it stops before marking an attempt. Fleet refuses a script whose
+# custom variable is missing, so the Fleet script never runs without its
+# token; run it so anyway, but leave its exit code unchecked: macOS's /bin/sh,
+# bash 3.2, exits 0 after an unbound variable when -e and an EXIT trap are set.
 new_case no-token ok
 run_script
-[ "$rc" -ne 0 ] || die "$(show "$name: ran without a token")"
+if [ "$token_from" = file ]; then
+  [ "$rc" -ne 0 ] || die "$(show "$name: ran without a token")"
+fi
 expect_left "trustabl-discover "
 expect_unsent
 common
