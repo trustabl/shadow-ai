@@ -23,6 +23,10 @@ const (
 	noteNoRuleCache = "note: the Analyzer has no rule cache; run \"trustabl rules pull\" once, then scan again."
 	noteWrongBinary = "note: the trustabl program on PATH is not the open-source Analyzer, so these repos are listed as candidates."
 	noteNoRemote    = "note: a repo with no usable origin remote gives no rows; add an origin remote to list its agents."
+
+	// noteRulesSkipped: the Analyzer skips a rule only when the rule needs
+	// more than its build reads (a newer rule schema, scope or predicate).
+	noteRulesSkipped = "note: the Analyzer is older than its rule pack, so it skipped the rules it cannot read and finding counts may be low; update the Analyzer (trustabl), then scan again."
 )
 
 func newCodeCommand(now func() time.Time) *cobra.Command {
@@ -126,7 +130,7 @@ func runCode(cmd *cobra.Command, now func() time.Time) error {
 
 // stderrNotes picks the notes printed after the report, each at most once.
 func stderrNotes(res *code.Result, noAnalyze bool) []string {
-	var missing, noCache, wrongBinary, noRemote bool
+	var missing, noCache, rulesSkipped, wrongBinary, noRemote bool
 	for _, r := range res.Repos {
 		if r.Candidate != nil && (r.Analyzer == code.AnalyzerUnavailable || r.Analyzer == code.AnalyzerSkipped) {
 			missing = true
@@ -135,6 +139,8 @@ func stderrNotes(res *code.Result, noAnalyze bool) []string {
 			switch g {
 			case code.GapAnalyzerRulesNotCached:
 				noCache = true
+			case code.GapAnalyzerRulesSkipped:
+				rulesSkipped = true
 			case code.GapAnalyzerWrongBinary:
 				wrongBinary = true
 			case code.GapRepoNoRemote:
@@ -152,6 +158,9 @@ func stderrNotes(res *code.Result, noAnalyze bool) []string {
 	}
 	if noCache {
 		notes = append(notes, noteNoRuleCache)
+	}
+	if rulesSkipped {
+		notes = append(notes, noteRulesSkipped)
 	}
 	if wrongBinary {
 		notes = append(notes, noteWrongBinary)

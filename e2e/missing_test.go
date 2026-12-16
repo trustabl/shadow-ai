@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"maps"
 	"net"
 	"os"
@@ -150,6 +151,42 @@ func TestMissing_AgentSeenByOneSource(t *testing.T) {
 		if !a.ScorePartial {
 			t.Errorf("report.json: %s has no score_partial", a.Name)
 		}
+	}
+}
+
+// An Analyzer older than its rule pack skips the rules it cannot read, so
+// the code scan is partly read. The run says why on stderr, and what to do.
+func TestMissing_AnalyzerOlderThanItsRules(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(home, "testdata", "analyzer.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scan map[string]any
+	if err := json.Unmarshal(raw, &scan); err != nil {
+		t.Fatal(err)
+	}
+	// What Analyzer 0.1.17 writes over a pack of rule schema 60.
+	scan["rules_skipped"] = []string{"ADK-022", "OAI-201"}
+	scan["rules_schema_newer"] = true
+	scan["rules_schema_version"] = 60
+	b, err := json.Marshal(scan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, _ := base(t)
+	dir := copyRepo(t)
+	setAnalyzer(t, dir, b)
+	o.repos, o.analyzer = []string{dir}, useFakeAnalyzer(t)
+	out := discover(t, o)
+
+	if e := sourceOf(out.report, code.ConnectorID); e.Status != connector.StatusPartial ||
+		!slices.Contains(e.Gaps, code.GapAnalyzerRulesSkipped) {
+		t.Errorf("code source %+v, want partial with %s", e, code.GapAnalyzerRulesSkipped)
+	}
+	const note = "note: the Analyzer is older than its rule pack, so it skipped the rules it cannot read " +
+		"and finding counts may be low; update the Analyzer (trustabl), then scan again.\n"
+	if n := strings.Count(out.stderr, note); n != 1 {
+		t.Errorf("stderr has the note %d times, want once:\n%s", n, out.stderr)
 	}
 }
 

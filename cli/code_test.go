@@ -180,10 +180,14 @@ func TestStderrNotes(t *testing.T) {
 			repo(code.AnalyzerFailed, code.GapAnalyzerRulesNotCached)}}, []string{noteNoRuleCache}},
 		{"wrong binary", &code.Result{Repos: []code.RepoResult{
 			repo(code.AnalyzerFailed, code.GapAnalyzerWrongBinary)}}, []string{noteWrongBinary}},
+		{"rules skipped once", &code.Result{Repos: []code.RepoResult{
+			repo(code.AnalyzerOK, code.GapAnalyzerRulesSkipped),
+			repo(code.AnalyzerOK, code.GapAnalyzerRulesSkipped)}}, []string{noteRulesSkipped}},
 		{"all, in order", &code.Result{Repos: []code.RepoResult{
 			repo(code.AnalyzerFailed, code.GapRepoNoRemote, code.GapAnalyzerWrongBinary),
+			repo(code.AnalyzerOK, code.GapAnalyzerRulesSkipped),
 			repo(code.AnalyzerFailed, code.GapAnalyzerRulesNotCached)}},
-			[]string{noteNoRuleCache, noteWrongBinary, noteNoRemote}},
+			[]string{noteNoRuleCache, noteRulesSkipped, noteWrongBinary, noteNoRemote}},
 	}
 	for _, c := range cases {
 		if got := stderrNotes(c.res, false); !reflect.DeepEqual(got, c.want) {

@@ -31,7 +31,7 @@ Trustabl Discover has no release yet. Until it has, the SHA-256 line beside its 
 
 ## Changing versions
 
-`V` and `S` are Trustabl Discover's version and the SHA-256 of its archive. `AV` and `AS` are the Analyzer's; the GitHub recipes call them `V` and `S` in the Analyzer's step. Change each pair together, and check an archive before you copy its SHA-256 from the release's `checksums.txt`, as [verifying-releases.md](../verifying-releases.md) shows. The recipes pin the Analyzer at 0.1.17; Trustabl Discover takes 0.1.13 or later.
+`V` and `S` are Trustabl Discover's version and the SHA-256 of its archive. `AV` and `AS` are the Analyzer's; the GitHub recipes call them `V` and `S` in the Analyzer's step. Change each pair together, and check an archive before you copy its SHA-256 from the release's `checksums.txt`, as [verifying-releases.md](../verifying-releases.md) shows. The recipes pin the Analyzer at 0.1.19; Trustabl Discover takes 0.1.13 or later. When a scan says the Analyzer is older than its rule pack, it skipped rules that pack holds: move `AV` and `AS` to the Analyzer's latest release.
 
 The GitHub recipes pin each action to a commit SHA, with its version in a comment, and Dependabot can keep them current.
 

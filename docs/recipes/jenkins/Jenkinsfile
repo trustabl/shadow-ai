@@ -7,8 +7,8 @@ pipeline {
           D=$(mktemp -d)
           V=1.0.0
           S=0000000000000000000000000000000000000000000000000000000000000000
-          AV=0.1.17
-          AS=98859152dba35d69cc592af16195ebc7c911395287d0e4f6481cfd2c2bc59789
+          AV=0.1.19
+          AS=88b7b6bf877e898dc3fd7ef9acb46a7706035c7ad16a83b251fff067b47240e5
           R=https://github.com/trustabl
           DB=$R/shadow-ai/releases/download/v$V
           AB=$R/agent-reliability-analyzer/releases/download/v$AV

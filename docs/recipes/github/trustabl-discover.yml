@@ -29,13 +29,13 @@ jobs:
           tar -xzf trustabl-discover_1.0.0_linux_amd64.tar.gz trustabl-discover
           sudo install trustabl-discover /usr/local/bin/
 
-      - name: Install the Analyzer 0.1.17
+      - name: Install the Analyzer 0.1.19
         working-directory: ${{ runner.temp }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=0.1.17
-          S=98859152dba35d69cc592af16195ebc7c911395287d0e4f6481cfd2c2bc59789
+          V=0.1.19
+          S=88b7b6bf877e898dc3fd7ef9acb46a7706035c7ad16a83b251fff067b47240e5
           A=trustabl_${V}_linux_amd64.tar.gz
           gh release download v$V --repo trustabl/agent-reliability-analyzer --pattern "$A"
           echo "$S  $A" | sha256sum -c -

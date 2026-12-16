@@ -69,7 +69,7 @@ Dependabot bumps the GitHub Actions and the Go modules. These are bumped by hand
 - govulncheck (`v1.11.0`), in both workflows.
 - actionlint (`v1.7.12`), in `ci.yml`.
 - jsign (`7.6`) and its checksum, in `release.yml`.
-- The Analyzer (`0.1.17`) and its SHA-256, in every recipe under `docs/recipes`: `AV` and `AS`, or `V` and `S` in the GitHub recipes' Analyzer step. `scripts/test-recipes.sh` fails when the recipes disagree.
+- The Analyzer (`0.1.19`) and its SHA-256, in every recipe under `docs/recipes`: `AV` and `AS`, or `V` and `S` in the GitHub recipes' Analyzer step. `scripts/test-recipes.sh` fails when the recipes disagree.
 
 ## Local dry run
 

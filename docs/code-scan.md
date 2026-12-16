@@ -98,7 +98,8 @@ finder saw something becomes a candidate (a `lead`). With `--no-analyze`
 every such repo is a candidate. When the cause is a missing, old or skipped
 Analyzer, the command prints one note on stderr that recommends installing
 it. It also prints one note each, after the report, when a repo
-has `analyzer_rules_not_cached`, `analyzer_wrong_binary` or `repo_no_remote`.
+has `analyzer_rules_not_cached`, `analyzer_rules_skipped`,
+`analyzer_wrong_binary` or `repo_no_remote`.
 
 ## The agent id
 
@@ -234,7 +235,7 @@ entry and in `not_covered`. The source has status `used` with no gaps, else
 | `analyzer_bad_output` | Its output could not be read, or was too big. |
 | `analyzer_files_skipped` | It skipped some files. |
 | `analyzer_rules_stale` | Its cached rules are past their age limit, so finding counts may be low. |
-| `analyzer_rules_skipped` | It skipped some rules, so finding counts may be low. |
+| `analyzer_rules_skipped` | It skipped the rules it cannot read, because it is older than its rule pack, so finding counts may be low. Update the Analyzer. |
 | `repo_no_remote` | No usable remote origin, or not a git work tree. |
 | `git_not_installed` | git was not found. |
 | `git_failed` | A git command failed. |
