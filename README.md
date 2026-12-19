@@ -1,12 +1,18 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.png">
-  <img alt="Trustabl Discover. Find the AI agents your company runs." src="docs/assets/banner-light.png">
+  <img alt="Trustabl Discover finds the shadow AI agents your company runs." src="docs/assets/banner-light.png">
 </picture>
 
-Trustabl Discover is an open-source command-line tool that finds the AI agents a company runs, on its machines and in its code. Its command is `trustabl-discover`. With no subcommand it does one whole run: it reads the sources you can reach, scans this machine and your repos, joins what it found into agents, scores them and writes the report files.
+# Trustabl Discover: open-source shadow AI agent discovery
 
-## What it finds
+Trustabl Discover is an open-source command-line tool that discovers the shadow AI agents a company runs, on its machines, in its code and in connected services, scores their risk and builds an agent inventory. Its command is `trustabl-discover`. With no subcommand it does one whole run: it reads the sources you can reach, scans this machine and your repos, joins what it found into agents, scores them and writes the report files.
+
+Shadow AI agents are AI agents, assistants and MCP servers that run without IT or security approval.
+
+Learn more at [trustabl.ai/shadow-ai-agents](https://www.trustabl.ai/shadow-ai-agents/).
+
+## Shadow AI agents it finds
 
 - **On a machine:** AI agents and assistants that are installed as apps, packages or editor extensions, or running. Also the MCP servers they are set up to use, Claude Code's settings, hooks, skills, subagents and plugins, and Codex settings.
 - **In code:** agent frameworks in manifests and imports, MCP client configs, coding-agent setup files and A2A agent cards in local repositories. With the Trustabl Analyzer installed, each repo where something was seen gets a list of its agents.
@@ -79,7 +85,7 @@ On Windows, the program is `trustabl-discover.exe`.
 
 ## Outputs
 
-The run writes `report.json`, `report.sarif` and `report.html` to the `--out` folder and prints a short summary. `report.html` is the Agent Exposure Report: one page that opens in a browser and makes no network request. See [docs/html-report.md](docs/html-report.md). `endpoint` and `code` each print one JSON report on stdout, and notes for you on stderr. Every report follows version 2 of the schema in [docs/report-schema.md](docs/report-schema.md). `--schema 1` writes the older form.
+The run writes `report.json`, `report.sarif` and `report.html` to the `--out` folder and prints a short summary. `report.html` is the Agent Exposure Report: one page that opens in a browser and makes no network request. See [docs/html-report.md](docs/html-report.md). Together the reports are an agent inventory: each agent with what it is, where it was found, who owns it, its risk score and the next step. `endpoint` and `code` each print one JSON report on stdout, and notes for you on stderr. Every report follows version 2 of the schema in [docs/report-schema.md](docs/report-schema.md). `--schema 1` writes the older form.
 
 With `--push URL`, the run, `endpoint` and `code` also send the report to a Trustabl Console, and `push FILE --to URL` sends a report file. The token comes from `TRUSTABL_COLLECTOR_TOKEN`. See [docs/push.md](docs/push.md).
 
