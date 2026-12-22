@@ -2,7 +2,7 @@
 
 > Trustabl Discover (command `trustabl-discover`) is an open-source command-line tool that finds the AI agents a company runs, on its machines and in its code. With no subcommand it does one whole run and writes the report as JSON, SARIF and a self-contained HTML page. It reads names and settings only. The machine and code scans make no network call, connected sources get read-only calls, and nothing goes to Trustabl unless you push a report.
 
-Discover is written in Go and licensed under Apache-2.0. There is no release yet: build it from source with Go 1.26 or newer (`go build ./cmd/trustabl-discover`).
+Discover is written in Go and licensed under Apache-2.0. The first build is an alpha, `v1.0.0-alpha.1`: download it from the [releases page](https://github.com/trustabl/shadow-ai/releases), run the Docker image `ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1`, or build it from source with Go 1.26 or newer (`go build ./cmd/trustabl-discover`).
 
 With no command, `trustabl-discover` does the whole run (flags such as `--org`, `--repo`, `--push`, `--fail-on` and `--base`). Commands: `endpoint` scans this machine, `code` scans local repositories, `push` sends a report file to a Trustabl Console, `doctor` shows the sources and credentials it finds, `sources` lists every source, `connect` and `disconnect` store and remove a source's credential, `feedback` writes a source's call log to a local file, and `version` prints the build. The run reads services such as GitHub, Okta and Microsoft Entra ID with built-in connectors.
 
@@ -12,6 +12,7 @@ With no command, `trustabl-discover` does the whole run (flags such as `--org`, 
 - [Evaluate](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/evaluate.md): try it on one machine and one repo, and read the report
 - [The run](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/run.md): what one run does, its flags, exit codes and the pull request check
 - [Setup](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/setup.md): install, connect sources and send reports to a Trustabl Console
+- [Docker](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/docker.md): run it in a container, connect sources, keep state and lock it down
 - [Security model](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/security-model.md): what it reads, never reads, keeps or sends, and how to check a release
 - [Deploying to employees](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/deploying-to-employees.md): what a machine report says about people, a notice for staff and retention
 - [Machine scan](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/endpoint.md): the `endpoint` command's flags, readers, exit codes and gaps
