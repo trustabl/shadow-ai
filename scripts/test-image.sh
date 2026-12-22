@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Check a built image the way people run it: its version, its user, and scans
+# of a mounted repo on a read-only file system, before and after its detection
+# rules expire. Needs Docker and git.
+# Usage: test-image.sh IMAGE VERSION [PLATFORM]
+set -euo pipefail
+
+fail() { echo "test-image: $*" >&2; exit 1; }
+[ $# -ge 2 ] || fail "usage: test-image.sh IMAGE VERSION [PLATFORM]"
+image=$1
+version=$2
+platform=${3:-linux/amd64}
+
+export MSYS_NO_PATHCONV=1 # Git Bash: leave the paths inside the container alone
+work=$(mktemp -d)
+if command -v cygpath >/dev/null 2>&1; then work=$(cygpath -m "$work"); fi
+state="trustabl-discover-test-$$"
+trap 'docker volume rm -f "$state" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+
+# Locked down, as docs/docker.md shows it.
+locked=(docker run --rm --platform "$platform" --read-only --cap-drop ALL
+  --security-opt no-new-privileges --tmpfs /tmp)
+me=(--user "$(id -u):$(id -g)")
+
+# scan WANT DOCKER_ARGS...: run it and check the exit code.
+scan() {
+  local want=$1 got=0
+  shift
+  "${locked[@]}" "$@" >"$work/log" 2>&1 || got=$?
+  [ "$got" -eq "$want" ] || fail "exit code $got, want $want: $(cat "$work/log")"
+}
+# listed REPORT: the report lists the sample repo's agent.
+listed() {
+  grep -Eq '"name": ?"Order helper"' "$1" || fail "the agent is not in $1: $(cat "$work/log")"
+}
+
+# Step 1: the version, and a user that is not root.
+out=$("${locked[@]}" --tmpfs /state "$image" version)
+[ "${out%%$'\n'*}" = "Trustabl Discover $version" ] || fail "version is '$out', want $version"
+[ "$("${locked[@]}" --entrypoint id "$image" -u)" != 0 ] || fail "it runs as root"
+echo "ok: $platform reports $version and does not run as root"
+
+# A repo with one agent.
+repo=$work/order-helper
+mkdir "$repo" "$work/out"
+cat > "$repo/agent.py" <<'PY'
+from agents import Agent, function_tool
+
+
+@function_tool
+def lookup_order(order_id: str) -> str:
+    """Look up an order."""
+    return order_id
+
+
+agent = Agent(name="Order helper", instructions="Help with orders.", tools=[lookup_order])
+PY
+echo 'openai-agents==0.3.0' > "$repo/requirements.txt"
+git init -q "$repo"
+git -C "$repo" remote add origin https://github.com/example-org/order-helper.git
+git -C "$repo" add .
+git -C "$repo" -c user.name=Test -c user.email=test@example.com commit -q -m "Add the order helper"
+
+# Step 2: the image's own user reads a repo that belongs to someone else, with
+# no network, and keeps its state and the report in a volume.
+scan 0 --network none -v "$state:/state" -v "$repo:/repo:ro" "$image" --repo /repo --out /state/report
+"${locked[@]}" -v "$state:/state" --entrypoint cat "$image" /state/report/report.json > "$work/out/volume.json"
+listed "$work/out/volume.json"
+echo "ok: it lists the agent of a mounted repo, with no network"
+
+# Step 3: the owner of the repo gets the report in it. Twice, as the second run
+# finds the report folder there.
+for _ in 1 2; do
+  scan 0 "${me[@]}" --network none --tmpfs /state -v "$repo:/work" "$image"
+  listed "$repo/trustabl-discover-report/report.json"
+  rm "$repo/trustabl-discover-report/report.json"
+done
+echo "ok: it writes the report into the mounted repo"
+
+# Step 4: a repo cannot start a program through its own git config. This one
+# lacks an object, and names a remote that would run a command to get it. The
+# scan goes on without the object, and says it read the repo in part.
+bad=$work/bad
+cp -R "$repo" "$bad"
+tree=$(git -C "$bad" rev-parse 'HEAD^{tree}')
+rm -f "$bad/.git/objects/${tree:0:2}/${tree:2}"
+git -C "$bad" config core.repositoryformatversion 1
+git -C "$bad" config extensions.partialClone other
+git -C "$bad" config remote.other.promisor true
+# Set, or git writes it first, and stops there in a read-only mount.
+git -C "$bad" config remote.other.partialclonefilter blob:none
+git -C "$bad" config remote.other.url 'ext::sh -c touch% /out/started'
+git -C "$bad" config protocol.ext.allow always
+scan 5 "${me[@]}" --network none --tmpfs /state -v "$bad:/repo:ro" -v "$work/out:/out" "$image" --repo /repo --out /out/bad
+listed "$work/out/bad/report.json"
+[ ! -e "$work/out/started" ] || fail "a repo's git config started a program"
+echo "ok: a repo's git config cannot start a program"
+
+# Step 5: the rules in the image have expired. With no network the scan goes on
+# with them and says so. With a network it gets the current ones first.
+rules=/usr/share/trustabl/bundles/channels/production.json
+"${locked[@]}" --entrypoint sed "$image" 's/"expires":"[^"]*"/"expires":"2020-01-01T00:00:00Z"/' "$rules" > "$work/expired.json"
+grep -q 2020-01-01 "$work/expired.json" || fail "the rules hold no expiry date: $(cat "$work/expired.json")"
+old=("${me[@]}" --tmpfs /state -v "$work/expired.json:$rules:ro" -v "$repo:/repo:ro" -v "$work/out:/out")
+scan 5 --network none "${old[@]}" "$image" --repo /repo --out /out/old
+listed "$work/out/old/report.json"
+grep -q "rules have expired" "$work/log" || fail "no word about the expired rules: $(cat "$work/log")"
+scan 0 "${old[@]}" "$image" --repo /repo --out /out/new
+listed "$work/out/new/report.json"
+echo "ok: it gets the current rules when its own have expired"
