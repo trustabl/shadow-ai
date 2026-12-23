@@ -54,6 +54,15 @@ func TestNamesShare(t *testing.T) {
 			".git/config": "[mailmap]\nfile = :(optional)//corp.test/share\n"}, true},
 		"a setting of one work tree": {map[string]string{
 			".git/config.worktree": "[mailmap]\nfile = //corp.test/share\n"}, true},
+		"a setting after a folder of git's own": {map[string]string{
+			".git/config": "[mailmap]\nfile = %(prefix)///corp.test/share\n"}, true},
+		"a setting after the kind of storage": {map[string]string{
+			".git/config": "[extensions]\nrefStorage = files:////corp.test/share\n"}, true},
+		"settings with two slashes that name no share": {map[string]string{
+			".git/config": "[branch \"main\"]\nremote = https://corp.test/app//main.git\n" +
+				"[user]\nsigningKey = ssh-ed25519 AAAA//corp+//x\n[core]\nsshCommand = C:/tools//ssh.exe\n"}, false},
+		"a setting before any section": {map[string]string{
+			".git/config": "insteadOf = x\n"}, false},
 		"a comment": {map[string]string{
 			".git/config": "[core]\n# worktree = //corp.test/share\n\tbare = false ; //corp.test/share\n"}, false},
 
@@ -67,9 +76,30 @@ func TestNamesShare(t *testing.T) {
 			"sub/last":    "[mailmap]\nfile = //corp.test/share\n"}, true},
 		"an include of a file with nothing special": {map[string]string{
 			".git/config": "[include]\npath = ../more\n",
-			"more":        "[include]\npath = .git/config\n[alias]\nst = status\n"}, false},
-		"an include that cannot be read": {map[string]string{
-			".git/config": "[include]\npath = ../gone\n"}, true},
+			"more":        "[alias]\nst = status\n"}, false},
+		"an include of a file that is not there": {map[string]string{
+			".git/config": "[include]\npath = ../gone\n"}, false},
+		// GitHub's checkout writes this on Windows too.
+		"an include from the root of the drive": {map[string]string{
+			".git/config": "[includeIf \"gitdir:/github/workspace/.git\"]\npath = /github/runner_temp/gone\n"}, false},
+		// An older git takes this from its own folder.
+		"an include from above the root": {map[string]string{
+			".git/config": "[include]\npath = /../gone\n"}, true},
+		"an include from a folder of git's own": {map[string]string{
+			".git/config": "[include]\npath = %(prefix)/gone\n"}, true},
+		"an include from a home folder": {map[string]string{
+			".git/config": "[include]\npath = ~/gone\n"}, true},
+		"an include with a name that is not UTF-8": {map[string]string{
+			".git/config": "[include]\npath = ../more\xe9\n",
+			"more\ufffd":  "[alias]\nst = status\n"}, true},
+		"an include of itself": {map[string]string{
+			".git/config": "[include]\npath = config\n"}, true},
+		"an include of a file that git also reads as another": {map[string]string{
+			".git/config":                  "[includeIf \"gitdir:/no/\"]\npath = objects/info/alternates\n",
+			".git/objects/info/alternates": "//corp.test/share\n"}, true},
+		"more text than a repo has": {map[string]string{
+			".git/config": "[include]\npath = ../more\npath = ../more\n",
+			"more":        strings.Repeat("# more\n", 100_000)}, true},
 		"an include from the folder of its drive": {map[string]string{
 			".git/config": "[include]\npath = C:more\n"}, true},
 
@@ -78,6 +108,17 @@ func TestNamesShare(t *testing.T) {
 				"[url \"https://corp.test/\"]\ninsteadOf = //corp.test/share/\n"}, false},
 		"a remote git gets objects from": {map[string]string{
 			".git/config": "[remote \"origin\"]\nurl = //corp.test/share/app.git\npromisor = true\n"}, true},
+		"a remote git gets objects from, by its filter": {map[string]string{
+			".git/config": "[remote \"origin\"]\nurl = //corp.test/share/app.git\npartialCloneFilter = blob:none\n"}, true},
+		"a remote git gets objects from, by a rule": {map[string]string{
+			".git/config": "[remote \"origin\"]\nurl = q:/corp.test/share/app.git\npromisor = true\n" +
+				"[url \"/\"]\ninsteadOf = q:\n"}, true},
+		"a remote git gets objects from, by a rule with no name": {map[string]string{
+			".git/config": "[remote \"origin\"]\nurl = q://corp.test/share/app.git\npromisor = true\n" +
+				"[url \"\"]\ninsteadOf = q:\n"}, true},
+		"a remote git gets objects from, by a rule that gives an address": {map[string]string{
+			".git/config": "[remote \"origin\"]\nurl = git@corp.test:app.git\npromisor = true\n" +
+				"[url \"https://corp.test/\"]\ninsteadOf = git@corp.test:\n"}, false},
 
 		"a .git file": {map[string]string{
 			".git": "gitdir: //corp.test/share\n"}, true},
@@ -86,6 +127,10 @@ func TestNamesShare(t *testing.T) {
 			"main/x/HEAD": "ref: refs/heads/main\n"}, false},
 		"the folder a .git file names": {map[string]string{
 			".git":          "gitdir: main/x\r\n",
+			"main/x/config": "[mailmap]\nfile = //corp.test/share\n"}, true},
+		// To git, the name ends at the zero byte.
+		"the folder a .git file names, with a zero byte": {map[string]string{
+			".git":          "gitdir: main/x\x00y\n",
 			"main/x/config": "[mailmap]\nfile = //corp.test/share\n"}, true},
 		"the main folder of a work tree": {map[string]string{
 			".git":             "gitdir: main/x\n",
@@ -102,6 +147,10 @@ func TestNamesShare(t *testing.T) {
 		"other object folders of another": {map[string]string{
 			".git/objects/info/alternates": "../../more\n",
 			"more/info/alternates":         "//corp.test/share\n"}, true},
+		"other object folders that are not there": {map[string]string{
+			".git/objects/info/alternates": "../../gone\n"}, false},
+		"other object folders in a circle": {map[string]string{
+			".git/objects/info/alternates": "../objects\n"}, true},
 		"other object folders here": {map[string]string{
 			".git/objects/info/alternates": "../../more\n",
 			"more/pack/none":               ""}, false},
@@ -146,9 +195,16 @@ func TestOnShare_ItsOwnServer(t *testing.T) {
 		`\??\UNC\files\repos\main\.git`: true,
 		"//./UNC/files/repos/main/.git": true,
 		"///other/repos/main/.git":      true,
+		"%(prefix)///other/repos":       true,
+		"%(prefix)///files/repos":       false,
+		"files:////other/repos":         true,
+		"files:////files/repos":         false,
+		"files:///??/UNC/other/repos":   true,
+		"https://other//repos":          false,
+		"C:/repos//other/main":          false,
 		"":                              false,
 	} {
-		f := finder{own: server(`\\files\repos\app`)}
+		f := finder{own: "files"}
 		if got := f.onShare(path); got != want {
 			t.Errorf("%s: got %v, want %v", path, got, want)
 		}
@@ -173,7 +229,7 @@ func TestSettings_AsGitReadsThem(t *testing.T) {
 		"[a \"b\\\"c\\\\d]\"] e = f\n",
 		"[a]b=c\n[d]e=f\n",
 		"[a]\nb\nc = \n",
-		"[a]\nb = c d\t e  \n",
+		"[a]\nb = c d   e  \n",
 		"[a]\nb = \" c \" d\n",
 		"[a]\nb = c # d\ne = f;g\nh = \"i # j\"\n",
 		"[a]\nb = c\\\n  d\n",

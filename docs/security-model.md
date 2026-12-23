@@ -40,7 +40,7 @@ Connectors for services make read-only calls only, with the least permissions li
 
 - Links are not followed at the last part of a path, nor at any part below a home. Only regular files are read: pipes, sockets and devices are skipped.
 - The machine scan's reads have limits: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB per account, 2 seconds for one file and 5 minutes for the whole scan. What is skipped is named in the report's `not_covered` list and counted in the summary line.
-- Discover never runs what it reads. In the code scan, `git` runs with its hooks, its file system monitor and its network protocols turned off, never gets an object the repo lacks, and leaves out the system and global git config. On Windows, `git` does not run at all on a repo whose own git files name a path on another machine's network share, because opening it would connect to that machine. That is why the scan may read a repo you name that another user owns, which git refuses by default.
+- Discover never runs what it reads. In the code scan, `git` runs with its hooks, its file system monitor and its network protocols turned off, never gets an object the repo lacks, and leaves out the system and global git config. On Windows, `git` does not run at all on a repo whose own git files name a path on another machine's network share, because opening it would connect to that machine. The same goes for a path Discover cannot check. With these limits, the scan also reads a repo you name that another user owns, which git refuses by default.
 - The parsers for JSON with comments, property lists, TOML and YAML have fuzz tests.
 
 ## Where data is kept
