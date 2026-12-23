@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"os/exec"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/trustabl/shadow-ai/internal/localgit"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -41,45 +41,12 @@ func lookGit() (gitRunner, bool) {
 	return gitRunner{bin: bin}, true
 }
 
-// gitEnv is the environment of every git call: no user or system config, no
-// prompts, no pager, and only the variables git needs to run.
-func gitEnv() []string {
-	var env []string
-	for _, k := range []string{"PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR"} {
-		if v, ok := os.LookupEnv(k); ok {
-			env = append(env, k+"="+v)
-		}
-	}
-	return append(env,
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_CONFIG_GLOBAL="+os.DevNull,
-		"GIT_TERMINAL_PROMPT=0",
-		"GIT_ASKPASS=",
-		"SSH_ASKPASS=",
-		"GIT_PAGER=cat",
-		"PAGER=cat",
-		"GIT_OPTIONAL_LOCKS=0",
-		"GIT_LITERAL_PATHSPECS=1",
-		"LC_ALL=C",
-	)
-}
-
 // output runs git in repo with args and returns its standard output. A repo's
 // own config cannot start a program, and the error never holds git's output.
 func (g gitRunner) output(ctx context.Context, repo string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitCallTimeout)
 	defer cancel()
-	full := []string{
-		"-c", "core.fsmonitor=false",
-		"-c", "core.hooksPath=" + os.DevNull,
-		"-c", "log.showSignature=false",
-		"-c", "core.quotePath=false",
-		"-c", "protocol.allow=never",
-		"-C", repo,
-	}
-	cmd := exec.CommandContext(ctx, g.bin, append(full, args...)...)
-	cmd.Env = gitEnv()
-	cmd.WaitDelay = 2 * time.Second
+	cmd := localgit.Command(ctx, g.bin, repo, args...)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &limitedWriter{w: &out, left: gitMaxOutput}
 	cmd.Stderr = &limitedWriter{w: &errBuf, left: 64 << 10}
