@@ -73,7 +73,11 @@ func TestAccess_PlatformView(t *testing.T) {
 		{"a gateway with no target", "bedrock-agentcore", gateway, schema.Evidence{}, nil, true, risk.NoneFound},
 		{"a Copilot Studio connector is a cloud service", "copilot-studio", copilot,
 			schema.Evidence{"tools": []string{"Send an email (V2)"}, "connectors": []string{"shared_office365"}},
-			[]schema.Touch{{Kind: "cloud_resource", Value: "shared_office365"}, {Kind: "tool", Value: "Send an email (V2)"}}, true, risk.Found},
+			[]schema.Touch{{Kind: "cloud_resource", Value: "shared_office365"}, {Kind: "tool", Value: "Send an email (V2)"}}, false, risk.Found},
+		{"a Copilot Studio agent's topics are not read", "copilot-studio", copilot, schema.Evidence{}, nil, false, risk.NotChecked},
+		{"an Agentforce MCP tool names its server first", "agentforce", salesbot,
+			schema.Evidence{"connectors": []string{"mcp:zendesk_mcp.close_ticket", "mcp:zendesk_mcp.create_ticket"}},
+			[]schema.Touch{{Kind: "mcp_server", Value: "zendesk_mcp"}}, true, risk.Found},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observations := []schema.Observation{recordOf(tc.fingerprint, tc.evidence)}

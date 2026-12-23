@@ -283,13 +283,15 @@ func platformViews(members []int, observations []schema.Observation, from []Sour
 
 // platformView is what one platform record says. What it lists is found, read
 // in full or not. Touches are judged when the source was read in full and the
-// record holds nothing that no touch can name. Reach reads none found only
-// when, on top of that, the record lists nothing but models: a platform names a
-// tool, not everything the tool calls. Privileged access is never judged,
-// since the kind of a credential does not say what it may do.
+// record hides nothing: no entry that no touch can name, and no part of the
+// agent that the source leaves out. Reach reads none found only when, on top of
+// that, the record lists nothing but models: a platform names a tool, not
+// everything the tool calls. Privileged access is never judged, since the kind
+// of a credential does not say what it may do.
 func platformView(source string, evidence schema.Evidence, full bool) view {
 	tools, connections := stringsOf(evidence["tools"]), stringsOf(evidence["connectors"])
-	named := len(stringsOf(evidence["knowledge"])) == 0
+	// Copilot Studio's topics, which can call connectors, are not read.
+	named := source != "copilot-studio" && len(stringsOf(evidence["knowledge"])) == 0
 	onlyModels := len(tools) == 0
 	var v view
 	add := func(t schema.Touch) {
@@ -334,6 +336,10 @@ func connectionTouch(source, connection string) schema.Touch {
 	prefix, name, _ := strings.Cut(connection, ":")
 	switch prefix {
 	case "mcp":
+		if source == "agentforce" {
+			// An action names a server and its tool: zendesk_mcp.create_ticket.
+			name, _, _ = strings.Cut(name, ".")
+		}
 		return schema.Touch{Kind: "mcp_server", Value: name}
 	case "http":
 		return schema.Touch{Kind: "host", Value: name}
