@@ -1,10 +1,11 @@
 // Package localgit builds the git calls that read a repo on this machine. A
-// repo can come from anyone, so nothing in its own git config may start a
-// program or open a connection.
+// repo can come from anyone, so git may not start a program its config names,
+// nor go to a remote or an address in it.
 package localgit
 
 import (
 	"context"
+	"crypto/rand"
 	"os"
 	"os/exec"
 	"time"
@@ -33,11 +34,12 @@ func Command(ctx context.Context, bin, repo string, args ...string) *exec.Cmd {
 //
 // A repo that lacks an object can say in its own config where git gets it: a
 // remote, which can be a program, or an address to download from first. With
-// GIT_NO_LAZY_FETCH a newer git never goes there. For an older one an empty
-// GIT_ALLOW_PROTOCOL allows no remote, whatever any config says, and Command
-// empties fetch.bundleURI, the address, which git does not hold to that rule.
-// The setting protocol.allow=never is not enough: git reads a repo's own
-// protocol.<name>.allow first.
+// GIT_NO_LAZY_FETCH a newer git never goes there. For an older one
+// GIT_ALLOW_PROTOCOL allows only a protocol whose name the repo cannot know, and
+// Command empties fetch.bundleURI, the address, which git does not hold to that
+// rule. An empty GIT_ALLOW_PROTOCOL would allow a protocol with an empty name,
+// and the setting protocol.allow=never gives way to a repo's own
+// protocol.<name>.allow.
 func env() []string {
 	var out []string
 	for _, k := range []string{"PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR"} {
@@ -55,7 +57,7 @@ func env() []string {
 		"PAGER=cat",
 		"GIT_OPTIONAL_LOCKS=0",
 		"GIT_LITERAL_PATHSPECS=1",
-		"GIT_ALLOW_PROTOCOL=",
+		"GIT_ALLOW_PROTOCOL="+rand.Text(),
 		"GIT_NO_LAZY_FETCH=1",
 		"LC_ALL=C",
 	)
