@@ -12,17 +12,17 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: Install Trustabl Discover 1.0.0-alpha.1
+      - name: Install Trustabl Discover 1.0.0-alpha.2
         working-directory: ${{ runner.temp }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.0.0-alpha.1 --repo trustabl/shadow-ai \
-            --pattern 'trustabl-discover_1.0.0-alpha.1_linux_amd64.tar.gz'
-          gh attestation verify trustabl-discover_1.0.0-alpha.1_linux_amd64.tar.gz \
+          gh release download v1.0.0-alpha.2 --repo trustabl/shadow-ai \
+            --pattern 'trustabl-discover_1.0.0-alpha.2_linux_amd64.tar.gz'
+          gh attestation verify trustabl-discover_1.0.0-alpha.2_linux_amd64.tar.gz \
             --repo trustabl/shadow-ai \
             --signer-workflow trustabl/shadow-ai/.github/workflows/release.yml
-          tar -xzf trustabl-discover_1.0.0-alpha.1_linux_amd64.tar.gz trustabl-discover
+          tar -xzf trustabl-discover_1.0.0-alpha.2_linux_amd64.tar.gz trustabl-discover
           sudo install trustabl-discover /usr/local/bin/
 
       - name: Install the Analyzer 0.1.19

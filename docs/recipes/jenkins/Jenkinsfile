@@ -5,8 +5,8 @@ pipeline {
       steps {
         sh '''
           D=$(mktemp -d)
-          V=1.0.0-alpha.1
-          S=d17e9d76c61221fb9d8da1e315f926b22c34d2d73ef2af13204fa8af8039c4a0
+          V=1.0.0-alpha.2
+          S=07415513c44d402531fbb9e3a326a342c12fb0140a08e259f73495bdf5bec52b
           AV=0.1.19
           AS=88b7b6bf877e898dc3fd7ef9acb46a7706035c7ad16a83b251fff067b47240e5
           R=https://github.com/trustabl
