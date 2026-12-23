@@ -3,20 +3,27 @@ package localgit
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // ErrShare is why Command refuses a repo on Windows: one of the repo's git
-// files names a path on a network share. When git opens such a path, Windows
-// connects to the server and can sign in there.
-var ErrShare = errors.New("git is not started on this repo, because its git files name a path on a network share")
+// files names a path on a network share, or one that finder cannot follow. When
+// git opens a path on a share, Windows connects to the server and can sign in
+// there.
+var ErrShare = errors.New("git is not started on this repo, because its git files name a path on a network share, or one this tool cannot check")
 
-// maxText is the largest git file read here. A larger one counts as one that
-// names a share.
-const maxText = 8 << 20
+// A repo whose git files need more than this counts as one that names a share.
+// Without a limit, a small repo could keep the check busy for hours.
+const (
+	maxPaths = 50      // paths followed
+	maxText  = 1 << 20 // bytes read
+)
 
 // namesShare reports whether git, to read repo, would open a path on a network
 // share that one of the repo's own files names. A share on the server repo is
@@ -25,28 +32,42 @@ func namesShare(repo string) bool {
 	if abs, err := filepath.Abs(repo); err == nil {
 		repo = abs
 	}
-	f := finder{own: server(repo), seen: map[string]bool{}}
-	// Git looks in the folders above too, and takes a folder that is itself
-	// laid out like a .git folder.
-	for dir := repo; ; dir = filepath.Dir(dir) {
-		f.gitDir(filepath.Join(dir, ".git"))
-		if _, err := os.Lstat(filepath.Join(dir, "HEAD")); err == nil {
-			f.gitDir(dir)
-		}
-		if dir == filepath.Dir(dir) {
-			return f.share || f.remote && f.partial
-		}
+	// Git starts from the real path, and an older one from the path it is given.
+	real := realPath(repo)
+	f := finder{own: strings.Join(servers(real), " ")}
+	f.from(real)
+	if repo != real {
+		f.from(repo)
 	}
+	return f.share || f.remote && f.partial
 }
 
 // finder goes through the files that tell git where to read. When it cannot
 // tell what git would open, that counts as a share.
 type finder struct {
-	own     string          // the server the repo itself is on, if any
-	seen    map[string]bool // the files it has read
-	share   bool            // git would open a path on a share
-	remote  bool            // a remote may be on a share
-	partial bool            // git gets the objects it lacks from a remote
+	own     string // the server the repo itself is on, if any
+	paths   int    // how many paths it has followed
+	text    int64  // how many bytes it has read
+	share   bool   // git would open a path on a share
+	remote  bool   // a remote may be on a share
+	partial bool   // git gets the objects it lacks from a remote
+}
+
+// from reads each repo that git can find from the folder dir. Git looks in the
+// folders above too, and takes a folder that is itself laid out like a .git
+// folder.
+func (f *finder) from(dir string) {
+	for {
+		f.gitDir(filepath.Join(dir, ".git"))
+		if _, err := os.Lstat(filepath.Join(dir, "HEAD")); err == nil {
+			f.gitDir(dir)
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return
+		}
+		dir = up
+	}
 }
 
 // gitDir reads a .git folder, or the folder a .git file names.
@@ -78,12 +99,15 @@ func (f *finder) config(file string) {
 		switch name := key[strings.LastIndexByte(key, '.')+1:]; {
 		case key == "include.path", strings.HasPrefix(key, "includeif.") && name == "path":
 			f.config(f.follow(filepath.Dir(file), value))
-		case name == "url", name == "pushurl", name == "insteadof", name == "pushinsteadof",
-			name == "promisor", name == "partialclone":
-			// Git goes to a remote only for an object it lacks. A remote's address
-			// can also be its name, or the name of a rule that replaces addresses.
+		case name == "insteadof":
+			// The rule puts its own name in front of the rest of an address.
+			f.remote = f.remote || !address.MatchString(rest)
+		case name == "url", name == "pushurl", name == "pushinsteadof",
+			name == "promisor", name == "partialclone", name == "partialclonefilter":
+			// Git goes to a remote only for an object it lacks. The name of a remote
+			// can be its address too.
 			f.remote = f.remote || f.onShare(value) || f.onShare(rest)
-			f.partial = f.partial || name == "promisor" || name == "partialclone"
+			f.partial = f.partial || name == "promisor" || strings.HasPrefix(name, "partialclone")
 		case f.onShare(value):
 			f.share = true
 		}
@@ -107,70 +131,84 @@ func (f *finder) objects(dir string) {
 // follow gives the path of what a file in the folder base names.
 func (f *finder) follow(base, name string) string {
 	path := filepath.FromSlash(strings.TrimRight(name, "\r\n"))
+	root := strings.HasPrefix(path, string(filepath.Separator))
+	f.paths++
 	switch {
-	case f.share || f.onShare(path):
+	case f.share, f.onShare(path), f.paths > maxPaths:
 		f.share = true
-		return ""
+	case !utf8.ValidString(path): // git and Go make different names of it
+		f.share = true
+	case strings.HasPrefix(path, "~"), strings.HasPrefix(path, "%("), root && strings.Contains(path, ".."):
+		f.share = true // from a home folder, or from git's own folder
 	case filepath.IsAbs(path):
 	case strings.Contains(path, ":"): // the current folder of a drive, or a stream of a file
 		f.share = true
-		return ""
-	case strings.HasPrefix(path, string(filepath.Separator)): // the root of the current drive
+	case root: // the root of the current drive
 		path = filepath.VolumeName(base) + path
 	default:
 		path = filepath.Join(base, path)
 	}
-	if _, err := os.Stat(path); err != nil {
-		f.share = true
+	if !f.share {
+		_, err := os.Stat(path)
+		f.share = err != nil && !errors.Is(err, fs.ErrNotExist)
 	}
 	return path
 }
 
-// read gives the text of a file the first time it is asked for. After a share
-// is found it opens nothing more, or it could open a path on it.
+// read gives the text of a file, and nothing for a folder or for a file that
+// cannot be opened, which git cannot open either. After a share is found it
+// opens nothing more, or it could open a path on it.
 func (f *finder) read(path string) string {
-	if f.share || f.seen[path] {
+	if f.share {
 		return ""
 	}
-	f.seen[path] = true
 	file, err := os.Open(path)
 	if err != nil {
 		return ""
 	}
 	defer file.Close()
-	text, err := io.ReadAll(io.LimitReader(file, maxText+1))
-	if err != nil {
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
 		return ""
 	}
-	if len(text) > maxText {
+	f.text += info.Size()
+	if !info.Mode().IsRegular() || f.text > maxText {
 		f.share = true
 		return ""
 	}
+	text, err := io.ReadAll(io.LimitReader(file, info.Size()))
+	f.share = err != nil
 	return string(text)
 }
 
-// onShare reports whether path is on a network share of another server than the
-// repo's own.
-func (f *finder) onShare(path string) bool {
-	s := server(path)
-	return s != "" && (s != f.own || s == "?" || s == ".")
+// onShare reports whether value holds a path on a network share of another
+// server than the repo's own.
+func (f *finder) onShare(value string) bool {
+	return slices.ContainsFunc(servers(value), func(name string) bool {
+		return name != f.own || strings.Trim(name, "?.") == ""
+	})
 }
 
-// server gives the server of a path on a network share, and nothing for any
-// other path. Windows takes either slash. The path of a device, such as //?/,
-// gives "?" or ".", since it can lead to a share too.
-func server(path string) string {
-	path = strings.ReplaceAll(strings.TrimPrefix(path, ":(optional)"), `\`, "/")
-	if strings.HasPrefix(path, "/??/") {
-		return "?"
+// network matches a path on a network share, also one with something in front
+// of it, as in %(prefix)///host or files:////host: two slashes and the name of
+// the server. After a colon, two are those of an address such as https://host.
+// After a letter, they are inside an ordinary path. The path of a device, such
+// as //?/ or /??/, can lead to a share too.
+var network = regexp.MustCompile(`(?:^|[^\w.+:/-])//+([^/]+)|:///+([^/]+)|/(\?\?)/`)
+
+// servers gives the servers of the paths on a network share in value, and "?",
+// "??" or "." for the path of a device. Windows takes either slash.
+func servers(value string) []string {
+	var names []string
+	for _, m := range network.FindAllStringSubmatch(strings.ReplaceAll(value, `\`, "/"), -1) {
+		names = append(names, strings.ToLower(m[1]+m[2]+m[3]))
 	}
-	rest, ok := strings.CutPrefix(path, "//")
-	if !ok {
-		return ""
-	}
-	name, _, _ := strings.Cut(strings.TrimLeft(rest, "/"), "/")
-	return strings.ToLower(name)
+	return names
 }
+
+// address matches the start of an address that git never takes for a path on
+// this machine, such as https://host/ or git@host:.
+var address = regexp.MustCompile(`^[^/\\:]{2,}:`)
 
 // The parts of a git config file, each at the start of the text.
 var (
