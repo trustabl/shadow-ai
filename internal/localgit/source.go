@@ -25,8 +25,12 @@ var (
 	errRef  = errors.New("one of the repo's refs is broken")
 )
 
-// maxFile is the most this package reads of one of the repo's own files.
-const maxFile = 256 << 20
+// The most this package reads of one of the repo's own files.
+const (
+	maxPath = 32 << 10  // of one with a path, a ref or a few names in it
+	maxText = 4 << 20   // of the config, for one
+	maxFile = 256 << 20 // of one with every ref
+)
 
 // source reads the files in a repo's own .git folder.
 type source struct {
@@ -61,7 +65,7 @@ func find(dir string) (*source, error) {
 		src.prefix = path.Join(nameOnDisk(dir), src.prefix)
 	}
 	src.common = src.git
-	to, err := read(src.git, "commondir")
+	to, err := read(src.git, "commondir", maxPath)
 	if err == nil {
 		src.common, err = follow(src.git, strings.TrimRight(to, "\r\n"))
 	} else if missing(err) {
@@ -98,7 +102,7 @@ func nameOnDisk(dir string) string {
 // there, or the one that a .git file there names. It is empty when there is none.
 func gitDir(top string) (string, error) {
 	name := ".git"
-	text, err := read(top, name)
+	text, err := read(top, name, maxPath)
 	isFile := err == nil
 	if isFile {
 		to, ok := strings.CutPrefix(text, "gitdir: ")
@@ -161,15 +165,19 @@ func open(dir, name string) (*os.File, error) {
 	return f, plain(err)
 }
 
-// read gives the text of a file that open can open.
-func read(dir, name string) (string, error) {
+// read gives the text of a file that open can open, unless it is longer than
+// limit.
+func read(dir, name string, limit int) (string, error) {
 	f, err := open(dir, name)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	text, err := io.ReadAll(io.LimitReader(f, maxFile))
-	return string(text), plain(err)
+	text, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if err != nil || len(text) > limit {
+		return "", errFile
+	}
+	return string(text), nil
 }
 
 // objects gives the repo's folder of objects, the one folder of the repo that
@@ -177,6 +185,7 @@ func read(dir, name string) (string, error) {
 func (s *source) objects() (string, error) {
 	dir, err := follow(s.common, "objects")
 	if err == nil {
+		dir = realPath(dir)
 		err = checkObjects(dir)
 	}
 	return dir, plain(err)
@@ -260,8 +269,8 @@ func (s *source) loose(ref string) (name, id string, err error) {
 		if !filepath.IsLocal(filepath.FromSlash(name)) { // to Windows, refs/heads/aux is a device
 			return name, "", nil
 		}
-		text, err := read(dir, name)
-		if missing(err) {
+		text, err := read(dir, name, maxPath)
+		if missing(err) || errors.Is(err, ErrShare) { // Windows has no file refs/heads/a|b, say
 			return name, "", nil
 		}
 		if err != nil {
