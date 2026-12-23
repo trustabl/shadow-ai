@@ -51,7 +51,7 @@ Or run the Docker image, with nothing to install. In the repo you want to scan:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
 ```
 
 [docs/docker.md](docs/docker.md) has the command for Windows, and how to connect sources to it.
