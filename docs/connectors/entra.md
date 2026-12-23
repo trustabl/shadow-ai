@@ -4,7 +4,7 @@ Source id `entra`. Fills: found, identity, access. Mode: incremental.
 
 **Untested, use at your own risk.** This connector has never run against a real Microsoft Entra ID account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 
-It reads your Entra tenant through Microsoft Graph for personal agents. It looks at the delegated permissions people and admins granted to apps, and at people's sign-ins to those apps. An app becomes an agent in the report only when the signatures bundle names it as a personal agent. A grant one person gave is tied to that person (Owner). A grant an admin gave for everyone is kept once for the tenant, with no person.
+It reads your Entra tenant through Microsoft Graph for personal agents. It looks at the delegated permissions people and admins granted to apps, and at people's sign-ins to those apps. An app becomes an agent in the report only when the signatures bundle names it as a personal agent. A grant one person gave is tied to that person (Owner). A grant an admin gave for everyone is kept once for the tenant, with no person. The connector does not read who owns the app, so the report says that agent's owner was not checked, unless another source looked for one.
 
 ## What it reads
 
