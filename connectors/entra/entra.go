@@ -430,7 +430,9 @@ func (p *pass) observeGrants(ctx context.Context) {
 		x := idkit.Extra{App: a.match.Agent.Name}
 		if k.person == "" {
 			// An admin's consent for everyone: the agent as the tenant holds it.
+			// It names nobody, and the pass does not read who owns the app.
 			o.Fingerprint = "platform:entra:" + k.appID
+			p.out.OwnerNotRead = append(p.out.OwnerNotRead, o.Fingerprint)
 			o.Name = a.match.Agent.Name + " (admin consent for everyone)"
 			x.AdminConsent = true
 		} else {

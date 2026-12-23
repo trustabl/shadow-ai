@@ -276,6 +276,10 @@ type Output struct {
 	// Unattributed counts records left out because they could not be tied to
 	// an agent or a person.
 	Unattributed int
+	// OwnerNotRead holds the fingerprints of the agents whose owner the pass
+	// did not look for, in a connector that fills owners for others. The run
+	// says their owner was not checked, not that they have none.
+	OwnerNotRead []string
 }
 
 // Gap is something a pass could not read. Name is what the report lists and

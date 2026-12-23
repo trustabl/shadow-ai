@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/trustabl/shadow-ai/code"
@@ -142,7 +143,11 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		for _, obs := range res.Output.Observations {
 			// A connector leaves the collector blank: the run names it.
 			obs.Collector = o.Collector
-			src := Source{ID: res.ID, Looked: looked}
+			// The keys tie an agent's grant to it: a grant has no fingerprint.
+			notRead := slices.ContainsFunc(obs.Keys, func(k string) bool {
+				return slices.Contains(res.Output.OwnerNotRead, k)
+			})
+			src := Source{ID: res.ID, Looked: looked && !notRead}
 			if c, ok := claims[obs.Fingerprint]; ok && isRepo[res.ID] {
 				src.Claim = correlate.Claim{Via: c.Via, Person: c.Person, Account: c.Account}
 				src.Looked = used && c.OwnerLooked

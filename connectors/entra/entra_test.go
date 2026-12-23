@@ -145,6 +145,10 @@ func TestSync_GrantsAndSignIns(t *testing.T) {
 	if !ok || tenant.Person != "" || !strings.Contains(tenant.Name, "admin consent") || tenant.Confidence != 85 {
 		t.Fatalf("admin consent %+v", tenant)
 	}
+	// Only that app has an owner nobody looked for.
+	if want := []string{tenant.Fingerprint}; !slices.Equal(out.OwnerNotRead, want) {
+		t.Errorf("owner not read %v, want %v", out.OwnerNotRead, want)
+	}
 	signIn, ok := got["oauth:"+entratest.DemoChatGPTAppID+":lee@corp.test log_event"]
 	if !ok || signIn.ObservedAt != "2026-01-15T06:30:00Z" || signIn.Person != "lee@corp.test" {
 		t.Fatalf("sign-in %+v", signIn)
