@@ -4,7 +4,7 @@ This page is for the person who installs Trustabl Discover and runs it for a tea
 
 ## Install
 
-The first build is an alpha, `v1.0.0-alpha.1`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [verifying-releases.md](verifying-releases.md) shows, and put `trustabl-discover` on your PATH. Homebrew and Scoop get builds from 1.0.0 on. To build from source instead, you need Go 1.26 or newer, and git.
+The newest build is an alpha, `v1.0.0-alpha.2`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [verifying-releases.md](verifying-releases.md) shows, and put `trustabl-discover` on your PATH. Homebrew and Scoop get builds from 1.0.0 on. To build from source instead, you need Go 1.26 or newer, and git.
 
 ```sh
 git clone https://github.com/trustabl/shadow-ai.git

@@ -16,7 +16,7 @@ These need a repository admin.
 
 ## Cut a release
 
-1. Write the release notes in `docs/release-notes/vX.Y.Z.md` and merge them into `main` with a pull request. See [Release notes](#release-notes).
+1. Write the release notes in `docs/release-notes/vX.Y.Z.md` and merge them into `main` with a pull request. In the same pull request, put the new version where `README.md`, `docs/setup.md` and `llms.txt` name the newest build: every archive holds the README. See [Release notes](#release-notes).
 2. Make sure the commit you want is on `main`, holds those notes, and CI is green.
 3. Tag it `vX.Y.Z` and push the tag.
 
