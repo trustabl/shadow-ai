@@ -471,7 +471,7 @@ function ovReachCard() {
   const un = AGENTS.filter((x) => notChecked(x.a, 'sensitive_reach')).length;
   return ovCardB('Reach', [
     h('div', { class: 'ov-bigrow' }, h('a', { class: 'ov-big', href: '#agents/sensitive' }, String(n)), h('span', { class: 'ov-bigw' }, n === 1 ? 'reaches sensitive data' : 'reach sensitive data')),
-    h('span', null, 'Mail, files, chat messages or MCP servers.' + (un ? ' Not checked for ' + plural(un, 'agent', 'agents') + '.' : '')),
+    h('span', null, 'Mail, files, chat messages, MCP servers or cloud services.' + (un ? ' Not checked for ' + plural(un, 'agent', 'agents') + '.' : '')),
   ]);
 }
 
@@ -632,10 +632,16 @@ function ovTouches(x) {
   const head = [];
   if (mcp.length) head.push(plural(mcp.length, 'MCP server', 'MCP servers'));
   if (tools.length) head.push(plural(tools.length, 'tool', 'tools'));
+  const clouds = by('cloud_resource');
+  const hosts = by('host');
+  const creds = by('credential');
+  if (clouds.length) head.push(plural(clouds.length, 'cloud resource', 'cloud resources'));
+  if (hosts.length) head.push(plural(hosts.length, 'host', 'hosts'));
+  if (creds.length) head.push(plural(creds.length, 'credential', 'credentials'));
   if (scopes.length) head.push(plural(scopes.length, 'permission', 'permissions'));
   const parts = a.parts || [];
   const bits = [];
-  const names = mcp.concat(tools);
+  const names = mcp.concat(tools, clouds, hosts, creds);
   if (names.length) bits.push(ovNoDot(list(names.slice(0, 4)) + (names.length > 4 ? ' and ' + (names.length - 4) + ' more' : '')) + '.');
   const kinds = [['plugin', 'plugin', 'plugins'], ['skill', 'skill', 'skills'], ['subagent', 'subagent', 'subagents'], ['hook', 'hook', 'hooks']];
   const have = kinds.map((k) => {

@@ -38,8 +38,9 @@ import (
 // The run judges what this build can judge. Privileged access and risks come
 // from the code scan and the Analyzer, for agents in code, and controls from
 // this machine's managed settings, for the coding agents on it. Every other
-// column is "not checked", and the score says so. Touches and reach are never
-// judged here.
+// column is "not checked", and the score says so. Touches and reach come from
+// the machine's MCP configs, the code scan, OAuth grants and the records of the
+// builder platforms.
 
 // runCollector is the collector name a full run reports under.
 const runCollector = "discover"

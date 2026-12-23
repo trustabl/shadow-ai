@@ -27,12 +27,15 @@ import (
 //   - the code scan and the Analyzer give agents in code their touches, reach,
 //     privileged access and risks;
 //   - OAuth grants give the agents they are tied to their touches, reach and
-//     privileged access (write or admin scopes).
+//     privileged access (write or admin scopes);
+//   - the records of n8n, Agentforce, Copilot Studio and AgentCore gateways give
+//     the agents built there their touches and reach, from the tools and
+//     connections the platform lists.
 //
-// The enforcement point of each agent comes from the detection data. Vault
-// items, cloud resources, known vulnerabilities and departed owners have no
-// source in this build: what they would fill stays "not checked", and the
-// score says so.
+// What a grant or a platform record lists counts even when its source was read
+// in part. The enforcement point of each agent comes from the detection data.
+// Vault items, known vulnerabilities and departed owners have no source in this
+// build: what they would fill stays "not checked", and the score says so.
 
 // Source is where one observation came from.
 type Source struct {
@@ -259,10 +262,13 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 	if v, ok := grantView(rec.Members, observations, judgedGrants); ok {
 		views = append(views, v)
 	}
+	views = append(views, platformViews(rec.Members, observations, from, read)...)
 	acc := combine(views)
 	f.Privileged = acc.priv
 	f.SensitiveReach = acc.reach
-	if !acc.judged {
+	// A touch that was found is found, as for reach: only a column with nothing
+	// in it can be not checked.
+	if !acc.judged && len(acc.touches) == 0 {
 		notChecked = append(notChecked, "touches")
 	}
 

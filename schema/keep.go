@@ -2,6 +2,7 @@ package schema
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 )
@@ -79,6 +80,12 @@ func KeepEvidenceValue(kind, field, value string) bool {
 	}
 	_, why := check(raw, time.Time{})
 	return why == ""
+}
+
+// KeepTouch reports whether the schema takes value as a touch of kind, so one odd
+// name is left out and never costs an agent its entry.
+func KeepTouch(kind, value string) bool {
+	return slices.Contains(touchKinds, kind) && checkTouchValue(kind)(value) == ""
 }
 
 // evidenceFieldCheck is the check of a field of a kind of evidence, or nil when

@@ -217,6 +217,9 @@ function adModel(x) {
   m.touches = a.touches || [];
   m.tools = m.touches.filter((t) => t.kind === 'tool').map((t) => t.value);
   m.mcps = m.touches.filter((t) => t.kind === 'mcp_server').map((t) => t.value);
+  m.clouds = m.touches.filter((t) => t.kind === 'cloud_resource').map((t) => t.value);
+  m.hosts = m.touches.filter((t) => t.kind === 'host').map((t) => t.value);
+  m.creds = m.touches.filter((t) => t.kind === 'credential').map((t) => t.value);
   m.scopes = m.touches.filter((t) => t.kind === 'oauth_scope').map((t) => adScope(t.value));
   // The grant rows: every permission of every grant observation.
   m.grantRows = [];
@@ -360,6 +363,9 @@ function adTouchesCard(m) {
   const hints = [];
   if (m.tools.length) { parts.push(plural(m.tools.length, 'tool', 'tools')); hints.push(m.tools); }
   if (m.mcps.length) { parts.push(plural(m.mcps.length, 'MCP server', 'MCP servers')); hints.push(m.mcps); }
+  if (m.clouds.length) { parts.push(plural(m.clouds.length, 'cloud resource', 'cloud resources')); hints.push(m.clouds); }
+  if (m.hosts.length) { parts.push(plural(m.hosts.length, 'host', 'hosts')); hints.push(m.hosts); }
+  if (m.creds.length) { parts.push(plural(m.creds.length, 'credential', 'credentials')); hints.push(m.creds); }
   if (m.scopes.length) {
     const nouns = [];
     m.scopes.forEach((s) => {
@@ -372,10 +378,10 @@ function adTouchesCard(m) {
   }
   if (parts.length) {
     const flat = [].concat.apply([], hints);
-    const hint = m.scopes.length && !m.tools.length && !m.mcps.length ? flat[0] : flat.slice(0, 3).join(', ') + (flat.length > 3 ? ' and ' + (flat.length - 3) + ' more' : '');
+    const hint = m.scopes.length && parts.length === 1 ? flat[0] : flat.slice(0, 3).join(', ') + (flat.length > 3 ? ' and ' + (flat.length - 3) + ' more' : '');
     return [parts.join(', '), hint];
   }
-  if (notChecked(a, 'touches')) return [NOT_CHECKED, 'No source reads what it touches'];
+  if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
 }
 
@@ -496,9 +502,16 @@ function adFactorText(m, f) {
       return 'None found';
     }
     case 'sensitive_reach': {
-      if (notChecked(a, f)) return 'Not checked. No source in this release reads what a ' + kind + ' can reach.';
+      if (notChecked(a, f)) {
+        if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
+        if (a.agent_type === 'builder_agent') return 'Not checked. No source read everything it reaches.';
+        return 'Not checked. No source in this release reads what a ' + kind + ' can reach.';
+      }
       if (pts > 0) {
-        if (m.mcps.length) return plural(m.mcps.length, 'MCP server', 'MCP servers') + ': ' + list(m.mcps);
+        const doors = [];
+        if (m.mcps.length) doors.push(plural(m.mcps.length, 'MCP server', 'MCP servers') + ': ' + list(m.mcps));
+        if (m.clouds.length) doors.push(plural(m.clouds.length, 'cloud resource', 'cloud resources') + ': ' + list(m.clouds));
+        if (doors.length) return doors.join('. ');
         const nouns = [];
         m.scopes.forEach((s) => { if (s.topic && nouns.indexOf(s.topic[3]) < 0) nouns.push(s.topic[3]); });
         const every = m.appPerms.filter((s) => s.topic).map((s) => s.topic[2]);
@@ -564,7 +577,7 @@ function adScoreCard(m) {
 
 function adToolsCard(m) {
   const a = m.a;
-  if (a.agent_type !== 'code_agent' && !m.tools.length) return null;
+  if (a.agent_type !== 'code_agent' && !(m.repo && m.tools.length)) return null;
   const note = [];
   note.push(m.mcps.length ? '' : 'No MCP server and no hosted tool. ');
   note.push('The report keeps tool and server names, never their descriptions.');

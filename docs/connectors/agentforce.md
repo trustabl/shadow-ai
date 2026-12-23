@@ -25,6 +25,8 @@ All calls are reads. The first three use SOQL through the REST API. The rest use
 
 What it keeps per agent: the agent's name, its action names, and its connectors (`named-credential:<name>`, `external-service:<name>`, `mcp:<target>`) and `data-library`. The name of a data library is never kept. It does not read topic text, instructions, prompts, flows or Apex code.
 
+The run counts actions, MCP servers and named credentials as what the agent touches. An MCP server counts as sensitive reach, a named credential does not. An external service and a data library are listed on the agent's page but are not touches. An agent with actions and no MCP server keeps its reach "not checked", because what a flow or Apex action calls is not read. See [what the score reads](../run.md#agents-on-builder-platforms).
+
 ## Set it up
 
 You need a Salesforce org with Agentforce. The API version must be written like `v65.0` and be v65.0 or later, the first version in which an action names its agent. The default is `v65.0`.

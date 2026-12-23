@@ -321,7 +321,8 @@ function actionOf(a) {
 }
 
 // sensitive is true when the score found the agent reaching sensitive data
-// (mail, files, chat messages or MCP servers): its sensitive_reach factor.
+// (mail, files, chat messages, MCP servers or cloud services): its
+// sensitive_reach factor.
 function sensitive(a) {
   return factorPoints(a, 'sensitive_reach') > 0;
 }
