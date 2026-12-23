@@ -78,6 +78,7 @@ func (r *Repo) Command(ctx context.Context, args ...string) *exec.Cmd {
 		"GIT_OBJECT_DIRECTORY="+r.objects,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
+		"GIT_ALLOC_LIMIT=256m", // the most memory for one thing, such as an endless commit
 		"GIT_LITERAL_PATHSPECS=1",
 		"LC_ALL=C",
 	)

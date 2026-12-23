@@ -141,8 +141,17 @@ func TestRepo_AnswersAsGit(t *testing.T) {
 			return dir + "/b"
 		},
 		"objects of another repo": func(t *testing.T, dir string) string {
-			git(t, dir, "clone", "-q", "--shared", made, "b")
-			return dir + "/b"
+			copied(t, dir+"/a")
+			writeFiles(t, dir, map[string]string{"b/x": ""})
+			git(t, dir+"/b", "clone", "-q", "--shared", "../a", "c")
+			return dir + "/b/c"
+		},
+		"objects of a third repo": func(t *testing.T, dir string) string {
+			copied(t, dir+"/a")
+			git(t, dir, "clone", "-q", "--shared", "a", "b")
+			writeFiles(t, dir, map[string]string{"b/.git/objects/info/alternates": "../../../a/.git/objects\n"})
+			git(t, dir, "clone", "-q", "--shared", "b", "c")
+			return dir + "/c"
 		},
 		"a second work tree": func(t *testing.T, dir string) string {
 			copied(t, dir+"/a")
@@ -359,6 +368,24 @@ func TestOpen_OddRefs(t *testing.T) {
 		if out, err := repo.Command(context.Background(), "rev-parse", "--verify", name).Output(); strings.TrimSpace(string(out)) != want {
 			t.Errorf("%s: got %q and %v, want %q", name, out, err, want)
 		}
+	}
+}
+
+// TestRepo_Memory stops a git that would fill the memory.
+func TestRepo_Memory(t *testing.T) {
+	bin, dir := gitBin(t), t.TempDir()
+	newRepo(t, dir)
+	writeFiles(t, dir, map[string]string{".git/objects/info/alternates": ""})
+	if err := os.Truncate(filepath.Join(dir, ".git/objects/info/alternates"), 300<<20); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := Open(context.Background(), bin, dir)
+	if err == nil { // on Windows, git gets nothing to do
+		defer repo.Close()
+		err = repo.Command(context.Background(), "log").Run()
+	}
+	if err == nil {
+		t.Error("git read it all")
 	}
 }
 
