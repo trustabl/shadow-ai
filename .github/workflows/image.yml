@@ -62,11 +62,12 @@ jobs:
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
               --source-ref "refs/tags/$TAG"
           done
-      # Emulation, to build and test the ARM image on an Intel machine.
+      # Emulation, to build and test the ARM image on an Intel machine. The
+      # package has another name from Ubuntu 26.04 on.
       - name: Install QEMU
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-user-static
+          sudo apt-get install -y -q qemu-user-static || sudo apt-get install -y -q qemu-user-binfmt
       - name: Make a builder that can export for more than one platform
         run: docker buildx create --use
       - name: Sign in to the registry
