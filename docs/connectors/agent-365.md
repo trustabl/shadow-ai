@@ -11,7 +11,7 @@ One of those people is shown as the agent's owner, as "from the agent registry" 
 - An owner in Microsoft Entra comes first. With several owners, it is the first address in alphabetical order.
 - A sponsor is used only when no owner was read, by the same order.
 - Another source can come before both, such as a person's own consent to the same app in Entra.
-- With nobody named, the agent has no owner only when this source was read in full. Otherwise its owner is not checked.
+- With nobody named, an agent only this source saw has no owner when the source was read in full, and its owner is not checked otherwise.
 
 The agent's observations in `report.json` keep up to 10 of these people, owners before sponsors, with `person_roles` saying which each one is.
 
