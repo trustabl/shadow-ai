@@ -96,6 +96,12 @@ func TestSurvey_AWSCredentials(t *testing.T) {
 			attended: incomplete, unattended: incomplete, named: incomplete},
 		{name: "own key", vars: map[string]string{ecsRegions: "us-east-1", ecsKeyID: exampleKey, ecsSecret: "x"},
 			attended: ready, unattended: ready, named: ready, origin: detect.OriginEnv, from: ecsKeyID + ", " + ecsSecret},
+		{name: "found key and own regions variable", vars: map[string]string{ecsRegions: "us-east-1", "AWS_ACCESS_KEY_ID": exampleKey, "AWS_SECRET_ACCESS_KEY": "x"},
+			attended: ready, unattended: notNamed, named: ready, origin: detect.OriginFound, from: "AWS_ACCESS_KEY_ID"},
+		{name: "found key under its other name", vars: map[string]string{ecsRegions: "us-east-1", "AWS_ACCESS_KEY": exampleKey, "AWS_SECRET_KEY": "x"},
+			attended: ready, unattended: notNamed, named: ready, origin: detect.OriginFound, from: "AWS_ACCESS_KEY"},
+		{name: "found session token alone", vars: map[string]string{ecsRegions: "us-east-1", "AWS_SESSION_TOKEN": "x"},
+			attended: incomplete, unattended: incomplete, named: incomplete},
 		{name: "found key", vars: map[string]string{"AWS_REGION": "us-east-1", "AWS_ACCESS_KEY_ID": exampleKey, "AWS_SECRET_ACCESS_KEY": "x"},
 			attended: ready, unattended: notNamed, named: ready, origin: detect.OriginFound, from: "AWS_ACCESS_KEY_ID"},
 		{name: "keychain item with a key", item: &detect.Item{Form: "access_key", Settings: map[string]string{"regions": "us-east-1"},
@@ -193,6 +199,47 @@ func TestAmbient_OnlyTheAWSSources(t *testing.T) {
 		if got := c.Info().Spec.Ambient; got != want {
 			t.Errorf("%s: Ambient = %q, want %q", c.Info().ID, got, want)
 		}
+	}
+}
+
+// lostKeyring has a keychain that is there and does not give the item.
+type lostKeyring struct {
+	detect.Keyring
+	err error
+}
+
+func (k lostKeyring) Get(string) (detect.Item, error) { return detect.Item{}, k.err }
+
+// A stored item that cannot be read may hold a key, so the chain never stands
+// in for it.
+func TestSurvey_AWSUnreadableItemIsNotPassedOver(t *testing.T) {
+	for _, lost := range []error{detect.ErrItemDamaged, detect.ErrKeychainTimeout, detect.ErrNoKeychain} {
+		o := opts(t, registry(t, ecs.New()), awsMachine(map[string]string{ecsRegions: "us-east-1"}, ""))
+		o.Keyring, o.Yes = lostKeyring{o.Keyring, lost}, true
+		p, err := detect.Survey(context.Background(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := find(t, p, ecs.ID)
+		if s.Status != detect.StatusIncomplete || len(p.Jobs()) != 0 || !strings.Contains(s.Why, "keychain") && !strings.Contains(s.Why, "stored credential") {
+			t.Errorf("%v: %q (%s), %d jobs", lost, s.Status, s.Why, len(p.Jobs()))
+		}
+	}
+}
+
+// A source the person skipped is not asked about again, so it is not told to
+// wait for the question.
+func TestSurvey_AWSSkippedIsNotToldToSayYes(t *testing.T) {
+	o := opts(t, registry(t, ecs.New()), awsMachine(nil, "[default]\nregion = us-east-1\n"))
+	if err := o.Store.MarkSkipped(ecs.ID); err != nil {
+		t.Fatal(err)
+	}
+	p, err := detect.Survey(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := find(t, p, ecs.ID).Why; strings.Contains(why, "say yes") || !strings.Contains(why, ecsRegions+" or name the source with --only") {
+		t.Errorf("why %q", why)
 	}
 }
 

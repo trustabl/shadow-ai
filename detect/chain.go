@@ -260,6 +260,13 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	r.settings = merged
 	switch {
 	case spec.Ambient != "" && (found.Detected || len(own) > 0):
+		// An item that could not be read may hold a key: another identity
+		// never stands in for it.
+		if itemErr != nil && !errors.Is(itemErr, ErrNotStored) {
+			r.status = StatusIncomplete
+			r.why, r.notes = strings.Join(r.notes, "; "), nil
+			return r
+		}
 		return r.resolveAmbient(info, own, merged)
 	case !found.Detected:
 		r.status = StatusNotDetected

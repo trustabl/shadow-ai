@@ -75,8 +75,9 @@ func Probes() []connector.Probe {
 
 // Detect reads local signals only and never calls AWS. It reads no credential
 // file: the files of Probes are the detection layer's. A credential comes only
-// from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN).
-// Half of that key is given as it is, so it is refused as incomplete and the
+// from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN), or
+// the older AWS_ACCESS_KEY and AWS_SECRET_KEY the SDK also reads. A part of a
+// key is given as it is, so it is refused as incomplete and the
 // default chain never passes over it to another identity. A role is only
 // noticed, by the name of the variable that offers it.
 // The profile setting is AWS_PROFILE. The region is AWS_REGION,
@@ -101,19 +102,24 @@ func Detect(env connector.Env) connector.Availability {
 	if profile != "" && profileShape.MatchString(profile) {
 		settings[SettingProfile] = profile
 	}
-	id, secret := get("AWS_ACCESS_KEY_ID"), get("AWS_SECRET_ACCESS_KEY")
-	switch {
-	case id != "" && secret != "":
-		av.Credential = map[string]string{FieldAccessKeyID: id, FieldSecretAccessKey: secret}
-		if token := get("AWS_SESSION_TOKEN"); token != "" {
-			av.Credential[FieldSessionToken] = token
+	// The names the SDK reads, in its order.
+	key := map[string]string{}
+	take := func(field string, names ...string) {
+		for _, name := range names {
+			if v := get(name); v != "" {
+				key[field] = v
+				if av.From == "" {
+					av.From = name
+				}
+				return
+			}
 		}
-		av.From = "AWS_ACCESS_KEY_ID"
-	case id != "":
-		av.Credential, av.From = map[string]string{FieldAccessKeyID: id}, "AWS_ACCESS_KEY_ID"
-	case secret != "":
-		av.Credential, av.From = map[string]string{FieldSecretAccessKey: secret}, "AWS_SECRET_ACCESS_KEY"
-		av.Detected = true
+	}
+	take(FieldAccessKeyID, "AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY")
+	take(FieldSecretAccessKey, "AWS_SECRET_ACCESS_KEY", "AWS_SECRET_KEY")
+	take(FieldSessionToken, "AWS_SESSION_TOKEN")
+	if len(key) > 0 {
+		av.Credential, av.Detected = key, true
 	}
 	region := get("AWS_REGION")
 	if region == "" {

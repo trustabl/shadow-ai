@@ -190,10 +190,15 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 
 // chainFailure is the problem when the default chain gives no credential. The
 // chain may have asked STS for a role's, as for a pod's web identity or a
-// profile that assumes a role, and then what STS did is the problem.
+// profile that assumes a role, and then what STS did is the problem. STS was
+// not asked when the credential to ask it with was not found: the call then
+// failed on another service's call, or on getting its identity.
 func chainFailure(err error) error {
-	var op *smithy.OperationError
-	if errors.As(err, &op) && op.Service() == sts.ServiceID {
+	var last *smithy.OperationError
+	for op := (*smithy.OperationError)(nil); errors.As(err, &op); err = op.Err {
+		last = op
+	}
+	if last != nil && last.Service() == sts.ServiceID && !strings.Contains(err.Error(), "get identity: ") {
 		if stsFailureKind(err) == failRefused {
 			return notAccepted()
 		}

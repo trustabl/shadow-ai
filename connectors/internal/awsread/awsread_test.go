@@ -607,6 +607,14 @@ func webIdentity(t *testing.T, url string) {
 	t.Setenv("AWS_ENDPOINT_URL_STS", url)
 }
 
+// profile writes the default profile of the shared config the SDK reads.
+func profile(t *testing.T, body string) {
+	t.Helper()
+	if err := os.WriteFile(os.Getenv("AWS_CONFIG_FILE"), []byte("[default]\nregion = us-east-1\n"+body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // When the chain finds nothing, the problem says what to set, and holds no
 // key, token, ARN or address.
 func TestCredentials_ProblemsSayWhatToDo(t *testing.T) {
@@ -624,6 +632,23 @@ func TestCredentials_ProblemsSayWhatToDo(t *testing.T) {
 		}},
 		{"a pod role AWS refuses", connector.CodeNotConnected, "did not accept", func(t *testing.T, sts *awsreadtest.STS) {
 			webIdentity(t, sts.URL)
+			sts.Refuse(http.StatusForbidden)
+		}},
+		{"a role on top of an instance role that is not there", connector.CodeNotConnected, "a role", func(t *testing.T, _ *awsreadtest.STS) {
+			profile(t, "role_arn = "+podRole+"\ncredential_source = Ec2InstanceMetadata\n")
+		}},
+		{"a role on top of a task role that is gone", connector.CodeNotConnected, "a role", func(t *testing.T, _ *awsreadtest.STS) {
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", "http://127.0.0.1:1/role-path")
+			profile(t, "role_arn = "+podRole+"\ncredential_source = EcsContainer\n")
+		}},
+		{"a role on top of a sign-in that ended", connector.CodeNotConnected, "sign in", func(t *testing.T, _ *awsreadtest.STS) {
+			profile(t, "role_arn = "+podRole+"\nsource_profile = sso\n\n[profile sso]\nsso_session = acme\nsso_account_id = 111122223333\nsso_role_name = reader\n\n"+
+				"[sso-session acme]\nsso_region = us-east-1\nsso_start_url = https://acme.awsapps.test/start\n")
+		}},
+		{"a profile's role AWS refuses", connector.CodeNotConnected, "did not accept", func(t *testing.T, sts *awsreadtest.STS) {
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", awsreadtest.NewRoleEndpoint(t, envKey, envSecret))
+			t.Setenv("AWS_ENDPOINT_URL_STS", sts.URL)
+			profile(t, "role_arn = "+podRole+"\ncredential_source = EcsContainer\n")
 			sts.Refuse(http.StatusForbidden)
 		}},
 		{"a pod role and no network", connector.CodeUnreachable, "could not be reached", func(t *testing.T, _ *awsreadtest.STS) {

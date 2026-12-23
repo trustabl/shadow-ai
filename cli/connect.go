@@ -213,23 +213,23 @@ func unknownForm(info connector.Info) error {
 }
 
 // formVars names the variables that give what connect would store. A source
-// that can do without a key is set up by its settings.
+// that can do without a key is set up by its settings, and the key's variables
+// are named too: the settings alone would run it as another identity.
 func formVars(info connector.Info, form connector.CredentialForm) string {
-	id := info.ID
-	if info.Spec.Ambient != "" {
-		var need []string
-		for _, f := range info.Spec.Settings {
-			if f.Required {
-				need = append(need, detect.VarName(id, f.Name))
+	names := func(fields []connector.Field, keep func(connector.Field) bool) string {
+		var vars []string
+		for _, f := range fields {
+			if keep(f) {
+				vars = append(vars, detect.VarName(info.ID, f.Name))
 			}
 		}
-		return strings.Join(need, " and ")
+		return strings.Join(vars, " and ")
 	}
-	vars := make([]string, len(form.Fields))
-	for i, f := range form.Fields {
-		vars[i] = detect.VarName(id, f.Name)
+	key := names(form.Fields, func(connector.Field) bool { return true })
+	if info.Spec.Ambient == "" {
+		return key
 	}
-	return strings.Join(vars, " and ")
+	return names(info.Spec.Settings, func(f connector.Field) bool { return f.Required }) + ", and to use a key " + key + ","
 }
 
 func askForm(term detect.Terminal, info connector.Info) (connector.CredentialForm, error) {

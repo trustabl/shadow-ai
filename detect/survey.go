@@ -382,8 +382,12 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		// it waits until they set the source up, name it, or say yes.
 		if src.Status == StatusReady && r.ambient && src.Borrowed() && !named {
 			src.Status, src.Origin, src.From = StatusMissing, "", ""
-			src.Why = "the " + info.Spec.Ambient + " is used once you set " + requiredVars(id, info.Spec) +
-				", name the source with --only, or say yes when a run asks"
+			src.Why = "the " + info.Spec.Ambient + " is used once you set " + requiredVars(id, info.Spec)
+			if o.Store != nil && o.Store.Skipped(id) {
+				src.Why += " or name the source with --only"
+			} else {
+				src.Why += ", name the source with --only, or say yes when a run asks"
+			}
 		}
 		if o.Store != nil {
 			src.Skipped = o.Store.Skipped(id)
