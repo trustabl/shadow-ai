@@ -77,9 +77,12 @@ for _ in 1 2; do
 done
 echo "ok: it writes the report into the mounted repo"
 
-# Step 4: a repo cannot start a program through its own git config. This one
-# lacks an object, and names a remote that would run a command to get it. The
-# scan goes on without the object, and says it read the repo in part.
+# Step 4: a repo cannot make git connect or start a program through its own git
+# config. This one lacks an object, and its config names a list of bundles to
+# download and a remote that is a program. A stand-in for the program git
+# connects with leaves a mark. The repo is writable, or git would stop early:
+# it makes a file there first. The scan goes on without the object, and says it
+# read the repo in part.
 bad=$work/bad
 cp -R "$repo" "$bad"
 tree=$(git -C "$bad" rev-parse 'HEAD^{tree}')
@@ -87,14 +90,26 @@ rm -f "$bad/.git/objects/${tree:0:2}/${tree:2}"
 git -C "$bad" config core.repositoryformatversion 1
 git -C "$bad" config extensions.partialClone other
 git -C "$bad" config remote.other.promisor true
-# Set, or git writes it first, and stops there in a read-only mount.
-git -C "$bad" config remote.other.partialclonefilter blob:none
 git -C "$bad" config remote.other.url 'ext::sh -c touch% /out/started'
 git -C "$bad" config protocol.ext.allow always
-scan 5 "${me[@]}" --network none --tmpfs /state -v "$bad:/repo:ro" -v "$work/out:/out" "$image" --repo /repo --out /out/bad
+git -C "$bad" config fetch.bundleURI http://127.0.0.1:9/list
+printf '#!/bin/sh\n: > /out/connected\n' > "$work/remote-http"
+chmod 755 "$work/remote-http"
+hostile=("${me[@]}" --network none --tmpfs /state -v "$bad:/repo" -v "$work/out:/out"
+  -v "$work/remote-http:/usr/libexec/git-core/git-remote-http:ro")
+# Without the guard git does both, or this step would show nothing.
+"${locked[@]}" "${hostile[@]}" --entrypoint /usr/bin/git "$image" -c safe.directory=/repo -C /repo \
+  log -- agent.py >"$work/log" 2>&1 || true
+for mark in connected started; do
+  [ -e "$work/out/$mark" ] || fail "no \"$mark\" mark without the guard, so this step shows nothing: $(cat "$work/log")"
+  rm "$work/out/$mark"
+done
+scan 5 "${hostile[@]}" "$image" --repo /repo --out /out/bad
 listed "$work/out/bad/report.json"
-[ ! -e "$work/out/started" ] || fail "a repo's git config started a program"
-echo "ok: a repo's git config cannot start a program"
+for mark in connected started; do
+  [ ! -e "$work/out/$mark" ] || fail "a repo's git config made git connect or start a program ($mark)"
+done
+echo "ok: a repo's git config cannot make git connect or start a program"
 
 # Step 5: the rules in the image have expired. With no network the scan goes on
 # with them and says so. With a network it gets the current ones first.
