@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -80,8 +81,13 @@ func TestCommand_RepoOfAnotherUser(t *testing.T) {
 	gitIn(t, bin, repo, "worktree", "add", "-q", work)
 	gitIn(t, bin, parent, "init", "-q", "--bare", "bare")
 	link := filepath.Join(parent, "link")
-	if err := os.Symlink(repo, link); err != nil {
-		link = ""
+	if runtime.GOOS == "windows" { // where only an administrator can make other links
+		err = exec.Command("cmd", "/c", "mklink", "/J", link, repo).Run()
+	} else {
+		err = os.Symlink(repo, link)
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 	sub := filepath.Join(repo, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
@@ -121,9 +127,6 @@ func TestCommand_RepoOfAnotherUser(t *testing.T) {
 		{"a work tree of it", work},
 		{"a bare repo", filepath.Join(parent, "bare")},
 	} {
-		if tc.repo == "" {
-			continue
-		}
 		if err := read(tc.repo); err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 		}

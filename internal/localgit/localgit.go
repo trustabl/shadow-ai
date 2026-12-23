@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -48,10 +49,13 @@ func gitPath(repo string) string {
 	if err != nil {
 		return ""
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = real
+	path := filepath.ToSlash(realPath(abs))
+	if strings.HasPrefix(path, "//") {
+		// An older git for Windows takes a path that starts with a slash for one in
+		// its own folder, unless this is in front.
+		path = "%(prefix)/" + path
 	}
-	return filepath.ToSlash(abs)
+	return path
 }
 
 // env holds only the variables git needs to run and the ones that hold it
