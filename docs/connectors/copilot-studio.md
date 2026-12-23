@@ -1,6 +1,6 @@
 # Microsoft Copilot Studio
 
-Source id `copilot-studio`. Fills: found, identity, access. Mode: snapshot.
+Source id `copilot-studio`. Fills: found, access. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real Microsoft Copilot Studio account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 
@@ -68,6 +68,8 @@ Each run requests tokens from Microsoft Entra ID, then queries the inventory and
 - `dataverse-unreadable`: an environment you listed could not be read this run, for instance because its application user is missing. Its agents are left out of this run.
 - `components-unreadable`: a part of an agent could not be read, so a tool or knowledge source may be missing.
 - `inventory-unread`: the inventory could not be read, and Dataverse was read in its place, so agents Dataverse does not hold are missing.
+
+The connector does not read who owns an agent, so an agent only this source saw lists `owner` under not checked, never as having no owner.
 
 A value the report format refuses is left out, and the report says so (`values-left-out`).
 

@@ -53,7 +53,7 @@ func (*Connector) Info() connector.Info {
 		ID:   Provider,
 		Name: "Microsoft 365",
 		Roles: []connector.Role{
-			connector.RoleFound, connector.RoleIdentity, connector.RoleAccess,
+			connector.RoleFound, connector.RoleAccess,
 		},
 		Category: connector.CategorySaaS,
 		Free:     true,
@@ -157,7 +157,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 
 // observations makes one record per agent app, from everything it was given.
 func (p *pass) observations() []schema.Observation {
-	sink := &idkit.Sink{Provider: Provider, ClientNamespace: "entra", Role: connector.RoleFound, Grants: true, People: true}
+	sink := &idkit.Sink{Provider: Provider, ClientNamespace: "entra", Role: connector.RoleFound, Grants: true}
 	appIDs := make([]string, 0, len(p.scopes))
 	for id := range p.scopes {
 		appIDs = append(appIDs, id)
