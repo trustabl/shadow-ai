@@ -93,7 +93,9 @@ git -C "$bad" config remote.other.promisor true
 git -C "$bad" config remote.other.url 'ext::sh -c touch% /out/started'
 git -C "$bad" config protocol.ext.allow always
 git -C "$bad" config fetch.bundleURI http://127.0.0.1:9/list
-printf '#!/bin/sh\n: > /out/connected\n' > "$work/remote-http"
+# It reads what git sends first, or git can end on a closed pipe before it gets to
+# the program.
+printf '#!/bin/sh\n: > /out/connected\nread -r line\n' > "$work/remote-http"
 chmod 755 "$work/remote-http"
 hostile=("${me[@]}" --network none --tmpfs /state -v "$bad:/repo" -v "$work/out:/out"
   -v "$work/remote-http:/usr/libexec/git-core/git-remote-http:ro")
