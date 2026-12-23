@@ -200,17 +200,7 @@ func grantView(members []int, observations []schema.Observation, judged bool) (v
 			continue
 		}
 		grant = true
-		var own []string
-		switch s := ev["scopes"].(type) {
-		case []string:
-			own = s
-		case []any:
-			for _, x := range s {
-				if str, ok := x.(string); ok {
-					own = append(own, str)
-				}
-			}
-		}
+		own := stringsOf(ev["scopes"])
 		if len(own) == 0 {
 			empty = true
 		}
@@ -249,6 +239,110 @@ func grantView(members []int, observations []schema.Observation, judged bool) (v
 		v.priv = risk.NoneFound
 	}
 	return v, true
+}
+
+// stringsOf reads an evidence list, which is []string as a source writes it
+// and []any once it is read back.
+func stringsOf(v any) []string {
+	switch l := v.(type) {
+	case []string:
+		return l
+	case []any:
+		var out []string
+		for _, x := range l {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// platformSources are the sources whose platform records say what an agent is
+// built to use. Other sources write platform records that list no tools.
+var platformSources = []string{"agentforce", "bedrock-agentcore", "copilot-studio", "n8n"}
+
+// platformViews is one view for each platform record among an agent's
+// observations. An AgentCore runtime gives none: what its code calls is not in
+// the control plane, so only a gateway's record says what it reaches.
+func platformViews(members []int, observations []schema.Observation, from []Source, read map[string][]string) []view {
+	var views []view
+	for _, m := range members {
+		obs, source := observations[m], from[m].ID
+		if obs.Evidence["kind"] != "platform_record" || !slices.Contains(platformSources, source) {
+			continue
+		}
+		if source == "bedrock-agentcore" && !strings.Contains(obs.Fingerprint, ":gateway/") {
+			continue
+		}
+		views = append(views, platformView(source, obs.Evidence, slices.Contains(read[source], schema.RoleAccess)))
+	}
+	return views
+}
+
+// platformView is what one platform record says. What it lists is found, read
+// in full or not. Touches are judged when the source was read in full and the
+// record holds nothing that no touch can name. Reach reads none found only
+// when, on top of that, the record lists nothing but models: a platform names a
+// tool, not everything the tool calls. Privileged access is never judged,
+// since the kind of a credential does not say what it may do.
+func platformView(source string, evidence schema.Evidence, full bool) view {
+	tools, connections := stringsOf(evidence["tools"]), stringsOf(evidence["connectors"])
+	named := len(stringsOf(evidence["knowledge"])) == 0
+	onlyModels := len(tools) == 0
+	var v view
+	add := func(t schema.Touch) {
+		if !schema.KeepTouch(t.Kind, t.Value) {
+			named = false
+			return
+		}
+		v.touches = append(v.touches, t)
+	}
+	for _, name := range tools {
+		add(schema.Touch{Kind: "tool", Value: name})
+	}
+	for _, c := range connections {
+		if strings.HasPrefix(c, "model:") {
+			continue
+		}
+		onlyModels = false
+		t := connectionTouch(source, c)
+		if t.Kind == "mcp_server" || t.Kind == "cloud_resource" {
+			v.reach = risk.Found
+		}
+		add(t)
+	}
+	v.judged = full && named
+	if v.judged && onlyModels {
+		v.reach = risk.NoneFound
+	}
+	return v
+}
+
+// connectionTouch is the touch of one connection of a platform record. Its kind
+// is empty when the entry names no kind of touch: another agent, a registration
+// or only the kind of a target. Its value is empty when the entry has no name.
+//
+// A Copilot Studio connector is a cloud service the agent acts on through a
+// stored connection, so it is a cloud resource. A cloud resource keeps its whole
+// entry, whose prefix says which kind it is.
+func connectionTouch(source, connection string) schema.Touch {
+	if source == "copilot-studio" {
+		return schema.Touch{Kind: "cloud_resource", Value: connection}
+	}
+	prefix, name, _ := strings.Cut(connection, ":")
+	switch prefix {
+	case "mcp":
+		return schema.Touch{Kind: "mcp_server", Value: name}
+	case "http":
+		return schema.Touch{Kind: "host", Value: name}
+	case "credential", "named-credential":
+		return schema.Touch{Kind: "credential", Value: name}
+	case "lambda", "agentcore-runtime", "api-gateway":
+		return schema.Touch{Kind: "cloud_resource", Value: connection}
+	}
+	return schema.Touch{}
 }
 
 // grantSourceRead reports whether a source that lists grants read this

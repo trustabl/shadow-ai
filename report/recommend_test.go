@@ -121,6 +121,8 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}},
 		{ID: "agentforce", Category: connector.CategoryBuilder,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}},
+		{ID: "bedrock-agentcore", Category: connector.CategoryCloud,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}},
 	}
 	cases := []struct {
 		name  string
@@ -146,7 +148,17 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			}},
 		{"builder agent", schema.Agent{
 			ID: "dsc_00000000000000c3", AgentType: "builder_agent", Sources: []string{"agentforce"},
-			NotChecked: []string{"owner", "touches", "risks"}}, nil},
+			NotChecked: []string{"owner", "touches", "risks"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"agentforce"}}}},
+		{"AgentCore gateway", schema.Agent{
+			ID: "dsc_00000000000000c4", AgentType: "mcp_server", Sources: []string{"bedrock-agentcore"},
+			Keys:       []string{"arn:aws:bedrock-agentcore:us-east-1:111122223333:gateway/support-a1b2c3d4e5"},
+			NotChecked: []string{"touches"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"bedrock-agentcore"}}}},
+		{"AgentCore runtime", schema.Agent{
+			ID: "dsc_00000000000000c5", AgentType: "workload", Sources: []string{"bedrock-agentcore"},
+			Keys:       []string{"arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/support-Ab3dE5gH7j"},
+			NotChecked: []string{"touches"}}, nil},
 		{"personal agent", schema.Agent{
 			ID: "dsc_00000000000000d4", AgentType: "personal_agent", Sources: []string{"okta"},
 			NotChecked: []string{"owner", "touches"}},

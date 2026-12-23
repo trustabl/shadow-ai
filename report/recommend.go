@@ -3,6 +3,7 @@ package report
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/schema"
@@ -134,7 +135,8 @@ func fillsAny(info connector.Info, column string, agents []schema.Agent) bool {
 
 // fills reports whether the connector can fill the column for the agent. A
 // code source reads agents in code, the machine scan reads agents on a
-// machine, and any other source reads only the agents it listed itself.
+// machine, and any other source reads only the agents it listed itself: a
+// builder platform their touches, an identity source a personal agent's.
 func fills(info connector.Info, column string, a schema.Agent) bool {
 	switch info.Category {
 	case connector.CategoryCode:
@@ -151,7 +153,22 @@ func fills(info connector.Info, column string, a schema.Agent) bool {
 	if !slices.Contains(a.Sources, info.ID) {
 		return false
 	}
-	return column == "owner" || (column == "touches" && a.AgentType == "personal_agent")
+	if column == "touches" {
+		return a.AgentType == "personal_agent" || builtThere(info, a)
+	}
+	return column == "owner"
+}
+
+// builtThere reports whether the connector's platform lists what the agent is
+// built to use: every agent of a builder platform, and an AgentCore gateway. An
+// AgentCore runtime's tools are in its code, which no platform lists.
+func builtThere(info connector.Info, a schema.Agent) bool {
+	if info.Category == connector.CategoryBuilder {
+		return true
+	}
+	return info.ID == "bedrock-agentcore" && slices.ContainsFunc(a.Keys, func(k string) bool {
+		return strings.Contains(k, ":gateway/")
+	})
 }
 
 // inCode reports whether the agent has a key that names a file in a repo.
