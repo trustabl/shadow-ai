@@ -113,10 +113,10 @@ the third `-3`, and so on, in order of path and start line.
 
 ## Observations and keys
 
-A repo needs a name. It is the name the caller gave, else the `origin`
-remote read with `git config --local --get remote.origin.url`, cleaned. User info
-and an ssh port are dropped, so `https://user:secret@github.com/acme/agents.git`
-and `ssh://git@github.com:22/acme/agents.git` both give
+A repo needs a name. It is the name the caller gave, else the first address of
+the `origin` remote in the repo's own git config, cleaned. User info and an ssh
+port are dropped, so `https://user:secret@github.com/acme/agents.git` and
+`ssh://git@github.com:22/acme/agents.git` both give
 `github.com/acme/agents`. The raw URL is never stored or printed. A repo with
 no usable name gives no rows, only its gaps (`repo_no_remote`). The Analyzer
 still runs on such a repo if the finder saw something, even though the repo
@@ -243,7 +243,7 @@ scan, not a failed read, so a source with only that gap is still `used`.
 | `analyzer_rules_skipped` | It skipped the rules it cannot read, because it is older than its rule pack, so finding counts may be low. Update the Analyzer. |
 | `repo_no_remote` | No usable remote origin, or not a git work tree. |
 | `git_not_installed` | git was not found. |
-| `git_failed` | A git command failed. |
+| `git_failed` | A git command failed, or Discover could not read the repo's git files. On Windows, that includes a repo whose git files name a path on another machine's network share, or one Discover cannot check. |
 | `setup_parts_not_read` | A coding-agent setup was found but its parts were not read. Only Claude Code's parts are read. This gap alone does not make the source `partial`. |
 | `values_left_out` | The schema refused some values, and they were left out. |
 | `skipped_cap` | A limit was hit, such as the finder's depth, entry or file size limit, the link keys, or 1000 observations. |

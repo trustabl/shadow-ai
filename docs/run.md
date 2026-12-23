@@ -114,7 +114,7 @@ trustabl-discover --fail-on high --base origin/main --no-endpoint
 - **A base that cannot be scanned in full.** If the Analyzer ran on the work tree but could not run on the base, every agent in that repo counts, and the run says so on stderr. The same holds for a base too large to read: the tool leaves out the folders the code scan never enters (such as `vendor` and `node_modules`) and files over its size limit, and when what remains is still past its caps, every agent in that repo counts.
 - **The score.** For the check, a score leaves out the time an agent has gone without governance. An agent is judged by what it is, not by how long it has been there. So the check's score can be lower than the report's: an agent the report scores 65, with 5 points for its time without governance, shows score 60 on the check's line, and an agent the report puts in a band can miss that band in the check.
 
-`REF` must be a branch, a tag or a commit. A value that looks like an option, holds a space or a control character, or names nothing is refused with exit 2.
+`REF` must be a branch, a tag or a commit. A value that looks like an option, holds a space, a control character or `@{`, or names nothing is refused with exit 2.
 
 ## State
 

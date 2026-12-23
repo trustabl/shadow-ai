@@ -3,12 +3,14 @@ package run
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testGit runs git for test setup with no user or system config.
@@ -225,6 +227,37 @@ func TestReadTree_CapIsASentinel(t *testing.T) {
 	err = readTree(context.Background(), dir, id, t.TempDir(), 10, 1<<20, 1)
 	if !errors.Is(err, errTreeTooLarge) {
 		t.Fatalf("byte cap: %v", err)
+	}
+}
+
+// TestGitOutput_TooLong ends git as soon as it gives too much. The tree here
+// has ten thousand million files.
+func TestGitOutput_TooLong(t *testing.T) {
+	dir := newRepo(t)
+	put(t, dir, "a.py", "1")
+	entry := "100644 blob " + hashOf(t, dir, "a.py")
+	for range 10 {
+		var tree strings.Builder
+		for i := range 10 {
+			fmt.Fprintf(&tree, "%s\t%d\n", entry, i)
+		}
+		cmd := exec.Command("git", "mktree")
+		cmd.Dir, cmd.Stdin = dir, strings.NewReader(tree.String())
+		id, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry = "040000 tree " + strings.TrimSpace(string(id))
+	}
+	commit(t, dir, "one")
+	repo, err := openRepo(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	_, err = gitOutput(context.Background(), repo, time.Minute, 1<<20, "ls-tree", "-r", strings.Fields(entry)[2])
+	if err == nil || !strings.Contains(err.Error(), "more output") {
+		t.Errorf("got %v", err)
 	}
 }
 
