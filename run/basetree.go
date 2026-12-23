@@ -74,17 +74,22 @@ func openRepo(ctx context.Context, dir string, refs ...string) (*localgit.Repo, 
 	return localgit.Open(ctx, bin, dir, refs...)
 }
 
-// capped keeps at most left bytes and reports when it dropped any.
+// capped keeps at most left bytes and reports when it dropped any. It calls stop
+// then, if there is one.
 type capped struct {
 	buf     bytes.Buffer
 	left    int
 	dropped bool
+	stop    func()
 }
 
 func (c *capped) Write(p []byte) (int, error) {
 	n := len(p)
 	if n > c.left {
 		n, c.dropped = c.left, true
+		if c.stop != nil {
+			c.stop()
+		}
 	}
 	c.buf.Write(p[:n])
 	c.left -= n
@@ -97,10 +102,14 @@ func gitOutput(ctx context.Context, repo *localgit.Repo, timeout time.Duration, 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := repo.Command(ctx, args...)
-	out := &capped{left: limit}
+	out := &capped{left: limit, stop: cancel}
 	errBuf := &capped{left: 4 << 10}
 	cmd.Stdout, cmd.Stderr = out, errBuf
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	if out.dropped {
+		return nil, errors.New("git gave more output than this tool reads")
+	}
+	if err != nil {
 		if ctx.Err() != nil {
 			return nil, errors.New("git timed out")
 		}
@@ -109,9 +118,6 @@ func gitOutput(ctx context.Context, repo *localgit.Repo, timeout time.Duration, 
 			return nil, &gitExitError{Code: ee.ExitCode()}
 		}
 		return nil, errors.New("git could not run")
-	}
-	if out.dropped {
-		return nil, errors.New("git gave more output than this tool reads")
 	}
 	return out.buf.Bytes(), nil
 }
@@ -210,9 +216,9 @@ func windowsUnsafe(name string) bool {
 }
 
 // listTree reads the regular files of a commit under the folder repo was opened
-// with, with their sizes. Links and submodules are not listed, nor a path that cannot be
-// written safely, nor a file in a folder the code scan never enters, nor a
-// file larger than maxFile. Only what would be written is counted against
+// with, with their sizes. Links and submodules are not listed, nor a path that
+// cannot be written safely, nor a file in a folder the code scan never enters,
+// nor a file larger than maxFile. Only what would be written is counted against
 // maxFiles and maxTotal; past either, it gives errTreeTooLarge.
 func listTree(ctx context.Context, repo *localgit.Repo, commit string, maxFiles int, maxFile, maxTotal int64) ([]treeFile, error) {
 	args, under := []string{"ls-tree", "-r", "-z", "-l", commit}, ""

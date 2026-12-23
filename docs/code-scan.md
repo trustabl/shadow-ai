@@ -113,10 +113,10 @@ the third `-3`, and so on, in order of path and start line.
 
 ## Observations and keys
 
-A repo needs a name. It is the name the caller gave, else the `origin`
-remote read with `git config --local --get remote.origin.url`, cleaned. User info
-and an ssh port are dropped, so `https://user:secret@github.com/acme/agents.git`
-and `ssh://git@github.com:22/acme/agents.git` both give
+A repo needs a name. It is the name the caller gave, else the first address of
+the `origin` remote in the repo's own git config, cleaned. User info and an ssh
+port are dropped, so `https://user:secret@github.com/acme/agents.git` and
+`ssh://git@github.com:22/acme/agents.git` both give
 `github.com/acme/agents`. The raw URL is never stored or printed. A repo with
 no usable name gives no rows, only its gaps (`repo_no_remote`). The Analyzer
 still runs on such a repo if the finder saw something, even though the repo

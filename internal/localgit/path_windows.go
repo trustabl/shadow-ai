@@ -43,7 +43,10 @@ func follow(base, name string) (string, error) {
 			at = next
 			continue
 		}
-		if links++; links > 40 {
+		// After a link, a path that goes up can start from the link or from where it
+		// leads. So can a relative link behind another one.
+		relative := filepath.VolumeName(to) == ""
+		if links++; links > 40 || relative && links > 1 || slices.Contains(steps, "..") {
 			return "", ErrShare
 		}
 		var more []string
@@ -76,14 +79,11 @@ func start(base, name string) (at string, steps []string, err error) {
 	if !utf8.ValidString(name) { // git and Go make different names of it
 		return "", nil, ErrShare
 	}
-	// Whether x/../y is y can depend on x: on whether it is there, and on where it
-	// leads. So a path can go up only at its start.
-	up := volume == ""
 	for _, step := range strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == '\\' }) {
 		if step == "." {
 			continue
 		}
-		if up = up && step == ".."; !up && odd.MatchString(step) {
+		if step != ".." && odd.MatchString(step) {
 			return "", nil, ErrShare
 		}
 		steps = append(steps, step)
@@ -92,7 +92,8 @@ func start(base, name string) (at string, steps []string, err error) {
 }
 
 // isHere reports whether volume, the start of a path, is a drive or a disk of
-// this machine, or a share on the server that base is on.
+// this machine, or a share on the server that base is on. A drive can stand for a
+// share too, but then the user has set it up.
 func isHere(volume, base string) bool {
 	if len(volume) == 2 || strings.HasPrefix(strings.ToLower(volume), `\\?\volume{`) {
 		return true
@@ -125,12 +126,17 @@ func linkTo(path string, mode fs.FileMode) (string, error) {
 // where git reads, and the list of further folders of objects. Git follows both
 // by itself.
 func checkObjects(dir string) error {
-	dirs, lines := []string{dir}, 0
-	for i := 0; i < len(dirs); i++ {
-		if err := checkLinks(dirs[i]); err != nil {
+	type folder struct {
+		path   string
+		linked bool // the path that git has for it goes through a link
+	}
+	folders, lines := []folder{{path: dir}}, 0
+	for i := 0; i < len(folders); i++ {
+		at := folders[i]
+		if err := checkLinks(at.path); err != nil {
 			return err
 		}
-		list, err := read(dirs[i], "info/alternates", maxPath)
+		list, err := read(at.path, "info/alternates", maxPath)
 		if err != nil && !missing(err) {
 			return err
 		}
@@ -138,50 +144,53 @@ func checkObjects(dir string) error {
 			if line == "" || line[0] == '#' {
 				continue
 			}
-			// In the list of a further folder, a path is seen from the folder as one git
-			// names it, and another git names it in another way.
-			if lines++; lines > 100 || i > 0 && filepath.VolumeName(line) == "" {
+			// Behind a link, it depends on the git where a relative path starts.
+			relative := filepath.VolumeName(line) == ""
+			if lines++; lines > 20 || relative && at.linked {
 				return ErrShare
 			}
-			to, err := follow(dirs[i], line)
+			to, err := follow(at.path, line)
 			if missing(err) {
 				return ErrShare // git may find what is not there for this package
 			}
 			if err != nil {
 				return err
 			}
-			if !slices.Contains(dirs, to) {
-				dirs = append(dirs, to)
+			if relative {
+				line = filepath.Join(at.path, line)
+			}
+			drive := filepath.VolumeName(to) // which can stand for a folder
+			next := folder{to, to != filepath.Clean(line) || !strings.EqualFold(filepath.VolumeName(realPath(to)), drive)}
+			if !slices.Contains(folders, next) {
+				folders = append(folders, next)
 			}
 		}
 	}
 	return nil
 }
 
-// checkLinks follows the links in dir, a folder of objects, where git reads.
+// checkLinks looks for a link in dir, a folder of objects, where git reads. Git
+// makes none there.
 func checkLinks(dir string) error {
-	places := []string{"pack", "info", "info/commit-graphs"}
+	places := []string{"", "pack", "info", "info/commit-graphs"} // each after the one it is in
 	for i := range 256 {
 		places = append(places, fmt.Sprintf("%02x", i))
 	}
 	for _, place := range places {
-		at, err := follow(dir, place)
-		if missing(err) {
+		list, err := os.ReadDir(filepath.Join(dir, place))
+		if missing(err) && place != "" {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		list, err := os.ReadDir(at)
-		if err != nil {
-			return err
-		}
 		for _, e := range list {
-			if e.Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
-				continue
-			}
-			if _, err := follow(at, e.Name()); err != nil && !missing(err) {
+			to, err := linkTo(filepath.Join(dir, place, e.Name()), e.Type())
+			if err != nil {
 				return err
+			}
+			if to != "" {
+				return ErrShare
 			}
 		}
 	}
