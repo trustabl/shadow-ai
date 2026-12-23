@@ -2,12 +2,15 @@ package run
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/connectors/agent365"
+	"github.com/trustabl/shadow-ai/connectors/agent365/agent365test"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio/copilotstudiotest"
 	"github.com/trustabl/shadow-ai/connectors/entra"
@@ -161,4 +164,102 @@ func TestDiscover_EntraOwnerPerApp(t *testing.T) {
 			t.Error("the app is not in the report")
 		}
 	})
+}
+
+// TestDiscover_Agent365Owner: Microsoft names the owners and sponsors of an
+// agent identity. An owner is the agent's owner, a sponsor only when it has no
+// owner, and an agent nobody is named for has no owner only when the source
+// was read in full.
+func TestDiscover_Agent365Owner(t *testing.T) {
+	const (
+		hr       = "HR helper"
+		sales    = "Acme Sales Agent"
+		orphan   = "Invoice reconciler"
+		packages = "/v1.0/copilot/admin/catalog/packages"
+		none     = `{"value":[]}`
+	)
+	people := func(id, role string) string {
+		return "/v1.0/servicePrincipals/" + id + "/microsoft.graph.agentIdentity/" + role
+	}
+	registry := func(person string) *schema.Owner {
+		return &schema.Owner{Person: person, Via: "registry", Strength: "strong"}
+	}
+	for _, tc := range []struct {
+		name    string
+		answers map[string]string // path: what Graph answers instead of the sample
+		status  string
+		owners  map[string]*schema.Owner // nil: nobody is named
+	}{
+		{
+			name:   "read in part",
+			status: connector.StatusPartial,
+			owners: map[string]*schema.Owner{
+				hr: registry("hr.owner@corp.test"), sales: registry("sam@corp.test"), orphan: registry("priya@corp.test"),
+				"Researcher": nil, "Northwind Traders Account Lookup": nil,
+			},
+		},
+		{
+			name: "read in full",
+			// No package, so every agent has an identity.
+			answers: map[string]string{
+				packages: none,
+				people(agent365test.SampleSalesIdentity, "owners"):    none,
+				people(agent365test.SampleSalesIdentity, "sponsors"):  `{"value":[{"@odata.type":"#microsoft.graph.user","mail":"kim@corp.test"}]}`,
+				people(agent365test.SampleOrphanIdentity, "owners"):   none,
+				people(agent365test.SampleOrphanIdentity, "sponsors"): none,
+			},
+			status: connector.StatusUsed,
+			owners: map[string]*schema.Owner{
+				hr: registry("hr.owner@corp.test"), sales: registry("kim@corp.test"), orphan: nil,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			graph := agent365test.Handler(agent365test.Sample())
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if body, ok := tc.answers[r.URL.Path]; ok {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(body))
+					return
+				}
+				graph.ServeHTTP(w, r)
+			}))
+			t.Cleanup(srv.Close)
+			o := options(t)
+			o.Endpoints = map[string]string{"login": srv.URL, "graph": srv.URL}
+			o.Jobs = []connector.Job{{
+				Connector:  agent365.New(),
+				Settings:   map[string]string{"tenant_id": agent365test.SampleTenant, "client_id": agent365test.SampleClientID},
+				Credential: map[string]string{"client_secret": agent365test.SampleClientSecret},
+			}}
+			o.Catalog = catalogOf(agent365.New().Info())
+			r, err := Discover(context.Background(), o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e := entry(t, r.Report, "agent-365"); e.Status != tc.status {
+				t.Fatalf("status = %q, gaps %v, want %s", e.Status, e.Gaps, tc.status)
+			}
+			if len(r.Report.Agents) != len(tc.owners) {
+				t.Errorf("%d agents, want %d", len(r.Report.Agents), len(tc.owners))
+			}
+			full := tc.status == connector.StatusUsed
+			for _, a := range r.Report.Agents {
+				want, ok := tc.owners[a.Name]
+				if !ok {
+					t.Errorf("unexpected agent %q", a.Name)
+					continue
+				}
+				if (a.Owner == nil) != (want == nil) || (want != nil && *a.Owner != *want) {
+					t.Errorf("%s: owner = %+v, want %+v", a.Name, a.Owner, want)
+				}
+				if unowned := want == nil && full; a.Unowned != unowned {
+					t.Errorf("%s: unowned = %v, want %v", a.Name, a.Unowned, unowned)
+				}
+				if notChecked := want == nil && !full; slices.Contains(a.NotChecked, "owner") != notChecked {
+					t.Errorf("%s: not checked = %v, want owner in it: %v", a.Name, a.NotChecked, notChecked)
+				}
+			}
+		})
+	}
 }

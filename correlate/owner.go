@@ -118,9 +118,36 @@ func (c ownerClaim) owner() *schema.Owner {
 	return o
 }
 
-// claimsOf lists what the members of a record say about its owner.
+// roleOf is what an agent observation of a platform says its person is to the
+// agent: "owner", else "sponsor", else "". Only a platform that names people by
+// role has one, so any other source's person is never taken for an owner here.
+func roleOf(obs schema.Observation) string {
+	if obs.Evidence["kind"] != "platform_record" {
+		return ""
+	}
+	has := func(role string) bool {
+		switch roles := obs.Evidence["person_roles"].(type) {
+		case []string:
+			return slices.Contains(roles, role)
+		case []any: // decoded from a report
+			return slices.Contains(roles, any(role))
+		}
+		return false
+	}
+	for _, role := range []string{"owner", "sponsor"} {
+		if has(role) {
+			return role
+		}
+	}
+	return ""
+}
+
+// claimsOf lists what the members of a record say about its owner. The people
+// a platform's registry names count as one source: its sponsors make a claim
+// only when it names no owner.
 func claimsOf(bd *building, inputs []Input, keys []inputKeys, deviceOf []int, devices []device) []ownerClaim {
-	var out []ownerClaim
+	var out, sponsors []ownerClaim
+	hasOwner := false
 	for _, m := range bd.members {
 		in := inputs[m]
 		obs := in.Observation
@@ -148,13 +175,22 @@ func claimsOf(bd *building, inputs []Input, keys []inputKeys, deviceOf []int, de
 			}
 		}
 		if obs.Kind == schema.KindAgent && obs.Person != "" && schema.ValidAddress(obs.Person) {
+			role := roleOf(obs)
 			switch {
+			case role == "owner":
+				hasOwner = true
+				out = append(out, newClaim("registry", obs.Person, ""))
+			case role == "sponsor":
+				sponsors = append(sponsors, newClaim("registry", obs.Person, ""))
 			case hasForm(keys[m].merge, schema.KeyRepo):
 				out = append(out, newClaim("codeowners", obs.Person, ""))
 			case deviceOf[m] >= 0:
 				out = append(out, newClaim("home_account", obs.Person, ""))
 			}
 		}
+	}
+	if !hasOwner {
+		out = append(out, sponsors...)
 	}
 	return out
 }

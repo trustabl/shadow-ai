@@ -20,6 +20,7 @@ const AD_IDE = { vscode: 'VS Code', jetbrains: 'JetBrains', cursor: 'Cursor' };
 const AD_VIA = {
   codeowners: 'CODEOWNERS',
   home_account: 'the home folder',
+  registry: 'the agent registry',
   oauth_consent: 'the person\u2019s own consent',
   delegated_grant: 'the person\u2019s own grant',
 };
