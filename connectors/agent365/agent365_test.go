@@ -107,6 +107,10 @@ func TestInfo_IsValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	info := New().Info()
+	// It reads who owns an agent, not what the agent touches.
+	if !slices.Equal(info.Roles, []connector.Role{connector.RoleFound, connector.RoleIdentity}) {
+		t.Errorf("roles %v", info.Roles)
+	}
 	equal(t, "needs", info.Needs, []string{connector.NeedPlatform("copilot-studio")})
 	if len(info.Gaps) != 0 {
 		t.Errorf("gaps %v", info.Gaps)
