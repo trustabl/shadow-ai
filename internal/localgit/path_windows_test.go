@@ -15,7 +15,7 @@ import (
 func TestStart(t *testing.T) {
 	const drive, share = `C:\repo\.git`, `\\corp.test\team\repo\.git`
 	for _, tc := range []struct{ base, name, want string }{
-		{drive, `../x`, drive}, {drive, `x\y`, drive}, {drive, `.`, drive}, {drive, `x y/.z/a..b`, drive},
+		{drive, `../x`, drive}, {drive, `./../../x`, drive}, {drive, `x\y`, drive}, {drive, `.`, drive}, {drive, `x y/.z/a..b`, drive},
 		{drive, `D:/x`, `D:\`}, {drive, `d:\x`, `d:\`},
 		{drive, `\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\x`, `\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\`},
 		{share, `../x`, share}, {share, `C:/x`, `C:\`},
@@ -26,6 +26,8 @@ func TestStart(t *testing.T) {
 		{drive, `//?/UNC/corp.test/team/x`, ""}, {share, `//?/UNC/corp.test/team/x`, ""}, {share, `//./UNC/corp.test/team/x`, ""},
 		{drive, `/??/UNC/corp.test/team/x`, ""}, {drive, `\\?\GLOBALROOT\Device\Mup\corp.test\team`, ""}, {drive, `\\.\pipe\x`, ""}, {drive, `//?/C:/x`, ""},
 		{drive, `/x`, ""}, {drive, `\x`, ""}, {drive, `C:x`, ""}, {drive, `C:`, ""}, {drive, `///x`, ""}, {drive, `//`, ""},
+		// Where these lead can depend on x.
+		{drive, `x/../y`, ""}, {drive, `../x/..`, ""}, {drive, `C:/x/../y`, ""}, {drive, `C:/../y`, ""},
 		// Windows drops the spaces and dots at the end of a name.
 		{drive, `x `, ""}, {drive, `x /y`, ""}, {drive, `../x...`, ""}, {drive, `... /y`, ""}, {drive, `.. /y`, ""},
 		{drive, `x:y`, ""}, {drive, `x/C:/y`, ""}, {drive, "x\x00y", ""}, {drive, "x\ty", ""}, {drive, `"x"`, ""}, {drive, `x?`, ""}, {drive, "x\xe9", ""},
@@ -55,11 +57,15 @@ func TestOpen_Share(t *testing.T) {
 		"in the .git file":           {files: map[string]string{"r/.git": "gitdir: " + share + "\n"}},
 		"for the main folder":        {files: repo(map[string]string{"r/.git/commondir": share + "\n"})},
 		"for more objects":           {files: repo(map[string]string{"r/.git/objects/info/alternates": "# x\n\n../../../evil\n" + share + "\n"})},
+		"after a name not there":     {files: repo(map[string]string{"r/.git/objects/info/alternates": "gone/../evil\n", "r/.git/objects/evil/info/alternates": share + "\n"})},
+		"in a folder not there":      {files: repo(map[string]string{"r/.git/objects/info/alternates": "../../../gone\n"})},
+		"from a further folder":      {files: repo(map[string]string{"r/.git/objects/info/alternates": "../../../evil\n", "evil/info/alternates": "../r\n"})},
+		"in a long list":             {files: repo(map[string]string{"r/.git/objects/info/alternates": strings.Repeat("../../../evil\n", 101)})},
 		"for more objects, in turn":  {files: repo(map[string]string{"r/.git/objects/info/alternates": "../../../evil\n", "evil/info/alternates": share + "\n"})},
 		"in quotes":                  {files: repo(map[string]string{"r/.git/objects/info/alternates": "\"/" + `\057` + "corp.test/team\"\n"})},
 		"a space after the name":     {files: repo(map[string]string{"r/.git/commondir": "../../evil \n"})},
 		"dots after the name":        {files: repo(map[string]string{"r/.git/objects/info/alternates": "../../../evil...\n"})},
-		"in the folder of a link":    {files: repo(map[string]string{"evil/info/alternates": share + "\n"}), links: map[string]string{"r/.git/objects/link": "evil"}},
+		"in the folder of a link":    {files: repo(map[string]string{"evil/info/alternates": share + "\n"}), links: map[string]string{"r/.git/objects/info": "evil/info"}},
 		"behind a link for objects":  {files: map[string]string{"r/.git/HEAD": strings.Repeat("a", 40), "evil/info/alternates": share + "\n"}, links: map[string]string{"r/.git/objects": "evil"}},
 		"behind a link for the repo": {files: repo(map[string]string{"evil/HEAD": strings.Repeat("a", 40), "evil/commondir": share + "\n", "s/.git": "gitdir: ../link\n"}), links: map[string]string{"link": "evil"}},
 	} {

@@ -1,10 +1,12 @@
 package localgit
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -24,9 +26,6 @@ func follow(base, name string) (string, error) {
 	for links := 0; len(steps) > 0; {
 		step := steps[0]
 		steps = steps[1:]
-		if step == "." {
-			continue
-		}
 		if step == ".." {
 			at = filepath.Dir(at)
 			continue
@@ -74,14 +73,20 @@ func start(base, name string) (at string, steps []string, err error) {
 	default: // elsewhere, or seen from a folder or a drive that base does not tell
 		return "", nil, ErrShare
 	}
-	steps = strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == '\\' })
-	for _, step := range steps {
-		if step != "." && step != ".." && odd.MatchString(step) {
-			return "", nil, ErrShare
-		}
-	}
 	if !utf8.ValidString(name) { // git and Go make different names of it
 		return "", nil, ErrShare
+	}
+	// Whether x/../y is y can depend on x: on whether it is there, and on where it
+	// leads. So a path can go up only at its start.
+	up := volume == ""
+	for _, step := range strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if step == "." {
+			continue
+		}
+		if up = up && step == ".."; !up && odd.MatchString(step) {
+			return "", nil, ErrShare
+		}
+		steps = append(steps, step)
 	}
 	return at, steps, nil
 }
@@ -117,40 +122,15 @@ func linkTo(path string, mode fs.FileMode) (string, error) {
 }
 
 // checkObjects looks for what leads git out of dir, a folder of objects: a link
-// in it, and its list of further folders. Git follows both.
+// where git reads, and the list of further folders of objects. Git follows both
+// by itself.
 func checkObjects(dir string) error {
-	seen := map[string]bool{}
-	var check func(dir string) error
-	check = func(dir string) error {
-		if seen[dir] {
-			return nil
-		}
-		if seen[dir] = true; len(seen) > 100 {
-			return ErrShare
-		}
-		further := func(base, name string) error {
-			to, err := follow(base, name)
-			if missing(err) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			return check(to)
-		}
-		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if to, err := linkTo(path, d.Type()); to == "" {
-				return err
-			}
-			return further(filepath.Dir(path), d.Name())
-		})
-		if err != nil {
+	dirs, lines := []string{dir}, 0
+	for i := 0; i < len(dirs); i++ {
+		if err := checkLinks(dirs[i]); err != nil {
 			return err
 		}
-		list, err := read(dir, "info/alternates")
+		list, err := read(dirs[i], "info/alternates", maxPath)
 		if err != nil && !missing(err) {
 			return err
 		}
@@ -158,13 +138,54 @@ func checkObjects(dir string) error {
 			if line == "" || line[0] == '#' {
 				continue
 			}
-			if err := further(dir, line); err != nil {
+			// In the list of a further folder, a path is seen from the folder as one git
+			// names it, and another git names it in another way.
+			if lines++; lines > 100 || i > 0 && filepath.VolumeName(line) == "" {
+				return ErrShare
+			}
+			to, err := follow(dirs[i], line)
+			if missing(err) {
+				return ErrShare // git may find what is not there for this package
+			}
+			if err != nil {
+				return err
+			}
+			if !slices.Contains(dirs, to) {
+				dirs = append(dirs, to)
+			}
+		}
+	}
+	return nil
+}
+
+// checkLinks follows the links in dir, a folder of objects, where git reads.
+func checkLinks(dir string) error {
+	places := []string{"pack", "info", "info/commit-graphs"}
+	for i := range 256 {
+		places = append(places, fmt.Sprintf("%02x", i))
+	}
+	for _, place := range places {
+		at, err := follow(dir, place)
+		if missing(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		list, err := os.ReadDir(at)
+		if err != nil {
+			return err
+		}
+		for _, e := range list {
+			if e.Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+				continue
+			}
+			if _, err := follow(at, e.Name()); err != nil && !missing(err) {
 				return err
 			}
 		}
-		return nil
 	}
-	return check(dir)
+	return nil
 }
 
 // realPath is the path Windows itself gives the folder dir, without the links,

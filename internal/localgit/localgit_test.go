@@ -279,7 +279,7 @@ func TestOpen_Origin(t *testing.T) {
 		"none":              {"[core]\n\tbare = false\n", ""},
 		"no value":          {"[remote \"origin\"]\n\turl\n", ""},
 		"a secret":          {"[remote \"origin\"]\n\turl = https://dana:s3cret@corp.test/app.git\n", "https://dana:s3cret@corp.test/app.git"},
-		"two":               {"[remote \"origin\"]\n\turl = https://corp.test/s3cret\n\turl = https://corp.test/b\n", "https://corp.test/b"},
+		"two":               {"[remote \"origin\"]\n\turl = https://corp.test/a\n\turl = https://corp.test/s3cret\n", "https://corp.test/a"},
 		"in other letters":  {"[REMOTE \"origin\"]\n\tURL = https://corp.test/a\n", "https://corp.test/a"},
 		"of another remote": {"[remote \"Origin\"]\n\turl = https://corp.test/a\n", ""},
 		"in another file":   {"[include]\n\tpath = more\n\tpath = ../more\n", ""},
@@ -336,6 +336,8 @@ func TestOpen_Refuses(t *testing.T) {
 		"a HEAD that leads to itself":       {map[string]string{".git/HEAD": "ref: refs/heads/a\n", ".git/refs/heads/a": "ref: refs/heads/a\n", ".git/objects/x": ""}, errRef},
 		"another kind of object names":      {map[string]string{".git/HEAD": id, ".git/objects/x": "", ".git/config": "[extensions]\nobjectFormat = md5\n"}, errFormat},
 		"another store of refs":             {map[string]string{".git/HEAD": id, ".git/objects/x": "", ".git/config": "[extensions]\nrefStorage = files:///x\n"}, errFormat},
+		"a longer path than any":            {map[string]string{".git": "gitdir: " + strings.Repeat("a/", maxPath)}, errFile},
+		"a config longer than any":          {map[string]string{".git/HEAD": id, ".git/objects/x": "", ".git/config": strings.Repeat("#", maxText+1)}, errFile},
 		"a table of refs in another folder": {map[string]string{".git/HEAD": id, ".git/objects/x": "", ".git/config": "[extensions]\nrefStorage = reftable\n", ".git/reftable/tables.list": "../x\n"}, errFormat},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -352,19 +354,34 @@ func TestOpen_Refuses(t *testing.T) {
 	}
 }
 
-// TestOpen_BrokenRef passes over a ref that names nothing, as git does.
-func TestOpen_BrokenRef(t *testing.T) {
+// TestRepo_Write writes no more than a repo needs.
+func TestRepo_Write(t *testing.T) {
+	r := &Repo{root: t.TempDir(), left: 10}
+	if err := r.write("a", "12345"); err != nil {
+		t.Error(err)
+	}
+	if err := r.write("a", "123456"); !errors.Is(err, errFile) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// TestOpen_OddRefs passes over a ref that names nothing, as git does, and finds
+// one with a name that no file on Windows can have.
+func TestOpen_OddRefs(t *testing.T) {
 	bin, dir := gitBin(t), t.TempDir()
 	newRepo(t, dir)
 	want := git(t, dir, "rev-parse", "HEAD")
-	writeFiles(t, dir, map[string]string{".git/refs/tags/both": "", ".git/refs/heads/both": want + "\n", ".git/FETCH_HEAD": ""})
-	repo, err := Open(context.Background(), bin, dir, "both", "FETCH_HEAD")
+	writeFiles(t, dir, map[string]string{".git/refs/tags/both": "", ".git/refs/heads/both": want + "\n", ".git/FETCH_HEAD": "",
+		".git/packed-refs": want + " refs/heads/a|b\n" + want + " refs/heads/aux\n"})
+	repo, err := Open(context.Background(), bin, dir, "both", "FETCH_HEAD", "a|b", "aux")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer repo.Close()
-	if out, err := repo.Command(context.Background(), "rev-parse", "both").Output(); strings.TrimSpace(string(out)) != want {
-		t.Errorf("got %q and %v, want %q", out, err, want)
+	for _, name := range []string{"both", "a|b", "aux"} {
+		if out, err := repo.Command(context.Background(), "rev-parse", "--verify", name).Output(); strings.TrimSpace(string(out)) != want {
+			t.Errorf("%s: got %q and %v, want %q", name, out, err, want)
+		}
 	}
 }
 
@@ -483,7 +500,7 @@ func TestFollow(t *testing.T) {
 	link("to-b", "a/b")
 	link("loop", "loop")
 	for name, want := range map[string]string{
-		"a/b": "a/b", "./a/../c": "c", "to-b": "a/b", "to-b/x": "a/b/x", "to-b/../b": "a/b",
+		"a/b": "a/b", "./a/./b/": "a/b", "../" + filepath.Base(root) + "/c": "c", "to-b": "a/b", "to-b/x": "a/b/x",
 		"gone": "", "a/b/x/y": "", "loop": "", "loop/x": "", filepath.ToSlash(root) + "/to-b": "a/b",
 	} {
 		got, err := follow(root, name)

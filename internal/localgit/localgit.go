@@ -30,6 +30,7 @@ type Repo struct {
 	root    string // the folder made here
 	gitDir  string // what git takes for the .git folder, in root
 	objects string // the repo's own folder of objects
+	left    int64  // how much this package may still write in root
 }
 
 // Open gets the repo that the folder dir is in ready for git, the program bin.
@@ -48,7 +49,7 @@ func Open(ctx context.Context, bin, dir string, names ...string) (*Repo, error) 
 	if err != nil {
 		return nil, errors.New("a folder for git could not be made")
 	}
-	r := &Repo{Prefix: src.prefix, bin: bin, root: root, gitDir: root, objects: objects}
+	r := &Repo{Prefix: src.prefix, bin: bin, root: root, gitDir: root, objects: objects, left: maxFile}
 	if err := r.fill(ctx, src, names); err != nil {
 		r.Close()
 		return nil, err
@@ -134,7 +135,7 @@ func (r *Repo) fill(ctx context.Context, src *source, names []string) error {
 		return err
 	}
 	// Where the history of a clone that holds only a part of it ends.
-	if text, err := read(src.common, "shallow"); err == nil {
+	if text, err := read(src.common, "shallow", maxText); err == nil {
 		if err := r.write("shallow", text); err != nil {
 			return err
 		}
@@ -151,7 +152,7 @@ func (r *Repo) fill(ctx context.Context, src *source, names []string) error {
 // text of the repo's config as input, so no setting in it applies to git.
 // Without --no-includes it would open the files that the text includes.
 func (r *Repo) settings(ctx context.Context, src *source) (map[string]string, error) {
-	text, err := read(src.common, "config")
+	text, err := read(src.common, "config", maxText)
 	if missing(err) {
 		return nil, nil
 	}
@@ -171,7 +172,9 @@ func (r *Repo) settings(ctx context.Context, src *source) (map[string]string, er
 	set := map[string]string{}
 	for _, entry := range strings.Split(string(out), "\x00") {
 		key, value, _ := strings.Cut(entry, "\n")
-		set[key] = value // the last one counts
+		if _, ok := set[key]; !ok { // git fetches from the first address
+			set[key] = value
+		}
 	}
 	return set, nil
 }
@@ -224,7 +227,7 @@ func (r *Repo) copyTables(src *source) error {
 }
 
 func (r *Repo) copyTable(from, to string) error {
-	list, err := read(from, "reftable/tables.list")
+	list, err := read(from, "reftable/tables.list", maxPath)
 	if err != nil {
 		return err
 	}
@@ -262,12 +265,15 @@ func (r *Repo) copy(name string, from io.Reader) error {
 	if err != nil {
 		return errMake
 	}
-	_, err = io.Copy(f, from)
+	n, err := io.Copy(f, io.LimitReader(from, r.left))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		return errMake
+	}
+	if r.left -= n; r.left <= 0 {
+		return errFile
 	}
 	return nil
 }
