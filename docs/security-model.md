@@ -34,6 +34,7 @@ Connectors for services make read-only calls only, with the least permissions li
 
 - `push` sends only to the address you give, over https. Plain http goes only to this machine (`localhost`, `127.0.0.1` or `::1`). An address with a user name, a password, a query or a fragment is refused. Redirects are not followed. No message holds the token, a value from the report, or the text of the Console's answer. See [push.md](push.md).
 - Connectors share one HTTP client. It follows no redirects, caps the size of a response, and turns a refusal into an error that holds the status and the provider's error code. The error never holds the body, the URL, or a header other than the scope a refusal names.
+- The [Docker image](docker.md) adds one call. When the Analyzer's rules in it are more than 30 days old, the container gets the current ones from the project's rule releases on GitHub before a run or a `code` command.
 
 ## Reading files it does not trust
 
@@ -51,7 +52,7 @@ Connectors for services make read-only calls only, with the least permissions li
 
 ## Release files
 
-Each release has an archive per platform, an SBOM for each binary, and `checksums.txt`, which lists the SHA-256 of every file. Every file in `checksums.txt` has a GitHub build attestation. There is no release yet.
+Each release has an archive per platform, an SBOM for each binary, and `checksums.txt`, which lists the SHA-256 of every file. Every file in `checksums.txt` has a GitHub build attestation.
 
 - **Identity.** Release binaries are not code signed yet, so there is no Apple Developer ID or Windows signing identity to list. Each file's attestation names the workflow that built it: `trustabl/shadow-ai/.github/workflows/release.yml`, in this repository. Check it with:
 
@@ -60,6 +61,7 @@ Each release has an archive per platform, an SBOM for each binary, and `checksum
     --signer-workflow trustabl/shadow-ai/.github/workflows/release.yml
   ```
 
+- **Docker image.** It is built from a release's attested Linux archives and has an attestation of its own, from `trustabl/shadow-ai/.github/workflows/image.yml`. It does not run as root. See [docker.md](docker.md).
 - **Hashes.** `checksums.txt` on each release lists the SHA-256 of every archive and SBOM. [verifying-releases.md](verifying-releases.md) shows how to check them on Linux, macOS and Windows.
 - **Code signing.** Release binaries are checksummed and attested. When a release is code signed, its notes say so, and this page and [verifying-releases.md](verifying-releases.md) will list the signing identities.
 - **Dependencies.** Each SBOM lists the Go modules built into its binary, and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) lists their licenses. CI and the release workflow run `govulncheck`.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/trustabl/shadow-ai/code"
+	"github.com/trustabl/shadow-ai/internal/localgit"
 )
 
 // ErrBaseMissing is a base REF that names nothing in the clone. The tool never
@@ -72,51 +73,14 @@ type gitExitError struct{ Code int }
 
 func (e *gitExitError) Error() string { return fmt.Sprintf("git exited with status %d", e.Code) }
 
-// gitEnv is the environment of every git call: no user or system config, no
-// prompts, no pager, no fetch from a partial clone, and only the variables
-// git needs to run.
-func gitEnv() []string {
-	var env []string
-	for _, k := range []string{"PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR"} {
-		if v, ok := os.LookupEnv(k); ok {
-			env = append(env, k+"="+v)
-		}
-	}
-	return append(env,
-		"GIT_CONFIG_NOSYSTEM=1",
-		"GIT_CONFIG_GLOBAL="+os.DevNull,
-		"GIT_TERMINAL_PROMPT=0",
-		"GIT_ASKPASS=",
-		"SSH_ASKPASS=",
-		"GIT_PAGER=cat",
-		"PAGER=cat",
-		"GIT_OPTIONAL_LOCKS=0",
-		"GIT_LITERAL_PATHSPECS=1",
-		"GIT_NO_LAZY_FETCH=1",
-		"LC_ALL=C",
-	)
-}
-
 // gitCommand builds a read-only git call in repo. A repo's own config cannot
-// start a program. "-c protocol.allow=never" is the guard that stops any fetch
-// on every git version; GIT_NO_LAZY_FETCH=1 only helps git 2.44 and newer.
+// start a program or a fetch.
 func gitCommand(ctx context.Context, repo string, args ...string) (*exec.Cmd, error) {
 	bin, err := exec.LookPath("git")
 	if err != nil {
 		return nil, errors.New("git is not installed")
 	}
-	full := []string{
-		"-c", "core.fsmonitor=false",
-		"-c", "core.hooksPath=" + os.DevNull,
-		"-c", "log.showSignature=false",
-		"-c", "core.quotePath=false",
-		"-c", "protocol.allow=never",
-		"-C", repo,
-	}
-	cmd := exec.CommandContext(ctx, bin, append(full, args...)...)
-	cmd.Env = gitEnv()
-	cmd.WaitDelay = 2 * time.Second
-	return cmd, nil
+	return localgit.Command(ctx, bin, repo, args...), nil
 }
 
 // capped keeps at most left bytes and reports when it dropped any.

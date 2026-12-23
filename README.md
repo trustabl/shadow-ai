@@ -47,6 +47,15 @@ cd shadow-ai
 go build ./cmd/trustabl-discover
 ```
 
+Or run the Docker image, with nothing to install. In the repo you want to scan:
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1
+```
+
+[docs/docker.md](docs/docker.md) has the command for Windows, and how to connect sources to it.
+
 The examples below run the binary you built, `./trustabl-discover`. A downloaded binary on your PATH runs as `trustabl-discover`.
 
 Do one whole run. It scans this machine and, when you are in a git work tree, that repo, and it writes `report.json`, `report.sarif` and `report.html` into `trustabl-discover-report`:

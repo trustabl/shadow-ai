@@ -51,6 +51,18 @@ A pass means the release workflow in this repository built the file. To also che
 
 Keep the `--signer-workflow` option. Without it, a pass only means that some workflow in this repository built the file.
 
+## Check the Docker image
+
+The image has a build attestation too. The image workflow made it, so the command names that one:
+
+```sh
+gh attestation verify oci://ghcr.io/trustabl/trustabl-discover:<version> \
+  --repo trustabl/shadow-ai \
+  --signer-workflow trustabl/shadow-ai/.github/workflows/image.yml
+```
+
+That workflow takes the Linux archives from the release, checks their checksums and attestations, and puts the program in the image unchanged.
+
 ## SBOM files
 
 Each binary has an SBOM in SPDX JSON format. It lists the Go modules built into that binary. Any SPDX tool can read it.

@@ -218,3 +218,40 @@ jobs:
       # Same call as the release's verify job, extract folder included.
       - name: Verify the snapshot
         run: bash scripts/verify-release.sh dist "$(jq -r .version dist/metadata.json)" "$RUNNER_TEMP/extract"
+
+  # The Docker image, built from the snapshot the way the image workflow builds
+  # a release's, and tested on both platforms. Nothing is pushed.
+  image-dry-run:
+    needs: release-dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      PLATFORM: linux/${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-snapshot
+          path: dist
+      # The package has another name from Ubuntu 26.04 on.
+      - name: Install QEMU
+        if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-user-static || sudo apt-get install -y -q qemu-user-binfmt
+      - name: Make a builder that can export for more than one platform
+        run: docker buildx create --use
+      - name: Build the image
+        run: |
+          bash scripts/build-image.sh dist "$(jq -r .version dist/metadata.json)" "$GITHUB_SHA" \
+            --platform "$PLATFORM" --load --tag trustabl-discover:dry-run
+      - name: Test the image
+        run: |
+          bash scripts/test-image.sh trustabl-discover:dry-run \
+            "$(jq -r .version dist/metadata.json)" "$PLATFORM"

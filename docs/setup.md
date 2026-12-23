@@ -17,6 +17,8 @@ go build ./cmd/trustabl-discover
 
 Each release has an archive for each platform, with SHA-256 checksums, build attestations and an SBOM for each binary. [verifying-releases.md](verifying-releases.md) shows how to check a download. Release binaries are checksummed and attested. They are not code signed yet.
 
+There is a Docker image too, with the Analyzer and its rules in it. It scans repos and connected sources, but not the machine. See [docker.md](docker.md).
+
 ### The Analyzer, for the code scan
 
 The code scan lists the agents in a repo only when the [Trustabl Analyzer](https://github.com/trustabl/agent-reliability-analyzer), the free open-source `trustabl` scanner, is on your PATH. It needs version 0.1.13 or newer. Run `trustabl rules pull` once, and again when its rule cache gets old. Without the Analyzer, repos where something was seen are listed as candidates.
