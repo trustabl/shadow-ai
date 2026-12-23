@@ -65,7 +65,7 @@ Signing for a platform turns on when its settings are present: the five macOS se
 - Check that the `verify` job is green. It runs after the release is published, so a failure means a bad release is already public. Fix the cause, release a new patch version, and then delete the bad release. Never move a published tag.
 - For a full release, run `brew install trustabl/tap/trustabl-discover`.
 - For a full release, run `scoop bucket add trustabl https://github.com/trustabl/scoop-bucket`, then `scoop install trustabl-discover`.
-- Put the new version in the image names in `README.md`, `llms.txt` and `docs/docker.md`.
+- Put the new version in the image names in `README.md`, `llms.txt` and `docs/docker.md`, and in the line of `docs/recipes/README.md` that names the release.
 - After the first full release, add the Homebrew and Scoop commands to the README.
 - Pin the recipes in `docs/recipes` to the release, and open a pull request with the result. On Linux, download `checksums.txt` and the two archives the recipes install, check them, then run the pin script:
 
@@ -106,11 +106,9 @@ A snapshot leaves out the release notes: goreleaser reads them only for a tag.
 
 ## Not yet run for real
 
-The first release, `v1.0.0-alpha.1`, ran the attestation step and the `verify` job. These parts have not run for real yet:
+The alpha releases ran the attestation step, the `verify` job, the `image` job and the release notes from `docs/release-notes`. These parts have not run for real yet:
 
-- Release notes from `docs/release-notes`. The next release is the first to publish its notes this way.
 - Publishing to the tap and the bucket. Prereleases skip both, so the first full release is the first to publish there.
-- The `image` job, as part of a release. The image of `v1.0.0-alpha.1` was published by hand with the same workflow.
 - macOS signing and notarization.
 - Windows signing.
 - The CI and MDM recipes in `docs/recipes`. Each page says whether its recipe has run for real.

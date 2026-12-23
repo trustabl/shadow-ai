@@ -16,7 +16,7 @@ Not yet run means the recipe has not run on that CI system or MDM. Each one is m
 
 ## Which release
 
-The recipes install Trustabl Discover 1.0.0-alpha.1, a prerelease. With each release, the maintainers pin these files to it, so copy them from here.
+The recipes install Trustabl Discover 1.0.0-alpha.2, a prerelease. With each release, the maintainers pin these files to it, so copy them from here.
 
 ## What each recipe does
 

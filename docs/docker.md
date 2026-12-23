@@ -3,7 +3,7 @@
 This page is for people who want to run Trustabl Discover in a container. The image has everything the code scan needs, so there is nothing else to install.
 
 ```text
-ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1
+ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
 ```
 
 It runs on Linux on Intel and ARM (`linux/amd64` and `linux/arm64`), and on Docker Desktop. Name the version you want: there is no `latest` tag before the first full release.
@@ -14,13 +14,13 @@ In the repo, on Linux or macOS:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-docker run --rm -v "${PWD}:/work" ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1
+docker run --rm -v "${PWD}:/work" ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
 ```
 
 The report goes to `trustabl-discover-report` in the repo. `--user` runs the container as you, so that the report is yours and the folder can be written to. What you add after the image name goes to `trustabl-discover`, such as `--fail-on high`. [run.md](run.md) has every flag and the exit codes.
@@ -31,7 +31,7 @@ A container has no OS keychain, so every credential comes from a variable named 
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -e TRUSTABL_GITHUB_TOKEN \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1 --org github:acme
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2 --org github:acme
 ```
 
 Each source's page in [connectors](connectors/README.md) lists its variables and the least permissions it needs. When a variable names a file, such as a kubeconfig, mount the file too and give its path inside the container.
@@ -40,11 +40,11 @@ Each source's page in [connectors](connectors/README.md) lists its variables and
 
 - **No machine scan.** A container cannot see the machine it runs on, so the image adds `--no-endpoint` to the run. To scan a machine, run the program on it.
 - **No stored credentials.** `connect` needs a terminal and a keychain. Use variables.
-- **AWS needs no key after `1.0.0-alpha.1`.** In a later release, the sources `cloud-ecs` and `bedrock-agentcore` can use the role of the task or pod they run in. See below. `1.0.0-alpha.1` needs an access key.
+- **AWS needs no key.** The sources `cloud-ecs` and `bedrock-agentcore` can use the role of the task or pod they run in. See below.
 
 ## Use a task or pod role on AWS
 
-This needs a release after `1.0.0-alpha.1`. With `1.0.0-alpha.1`, set an access key instead: the source's page lists the variables.
+This needs `1.0.0-alpha.2` or newer.
 
 Give the ECS task or EKS pod a role with the permissions on the source's page ([cloud-ecs](connectors/cloud-ecs.md#least-permissions), [bedrock-agentcore](connectors/bedrock-agentcore.md#least-permissions)), and name the regions to read. In an ECS task definition:
 
@@ -54,7 +54,7 @@ Give the ECS task or EKS pod a role with the permissions on the source's page ([
   "containerDefinitions": [
     {
       "name": "trustabl-discover",
-      "image": "ghcr.io/trustabl/trustabl-discover:VERSION",
+      "image": "ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2",
       "command": ["--only", "cloud-ecs"],
       "environment": [{ "name": "TRUSTABL_CLOUD_ECS_REGIONS", "value": "us-east-1" }]
     }
@@ -62,7 +62,7 @@ Give the ECS task or EKS pod a role with the permissions on the source's page ([
 }
 ```
 
-Replace `VERSION` with a [release](https://github.com/trustabl/shadow-ai/releases) after `1.0.0-alpha.1`, without the `v`. These are only the parts that matter for the role. In a pod, set the same variable. The report goes to `/work` in the container, so mount a volume there to keep it. [credentials.md](credentials.md#roles-on-aws) says when a role is used.
+These are only the parts that matter for the role. In a pod, set the same variable. The report goes to `/work` in the container, so mount a volume there to keep it. [credentials.md](credentials.md#roles-on-aws) says when a role is used.
 
 ## Keep ids between runs
 
@@ -70,7 +70,7 @@ A new container starts with no [state](state.md), so ids and first-seen dates st
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -v trustabl-discover-state:/state \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
 ```
 
 ## The detection rules
@@ -86,7 +86,7 @@ The image never needs root: without `--user`, it runs as user 65532. It also run
 ```sh
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /tmp --tmpfs /state --user "$(id -u):$(id -g)" -v "$PWD:/work" \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
 ```
 
 ## What the image holds
