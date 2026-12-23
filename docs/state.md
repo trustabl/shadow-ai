@@ -12,6 +12,8 @@ By default, state lives in a `trustabl-discover` folder in your user config fold
 
 `--state-dir DIR` keeps it in another folder.
 
+On Windows, an app that is installed as a package, such as the Claude desktop app, can get its own private copy of this folder, so runs started from that app keep their own ids and first-seen dates. When the files are split between the two folders, the run stops with exit code 2: pass `--state-dir` with a folder outside AppData, and the same one each time, to share one state.
+
 Run the tool as the same user each time. A run with `sudo` can leave files in your folder that only root can open, so give such runs their own `--state-dir`.
 
 ## What it keeps

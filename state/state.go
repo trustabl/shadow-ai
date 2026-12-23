@@ -13,6 +13,11 @@ import (
 // the folder, so test for it with errors.Is.
 var ErrLocked = errors.New("state: another run is using the state folder")
 
+// ErrPackaged means that Windows gives the app this program runs in its own
+// copy of AppData, and that the state folder cannot be used from there.
+// ResolveDir and Open wrap it with the folder, so test for it with errors.Is.
+var ErrPackaged = errors.New("state: Windows gives this app its own copy of AppData, and the state folder cannot be used from there")
+
 // State is the small state kept between runs. It is safe for use by several
 // goroutines.
 type State struct {
