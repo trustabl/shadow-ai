@@ -1,6 +1,6 @@
 # Microsoft Agent 365
 
-Source id `agent-365`. Fills: found, identity, access. Mode: snapshot.
+Source id `agent-365`. Fills: found, identity. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real Microsoft Agent 365 account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 

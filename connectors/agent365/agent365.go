@@ -150,7 +150,7 @@ func (c *Connector) Info() connector.Info {
 	return connector.Info{
 		ID:       ID,
 		Name:     "Microsoft Agent 365",
-		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess},
+		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity},
 		Category: connector.CategoryIdentity,
 		Mode:     connector.ModeSnapshot,
 		Spec:     spec(),

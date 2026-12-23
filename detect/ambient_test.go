@@ -244,7 +244,7 @@ func TestSurvey_AWSSkippedIsNotToldToSayYes(t *testing.T) {
 }
 
 const (
-	ecsAnnounce = "New: Amazon ECS detected. Connecting it adds agents and access.\n"
+	ecsAnnounce = "New: Amazon ECS detected. Connecting it adds agents.\n"
 	ecsOffer    = "Amazon ECS detected. It needs no key here: it can read with the AWS default credential chain, which uses the role or profile this machine has.\n"
 )
 

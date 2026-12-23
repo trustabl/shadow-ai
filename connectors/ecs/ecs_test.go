@@ -80,6 +80,10 @@ func TestInfo_IsValid(t *testing.T) {
 	if info.ID != ecs.ID || !slices.Equal(info.Gaps, []string{workloads.GapUnsignedAgents}) || !slices.Equal(info.Needs, []string{connector.NeedRepos}) {
 		t.Fatalf("info = %+v", info)
 	}
+	// It reads what runs, not what an agent touches, so it claims found alone.
+	if !slices.Equal(info.Roles, []connector.Role{connector.RoleFound}) {
+		t.Errorf("roles %v", info.Roles)
+	}
 	if field, why := connector.CheckSettings(info.Spec, map[string]string{"regions": "us-east-1,eu-west-1", "registries": "ghcr.io"}, nil); why != "" {
 		t.Fatalf("spec refuses a good input: %s %s", field, why)
 	}
