@@ -6,6 +6,15 @@ Source id `agent-365`. Fills: found, identity. Mode: snapshot.
 
 It lists the agents Microsoft names for your tenant, through Microsoft Graph, from two places: the Agent 365 registry (every agent available in the tenant, whatever built it) and Microsoft Entra Agent ID (every agent with an agent identity). An agent both list is one record. It adds who published each agent, the channels it reaches, its status, and its agent identity. The owners and sponsors of an agent identity are tied to the agent as people (Owner).
 
+One of those people is shown as the agent's owner, as "from the agent registry" and not confirmed:
+
+- An owner in Microsoft Entra comes first. With several owners, it is the first address in alphabetical order.
+- A sponsor is used only when no owner was read, by the same order.
+- Another source can come before both, such as a person's own consent to the same app in Entra.
+- With nobody named, the agent has no owner only when this source was read in full. Otherwise its owner is not checked.
+
+The agent's observations in `report.json` keep up to 10 of these people, owners before sponsors, with `person_roles` saying which each one is.
+
 This connector runs in phase 2. It needs the `copilot-studio` connector to run first in the same run, and it reads the Copilot Studio agent ids that connector found. A registry agent whose bot `copilot-studio` found takes that record. A registry agent built with Copilot Studio that `copilot-studio` did not find waits, while `copilot-studio` read in this run (see What it cannot see). Without `copilot-studio` in the run, such agents keep a record of their own from this connector.
 
 ## What it reads
@@ -66,7 +75,7 @@ Each run requests a token (with a client secret) and then lists and reads, in Mi
 - `package-details-unread`: a package's details failed, so its bot, and with it its Copilot Studio record, is unknown this run.
 - `agent-identities-unread`: Entra Agent ID refused (no `AgentIdentity.Read.All`) or failed this run.
 - `agents-without-identity`: an agent with no Entra agent identity has no owner Graph can name. None is seen at all while the registry is unread.
-- `owners-unread` and `sponsors-unread`: an identity's owners or sponsors could not be read.
+- `owners-unread` and `sponsors-unread`: an identity's owners or sponsors could not be read. A read-only app usually cannot read sponsors, so an agent with only a sponsor then has its owner not checked. When the owners could not be read, a sponsor may be shown in an owner's place.
 - `copilot-studio-agents-pending`: registry agents built with Copilot Studio that the `copilot-studio` connector did not find. They join its records once it does.
 - `copilot-studio-agents-ambiguous`: a registry agent names a bot that `copilot-studio` found in more than one environment, so the join would be a guess. The registry agent keeps its own record.
 - `entries-unreadable`: an entry Graph sent that could not be read at all.
