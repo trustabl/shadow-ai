@@ -30,9 +30,28 @@ A source can also be skipped on purpose. A connector that reads hosts, such as t
 
 Each column of an agent's score is filled by the source that can see it. A column no source in this run could read stays "not checked", and the score reads "at least".
 
-- **Touches and reach.** For a coding agent on the scanned machine, the MCP servers its client declares in its config files and plugins. For an agent in code, the tools and hosted tools the Analyzer found, and its MCP server classes (the Analyzer gives classes, not server names, so a server is named by its class). For a personal agent, every scope of an OAuth grant tied to it. Reach is found when an MCP server or an OAuth grant is found. It reads "none found" only when the source that sees them read the agent in full and found none. Vault items and cloud resources have no source in this build, so they never add reach.
+- **Touches and reach.** For a coding agent on the scanned machine, the MCP servers its client declares in its config files and plugins. For an agent in code, the tools and hosted tools the Analyzer found, and its MCP server classes (the Analyzer gives classes, not server names, so a server is named by its class). For a personal agent, every scope of an OAuth grant tied to it. For an agent on a builder platform, the tools and connections the platform lists (see [below](#agents-on-builder-platforms)). Reach is found when an MCP server, an OAuth grant or a cloud resource is found. It reads "none found" only when the source that sees them read the agent in full and found none. Vault items have no source in this build, so they never add reach.
 - **Privileged access.** In code, a shell or code tool. On a machine, settings that let the client run any shell command without asking, or that turn approvals or the sandbox off, as the client applies them. For a grant, a write or admin scope. A grant reads "none found" only when every scope is a sign-in scope or one that only reads; a scope this build does not know leaves it "not checked". A plain install is not privileged.
-- **Still not checked.** Known vulnerabilities and departed owners have no source in this build, so active risk is checked only from the Analyzer's findings, for agents in code. Builder platforms and cloud workloads give no touches yet.
+- **Still not checked.** Known vulnerabilities and departed owners have no source in this build, so active risk is checked only from the Analyzer's findings, for agents in code. What a builder platform's agent is allowed to do is not checked either. Cloud workloads, and the code an AgentCore runtime runs, give no touches yet.
+
+### Agents on builder platforms
+
+n8n, Agentforce, Copilot Studio and AgentCore gateways list what an agent is built to use. The run turns each entry into a touch, by name only:
+
+| What the platform lists | Touch | Counts as reach |
+|---|---|---|
+| A tool or action | tool | no |
+| An MCP server (`mcp:`) | MCP server | yes |
+| A host an HTTP tool calls (`http:`) | host | no |
+| A credential the platform applies (`credential:`, `named-credential:`) | credential | no |
+| A Lambda function, an AgentCore runtime or an API Gateway API (`lambda:`, `agentcore-runtime:`, `api-gateway:`) | cloud resource | yes |
+| A Copilot Studio connector, such as `shared_office365` | cloud resource | yes |
+
+- **A credential is not reach.** The platform uses it for the agent and lists only its kind or name, and most agents hold one just for their model.
+- **Any Copilot Studio connector counts,** as any MCP server does. Its name does not say how sensitive the service is.
+- **Left out of the touches:** the model (`model:`), knowledge sources, another agent (`n8n-agent:`), an external service known only by its name (`external-service:`), and a target that names only its kind (such as `openapi` or `smithy`). The agent's page still lists them under "What the platform lists".
+- **What was found counts even when the source was read in part.** An agent with nothing found reads "none found" for its touches only when the source was read in full and nothing was left out as above, the model aside. Reach needs more: an agent with a tool, host or credential and no reach found stays "not checked", because a platform names a tool, not everything the tool calls.
+- **A Copilot Studio agent never reads "none found",** because its topics are not read and a topic can call a connector.
 
 The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. An agent with none keeps "Propose isolation". A coding agent on a machine is never sent to isolation: it is controlled where it runs.
 

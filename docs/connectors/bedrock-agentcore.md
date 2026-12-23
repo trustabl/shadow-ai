@@ -17,6 +17,8 @@ Every call is signed with AWS Signature Version 4 and goes to `https://bedrock-a
 - `GET /gateways/{id}/targets/`: lists a gateway's targets.
 - `GET /gateways/{id}/targets/{id}/`: keeps what the target reaches: a host (`mcp:<host>` or `http:<host>`), a Lambda function name, an API Gateway API id, an AgentCore runtime id, or the kind of the target (`openapi`, `smithy` or the target type). Never a path or query.
 
+The run counts a gateway's targets as what it touches. An MCP server, a Lambda function, an API Gateway API and an AgentCore runtime count as sensitive reach, a host does not. A target that names only its kind adds its tool and nothing else. A runtime's touches stay "not checked", because what its code calls is not in the control plane. See [what the score reads](../run.md#agents-on-builder-platforms).
+
 It also calls AWS STS to sign in (see Footprint). It does not read runtime code, environment variables or logs.
 
 ## Set it up

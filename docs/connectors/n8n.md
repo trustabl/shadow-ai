@@ -22,6 +22,8 @@ What it keeps per agent:
 - Knowledge: `vector-store` when a vector store sits behind a tool or is one of a standalone agent's stores. The walk behind a tool goes at most 3 steps.
 - Channels of a standalone agent: `mcp` when it is available in MCP, and the type of each integration that reaches it (for example `slack`).
 
+The run counts tools, MCP servers, hosts and credentials as what the agent touches. An MCP server counts as sensitive reach, a host or a credential does not. The model, knowledge and a called agent are listed on the agent's page but are not touches. See [what the score reads](../run.md#agents-on-builder-platforms).
+
 It never keeps which credential a node uses, only its kind. It never keeps node parameters, pinned data, prompts, an agent's instructions or description, its skills, or its tools' code.
 
 ## Set it up

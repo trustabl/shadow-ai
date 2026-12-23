@@ -161,7 +161,8 @@ func checkAgents(t *testing.T, r *schema.Report) {
 // known for. Claude Code reaches three MCP servers and may run any shell
 // command; Codex has approvals and the sandbox off; the agents only Fleet
 // lists were not read on a machine; a personal agent read by Okta touches its
-// grant scopes.
+// grant scopes. An agent built on n8n, Agentforce, Copilot Studio or an AgentCore
+// gateway touches what its platform lists, and its score counts it.
 func checkScoreFacts(t *testing.T, r *schema.Report) {
 	t.Helper()
 	touches := func(a schema.Agent, kind string) []string {
@@ -235,6 +236,44 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 	}
 	if personal.Action != "move_to_constrain" {
 		t.Errorf("the personal agent's action %q, want move_to_constrain", personal.Action)
+	}
+
+	for _, tc := range []struct {
+		source, name string
+		want         []schema.Touch
+	}{
+		{"n8n", "Customer support agent", []schema.Touch{
+			{Kind: "credential", Value: "openAiApi"}, {Kind: "credential", Value: "slackApi"},
+			{Kind: "host", Value: "api.weather.gov"}, {Kind: "host", Value: "orders.corp.test"},
+			{Kind: "mcp_server", Value: "mcp.tickets.example.com"},
+			{Kind: "tool", Value: "Get weather"}, {Kind: "tool", Value: "Issue refund"}, {Kind: "tool", Value: "Look up order"},
+			{Kind: "tool", Value: "Post to Slack"}, {Kind: "tool", Value: "Ticket tools"}}},
+		{"agentforce", "Customer Service Agent", []schema.Touch{
+			{Kind: "credential", Value: "Shipping_Carrier"}, {Kind: "mcp_server", Value: "zendesk_mcp"},
+			{Kind: "tool", Value: "Answer from knowledge"}, {Kind: "tool", Value: "Create support case"},
+			{Kind: "tool", Value: "Look up order status"}, {Kind: "tool", Value: "Track shipment"}}},
+		{"copilot-studio", "HR helper", []schema.Touch{
+			{Kind: "cloud_resource", Value: "shared_github-mcp"}, {Kind: "cloud_resource", Value: "shared_office365"},
+			{Kind: "tool", Value: "GitHub"}, {Kind: "tool", Value: "Send an email (V2)"}}},
+		{"bedrock-agentcore", "support-gateway", []schema.Touch{
+			{Kind: "cloud_resource", Value: "agentcore-runtime:ticket_mcp-Kx9Lm2Np4q"}, {Kind: "cloud_resource", Value: "lambda:refund-handler"},
+			{Kind: "mcp_server", Value: "mcp.tickets.example.com"}, {Kind: "tool", Value: "orders-api"}, {Kind: "tool", Value: "refunds"},
+			{Kind: "tool", Value: "ticket-runtime"}, {Kind: "tool", Value: "tickets"}}},
+	} {
+		a := agentNamed(t, r, tc.name)
+		if !has(a.Sources, tc.source) || !slices.Equal(a.Touches, tc.want) {
+			t.Errorf("%s from %v touches %+v, want %+v from %s", tc.name, a.Sources, a.Touches, tc.want, tc.source)
+		}
+		if p, _ := points(a, risk.FactorSensitiveReach); p != 20 || has(a.NotChecked, "touches") || has(a.NotChecked, risk.FactorSensitiveReach) {
+			t.Errorf("%s: sensitive_reach scores %d, not_checked %v; want 20 and both checked", tc.name, p, a.NotChecked)
+		}
+	}
+	// The classic chatbot's topics and what a runtime's code calls are not read:
+	// neither reads as none found.
+	for _, name := range []string{"Benefits FAQ (classic)", "support_agent"} {
+		if a := agentNamed(t, r, name); len(a.Touches) != 0 || !has(a.NotChecked, "touches") || !has(a.NotChecked, risk.FactorSensitiveReach) {
+			t.Errorf("%s: touches %+v, not_checked %v; want not checked", name, a.Touches, a.NotChecked)
+		}
 	}
 }
 
