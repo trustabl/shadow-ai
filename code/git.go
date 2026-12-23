@@ -23,8 +23,13 @@ const (
 	gitMaxOutput   = 16 << 20
 )
 
-// gitRunner runs git for read-only questions about a repo.
-type gitRunner struct{ bin string }
+// gitRunner runs git for read-only questions about the repo a folder is in. It
+// gets the repo ready on the first question, and close ends that.
+type gitRunner struct {
+	bin, dir string
+	repo     *localgit.Repo
+	err      error // why the repo cannot be read
+}
 
 // gitExitError is a git call that ended with a status. It carries the code
 // only, never git's output, which can hold a remote address with a secret.
@@ -32,24 +37,38 @@ type gitExitError struct{ Code int }
 
 func (e *gitExitError) Error() string { return fmt.Sprintf("git exited with status %d", e.Code) }
 
-// lookGit finds git on the PATH.
-func lookGit() (gitRunner, bool) {
+// lookGit finds git on the PATH, to ask about the repo that dir is in.
+func lookGit(dir string) (*gitRunner, bool) {
 	bin, err := exec.LookPath("git")
 	if err != nil {
-		return gitRunner{}, false
+		return nil, false
 	}
-	return gitRunner{bin: bin}, true
+	return &gitRunner{bin: bin, dir: dir}, true
 }
 
-// output runs git in repo with args and returns its standard output. A repo's
-// own config cannot start a program, and the error never holds git's output.
-func (g gitRunner) output(ctx context.Context, repo string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, gitCallTimeout)
-	defer cancel()
-	cmd, err := localgit.Command(ctx, g.bin, repo, args...)
+func (g *gitRunner) open(ctx context.Context) (*localgit.Repo, error) {
+	if g.repo == nil && g.err == nil {
+		g.repo, g.err = localgit.Open(ctx, g.bin, g.dir)
+	}
+	return g.repo, g.err
+}
+
+func (g *gitRunner) close() {
+	if g != nil && g.repo != nil {
+		g.repo.Close()
+	}
+}
+
+// output runs git with args and returns its standard output. The error never
+// holds git's output.
+func (g *gitRunner) output(ctx context.Context, args ...string) ([]byte, error) {
+	repo, err := g.open(ctx)
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, gitCallTimeout)
+	defer cancel()
+	cmd := repo.Command(ctx, args...)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &limitedWriter{w: &out, left: gitMaxOutput}
 	cmd.Stderr = &limitedWriter{w: &errBuf, left: 64 << 10}
@@ -105,18 +124,13 @@ func cleanRemote(raw string) (string, bool) {
 
 // remoteRepoName names a repo from its origin remote. The gap is empty when the
 // name was read, GapRepoNoRemote when there is no usable origin and
-// GapGitFailed when git could not answer.
-func remoteRepoName(ctx context.Context, g gitRunner, repo string) (name string, gap string) {
-	// --local fails outside a repo, so a plain folder is a failure, not "no remote".
-	out, err := g.output(ctx, repo, "config", "--local", "--get", "remote.origin.url")
+// GapGitFailed when the repo could not be read.
+func remoteRepoName(ctx context.Context, g *gitRunner) (name string, gap string) {
+	repo, err := g.open(ctx)
 	if err != nil {
-		var ee *gitExitError
-		if errors.As(err, &ee) && ee.Code == 1 {
-			return "", GapRepoNoRemote
-		}
 		return "", GapGitFailed
 	}
-	name, ok := cleanRemote(strings.TrimSpace(string(out)))
+	name, ok := cleanRemote(repo.Origin)
 	if !ok {
 		return "", GapRepoNoRemote
 	}
@@ -127,13 +141,17 @@ func remoteRepoName(ctx context.Context, g gitRunner, repo string) (name string,
 // before now, ties to the smallest address. Bots and no-reply addresses do not
 // count. The error is non-nil only when git failed; an empty address with a nil
 // error means no commit counts.
-func topCommitter(ctx context.Context, g gitRunner, repo, path string, now time.Time) (string, error) {
+func topCommitter(ctx context.Context, g *gitRunner, path string, now time.Time) (string, error) {
 	const layout = "2006-01-02 15:04:05 +0000"
 	now = now.UTC()
-	out, err := g.output(ctx, repo, "log",
+	repo, err := g.open(ctx)
+	if err != nil {
+		return "", err
+	}
+	out, err := g.output(ctx, "log",
 		"--since="+now.Add(-committerWindow).Format(layout),
 		"--until="+now.Format(layout),
-		"--format=%ae", "--", path)
+		"--format=%ae", "--", repo.Path(path))
 	if err != nil {
 		return "", err
 	}

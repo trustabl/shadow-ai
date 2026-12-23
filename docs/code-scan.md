@@ -242,7 +242,7 @@ scan, not a failed read, so a source with only that gap is still `used`.
 | `analyzer_rules_skipped` | It skipped the rules it cannot read, because it is older than its rule pack, so finding counts may be low. Update the Analyzer. |
 | `repo_no_remote` | No usable remote origin, or not a git work tree. |
 | `git_not_installed` | git was not found. |
-| `git_failed` | A git command failed, or git was not started: on Windows, that is when the repo's git files name a path on a network share, or one Discover cannot check. |
+| `git_failed` | A git command failed, or Discover could not read the repo's git files. On Windows, that includes a repo whose git files name a path on another machine's network share, or one Discover cannot check. |
 | `setup_parts_not_read` | A coding-agent setup was found but its parts were not read. Only Claude Code's parts are read. This gap alone does not make the source `partial`. |
 | `values_left_out` | The schema refused some values, and they were left out. |
 | `skipped_cap` | A limit was hit, such as the finder's depth, entry or file size limit, the link keys, or 1000 observations. |

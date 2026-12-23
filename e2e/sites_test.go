@@ -36,8 +36,8 @@ var dialSites = map[string]string{
 		"is outside the guard; the e2e runs start this test binary as the Analyzer",
 	"code/analyzer.go analyzer.scan os/exec.CommandContext": "starts the Analyzer with --no-rules-update. A " +
 		"program is outside the guard; the e2e runs start this test binary as the Analyzer",
-	"internal/localgit/localgit.go Command os/exec.CommandContext": "starts git on a local repo and allows " +
-		"it no protocol, so git reaches no remote and starts no program a repo names",
+	"internal/localgit/localgit.go Repo.Command os/exec.CommandContext": "starts git on the objects of a local " +
+		"repo and never on its settings, so git knows no remote and starts no program a repo names",
 	"detect/run.go runProgram os/exec.CommandContext": "starts a program detection asks about. A program is " +
 		"outside the guard; the e2e runs give detection a stand-in machine that answers for its programs",
 	"repos/git.go gitCloner.checkVersion os/exec.CommandContext": "starts git to ask its version",

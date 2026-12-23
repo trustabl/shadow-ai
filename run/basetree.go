@@ -52,15 +52,6 @@ func inSkippedDir(p string) bool {
 	return false
 }
 
-// gitFailure turns a git exit status into a message a person can act on.
-func gitFailure(err error) error {
-	var ee *gitExitError
-	if errors.As(err, &ee) && ee.Code == 128 {
-		return errors.New("git could not read this repo (it is not a git repo, or another user owns it; the tool ignores your git config, so safe.directory does not apply)")
-	}
-	return err
-}
-
 const (
 	gitQuickTimeout = 30 * time.Second
 	gitTreeTimeout  = 10 * time.Minute
@@ -73,14 +64,14 @@ type gitExitError struct{ Code int }
 
 func (e *gitExitError) Error() string { return fmt.Sprintf("git exited with status %d", e.Code) }
 
-// gitCommand builds a read-only git call in repo. A repo's own config cannot
-// start a program or a fetch.
-func gitCommand(ctx context.Context, repo string, args ...string) (*exec.Cmd, error) {
+// openRepo gets the repo that the folder dir is in ready for git calls that name
+// refs besides HEAD. The caller closes it.
+func openRepo(ctx context.Context, dir string, refs ...string) (*localgit.Repo, error) {
 	bin, err := exec.LookPath("git")
 	if err != nil {
 		return nil, errors.New("git is not installed")
 	}
-	return localgit.Command(ctx, bin, repo, args...)
+	return localgit.Open(ctx, bin, dir, refs...)
 }
 
 // capped keeps at most left bytes and reports when it dropped any.
@@ -102,13 +93,10 @@ func (c *capped) Write(p []byte) (int, error) {
 
 // gitOutput runs git and returns its standard output. The error never holds
 // git's output.
-func gitOutput(ctx context.Context, repo string, timeout time.Duration, limit int, args ...string) ([]byte, error) {
+func gitOutput(ctx context.Context, repo *localgit.Repo, timeout time.Duration, limit int, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd, err := gitCommand(ctx, repo, args...)
-	if err != nil {
-		return nil, err
-	}
+	cmd := repo.Command(ctx, args...)
 	out := &capped{left: limit}
 	errBuf := &capped{left: 4 << 10}
 	cmd.Stdout, cmd.Stderr = out, errBuf
@@ -128,22 +116,30 @@ func gitOutput(ctx context.Context, repo string, timeout time.Duration, limit in
 	return out.buf.Bytes(), nil
 }
 
-// ResolveBase turns a REF into the commit it names in repo. A REF that is
-// empty, starts with a dash or holds a space or control character is refused
-// before git runs, so it can never be read as an option. A REF that names
-// nothing gives ErrBaseMissing.
-func ResolveBase(ctx context.Context, repo, ref string) (string, error) {
+// ResolveBase turns a REF into the commit it names in the repo that the folder
+// dir is in. A REF that is empty, starts with a dash or holds a space or control
+// character is refused before git runs, so it can never be read as an option. So
+// is one with @{, which stands for a setting or a log of the repo that git does
+// not get to see. A REF that names nothing gives ErrBaseMissing.
+func ResolveBase(ctx context.Context, dir, ref string) (string, error) {
 	switch {
 	case ref == "":
 		return "", errors.New("the base REF is empty")
 	case strings.HasPrefix(ref, "-"):
 		return "", errors.New("the base REF must not start with a dash")
+	case strings.Contains(ref, "@{"):
+		return "", errors.New("the base REF must be a branch, a tag or a commit, without @{...}")
 	}
 	for _, r := range ref {
 		if r <= ' ' || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
 			return "", errors.New("the base REF must not hold a space or control character")
 		}
 	}
+	repo, err := openRepo(ctx, dir, ref)
+	if err != nil {
+		return "", fmt.Errorf("the base REF could not be read: %w", err)
+	}
+	defer repo.Close()
 	out, err := gitOutput(ctx, repo, gitQuickTimeout, 4<<10,
 		"rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 	if err != nil {
@@ -151,7 +147,7 @@ func ResolveBase(ctx context.Context, repo, ref string) (string, error) {
 		if errors.As(err, &ee) && ee.Code == 1 {
 			return "", ErrBaseMissing
 		}
-		return "", fmt.Errorf("the base REF could not be read: %w", gitFailure(err))
+		return "", fmt.Errorf("the base REF could not be read: %w", err)
 	}
 	id := strings.TrimSpace(string(out))
 	if !isHex(id) || (len(id) != 40 && len(id) != 64) {
@@ -213,16 +209,20 @@ func windowsUnsafe(name string) bool {
 	}
 }
 
-// listTree reads the regular files of a commit under repo's folder, with
-// their sizes. Links and submodules are not listed, nor a path that cannot be
+// listTree reads the regular files of a commit under the folder repo was opened
+// with, with their sizes. Links and submodules are not listed, nor a path that cannot be
 // written safely, nor a file in a folder the code scan never enters, nor a
 // file larger than maxFile. Only what would be written is counted against
 // maxFiles and maxTotal; past either, it gives errTreeTooLarge.
-func listTree(ctx context.Context, repo, commit string, maxFiles int, maxFile, maxTotal int64) ([]treeFile, error) {
-	out, err := gitOutput(ctx, repo, gitTreeTimeout, gitListMax,
-		"ls-tree", "-r", "-z", "-l", commit)
+func listTree(ctx context.Context, repo *localgit.Repo, commit string, maxFiles int, maxFile, maxTotal int64) ([]treeFile, error) {
+	args, under := []string{"ls-tree", "-r", "-z", "-l", commit}, ""
+	if repo.Prefix != "" {
+		under = repo.Prefix + "/"
+		args = append(args, "--", under)
+	}
+	out, err := gitOutput(ctx, repo, gitTreeTimeout, gitListMax, args...)
 	if err != nil {
-		return nil, fmt.Errorf("the base tree could not be listed: %w", gitFailure(err))
+		return nil, fmt.Errorf("the base tree could not be listed: %w", err)
 	}
 	var files []treeFile
 	var total int64
@@ -230,8 +230,9 @@ func listTree(ctx context.Context, repo, commit string, maxFiles int, maxFile, m
 		if len(rec) == 0 {
 			continue
 		}
-		meta, path, ok := bytes.Cut(rec, []byte{'\t'})
-		if !ok {
+		meta, full, ok := bytes.Cut(rec, []byte{'\t'})
+		path, inside := bytes.CutPrefix(full, []byte(under))
+		if !ok || !inside {
 			return nil, errors.New("the base tree listing is not in the form this tool reads")
 		}
 		fields := strings.Fields(string(meta))
@@ -262,22 +263,28 @@ func listTree(ctx context.Context, repo, commit string, maxFiles int, maxFile, m
 }
 
 // ReadTree writes the regular files of commit into dst, which must exist and
-// be empty. When repo is a folder inside a work tree, only that folder's files
-// are written, with paths relative to it, as the scan of head sees them. It reads the object database only: the work tree and the index of
-// repo are not touched. Links, submodules and paths that could leave dst are
+// be empty. When dir is a folder inside a work tree, only that folder's files
+// are written, with paths relative to it, as the scan of head sees them. It
+// reads the object database only: the work tree and the index of the repo
+// are not touched. Links, submodules and paths that could leave dst are
 // not written, nor files in folders the code scan never enters, nor files over
 // its size limit. It gives errTreeTooLarge past the finder's file or byte caps. The caller
 // makes dst and removes it.
-func ReadTree(ctx context.Context, repo, commit, dst string) error {
+func ReadTree(ctx context.Context, dir, commit, dst string) error {
 	limits := code.DefaultLimits()
-	return readTree(ctx, repo, commit, dst, limits.MaxEntries, limits.MaxFileBytes, limits.MaxTotalBytes)
+	return readTree(ctx, dir, commit, dst, limits.MaxEntries, limits.MaxFileBytes, limits.MaxTotalBytes)
 }
 
 // readTree is ReadTree with the caps as arguments, so a test can use small ones.
-func readTree(ctx context.Context, repo, commit, dst string, maxFiles int, maxFile, maxTotal int64) error {
+func readTree(ctx context.Context, dir, commit, dst string, maxFiles int, maxFile, maxTotal int64) error {
 	if !isHex(commit) {
 		return errors.New("the base commit is not an object id")
 	}
+	repo, err := openRepo(ctx, dir)
+	if err != nil {
+		return fmt.Errorf("the base tree could not be listed: %w", err)
+	}
+	defer repo.Close()
 	files, err := listTree(ctx, repo, commit, maxFiles, maxFile, maxTotal)
 	if err != nil {
 		return err
@@ -288,10 +295,7 @@ func readTree(ctx context.Context, repo, commit, dst string, maxFiles int, maxFi
 
 	ctx, cancel := context.WithTimeout(ctx, gitTreeTimeout)
 	defer cancel()
-	cmd, err := gitCommand(ctx, repo, "cat-file", "--batch")
-	if err != nil {
-		return err
-	}
+	cmd := repo.Command(ctx, "cat-file", "--batch")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return errors.New("git could not run")
