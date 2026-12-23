@@ -106,7 +106,7 @@ func (c *Connector) Info() connector.Info {
 	return connector.Info{
 		ID:       ID,
 		Name:     "Microsoft Copilot Studio",
-		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess},
+		Roles:    []connector.Role{connector.RoleFound, connector.RoleAccess},
 		Category: connector.CategoryBuilder,
 		Mode:     connector.ModeSnapshot,
 		Spec: connector.Spec{

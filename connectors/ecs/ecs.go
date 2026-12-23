@@ -69,7 +69,7 @@ func (*Connector) Info() connector.Info {
 	return connector.Info{
 		ID:       ID,
 		Name:     "Amazon ECS",
-		Roles:    []connector.Role{connector.RoleFound, connector.RoleAccess},
+		Roles:    []connector.Role{connector.RoleFound},
 		Category: connector.CategoryCloud,
 		Mode:     connector.ModeSnapshot,
 		Spec: connector.Spec{

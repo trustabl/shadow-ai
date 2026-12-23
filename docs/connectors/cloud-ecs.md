@@ -1,6 +1,6 @@
 # Amazon ECS
 
-Source id `cloud-ecs`. Fills: found, access. Mode: snapshot.
+Source id `cloud-ecs`. Fills: found. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real AWS account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 

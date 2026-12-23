@@ -363,10 +363,7 @@ func TestOwnerLookup_BadPathDoesNotBreakGit(t *testing.T) {
 		{"dana@corp.test", "2026-11-20T00:00:00Z", map[string]string{"a.py": "x = 1\n"}},
 	})
 	g := gaps{}
-	git, ok := lookGit()
-	if !ok {
-		t.Skip("git not installed")
-	}
+	git := gitOrSkip(t, repo)
 	o := newOwnerLookup(context.Background(), Options{Now: scanNow, Limits: DefaultLimits()},
 		RepoInput{Path: repo, Local: true}, repo, &Finding{}, git, true, true, g)
 	for _, bad := range []string{"../a.py", "/etc/passwd", "x/../../a.py", `C:\a.py`} {
@@ -387,10 +384,7 @@ func TestOwnerLookup_CachesByPath(t *testing.T) {
 	repo := gitRepo(t, nil, "", []testCommit{
 		{"dana@corp.test", "2026-11-20T00:00:00Z", map[string]string{"a.py": "x = 1\n"}},
 	})
-	git, ok := lookGit()
-	if !ok {
-		t.Skip("git not installed")
-	}
+	git := gitOrSkip(t, repo)
 	o := newOwnerLookup(context.Background(), Options{Now: scanNow, Limits: DefaultLimits()},
 		RepoInput{Path: repo, Local: true}, repo, &Finding{}, git, true, true, gaps{})
 	for i := 0; i < 10; i++ {
