@@ -40,7 +40,27 @@ Each source's page in [connectors](connectors/README.md) lists its variables and
 
 - **No machine scan.** A container cannot see the machine it runs on, so the image adds `--no-endpoint` to the run. To scan a machine, run the program on it.
 - **No stored credentials.** `connect` needs a terminal and a keychain. Use variables.
-- **AWS needs an access key.** The sources `cloud-ecs` and `bedrock-agentcore` do not use the role of the task or pod they run in yet.
+- **AWS needs no key.** The sources `cloud-ecs` and `bedrock-agentcore` can use the role of the task or pod they run in. See below.
+
+## Use a task or pod role on AWS
+
+Give the ECS task or EKS pod a role with the permissions on the source's page ([cloud-ecs](connectors/cloud-ecs.md#least-permissions), [bedrock-agentcore](connectors/bedrock-agentcore.md#least-permissions)), and name the regions to read. In an ECS task definition:
+
+```json
+{
+  "taskRoleArn": "arn:aws:iam::123456789012:role/trustabl-discover",
+  "containerDefinitions": [
+    {
+      "name": "trustabl-discover",
+      "image": "ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1",
+      "command": ["--only", "cloud-ecs"],
+      "environment": [{ "name": "TRUSTABL_CLOUD_ECS_REGIONS", "value": "us-east-1" }]
+    }
+  ]
+}
+```
+
+These are only the parts that matter for the role. In a pod, set the same variable. The report goes to `/work` in the container, so mount a volume there to keep it. [credentials.md](credentials.md#roles-on-aws) says when a role is used.
 
 ## Keep ids between runs
 
