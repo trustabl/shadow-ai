@@ -56,7 +56,7 @@ func inSkippedDir(p string) bool {
 func gitFailure(err error) error {
 	var ee *gitExitError
 	if errors.As(err, &ee) && ee.Code == 128 {
-		return errors.New("git could not read this repo (it is not a git repo, or another user owns it; the tool ignores your git config, so safe.directory does not apply)")
+		return errors.New("git could not read this repo (it is not a git repo, or another user owns it: then name its top folder and use git 2.38 or newer)")
 	}
 	return err
 }

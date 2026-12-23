@@ -125,6 +125,11 @@ A folder that is not inside a git work tree (no `.git` in it or any parent)
 is a plain folder. Git is not run for it, it gets `repo_no_remote`, and no
 committer is looked up.
 
+A repo that another user owns is read like any other, such as a checkout
+mounted into a container or a WSL folder scanned from Windows. Git refuses
+those by default, so the scan allows the one folder you name. Name the top
+folder of the repo, and use git 2.38 or newer. Else the repo gets `git_failed`.
+
 An agent row has:
 
 - kind `agent`, layer 1, agent type `code_agent`, confidence 100;
@@ -242,7 +247,7 @@ scan, not a failed read, so a source with only that gap is still `used`.
 | `analyzer_rules_skipped` | It skipped the rules it cannot read, because it is older than its rule pack, so finding counts may be low. Update the Analyzer. |
 | `repo_no_remote` | No usable remote origin, or not a git work tree. |
 | `git_not_installed` | git was not found. |
-| `git_failed` | A git command failed. |
+| `git_failed` | A git command failed, for example because another user owns the repo and git is older than 2.38. |
 | `setup_parts_not_read` | A coding-agent setup was found but its parts were not read. Only Claude Code's parts are read. This gap alone does not make the source `partial`. |
 | `values_left_out` | The schema refused some values, and they were left out. |
 | `skipped_cap` | A limit was hit, such as the finder's depth, entry or file size limit, the link keys, or 1000 observations. |

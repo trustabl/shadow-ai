@@ -7,12 +7,18 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
 )
 
 // Command is a git call in repo that only reads. bin is the git program. The
 // call has no user or system config, no hooks, no file system monitor, no
 // prompt and no pager, and it never goes to get an object the repo lacks.
+//
+// So a repo of another user is safe to read, as in a container or a CI job
+// that mounts it, and the call allows it: repo alone, not a repo around it or
+// below it. Git before 2.38 takes that setting only from a file, and still
+// refuses the repo.
 func Command(ctx context.Context, bin, repo string, args ...string) *exec.Cmd {
 	full := []string{
 		"-c", "core.fsmonitor=false",
@@ -20,12 +26,26 @@ func Command(ctx context.Context, bin, repo string, args ...string) *exec.Cmd {
 		"-c", "log.showSignature=false",
 		"-c", "core.quotePath=false",
 		"-c", "fetch.bundleURI=",
+		"-c", "safe.directory=" + gitPath(repo),
 		"-C", repo,
 	}
 	cmd := exec.CommandContext(ctx, bin, append(full, args...)...)
 	cmd.Env = env()
 	cmd.WaitDelay = 2 * time.Second
 	return cmd
+}
+
+// gitPath is the path git knows the folder repo by: a full one, with its links
+// followed and with forward slashes.
+func gitPath(repo string) string {
+	abs, err := filepath.Abs(repo)
+	if err != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	}
+	return filepath.ToSlash(abs)
 }
 
 // env holds only the variables git needs to run and the ones that hold it
