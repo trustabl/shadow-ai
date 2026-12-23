@@ -4,7 +4,7 @@ Source id `slack`. Fills: access. Mode: incremental.
 
 **Untested, use at your own risk.** This connector has never run against a real Slack account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 
-It reads a Slack Enterprise organization for personal agents. It adds to your agents what they touch: the apps your organization approved, and the app installs in the audit log (who installed which app, with which scopes). It never creates a found or identity entry. An approved app is recorded as the organization's own record and claims no grant, because approved is not installed. An install is a grant of the person who made it, unless the app was uninstalled after it, in the entries read in the same run.
+It reads a Slack Enterprise organization for personal agents. It adds to your agents what they touch: the apps your organization approved, and the app installs in the audit log (who installed which app, with which scopes). What it records counts as access only, but a run lists each personal agent it recognises among those apps, even when Slack is the only source: an install with the person who made it, and an approved app as approved for the organization. An approved app is recorded as the organization's own record and claims no grant, because approved is not installed. An install is a grant of the person who made it, unless the app was uninstalled after it, in the entries read in the same run.
 
 ## What it reads
 

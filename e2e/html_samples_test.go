@@ -73,7 +73,15 @@ func TestHTMLSamples(t *testing.T) {
 	keep(discover(t, org{now: now, bundle: b, args: html}), "nothing.html")
 
 	r := full.report
-	r.Agents[0].Name = plantedName
+	// The agent table opens with the highest scores, a page at a time, so the
+	// planted name goes on an agent of the first page.
+	top := 0
+	for i, a := range r.Agents {
+		if a.Score != nil && (r.Agents[top].Score == nil || *a.Score > *r.Agents[top].Score) {
+			top = i
+		}
+	}
+	r.Agents[top].Name = plantedName
 	page, err := report.HTML(r, report.Page{})
 	if err != nil {
 		t.Fatal(err)
