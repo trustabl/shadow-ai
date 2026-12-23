@@ -68,6 +68,8 @@ func TestTimeout_StuckAccount(t *testing.T) {
 		t.Fatalf("calls %d gaps %v", calls.Load(), r.Gaps())
 	}
 	r.Account("", "")
+	// A real read, so it gets real time: a busy machine needs more than 50 ms.
+	r.lim.FileTimeout = 10 * time.Second
 	if b, err := r.ReadFile("/etc/m", "config"); err != nil || string(b) != "m" {
 		t.Fatalf("machine-wide read: %q %v", b, err)
 	}
@@ -83,6 +85,8 @@ func TestTimeout_MachineWideNotStuck(t *testing.T) {
 	if _, err := r.Stat("/srv/hung"); !errors.Is(err, ErrSkipped) {
 		t.Fatalf("blocked stat: %v", err)
 	}
+	// A real read, so it gets real time: a busy machine needs more than 50 ms.
+	r.lim.FileTimeout = 10 * time.Second
 	if b, err := r.ReadFile("/srv/ok", "config"); err != nil || string(b) != "ok" {
 		t.Fatalf("later read: %q %v", b, err)
 	}

@@ -190,7 +190,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		Client: clientOpts, Endpoints: d.endpoints, Hosts: d.hosts,
 		MachineDeadline: d.machineDeadline, MachineClock: d.machineClock,
 		NoAnalyze: f.noAnalyze, AnalyzerPath: d.analyzer,
-		ForGate: f.failOn != "", Repos: local,
+		ForGate: f.failOn != "", Repos: local, Interactive: plan.Interactive,
 	}
 	if !f.noEndpoint && f.src.scanLeftOut(endpointID) == "" {
 		env, err := d.endpoint()

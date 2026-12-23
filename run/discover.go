@@ -50,6 +50,7 @@ type Options struct {
 	Log             *slog.Logger
 	Lap             func(step string)
 	ForGate         bool // score every agent for the pull request gate
+	Interactive     bool // a person could be asked for what the run needs
 }
 
 // Result is what one run found. Nothing is written or pushed.
@@ -309,7 +310,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		Bundle: o.Bundle, State: st, Catalog: o.Catalog,
 		Observations: observations, From: from, Sources: sources,
 		NotCovered: notCovered, Setups: setups, Machine: machine, InCode: agentsInCode,
-		ForGate: o.ForGate,
+		ForGate: o.ForGate, Interactive: o.Interactive,
 	}, o.Lap)
 	if err != nil {
 		return nil, err
