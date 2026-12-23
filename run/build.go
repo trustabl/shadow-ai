@@ -57,6 +57,7 @@ type Gathered struct {
 	Machine                       *endpoint.Result      // nil when no machine was scanned
 	InCode                        map[string]code.Agent // agents in code by fingerprint
 	ForGate                       bool                  // also score every agent for the pull request gate
+	Interactive                   bool                  // a person could be asked
 }
 
 // Built is a finished run.
@@ -142,7 +143,7 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 		ReportedAt:    stamp,
 		Observations:  g.Observations,
 		Tool:          &schema.Tool{Name: code.ToolName, Version: g.ToolVersion, Signatures: g.Bundle.Version},
-		Run:           &schema.Run{ID: g.RunID, Part: 1, Parts: 1},
+		Run:           &schema.Run{ID: g.RunID, Part: 1, Parts: 1, Interactive: g.Interactive},
 		Sources:       sources,
 		Agents:        agents,
 		Setups:        g.Setups,

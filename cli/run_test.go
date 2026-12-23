@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -32,6 +33,9 @@ type jsonReport struct {
 		Collector string `json:"collector"`
 		Kind      string `json:"kind"`
 	} `json:"observations"`
+	Run struct {
+		Interactive bool `json:"interactive"`
+	} `json:"run"`
 }
 
 func readJSONReport(t *testing.T, dir string) jsonReport {
@@ -280,6 +284,40 @@ func TestDiscover_NoCIDetectedLineOutsideCI(t *testing.T) {
 			}
 			if strings.Contains(stdout, "CI detected") || strings.Contains(stderr, "CI detected") {
 				t.Errorf("a run outside CI printed the CI line:\nstdout %q\nstderr %q", stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestDiscover_Interactive: the report says a person could be asked only for a
+// run at a terminal, without --yes and outside CI.
+func TestDiscover_Interactive(t *testing.T) {
+	cases := map[string]struct {
+		off  bool
+		vars map[string]string
+		args []string
+		want bool
+	}{
+		"at a terminal": {want: true},
+		"yes":           {args: []string{"--yes"}},
+		"CI":            {vars: map[string]string{"CI": "true"}},
+		"no terminal":   {off: true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			reg, m, _ := oneSource(t)
+			maps.Copy(m.Vars, c.vars)
+			d := testDeps(t, reg, m)
+			term := detecttest.NewTerminal(t)
+			term.Off = c.off
+			d.terminal = func(io.Writer) detect.Terminal { return term }
+			out := filepath.Join(t.TempDir(), "r")
+			code, _, stderr := runDeps(d, append([]string{"--no-endpoint", "--out", out}, c.args...)...)
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+			if got := readJSONReport(t, out).Run.Interactive; got != c.want {
+				t.Errorf("run.interactive = %v, want %v", got, c.want)
 			}
 		})
 	}
