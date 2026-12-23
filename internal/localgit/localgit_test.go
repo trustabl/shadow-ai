@@ -202,6 +202,30 @@ func TestRepo_AnswersAsGit(t *testing.T) {
 	}
 }
 
+// TestRepo_AnotherOwner reads a repo that git refuses, because another user owns
+// it.
+func TestRepo_AnotherOwner(t *testing.T) {
+	bin, dir := gitBin(t), t.TempDir()
+	newRepo(t, dir)
+	want := git(t, dir, "rev-parse", "HEAD")
+	repo, err := Open(context.Background(), bin, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	cmd := repo.Command(context.Background(), "rev-parse", "HEAD")
+	cmd.Env = append(cmd.Env, "GIT_TEST_ASSUME_DIFFERENT_OWNER=1") // git has this for its own tests
+	plain := exec.Command(bin, "rev-parse", "HEAD")
+	plain.Dir = dir
+	plain.Env = slices.DeleteFunc(slices.Clone(cmd.Env), func(v string) bool { return strings.HasPrefix(v, "GIT_DIR=") })
+	if plain.Run() == nil {
+		t.Skip("this git reads the repo of another user anyway, so the test would show nothing")
+	}
+	if out, err := cmd.Output(); strings.TrimSpace(string(out)) != want {
+		t.Errorf("got %q and %v, want %q", out, err, want)
+	}
+}
+
 // TestOpen_NoCommit opens a repo with no commit yet.
 func TestOpen_NoCommit(t *testing.T) {
 	bin, dir := gitBin(t), t.TempDir()
@@ -244,6 +268,9 @@ func TestOpen_FolderInOtherLetters(t *testing.T) {
 	bin, dir := gitBin(t), t.TempDir()
 	newRepo(t, dir)
 	if _, err := os.Stat(filepath.Join(dir, "APP")); err != nil {
+		if os.Getenv("CI") != "" && runtime.GOOS != "linux" {
+			t.Fatal("this has to run on CI:", err)
+		}
 		t.Skip("this disk tells the letters apart")
 	}
 	repo, err := Open(context.Background(), bin, filepath.Join(dir, "APP", "Deep"))

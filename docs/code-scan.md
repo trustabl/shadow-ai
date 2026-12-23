@@ -126,6 +126,11 @@ A folder that is not inside a git work tree (no `.git` in it or any parent)
 is a plain folder. Git is not run for it, it gets `repo_no_remote`, and no
 committer is looked up.
 
+A repo that another user owns is read like any other, such as a checkout
+mounted into a container, or a WSL folder scanned from Windows. Git refuses
+such a repo because its settings could start a program, and Discover does not
+give git those settings.
+
 An agent row has:
 
 - kind `agent`, layer 1, agent type `code_agent`, confidence 100;

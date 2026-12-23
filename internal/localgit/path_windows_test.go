@@ -100,6 +100,9 @@ func TestFollow_Link(t *testing.T) {
 	writeFiles(t, root, map[string]string{"a/x": "", "b/x": ""})
 	for name, to := range map[string]string{"share": `\\corp.test\team`, "near": `a`, "a/up": `..\b`} {
 		if err := os.Symlink(to, filepath.Join(root, filepath.FromSlash(name))); err != nil {
+			if os.Getenv("CI") != "" {
+				t.Fatal("this has to run on CI:", err)
+			}
 			t.Skip("this account cannot make a link")
 		}
 	}

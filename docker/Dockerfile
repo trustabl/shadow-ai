@@ -18,7 +18,6 @@ RUN apk upgrade --no-cache && apk add --no-cache git
 COPY --from=analyzer /usr/local/bin/trustabl /usr/local/bin/trustabl
 COPY --from=rules /tmp/.cache/trustabl/bundles /usr/share/trustabl/bundles
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY --chmod=0755 git-any-owner.sh /usr/local/bin/git
 ARG TARGETPLATFORM
 COPY --chmod=0755 $TARGETPLATFORM/trustabl-discover /usr/local/bin/trustabl-discover
 COPY $TARGETPLATFORM/LICENSE $TARGETPLATFORM/NOTICE $TARGETPLATFORM/THIRD_PARTY_NOTICES.md /usr/share/doc/trustabl-discover/
