@@ -40,9 +40,11 @@ Each source's page in [connectors](connectors/README.md) lists its variables and
 
 - **No machine scan.** A container cannot see the machine it runs on, so the image adds `--no-endpoint` to the run. To scan a machine, run the program on it.
 - **No stored credentials.** `connect` needs a terminal and a keychain. Use variables.
-- **AWS needs no key.** The sources `cloud-ecs` and `bedrock-agentcore` can use the role of the task or pod they run in. See below.
+- **AWS needs no key after `1.0.0-alpha.1`.** In a later release, the sources `cloud-ecs` and `bedrock-agentcore` can use the role of the task or pod they run in. See below. `1.0.0-alpha.1` needs an access key.
 
 ## Use a task or pod role on AWS
+
+This needs a release after `1.0.0-alpha.1`. With `1.0.0-alpha.1`, set an access key instead: the source's page lists the variables.
 
 Give the ECS task or EKS pod a role with the permissions on the source's page ([cloud-ecs](connectors/cloud-ecs.md#least-permissions), [bedrock-agentcore](connectors/bedrock-agentcore.md#least-permissions)), and name the regions to read. In an ECS task definition:
 
@@ -52,7 +54,7 @@ Give the ECS task or EKS pod a role with the permissions on the source's page ([
   "containerDefinitions": [
     {
       "name": "trustabl-discover",
-      "image": "ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.1",
+      "image": "ghcr.io/trustabl/trustabl-discover:VERSION",
       "command": ["--only", "cloud-ecs"],
       "environment": [{ "name": "TRUSTABL_CLOUD_ECS_REGIONS", "value": "us-east-1" }]
     }
@@ -60,7 +62,7 @@ Give the ECS task or EKS pod a role with the permissions on the source's page ([
 }
 ```
 
-These are only the parts that matter for the role. In a pod, set the same variable. The report goes to `/work` in the container, so mount a volume there to keep it. [credentials.md](credentials.md#roles-on-aws) says when a role is used.
+Replace `VERSION` with a [release](https://github.com/trustabl/shadow-ai/releases) after `1.0.0-alpha.1`, without the `v`. These are only the parts that matter for the role. In a pod, set the same variable. The report goes to `/work` in the container, so mount a volume there to keep it. [credentials.md](credentials.md#roles-on-aws) says when a role is used.
 
 ## Keep ids between runs
 
