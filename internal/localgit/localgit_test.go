@@ -348,13 +348,14 @@ func TestOpen_OddRefs(t *testing.T) {
 	newRepo(t, dir)
 	want := git(t, dir, "rev-parse", "HEAD")
 	writeFiles(t, dir, map[string]string{".git/refs/tags/both": "", ".git/refs/heads/both": want + "\n", ".git/FETCH_HEAD": "",
-		".git/packed-refs": want + " refs/heads/a|b\n" + want + " refs/heads/aux\n"})
-	repo, err := Open(context.Background(), bin, dir, "both", "FETCH_HEAD", "a|b", "aux")
+		".git/packed-refs": want + " refs/heads/a|b\n" + want + " refs/heads/aux\n",
+		".git/MERGE_HEAD":  strings.Repeat(want+"\n", 1000)})
+	repo, err := Open(context.Background(), bin, dir, "both", "FETCH_HEAD", "a|b", "aux", "MERGE_HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer repo.Close()
-	for _, name := range []string{"both", "a|b", "aux"} {
+	for _, name := range []string{"both", "a|b", "aux", "MERGE_HEAD"} {
 		if out, err := repo.Command(context.Background(), "rev-parse", "--verify", name).Output(); strings.TrimSpace(string(out)) != want {
 			t.Errorf("%s: got %q and %v, want %q", name, out, err, want)
 		}

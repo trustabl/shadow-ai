@@ -27,8 +27,8 @@ var (
 
 // The most this package reads of one of the repo's own files.
 const (
-	maxPath = 32 << 10  // of one with a path, a ref or a few names in it
-	maxText = 4 << 20   // of the config, for one
+	maxPath = 32 << 10  // of one with a path or a few names in it
+	maxText = 4 << 20   // of the config, or of FETCH_HEAD, which has every branch
 	maxFile = 256 << 20 // of one with every ref
 )
 
@@ -269,7 +269,7 @@ func (s *source) loose(ref string) (name, id string, err error) {
 		if !filepath.IsLocal(filepath.FromSlash(name)) { // to Windows, refs/heads/aux is a device
 			return name, "", nil
 		}
-		text, err := read(dir, name, maxPath)
+		text, err := read(dir, name, maxText)
 		if missing(err) || errors.Is(err, ErrShare) { // Windows has no file refs/heads/a|b, say
 			return name, "", nil
 		}
