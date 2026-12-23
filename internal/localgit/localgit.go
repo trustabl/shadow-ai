@@ -1,6 +1,6 @@
 // Package localgit builds the git calls that read a repo on this machine. A
 // repo can come from anyone, so git may not start a program its config names,
-// nor go to a remote or an address in it.
+// go to a remote or an address in it, or open a path on a network share.
 package localgit
 
 import (
@@ -8,13 +8,18 @@ import (
 	"crypto/rand"
 	"os"
 	"os/exec"
+	"runtime"
 	"time"
 )
 
 // Command is a git call in repo that only reads. bin is the git program. The
 // call has no user or system config, no hooks, no file system monitor, no
-// prompt and no pager, and it never goes to get an object the repo lacks.
-func Command(ctx context.Context, bin, repo string, args ...string) *exec.Cmd {
+// prompt and no pager, and it never goes to get an object the repo lacks. The
+// error is ErrShare or nil.
+func Command(ctx context.Context, bin, repo string, args ...string) (*exec.Cmd, error) {
+	if runtime.GOOS == "windows" && namesShare(repo) {
+		return nil, ErrShare
+	}
 	full := []string{
 		"-c", "core.fsmonitor=false",
 		"-c", "core.hooksPath=" + os.DevNull,
@@ -26,7 +31,7 @@ func Command(ctx context.Context, bin, repo string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, bin, append(full, args...)...)
 	cmd.Env = env()
 	cmd.WaitDelay = 2 * time.Second
-	return cmd
+	return cmd, nil
 }
 
 // env holds only the variables git needs to run and the ones that hold it

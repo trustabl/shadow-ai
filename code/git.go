@@ -46,7 +46,10 @@ func lookGit() (gitRunner, bool) {
 func (g gitRunner) output(ctx context.Context, repo string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitCallTimeout)
 	defer cancel()
-	cmd := localgit.Command(ctx, g.bin, repo, args...)
+	cmd, err := localgit.Command(ctx, g.bin, repo, args...)
+	if err != nil {
+		return nil, err
+	}
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &limitedWriter{w: &out, left: gitMaxOutput}
 	cmd.Stderr = &limitedWriter{w: &errBuf, left: 64 << 10}

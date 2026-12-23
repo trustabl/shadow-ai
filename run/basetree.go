@@ -80,7 +80,7 @@ func gitCommand(ctx context.Context, repo string, args ...string) (*exec.Cmd, er
 	if err != nil {
 		return nil, errors.New("git is not installed")
 	}
-	return localgit.Command(ctx, bin, repo, args...), nil
+	return localgit.Command(ctx, bin, repo, args...)
 }
 
 // capped keeps at most left bytes and reports when it dropped any.

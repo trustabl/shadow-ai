@@ -102,7 +102,10 @@ func TestCommand_RepoConfigReachesNothing(t *testing.T) {
 				{"rev-parse", "--verify", "HEAD^{tree}:agent.py"},
 			} {
 				for _, git := range []string{"this git", "a git too old for GIT_NO_LAZY_FETCH"} {
-					cmd := Command(context.Background(), bin, repo, args...)
+					cmd, err := Command(context.Background(), bin, repo, args...)
+					if err != nil {
+						t.Fatal(err)
+					}
 					if git != "this git" {
 						cmd.Env = slices.DeleteFunc(cmd.Env, func(v string) bool { return v == "GIT_NO_LAZY_FETCH=1" })
 					}
