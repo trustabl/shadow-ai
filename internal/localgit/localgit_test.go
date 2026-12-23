@@ -268,6 +268,9 @@ func TestOpen_FolderInOtherLetters(t *testing.T) {
 	bin, dir := gitBin(t), t.TempDir()
 	newRepo(t, dir)
 	if _, err := os.Stat(filepath.Join(dir, "APP")); err != nil {
+		if os.Getenv("CI") != "" && runtime.GOOS != "linux" {
+			t.Fatal("this has to run on CI:", err)
+		}
 		t.Skip("this disk tells the letters apart")
 	}
 	repo, err := Open(context.Background(), bin, filepath.Join(dir, "APP", "Deep"))
