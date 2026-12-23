@@ -17,6 +17,10 @@ const (
 	OriginKeychain Origin = "keychain"
 	OriginPrompt   Origin = "prompt"
 	OriginFound    Origin = "found"
+	// OriginAmbient is no credential at all: the source was set up for this
+	// tool without one, and its connector finds an identity by itself
+	// (connector.Spec.Ambient).
+	OriginAmbient Origin = "ambient"
 )
 
 // resolved is what the chain settled on for one connector.
@@ -28,7 +32,10 @@ type resolved struct {
 	form       string
 	why        string
 	status     string
-	notes      []string
+	// ambient is true when no credential was given and the connector's own
+	// identity (connector.Spec.Ambient) would be used.
+	ambient bool
+	notes   []string
 }
 
 func blank(s string) bool { return strings.TrimSpace(s) == "" }
@@ -103,12 +110,64 @@ func formSpec(spec connector.Spec, cred map[string]string) connector.Spec {
 	return out
 }
 
+// requiredVars names the variables of the settings a source needs.
+func requiredVars(id string, spec connector.Spec) string {
+	var names []string
+	for _, f := range spec.Settings {
+		if f.Required {
+			names = append(names, VarName(id, f.Name))
+		}
+	}
+	return strings.Join(names, " and ")
+}
+
+// hasRequired is true when every setting the Spec requires has a value.
+func hasRequired(spec connector.Spec, settings map[string]string) bool {
+	for _, f := range spec.Settings {
+		if f.Required && blank(settings[f.Name]) {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveAmbient settles a source that was given no credential and whose
+// connector can find an identity by itself. own are the settings given to this
+// tool, by variable or keychain item, and merged those and the found ones.
+//
+// The source was set up for this tool when own holds every required setting:
+// its identity is then OriginAmbient. When a required setting was only found
+// on this machine, nobody named the source, so the identity is a found one,
+// and the rule for borrowed credentials holds (see Survey).
+func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]string) resolved {
+	spec := info.Spec
+	if !hasRequired(spec, merged) {
+		r.status = StatusMissing
+		r.why = "to use the " + spec.Ambient + ", set " + requiredVars(info.ID, spec)
+		return r
+	}
+	if field, why := connector.CheckSettings(spec, merged, map[string]string{}); why != "" {
+		r.status = StatusIncomplete
+		r.why = field + " " + why
+		return r
+	}
+	r.status, r.ambient, r.from = StatusReady, true, spec.Ambient
+	r.origin = OriginFound
+	if len(own) > 0 && hasRequired(spec, own) {
+		r.origin = OriginAmbient
+	}
+	return r
+}
+
 // resolve runs the chain for one connector: variables, then the keychain
 // item, then what Detect found. A credential comes whole from the first link
 // that has any of its fields, and an incomplete one is reported, never
 // completed from a later link. Settings merge field by field in the same
 // order. A link that came with an address setting different from the merged
-// one is skipped. getenv must be the machine's own, not the one given to
+// one is skipped. With no credential at all, a source whose connector finds an
+// identity by itself (connector.Spec.Ambient) uses that, when something says
+// the source is here: a setting given to this tool, or a sign on this machine.
+// getenv must be the machine's own, not the one given to
 // Detect.
 func resolve(info connector.Info, getenv func(string) (string, bool), item *Item, itemErr error, found connector.Availability) resolved {
 	spec := info.Spec
@@ -161,6 +220,8 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		r.notes = append(r.notes, "the OS keychain did not answer")
 	}
 
+	own := maps.Clone(merged)
+
 	// What Detect found.
 	var foundCred Secret
 	fs := settingsOf(spec, found.Settings)
@@ -198,6 +259,8 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 
 	r.settings = merged
 	switch {
+	case spec.Ambient != "" && (found.Detected || len(own) > 0):
+		return r.resolveAmbient(info, own, merged)
 	case !found.Detected:
 		r.status = StatusNotDetected
 	case len(spec.Credentials) == 0:

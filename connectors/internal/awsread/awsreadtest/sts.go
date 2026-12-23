@@ -19,7 +19,7 @@ type AssumeCall struct {
 }
 
 // STS is a stand-in for the security token service. It answers
-// GetCallerIdentity and AssumeRole in XML, counts the calls, and can refuse.
+// GetCallerIdentity, AssumeRole and AssumeRoleWithWebIdentity in XML, counts the calls, and can refuse.
 type STS struct {
 	// URL is its base URL, for Auth.STSEndpoint or an Endpoints override.
 	URL string
@@ -105,6 +105,10 @@ func (s *STS) serve(w http.ResponseWriter, r *http.Request) {
 		name := strings.ReplaceAll(role[strings.LastIndex(role, "/")+1:], "&", "")
 		fmt.Fprintf(w, `<AssumeRoleResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials><AssumedRoleUser><AssumedRoleId>AROAEXAMPLE:%s</AssumedRoleId><Arn>arn:aws:sts::111122223333:assumed-role/%s</Arn></AssumedRoleUser></AssumeRoleResult><ResponseMetadata><RequestId>req-3</RequestId></ResponseMetadata></AssumeRoleResponse>`,
 			s.RoleKeyID, s.RoleSecret, s.RoleToken, expires, r.PostForm.Get("RoleSessionName"), name)
+	case "AssumeRoleWithWebIdentity":
+		expires := time.Now().UTC().Add(time.Hour).Format("2006-01-02T15:04:05Z")
+		fmt.Fprintf(w, `<AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleWithWebIdentityResult><ResponseMetadata><RequestId>req-4</RequestId></ResponseMetadata></AssumeRoleWithWebIdentityResponse>`,
+			s.RoleKeyID, s.RoleSecret, s.RoleToken, expires)
 	default:
 		w.WriteHeader(http.StatusBadRequest)
 	}

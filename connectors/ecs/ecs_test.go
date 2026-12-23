@@ -20,6 +20,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/ecs/ecstest"
 	"github.com/trustabl/shadow-ai/connectors/internal/awsread/awsreadtest"
 	"github.com/trustabl/shadow-ai/connectors/internal/workloads"
+	"github.com/trustabl/shadow-ai/detect"
+	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -492,5 +494,47 @@ func TestSync_ARepeatedTokenEndsTheListing(t *testing.T) {
 	}
 	if n := s.Calls["ListClusters"]; n > 3 {
 		t.Errorf("ListClusters calls = %d, the repeat was not noticed", n)
+	}
+}
+
+// The whole path with a role and no key anywhere: the source is set up with
+// its regions alone, detection connects it, and the run signs its reads with
+// what the role's address gives.
+func TestRole_FromDetectionToTheReads(t *testing.T) {
+	awsreadtest.Isolate(t)
+	sts := awsreadtest.NewSTS(t)
+	s := ecstest.NewServer(ecstest.Sample())
+	defer s.Close()
+	role := awsreadtest.NewRoleEndpoint(t, ecstest.SampleAccessKeyID, ecstest.SampleSecretAccessKey)
+	t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", role)
+
+	reg, err := connector.NewRegistry(ecs.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := detect.Survey(context.Background(), detect.Options{Registry: reg, Yes: true, Machine: detecttest.Machine{GOOS: "linux", Vars: map[string]string{
+		detect.VarName(ecs.ID, "regions"): ecstest.SampleRegion, "AWS_CONTAINER_CREDENTIALS_FULL_URI": role,
+	}}.Machine()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	r := connector.Runner{
+		Client: connectortest.Options(), Now: func() time.Time { return connectortest.Now },
+		Endpoints: map[string]string{"sts": sts.URL, "ecs": s.URL},
+		Log:       slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}
+	results, err := r.Run(context.Background(), plan.Jobs())
+	if err != nil || len(results) != 1 {
+		t.Fatalf("%d results, %v; the source is %q (%s)", len(results), err, plan.Sources[0].Status, plan.Sources[0].Why)
+	}
+	res := results[0]
+	if res.Output == nil || len(res.Output.Observations) != 2 || sts.CallerIdentityCalls() != 1 {
+		t.Fatalf("status = %s, problem = %v, caller identity calls = %d", res.Status, res.Problem, sts.CallerIdentityCalls())
+	}
+	for _, v := range []string{ecstest.SampleAccessKeyID, ecstest.SampleSecretAccessKey, "role-token", role} {
+		if strings.Contains(logs.String(), v) {
+			t.Error("the log holds a part of the credential, or where it came from")
+		}
 	}
 }

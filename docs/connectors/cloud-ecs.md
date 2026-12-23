@@ -37,9 +37,20 @@ You need an AWS account with ECS clusters.
 | secret_access_key | `TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY` | with form access_key | The secret for that key. |
 | session_token | `TRUSTABL_CLOUD_ECS_SESSION_TOKEN` | no | A session token, only with an access key. |
 
-One credential form, `access_key`, with every field optional. With no key, the AWS SDK's default credential chain is used, and a role, if given, is assumed on top. Prefer a role or the chain over a long-lived key. A profile that runs a `credential_process` is refused; export its credentials with `aws configure export-credentials --format env`.
+The simplest setup is a role and no key. Set the regions, and the source reads with the AWS SDK's default credential chain: an ECS task role, an EKS pod role, an EC2 instance role or a profile.
 
-Detect reads local signals only and never calls AWS. It takes `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) as the key, `AWS_PROFILE` as the profile, and the region from `AWS_REGION`, `AWS_DEFAULT_REGION` or the profile's region in `~/.aws/config`. A borrowed key is used under `--yes` or in CI only when you name the source with `--only cloud-ecs`. Run `trustabl-discover connect cloud-ecs` to store a key in the keychain.
+```sh
+export TRUSTABL_CLOUD_ECS_REGIONS=us-east-1
+trustabl-discover --only cloud-ecs
+```
+
+One credential form, `access_key`. The key is whole or left out: half a key is refused, never completed from the chain. A role in `role_arn` is assumed on top of either. Prefer a role over a long-lived key. A profile that runs a `credential_process` is refused; export its credentials with `aws configure export-credentials --format env`.
+
+The chain is used without asking when the regions come from `TRUSTABL_CLOUD_ECS_REGIONS` or the keychain. When a region was only found on the machine, from `AWS_REGION` or a profile, the chain counts as borrowed: it is used only when you name the source with `--only cloud-ecs` or say yes when a run in a terminal asks. When the chain finds nothing, the source is reported as not connected and the run prints what to set. On a machine that is not an EC2 instance, `AWS_EC2_METADATA_DISABLED=true` skips the short wait for an instance role.
+
+Detect reads local signals only and never calls AWS or a metadata address. It takes `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) as the key, `AWS_PROFILE` as the profile, and the region from `AWS_REGION`, `AWS_DEFAULT_REGION` or the profile's region in `~/.aws/config`. It also notices `~/.aws/credentials`, `~/.aws/config` and, by name only, the variables that offer a role: `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_CONTAINER_CREDENTIALS_FULL_URI` and `AWS_WEB_IDENTITY_TOKEN_FILE`. An EC2 instance's role shows no sign, so set the regions variable there.
+
+A key found in the `AWS_` variables is borrowed: under `--yes` or in CI it is used only when you name the source with `--only cloud-ecs`. Run `trustabl-discover connect cloud-ecs` to store the regions in the keychain, with a key or with none.
 
 ## Least permissions
 

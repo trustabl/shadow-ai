@@ -84,6 +84,7 @@ func (*Connector) Info() connector.Info {
 		Spec: connector.Spec{
 			Settings:    awsread.Settings(),
 			Credentials: awsread.CredentialForms(),
+			Ambient:     awsread.Ambient,
 			Requirements: []string{
 				"An AWS account that runs Amazon Bedrock AgentCore",
 			},

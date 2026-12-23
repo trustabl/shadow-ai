@@ -28,7 +28,7 @@ Connectors for services make read-only calls only, with the least permissions li
 - **File contents.** On a machine, Discover reads names and settings, never the contents of your files. In a repo, it reads manifests, configs and import lines. Reports hold no file contents.
 - **Secrets and commands.** Reports never hold the text of a skill or subagent, a hook's command line (read in memory only, to match the program it runs), a process's command line or environment, an MCP server's environment values, headers or arguments other than the package it launches or the host it connects to, or API keys and tokens. Credentials are removed from git remote URLs.
 - **Telemetry.** Discover sends no telemetry, no crash report and no update check. The only call it makes to anything Trustabl is the push, `push` or `--push`, and only when you ask for it.
-- **Credentials in files.** Discover stores a credential only in the OS keychain, never in a plain file, and never prints one. It can also take one from environment variables or from a service's own signed-in tool. See [credentials.md](credentials.md).
+- **Credentials in files.** Discover stores a credential only in the OS keychain, never in a plain file, and never prints one. It can also take one from environment variables or from a service's own signed-in tool. The two AWS sources can also read with the role or profile the machine has: the AWS SDK then reads the AWS configuration files and asks AWS, or the address on the host that gives a role, for a short-lived credential, which is kept in memory only. See [credentials.md](credentials.md).
 
 ## Network rules
 

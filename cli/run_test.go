@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/feedback"
@@ -640,5 +641,34 @@ func TestGate_NoBaseNoteWhenCodeNotRead(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "note: the code scan was not read in full, so the gate did not judge agents in code") {
 		t.Fatalf("stderr = %q", stderr)
+	}
+}
+
+// A source that looked for an identity by itself and found none says what to
+// set. Another source's output is as it was.
+func TestDiscover_SaysWhyAnIdentityWasNotFound(t *testing.T) {
+	for _, ambient := range []string{"", "acme identity chain"} {
+		f := connectortest.NewFake("acme")
+		f.Meta.Spec = connector.Spec{
+			Settings:    []connector.Field{{Name: "regions", Required: true}},
+			Credentials: []connector.CredentialForm{{Name: "key", Fields: []connector.Field{{Name: "key"}}}},
+			Ambient:     ambient,
+		}
+		f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
+			return nil, connector.Problemf(connector.CodeNotConnected, "no identity was found: give this machine a role")
+		}
+		m := machine()
+		m.Vars = map[string]string{"TRUSTABL_ACME_REGIONS": "here"}
+		if ambient == "" {
+			m.Vars["TRUSTABL_ACME_KEY"] = planted()
+		}
+		code, stdout, stderr := runDeps(testDeps(t, registryOf(t, f), m), "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))
+		if !strings.Contains(stdout, "Sources not connected: acme") {
+			t.Fatalf("exit %d\n%s%s", code, stdout, stderr)
+		}
+		want := "note: acme is not connected: no identity was found: give this machine a role\n"
+		if strings.Contains(stderr, want) != (ambient != "") {
+			t.Errorf("ambient %q: stderr %q", ambient, stderr)
+		}
 	}
 }

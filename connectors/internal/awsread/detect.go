@@ -44,32 +44,41 @@ func Settings() []connector.Field {
 	}
 }
 
-// CredentialForms is the one credential form AWS connectors take. Every field
-// is optional: an empty credential means the default credential chain.
+// CredentialForms is the one credential form AWS connectors take. The key is
+// whole or not given: an empty credential means the default credential chain
+// (Ambient), and half a key is refused.
 func CredentialForms() []connector.CredentialForm {
 	return []connector.CredentialForm{{
 		Name: FormAccessKey,
 		Fields: []connector.Field{
-			{Name: FieldAccessKeyID, Check: check(keyIDShape, "an access key id")},
-			{Name: FieldSecretAccessKey},
+			{Name: FieldAccessKeyID, Required: true, Check: check(keyIDShape, "an access key id")},
+			{Name: FieldSecretAccessKey, Required: true},
 			{Name: FieldSessionToken},
 		},
 	}}
 }
 
-// Probes are the local signals that say AWS is in use here.
+// Probes are the local signals that say AWS is in use here. The last three
+// variables offer a role: to an ECS task, to a pod or another container, and to
+// a pod through a web identity.
 func Probes() []connector.Probe {
 	return []connector.Probe{
 		{Kind: connector.ProbeEnv, Name: "AWS_ACCESS_KEY_ID"},
 		{Kind: connector.ProbeEnv, Name: "AWS_PROFILE"},
 		{Kind: connector.ProbeFile, Name: "~/.aws/credentials"},
 		{Kind: connector.ProbeFile, Name: "~/.aws/config"},
+		{Kind: connector.ProbeEnv, Name: "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"},
+		{Kind: connector.ProbeEnv, Name: "AWS_CONTAINER_CREDENTIALS_FULL_URI"},
+		{Kind: connector.ProbeEnv, Name: "AWS_WEB_IDENTITY_TOKEN_FILE"},
 	}
 }
 
 // Detect reads local signals only and never calls AWS. It reads no credential
 // file: the files of Probes are the detection layer's. A credential comes only
 // from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN).
+// Half of that key is given as it is, so it is refused as incomplete and the
+// default chain never passes over it to another identity. A role is only
+// noticed, by the name of the variable that offers it.
 // The profile setting is AWS_PROFILE. The region is AWS_REGION,
 // AWS_DEFAULT_REGION, or the profile's region in the shared config file.
 // From names the variable, never a value.
@@ -92,12 +101,19 @@ func Detect(env connector.Env) connector.Availability {
 	if profile != "" && profileShape.MatchString(profile) {
 		settings[SettingProfile] = profile
 	}
-	if id, secret := get("AWS_ACCESS_KEY_ID"), get("AWS_SECRET_ACCESS_KEY"); id != "" && secret != "" {
+	id, secret := get("AWS_ACCESS_KEY_ID"), get("AWS_SECRET_ACCESS_KEY")
+	switch {
+	case id != "" && secret != "":
 		av.Credential = map[string]string{FieldAccessKeyID: id, FieldSecretAccessKey: secret}
 		if token := get("AWS_SESSION_TOKEN"); token != "" {
 			av.Credential[FieldSessionToken] = token
 		}
 		av.From = "AWS_ACCESS_KEY_ID"
+	case id != "":
+		av.Credential, av.From = map[string]string{FieldAccessKeyID: id}, "AWS_ACCESS_KEY_ID"
+	case secret != "":
+		av.Credential, av.From = map[string]string{FieldSecretAccessKey: secret}, "AWS_SECRET_ACCESS_KEY"
+		av.Detected = true
 	}
 	region := get("AWS_REGION")
 	if region == "" {

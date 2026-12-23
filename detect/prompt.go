@@ -79,13 +79,21 @@ func (p *prompter) run(ctx context.Context) {
 			if len(src.Info.Spec.Credentials) == 0 {
 				verb = "It adds "
 			}
-			p.term.Say("New: " + src.Info.Name + " detected. " + verb + roleList(src.Info.Roles) + ".")
+			line := "New: " + src.Info.Name + " detected. " + verb + roleList(src.Info.Roles) + "."
+			if ambient := src.Info.Spec.Ambient; ambient != "" && src.Status == StatusReady && src.From == ambient {
+				line += " It uses the " + ambient + "."
+			}
+			p.term.Say(line)
 			if p.o.Store != nil {
 				_ = p.o.Store.MarkAnnounced(src.ID)
 			}
 		}
 		asked := src.Status == StatusMissing || src.Status == StatusRefused
 		if !asked || src.Skipped || p.ended || len(src.Info.Spec.Credentials) == 0 {
+			continue
+		}
+		if src.Info.Spec.Ambient != "" {
+			p.offer(src)
 			continue
 		}
 		p.ask(src)
@@ -116,6 +124,41 @@ func settingsToAsk(spec connector.Spec, form connector.CredentialForm) []connect
 	return out
 }
 
+// skip records that the person does not want this source.
+func (p *prompter) skip(src *Source) {
+	p.term.Say("Skipped. To add it later: trustabl-discover connect " + src.ID)
+	if p.o.Store != nil {
+		_ = p.o.Store.MarkSkipped(src.ID)
+	}
+	src.Skipped = true
+}
+
+// offer asks whether a source may use the identity its connector finds by
+// itself. It asks for no key: connect takes one. A yes is kept with the
+// settings, so it is asked once.
+func (p *prompter) offer(src *Source) {
+	spec := src.Info.Spec
+	p.term.Say(src.Info.Name + " detected. It needs no key here: it can read with the " + spec.Ambient +
+		", which uses the role or profile this machine has.")
+	a, err := p.term.Ask("  Use it? [y/N]: ")
+	if err != nil {
+		p.ended = true
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(a)) {
+	case "y", "yes":
+	default:
+		p.skip(src)
+		return
+	}
+	form := spec.Credentials[0]
+	settings, typed, ok := p.askSettings(src, form)
+	if !ok {
+		return
+	}
+	p.keep(src, form, settings, typed, map[string]string{}, requiredVars(src.ID, spec))
+}
+
 func (p *prompter) ask(src *Source) {
 	info := src.Info
 	spec := info.Spec
@@ -133,42 +176,14 @@ func (p *prompter) ask(src *Source) {
 		return
 	}
 	if blank(v) {
-		p.term.Say("Skipped. To add it later: trustabl-discover connect " + src.ID)
-		if p.o.Store != nil {
-			_ = p.o.Store.MarkSkipped(src.ID)
-		}
-		src.Skipped = true
+		p.skip(src)
 		return
 	}
 	cred[first] = strings.TrimSpace(v)
 
-	settings := maps.Clone(src.Settings)
-	if settings == nil {
-		settings = map[string]string{}
-	}
-	typed := map[string]string{}
-	for _, f := range settingsToAsk(spec, form) {
-		if ev, ok := p.getenv(VarName(src.ID, f.Name)); ok && !blank(ev) {
-			continue
-		}
-		def := src.Settings[f.Name]
-		prompt := "  " + f.Name + ": "
-		if def != "" {
-			prompt = "  " + f.Name + " [" + def + "]: "
-		}
-		a, err := p.term.Ask(prompt)
-		if err != nil {
-			p.ended = true
-			return
-		}
-		a = strings.TrimSpace(a)
-		if a == "" {
-			a = def
-		}
-		if a != "" {
-			typed[f.Name] = a
-			settings[f.Name] = a
-		}
+	settings, typed, ok := p.askSettings(src, form)
+	if !ok {
+		return
 	}
 	for _, f := range form.Fields[1:] {
 		a, err := p.term.AskSecret("  " + f.Name + " (hidden): ")
@@ -180,7 +195,49 @@ func (p *prompter) ask(src *Source) {
 			cred[f.Name] = a
 		}
 	}
+	p.keep(src, form, settings, typed, cred, VarName(src.ID, first))
+}
 
+// askSettings asks for the settings a form needs. It returns them merged with
+// those the source has, and alone, and false once input ended.
+func (p *prompter) askSettings(src *Source, form connector.CredentialForm) (settings, typed map[string]string, ok bool) {
+	settings = maps.Clone(src.Settings)
+	if settings == nil {
+		settings = map[string]string{}
+	}
+	typed = map[string]string{}
+	for _, f := range settingsToAsk(src.Info.Spec, form) {
+		if ev, ok := p.getenv(VarName(src.ID, f.Name)); ok && !blank(ev) {
+			continue
+		}
+		def := src.Settings[f.Name]
+		prompt := "  " + f.Name + ": "
+		if def != "" {
+			prompt = "  " + f.Name + " [" + def + "]: "
+		}
+		a, err := p.term.Ask(prompt)
+		if err != nil {
+			p.ended = true
+			return nil, nil, false
+		}
+		a = strings.TrimSpace(a)
+		if a == "" {
+			a = def
+		}
+		if a != "" {
+			typed[f.Name] = a
+			settings[f.Name] = a
+		}
+	}
+	return settings, typed, true
+}
+
+// keep checks what the person gave, stores it in the keychain and connects the
+// source. Without a keychain it is used for this run, and toKeep names the
+// variables that keep it.
+func (p *prompter) keep(src *Source, form connector.CredentialForm, settings, typed, cred map[string]string, toKeep string) {
+	info := src.Info
+	spec := info.Spec
 	one := spec
 	one.Credentials = []connector.CredentialForm{form}
 	if field, why := connector.CheckSettings(one, settings, cred); why != "" {
@@ -202,7 +259,7 @@ func (p *prompter) ask(src *Source) {
 		p.term.Say("Could not store it in the OS keychain, so it is used for this run only.")
 	} else {
 		p.term.Say("There is no OS keychain here, so it is used for this run only. Set " +
-			VarName(src.ID, first) + " to keep it.")
+			toKeep + " to keep it.")
 	}
 	src.Status, src.Why = StatusReady, ""
 	src.Origin, src.From = OriginPrompt, string(OriginPrompt)

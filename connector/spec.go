@@ -22,8 +22,14 @@ type Spec struct {
 	// a tenant. Changing one needs the credential given again, so a stored
 	// credential never follows an address it was not given for.
 	AddressSettings []string
-	Requirements    []string
-	Permissions     []string
+	// Ambient names the identity the connector finds by itself when it is
+	// given an empty credential, such as a cloud SDK's default credential
+	// chain. It is shown to people. Empty means a credential is needed. With
+	// it, a credential is empty or whole: a form marks the fields a whole one
+	// needs as Required.
+	Ambient      string
+	Requirements []string
+	Permissions  []string
 }
 
 // CredentialForm is one way to give a connector its credential.
@@ -61,12 +67,16 @@ func SplitList(value string) []string {
 // which is shown back. A credential must match one form, whole, and the
 // settings that form needs (Spec.FormSettings) must be set. A nil credential
 // means the stored one is kept, so it is not checked. An empty one is the same
-// as none for a connector that takes no credential.
+// as none for a connector that takes no credential, and is fine for one that
+// finds an identity by itself (Spec.Ambient).
 func CheckSettings(spec Spec, settings, credential map[string]string) (field, reason string) {
 	if f, r := checkFields("settings", spec.Settings, settings); r != "" {
 		return f, r
 	}
 	if credential == nil {
+		return "", ""
+	}
+	if spec.Ambient != "" && allBlank(credential) {
 		return "", ""
 	}
 	var first [2]string
@@ -91,6 +101,15 @@ func CheckSettings(spec Spec, settings, credential map[string]string) (field, re
 		return "credential", "this connector takes no credential"
 	}
 	return first[0], first[1]
+}
+
+func allBlank(values map[string]string) bool {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // FormOf names the credential form a credential matches, or "".
