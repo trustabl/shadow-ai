@@ -89,7 +89,8 @@ trustabl scan --format json --no-rules-update <absolute repo path>
   that cannot be read is refused (`analyzer_version_unknown`), because the
   program may not be the Analyzer.
 
-Discover never runs `trustabl rules pull`. The Analyzer needs a rule cache
+Discover never runs `trustabl rules pull` (the [Docker image](docker.md) does,
+when its rules are old). The Analyzer needs a rule cache
 to report agents, so run `trustabl rules pull` yourself, once, and again when
 the cache gets old.
 

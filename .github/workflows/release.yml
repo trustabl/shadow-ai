@@ -140,3 +140,15 @@ jobs:
               throw "windows $arch binary signature is $($sig.Status)"
             }
           }
+
+  # The Docker image, from the files the verify job has just checked.
+  image:
+    needs: verify
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/image.yml
+    with:
+      tag: ${{ github.ref_name }}
