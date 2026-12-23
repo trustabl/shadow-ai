@@ -239,11 +239,12 @@ jobs:
         with:
           name: release-snapshot
           path: dist
+      # The package has another name from Ubuntu 26.04 on.
       - name: Install QEMU
         if: matrix.arch == 'arm64'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-user-static
+          sudo apt-get install -y -q qemu-user-static || sudo apt-get install -y -q qemu-user-binfmt
       - name: Make a builder that can export for more than one platform
         run: docker buildx create --use
       - name: Build the image
