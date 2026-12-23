@@ -12,6 +12,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/all"
+	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/state"
@@ -406,5 +407,26 @@ func TestDoctor_RejectsArgumentWithoutEchoingIt(t *testing.T) {
 	}
 	if strings.Contains(out, arg) || strings.Contains(errOut, arg) {
 		t.Error("the argument was echoed")
+	}
+}
+
+// doctor says what an AWS source reads with, and what to set when it waits.
+func TestDoctor_AWSDefaultChain(t *testing.T) {
+	for name, c := range map[string]struct {
+		vars map[string]string
+		args []string
+		want string
+	}{
+		"set up":   {map[string]string{"TRUSTABL_CLOUD_ECS_REGIONS": "us-east-1"}, nil, "cloud-ecs  connected  AWS default credential chain  "},
+		"borrowed": {map[string]string{"AWS_PROFILE": "ops", "AWS_REGION": "us-east-1"}, []string{"--only", "cloud-ecs"}, "cloud-ecs  connected  AWS default credential chain (borrowed)  "},
+		"waiting": {map[string]string{"AWS_PROFILE": "ops", "AWS_REGION": "us-east-1"}, nil,
+			"cloud-ecs: the AWS default credential chain is used once you set TRUSTABL_CLOUD_ECS_REGIONS, name the source with --only, or say yes when a run asks\n"},
+	} {
+		m := machine()
+		m.Vars = c.vars
+		code, out, errOut := runDeps(testDeps(t, registryOf(t, ecs.New()), m), append([]string{"doctor"}, c.args...)...)
+		if code != 0 || !strings.Contains(out, c.want) {
+			t.Errorf("%s: exit %d %s\n%s", name, code, errOut, out)
+		}
 	}
 }

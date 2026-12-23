@@ -48,11 +48,11 @@ func newConnectCommand(d deps) *cobra.Command {
 			}
 			term := d.terminal(cmd.ErrOrStderr())
 			if !term.Interactive() {
-				return fmt.Errorf("connect asks for the credential, so it needs a terminal. In scripts and CI, set %s instead", formVars(info.ID, chosen))
+				return fmt.Errorf("connect asks for the credential, so it needs a terminal. In scripts and CI, set %s instead", formVars(info, chosen))
 			}
 			kr := d.keyring(true)
 			if ok, why := kr.Available(); !ok {
-				return fmt.Errorf("there is no OS keychain here (%s), so nothing can be stored. Set %s instead", why, formVars(info.ID, chosen))
+				return fmt.Errorf("there is no OS keychain here (%s), so nothing can be stored. Set %s instead", why, formVars(info, chosen))
 			}
 			if formName == "" && len(spec.Credentials) > 1 {
 				chosen, err = askForm(term, info)
@@ -94,6 +94,9 @@ func newConnectCommand(d deps) *cobra.Command {
 			}
 			cred := map[string]string{}
 			defer clear(cred)
+			if spec.Ambient != "" {
+				term.Say("Leave the key empty to use the " + spec.Ambient + ".")
+			}
 			for _, f := range chosen.Fields {
 				a, err := term.AskSecret("  " + f.Name + " (hidden): ")
 				if err != nil {
@@ -109,18 +112,23 @@ func newConnectCommand(d deps) *cobra.Command {
 			if field, why := connector.CheckSettings(one, settings, cred); why != "" {
 				return fmt.Errorf("%s %s, so nothing was stored", field, why)
 			}
+			keyless := len(cred) == 0
 			err = kr.Set(info.ID, detect.Item{Form: chosen.Name, Settings: settings, Credential: detect.Secret(cred)})
 			clear(cred)
 			switch {
 			case err == nil:
 			case errors.Is(err, detect.ErrItemTooLarge):
-				return fmt.Errorf("the credential is too large for the OS keychain. Set %s instead", formVars(info.ID, chosen))
+				return fmt.Errorf("the credential is too large for the OS keychain. Set %s instead", formVars(info, chosen))
 			case errors.Is(err, detect.ErrKeychainTimeout):
 				return errors.New(`the OS keychain did not answer in time, so the credential may not be stored. Run "trustabl-discover doctor" to check`)
 			case errors.Is(err, detect.ErrNoKeychain):
-				return fmt.Errorf("there is no OS keychain here, so nothing can be stored. Set %s instead", formVars(info.ID, chosen))
+				return fmt.Errorf("there is no OS keychain here, so nothing can be stored. Set %s instead", formVars(info, chosen))
 			default:
 				return errors.New("the OS keychain would not take the credential, so nothing was stored")
+			}
+			if keyless && spec.Ambient != "" {
+				fmt.Fprintf(cmd.OutOrStdout(), "Stored the %s settings in the OS keychain, with no key: it uses the %s.\n", info.ID, spec.Ambient)
+				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Stored the %s credential in the OS keychain. It is checked the next time a run reads %s.\n", info.ID, info.ID)
 			return nil
@@ -204,12 +212,24 @@ func unknownForm(info connector.Info) error {
 	return fmt.Errorf("%s has no credential form with that name. Forms: %s", info.ID, formNames(info.Spec))
 }
 
-func formVars(id string, form connector.CredentialForm) string {
-	vars := make([]string, len(form.Fields))
-	for i, f := range form.Fields {
-		vars[i] = detect.VarName(id, f.Name)
+// formVars names the variables that give what connect would store. A source
+// that can do without a key is set up by its settings, and the key's variables
+// are named too: the settings alone would run it as another identity.
+func formVars(info connector.Info, form connector.CredentialForm) string {
+	names := func(fields []connector.Field, keep func(connector.Field) bool) string {
+		var vars []string
+		for _, f := range fields {
+			if keep(f) {
+				vars = append(vars, detect.VarName(info.ID, f.Name))
+			}
+		}
+		return strings.Join(vars, " and ")
 	}
-	return strings.Join(vars, " and ")
+	key := names(form.Fields, func(connector.Field) bool { return true })
+	if info.Spec.Ambient == "" {
+		return key
+	}
+	return names(info.Spec.Settings, func(f connector.Field) bool { return f.Required }) + ", and to use a key " + key + ","
 }
 
 func askForm(term detect.Terminal, info connector.Info) (connector.CredentialForm, error) {

@@ -44,7 +44,7 @@ The page holds one JSON block, `<script type="application/json" id="report-data"
 | `run_by` | Who ran the command: the git email set in the home folder that ran it, as the machine scan found it, or else that home's account name. Left out when the machine was not scanned. |
 | `org` | The domain of `run_by`, when `run_by` is an address. |
 | `push` | `to`, the host the report was sent to, and `outcome`: `sending`, `sent` or `failed`. Left out when the run did not push. |
-| `sources` | For each source id: `name`, its display name; `origin`, where its credential came from (`env`, `keychain`, `prompt`, `found`, or `built_in` for this machine and the code scan); `where`, the domain, tenant, region or host its calls go to, from the source's address settings; and `ms`, the time spent reading it. |
+| `sources` | For each source id: `name`, its display name; `origin`, where its credential came from (`env`, `keychain`, `prompt`, `found`, `ambient` for a role or profile with no key given, or `built_in` for this machine and the code scan); `where`, the domain, tenant, region or host its calls go to, from the source's address settings; and `ms`, the time spent reading it. |
 | `names` | The display name of each signature id the report uses for a coding agent or a hook's program, such as `claude` for Claude Code. |
 | `members` | For each entry of the report's `agents`, in order, the indexes of its observations in the report's `observations`. |
 | `unlisted` | The indexes of agent observations that no agent entry names: records with low confidence and no id. |

@@ -15,10 +15,17 @@ For each source, Discover takes the first of these that has a credential:
 1. Environment variables named `TRUSTABL_<ID>_<FIELD>`, for example `TRUSTABL_OKTA_DOMAIN` and `TRUSTABL_OKTA_API_TOKEN`. A dash in the source id becomes an underscore.
 2. The OS keychain, where `connect` and the prompts store it.
 3. What the source's own connector finds, such as an existing CLI session.
+4. For the two AWS sources, `cloud-ecs` and `bedrock-agentcore`, the AWS default credential chain: a task, pod or instance role, or a profile. See [Roles on AWS](#roles-on-aws).
 
 A credential comes whole from one place. If a variable sets only part of a credential, the source shows as incomplete and names the missing field. Discover does not fill the gap from the keychain.
 
 Settings, such as a domain, are merged field by field in the same order. A stored credential is used only if the address it was stored for (a domain or tenant) matches the one in use. If not, run `connect` again.
+
+## Roles on AWS
+
+The two AWS sources need no key. Name the regions, with `TRUSTABL_CLOUD_ECS_REGIONS` or `TRUSTABL_BEDROCK_AGENTCORE_REGIONS`, and with no key set the source reads with the AWS default credential chain. Naming the regions, by variable or with `connect`, is what sets the source up, so the chain is then used in every run, also under `--yes` and in CI.
+
+If the region was only found on the machine (`AWS_REGION`, `AWS_DEFAULT_REGION` or a profile), nobody set the source up. The chain is then used only for a source you name with `--only`, or after you say yes to the question a run in a terminal asks. Detection itself never calls AWS.
 
 ## The keychain
 
@@ -28,13 +35,13 @@ On Linux, the keychain is used only when a D-Bus session exists. Without one, an
 
 ## Prompts
 
-When you start the discovery run (`trustabl-discover` with no command) in a terminal, it tells you once about each new source it finds. A source that takes no credential, such as `a2a-cards`, is told about once it can run. If a source has no credential, it asks for one. The first question is hidden. Press Enter to skip, and Discover remembers the skip and does not ask again. An answer that does not pass the source's checks is not stored. Press Ctrl-D to stop asking.
+When you start the discovery run (`trustabl-discover` with no command) in a terminal, it tells you once about each new source it finds. A source that takes no credential, such as `a2a-cards`, is told about once it can run. If a source has no credential, it asks for one. An AWS source is different: it asks whether it may use the role or profile the machine has, and asks for no key. For the others, the first question is hidden. Press Enter to skip, and Discover remembers the skip and does not ask again. An answer that does not pass the source's checks is not stored. Press Ctrl-D to stop asking.
 
 To add a skipped source later, run `trustabl-discover connect <id>`.
 
 ## Unattended runs
 
-With `--yes`, or when a CI variable is set, nothing is asked. Credentials from `TRUSTABL_` variables or the keychain are used as usual. A credential borrowed from elsewhere on the machine, such as another tool's variables (`AZURE_CLIENT_SECRET`, `AWS_ACCESS_KEY_ID`) or a CLI session, is used only for a source you name with `--only`, or in the discovery run for the code host of an organization you name with `--org`, because it was not made for this tool and may be able to write. An `--only` list that names connectors alone leaves the machine and code scans running. One that names `endpoint` or `code` runs only the scans it names.
+With `--yes`, or when a CI variable is set, nothing is asked. Credentials from `TRUSTABL_` variables or the keychain are used as usual. A credential borrowed from elsewhere on the machine, such as another tool's variables (`AZURE_CLIENT_SECRET`, `AWS_ACCESS_KEY_ID`), a CLI session, or the AWS default credential chain for a source nobody set up, is used only for a source you name with `--only`, or in the discovery run for the code host of an organization you name with `--org`, because it was not made for this tool and may be able to write. An `--only` list that names connectors alone leaves the machine and code scans running. One that names `endpoint` or `code` runs only the scans it names.
 
 When Discover runs as root, as SYSTEM, or elevated, it does not run programs found on PATH, so no CLI session is borrowed.
 

@@ -247,6 +247,9 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {
 		return err
 	}
+	for _, note := range identityNotes(reg, res.Passes) {
+		fmt.Fprintln(stderr, note)
+	}
 	if res.Code != nil {
 		for _, note := range stderrNotes(res.Code, f.noAnalyze) {
 			fmt.Fprintln(stderr, note)
@@ -426,6 +429,21 @@ func withOrgs(m detect.Machine, orgs map[string][]string) detect.Machine {
 		return base(name)
 	}
 	return m
+}
+
+// identityNotes says what to set for each source that looked for an identity by
+// itself (connector.Spec.Ambient) and found none it could use. A Problem's
+// message is safe to show.
+func identityNotes(reg *connector.Registry, passes []connector.Result) []string {
+	var out []string
+	for _, pass := range passes {
+		c, ok := reg.Get(pass.ID)
+		if !ok || c.Info().Spec.Ambient == "" || pass.Problem == nil || pass.Problem.Code != connector.CodeNotConnected {
+			continue
+		}
+		out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
+	}
+	return out
 }
 
 // planSkips turns the sources detection did not connect into the entries the

@@ -71,7 +71,8 @@ type Source struct {
 }
 
 // Borrowed is true when the credential in use is one Detect found on this
-// machine and not one given to this tool.
+// machine and not one given to this tool, or the identity its connector finds
+// by itself (connector.Spec.Ambient) for a source nobody set up for this tool.
 func (s Source) Borrowed() bool {
 	return s.Origin == OriginFound && !strings.HasPrefix(s.From, borrowedPrefix)
 }
@@ -371,10 +372,22 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			src.Scopes = found.Scopes
 			src.Access = found.Access
 		}
-		if src.Status == StatusReady && src.Borrowed() && plan.Unattended &&
-			!slices.Contains(o.Only, id) && !slices.Contains(o.Named, id) {
+		named := slices.Contains(o.Only, id) || slices.Contains(o.Named, id)
+		if src.Status == StatusReady && src.Borrowed() && plan.Unattended && !named {
 			src.Status = StatusNotNamed
 			src.Why = "a borrowed credential runs under --yes or in CI only for a source named with --only"
+		}
+		// A sign of the vendor is not a credential somebody gave: the
+		// connector would go and look for one. So with a person at hand too,
+		// it waits until they set the source up, name it, or say yes.
+		if src.Status == StatusReady && r.ambient && src.Borrowed() && !named {
+			src.Status, src.Origin, src.From = StatusMissing, "", ""
+			src.Why = "the " + info.Spec.Ambient + " is used once you set " + requiredVars(id, info.Spec)
+			if o.Store != nil && o.Store.Skipped(id) {
+				src.Why += " or name the source with --only"
+			} else {
+				src.Why += ", name the source with --only, or say yes when a run asks"
+			}
 		}
 		if o.Store != nil {
 			src.Skipped = o.Store.Skipped(id)

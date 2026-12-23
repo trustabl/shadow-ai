@@ -9,3 +9,11 @@ func SetThrottleBackoff(d time.Duration) (restore func()) {
 	throttleBackoff = d
 	return func() { throttleBackoff = old }
 }
+
+// SetRoleTimeout shortens the wait for the address that gives a role, and
+// returns the function that puts it back.
+func SetRoleTimeout(d time.Duration) (restore func()) {
+	old := roleTimeout
+	roleTimeout = d
+	return func() { roleTimeout = old }
+}

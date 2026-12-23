@@ -24,7 +24,7 @@ const (
 )
 
 // Origins of a source's credential, as the page shows them. The detection
-// origins (env, keychain, prompt, found) are used as they are.
+// origins (env, keychain, prompt, found, ambient) are used as they are.
 const (
 	// OriginBuiltIn is a scan the tool does itself: this machine, the code.
 	OriginBuiltIn = "built_in"

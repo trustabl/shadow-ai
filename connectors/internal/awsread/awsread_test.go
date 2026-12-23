@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -373,15 +374,36 @@ func TestDetect_RegionFromEnvAndConfig(t *testing.T) {
 	if av.Detected || av.Credential != nil || len(av.Settings) != 0 {
 		t.Errorf("empty machine: %+v", av)
 	}
-	// Half a key is no credential.
-	av = awsread.Detect(connectortest.FakeEnv{Vars: map[string]string{"AWS_ACCESS_KEY_ID": envKey}}.Env())
-	if av.Credential != nil {
-		t.Errorf("half a key was taken: %+v", av)
+	// Half a key is given as it is, so it is refused as incomplete and the
+	// default chain never stands in for the rest.
+	for name, field := range map[string]string{"AWS_ACCESS_KEY_ID": awsread.FieldAccessKeyID, "AWS_SECRET_ACCESS_KEY": awsread.FieldSecretAccessKey} {
+		av = awsread.Detect(connectortest.FakeEnv{Vars: map[string]string{name: envKey}}.Env())
+		if !av.Detected || av.From != name || len(av.Credential) != 1 || av.Credential[field] != envKey {
+			t.Errorf("half a key, %s: %+v", name, av)
+		}
+		spec := connector.Spec{Credentials: awsread.CredentialForms(), Ambient: awsread.Ambient}
+		if _, why := connector.CheckSettings(spec, nil, av.Credential); why == "" {
+			t.Errorf("half a key, %s: accepted", name)
+		}
+	}
+}
+
+// Each variable that offers a role is a sign of AWS, by its name alone.
+func TestDetect_ARoleIsASignal(t *testing.T) {
+	const value = "/v2/credentials/do-not-show"
+	for _, name := range []string{"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_WEB_IDENTITY_TOKEN_FILE"} {
+		av := awsread.Detect(connectortest.FakeEnv{Vars: map[string]string{name: value}}.Env())
+		if !av.Detected || len(av.Signals) != 1 || av.Signals[0].Name != name || av.Credential != nil || av.From != "" {
+			t.Errorf("%s: %+v", name, av)
+		}
+		if strings.Contains(fmt.Sprintf("%+v", av), value) {
+			t.Errorf("%s: its value was kept", name)
+		}
 	}
 }
 
 func TestSpec_FieldsCheck(t *testing.T) {
-	spec := connector.Spec{Settings: awsread.Settings(), Credentials: awsread.CredentialForms()}
+	spec := connector.Spec{Settings: awsread.Settings(), Credentials: awsread.CredentialForms(), Ambient: awsread.Ambient}
 	ok := map[string]string{awsread.SettingRegions: "us-east-1,eu-west-1", awsread.SettingRoleARN: "arn:aws:iam::111122223333:role/path/reader",
 		awsread.SettingExternalID: "ext-7", awsread.SettingProfile: "ops"}
 	if f, why := connector.CheckSettings(spec, ok, map[string]string{}); why != "" {
@@ -526,5 +548,174 @@ func TestCredentials_CABundleLoads(t *testing.T) {
 	sts := awsreadtest.NewSTS(t)
 	if _, err := awsread.Credentials(context.Background(), awsread.Auth{Region: "us-east-1", STSEndpoint: sts.URL}); err != nil {
 		t.Fatalf("Credentials with AWS_CA_BUNDLE: %v", err)
+	}
+}
+
+// The chain takes a role from the place that offers one, with no key anywhere:
+// a task role (or a pod's), an instance role, and a web identity.
+func TestCredentials_Roles(t *testing.T) {
+	t.Run("task", func(t *testing.T) {
+		awsreadtest.Isolate(t)
+		sts := awsreadtest.NewSTS(t)
+		t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", awsreadtest.NewRoleEndpoint(t, envKey, envSecret))
+		creds, err := awsread.Credentials(context.Background(), awsread.Auth{Region: "us-east-1", STSEndpoint: sts.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := creds.Retrieve(context.Background()); err != nil || got.AccessKeyID != envKey {
+			t.Errorf("Retrieve = %q, %v", got.AccessKeyID, err)
+		}
+	})
+	t.Run("instance", func(t *testing.T) {
+		awsreadtest.Isolate(t)
+		sts := awsreadtest.NewSTS(t)
+		t.Setenv("AWS_EC2_METADATA_DISABLED", "")
+		t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", awsreadtest.NewInstance(t, envKey, envSecret))
+		creds, err := awsread.Credentials(context.Background(), awsread.Auth{Region: "us-east-1", STSEndpoint: sts.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := creds.Retrieve(context.Background()); err != nil || got.AccessKeyID != envKey {
+			t.Errorf("Retrieve = %q, %v", got.AccessKeyID, err)
+		}
+	})
+	t.Run("web identity", func(t *testing.T) {
+		awsreadtest.Isolate(t)
+		sts := awsreadtest.NewSTS(t)
+		webIdentity(t, sts.URL)
+		creds, err := awsread.Credentials(context.Background(), awsread.Auth{Region: "us-east-1", STSEndpoint: sts.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := creds.Retrieve(context.Background()); err != nil || got.AccessKeyID != sts.RoleKeyID {
+			t.Errorf("Retrieve = %q, %v", got.AccessKeyID, err)
+		}
+	})
+}
+
+const podRole = "arn:aws:iam::111122223333:role/pod-reader"
+
+// webIdentity sets what EKS gives a pod with a role, with STS at url.
+func webIdentity(t *testing.T, url string) {
+	t.Helper()
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("pod-token-value"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", token)
+	t.Setenv("AWS_ROLE_ARN", podRole)
+	t.Setenv("AWS_ENDPOINT_URL_STS", url)
+}
+
+// profile writes the default profile of the shared config the SDK reads.
+func profile(t *testing.T, body string) {
+	t.Helper()
+	if err := os.WriteFile(os.Getenv("AWS_CONFIG_FILE"), []byte("[default]\nregion = us-east-1\n"+body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// When the chain finds nothing, the problem says what to set, and holds no
+// key, token, ARN or address.
+func TestCredentials_ProblemsSayWhatToDo(t *testing.T) {
+	for _, c := range []struct {
+		name, code, says string
+		set              func(t *testing.T, sts *awsreadtest.STS)
+	}{
+		{"nothing", connector.CodeNotConnected, "a role", func(*testing.T, *awsreadtest.STS) {}},
+		{"a role endpoint that is gone", connector.CodeNotConnected, "a role", func(t *testing.T, _ *awsreadtest.STS) {
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", "http://127.0.0.1:1/role-path")
+		}},
+		{"a credential AWS refuses", connector.CodeNotConnected, "did not accept", func(t *testing.T, sts *awsreadtest.STS) {
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", awsreadtest.NewRoleEndpoint(t, envKey, envSecret))
+			sts.Refuse(http.StatusForbidden)
+		}},
+		{"a pod role AWS refuses", connector.CodeNotConnected, "did not accept", func(t *testing.T, sts *awsreadtest.STS) {
+			webIdentity(t, sts.URL)
+			sts.Refuse(http.StatusForbidden)
+		}},
+		{"a role on top of an instance role that is not there", connector.CodeNotConnected, "a role", func(t *testing.T, _ *awsreadtest.STS) {
+			profile(t, "role_arn = "+podRole+"\ncredential_source = Ec2InstanceMetadata\n")
+		}},
+		{"a role on top of a task role that is gone", connector.CodeNotConnected, "a role", func(t *testing.T, _ *awsreadtest.STS) {
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", "http://127.0.0.1:1/role-path")
+			profile(t, "role_arn = "+podRole+"\ncredential_source = EcsContainer\n")
+		}},
+		{"a role on top of a sign-in that ended", connector.CodeNotConnected, "sign in", func(t *testing.T, _ *awsreadtest.STS) {
+			profile(t, "role_arn = "+podRole+"\nsource_profile = sso\n\n[profile sso]\nsso_session = acme\nsso_account_id = 111122223333\nsso_role_name = reader\n\n"+
+				"[sso-session acme]\nsso_region = us-east-1\nsso_start_url = https://acme.awsapps.test/start\n")
+		}},
+		{"a profile's role AWS refuses", connector.CodeNotConnected, "did not accept", func(t *testing.T, sts *awsreadtest.STS) {
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", awsreadtest.NewRoleEndpoint(t, envKey, envSecret))
+			t.Setenv("AWS_ENDPOINT_URL_STS", sts.URL)
+			profile(t, "role_arn = "+podRole+"\ncredential_source = EcsContainer\n")
+			sts.Refuse(http.StatusForbidden)
+		}},
+		{"a pod role and no network", connector.CodeUnreachable, "could not be reached", func(t *testing.T, _ *awsreadtest.STS) {
+			webIdentity(t, "http://127.0.0.1:1")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			awsreadtest.Isolate(t)
+			sts := awsreadtest.NewSTS(t)
+			c.set(t, sts)
+			_, err := awsread.Credentials(context.Background(), awsread.Auth{Region: "us-east-1", STSEndpoint: sts.URL})
+			wantCode(t, err, c.code)
+			if !strings.Contains(err.Error(), c.says) {
+				t.Errorf("the problem does not say %q: %v", c.says, err)
+			}
+			for _, v := range []string{"127.0.0.1", "169.254", "arn:", "111122223333", "pod-token-value", "role-path"} {
+				if strings.Contains(err.Error(), v) {
+					t.Errorf("the problem holds %q: %v", v, err)
+				}
+			}
+		})
+	}
+}
+
+// A place that takes the connection and never answers, as a metadata address
+// can off AWS, holds a source up for seconds and not for minutes.
+func TestCredentials_ASilentRoleEndpointIsGivenUpOn(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T, url string){
+		"instance": func(t *testing.T, url string) {
+			t.Setenv("AWS_EC2_METADATA_DISABLED", "")
+			t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", url)
+		},
+		"task": func(t *testing.T, url string) { t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", url) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			awsreadtest.Isolate(t)
+			defer awsread.SetRoleTimeout(200 * time.Millisecond)()
+			stop := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				select {
+				case <-stop:
+				case <-r.Context().Done():
+				}
+			}))
+			defer srv.Close()
+			defer close(stop)
+			set(t, srv.URL)
+			start := time.Now()
+			_, err := awsread.Credentials(context.Background(), awsread.Auth{Region: "us-east-1", STSEndpoint: srv.URL})
+			wantCode(t, err, connector.CodeNotConnected)
+			if took := time.Since(start); took > 20*time.Second {
+				t.Errorf("it took %s", took)
+			}
+		})
+	}
+}
+
+// AWS_EC2_METADATA_DISABLED keeps the chain off the metadata address.
+func TestCredentials_MetadataDisabledIsHonoured(t *testing.T) {
+	awsreadtest.Isolate(t)
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+	defer srv.Close()
+	t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", srv.URL)
+	_, err := awsread.Credentials(context.Background(), awsread.Auth{Region: "us-east-1", STSEndpoint: srv.URL})
+	wantCode(t, err, connector.CodeNotConnected)
+	if asked.Load() != 0 {
+		t.Errorf("the metadata address was asked %d times", asked.Load())
 	}
 }

@@ -225,6 +225,7 @@ const ORIGIN = {
   keychain: 'Keychain',
   prompt: 'Typed in this run',
   found: 'Found on this machine',
+  ambient: 'Role or profile, no key',
   built_in: 'Built in',
 };
 

@@ -10,6 +10,7 @@ import (
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/credentials/endpointcreds"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
@@ -30,6 +31,15 @@ const (
 	FieldSecretAccessKey = "secret_access_key"
 	FieldSessionToken    = "session_token"
 )
+
+// Ambient names what an AWS connector reads as when no key is given
+// (connector.Spec.Ambient).
+const Ambient = "AWS default credential chain"
+
+// roleTimeout is how long one request to the address that gives a task or a
+// pod its role may take. The address is on the host, so an answer is quick or
+// never comes. A variable so a test can shorten it.
+var roleTimeout = 5 * time.Second
 
 // roleSessionName is the name the assumed role's session carries in the
 // customer's audit trail.
@@ -112,7 +122,15 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 			HTTPClient:  httpClient(),
 		}
 	} else {
-		opts := []func(*config.LoadOptions) error{config.WithRegion(a.Region), config.WithHTTPClient(httpClient())}
+		opts := []func(*config.LoadOptions) error{
+			config.WithRegion(a.Region),
+			config.WithHTTPClient(httpClient()),
+			// The SDK bounds the instance metadata address itself, in under a
+			// second a try. It sets no limit on the address of a task's role.
+			config.WithEndpointCredentialOptions(func(o *endpointcreds.Options) {
+				o.HTTPClient = awshttp.NewBuildableClient().WithTimeout(roleTimeout)
+			}),
+		}
 		if a.Profile != "" {
 			opts = append(opts, config.WithSharedConfigProfile(a.Profile))
 		}
@@ -121,7 +139,7 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, connector.Problemf(connector.CodeNotConnected, "the AWS shared config could not be loaded (is the profile there?)")
+			return nil, connector.Problemf(connector.CodeNotConnected, "the AWS configuration here could not be loaded: check the profile, or the variables that give the role")
 		}
 		if usesCredentialProcess(base, a.Profile != "") {
 			return nil, connector.Problemf(connector.CodeNotConnected,
@@ -140,7 +158,7 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, noCredential()
+			return nil, chainFailure(err)
 		}
 	}
 	if a.RoleARN != "" {
@@ -163,15 +181,36 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 			return nil, ctx.Err()
 		}
 		if stsFailureKind(err) == failRefused {
-			return nil, noCredential()
+			return nil, notAccepted()
 		}
 		return nil, stsOutage(err, "check the credential")
 	}
 	return base.Credentials, nil
 }
 
-func noCredential() error {
-	return connector.Problemf(connector.CodeNotConnected, "no AWS credential the default chain found was accepted")
+// chainFailure is the problem when the default chain gives no credential. The
+// chain may have asked STS for a role's, as for a pod's web identity or a
+// profile that assumes a role, and then what STS did is the problem. STS was
+// not asked when the credential to ask it with was not found: the call then
+// failed on another service's call, or on getting its identity.
+func chainFailure(err error) error {
+	var last *smithy.OperationError
+	for op := (*smithy.OperationError)(nil); errors.As(err, &op); err = op.Err {
+		last = op
+	}
+	if last != nil && last.Service() == sts.ServiceID && !strings.Contains(err.Error(), "get identity: ") {
+		if stsFailureKind(err) == failRefused {
+			return notAccepted()
+		}
+		return stsOutage(err, "sign in with the role")
+	}
+	return connector.Problemf(connector.CodeNotConnected,
+		"the %s found no credential: give this task, pod or instance a role, sign in to the profile again, or set an access key for this source", Ambient)
+}
+
+func notAccepted() error {
+	return connector.Problemf(connector.CodeNotConnected,
+		"AWS did not accept the identity the %s found: check the role or the profile it comes from", Ambient)
 }
 
 func assumeFailure(ctx context.Context, err error) error {

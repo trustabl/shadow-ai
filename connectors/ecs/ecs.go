@@ -75,8 +75,9 @@ func (*Connector) Info() connector.Info {
 		Spec: connector.Spec{
 			Settings:    append(awsread.Settings(), connector.Field{Name: SettingRegistries, List: true}),
 			Credentials: awsread.CredentialForms(),
+			Ambient:     awsread.Ambient,
 			Requirements: []string{
-				"An AWS account with ECS clusters, and the AWS default credential chain or an access key",
+				"An AWS account with ECS clusters, and a role, a profile or an access key",
 				"Image labels are read only from the registries named in the registries setting; with none named, none are read",
 			},
 			Permissions: []string{

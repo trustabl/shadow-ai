@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/state"
@@ -349,5 +351,47 @@ func TestConnect_AsksForAnInteractiveKeychain(t *testing.T) {
 	runDeps(d, "doctor")
 	if len(asked) != 3 || !asked[0] || !asked[1] || asked[2] {
 		t.Errorf("interactive flags = %v, want [true true false]", asked)
+	}
+}
+
+// The AWS sources need no key: an empty one stores the regions alone, and the
+// source then uses the default chain.
+func TestConnect_AWSWithoutAKey(t *testing.T) {
+	d, term := connectDeps(t, registryOf(t, ecs.New()))
+	term.Line("us-east-1").Secret("").Secret("").Secret("")
+	code, out, errOut := runDeps(d, "connect", "cloud-ecs")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if want := "Stored the cloud-ecs settings in the OS keychain, with no key: it uses the AWS default credential chain.\n"; out != want {
+		t.Errorf("output: %q", out)
+	}
+	if !strings.Contains(term.Transcript(), "Leave the key empty to use the AWS default credential chain.\n") {
+		t.Errorf("transcript:\n%s", term.Transcript())
+	}
+	_, out, _ = runDeps(d, "doctor", "--yes")
+	if !regexp.MustCompile(`(?m)^cloud-ecs +connected +AWS default credential chain  `).MatchString(out) {
+		t.Errorf("doctor:\n%s", out)
+	}
+}
+
+func TestConnect_AWSHalfAKeyIsNotStored(t *testing.T) {
+	d, term := connectDeps(t, registryOf(t, ecs.New()))
+	term.Line("us-east-1").Secret("AKIAEXAMPLE000000001").Secret("").Secret("")
+	code, _, errOut := runDeps(d, "connect", "cloud-ecs")
+	if code == 0 || !strings.Contains(errOut, "credential.secret_access_key is required, so nothing was stored") {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+}
+
+// A key the keychain cannot hold is not answered with advice that would run
+// the source as another identity.
+func TestConnect_AWSKeyTooLargeNamesTheKeyVariables(t *testing.T) {
+	d, term := connectDeps(t, registryOf(t, ecs.New()))
+	term.Line("us-east-1").Secret("AKIAEXAMPLE000000001").Secret("x").Secret(strings.Repeat("t", 4000))
+	code, _, errOut := runDeps(d, "connect", "cloud-ecs")
+	want := "Set TRUSTABL_CLOUD_ECS_REGIONS, and to use a key TRUSTABL_CLOUD_ECS_ACCESS_KEY_ID and TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY and TRUSTABL_CLOUD_ECS_SESSION_TOKEN, instead"
+	if code == 0 || !strings.Contains(errOut, want) {
+		t.Errorf("exit %d: %s", code, errOut)
 	}
 }
