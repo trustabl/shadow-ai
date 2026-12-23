@@ -259,21 +259,26 @@ func stringsOf(v any) []string {
 	return nil
 }
 
-// platformSources are the sources whose platform records say what an agent is
-// built to use. Other sources write platform records that list no tools.
-var platformSources = []string{"agentforce", "bedrock-agentcore", "copilot-studio", "n8n"}
+// platformSources are the builder platforms whose records say what an agent is
+// built to use. Other sources write platform records that list no tools, except
+// for an AgentCore gateway, which isGateway tells.
+var platformSources = []string{"agentforce", "copilot-studio", "n8n"}
+
+// isGateway reports whether a platform record is an AgentCore gateway: its key
+// holds the ARN of one. An AgentCore runtime's record is not enough, since what
+// its code calls is not in the control plane.
+func isGateway(source, fingerprint string) bool {
+	arn, ok := strings.CutPrefix(fingerprint, "platform:"+source+":")
+	return ok && strings.Contains(arn, ":"+source+":") && strings.Contains(arn, ":gateway/")
+}
 
 // platformViews is one view for each platform record among an agent's
-// observations. An AgentCore runtime gives none: what its code calls is not in
-// the control plane, so only a gateway's record says what it reaches.
+// observations.
 func platformViews(members []int, observations []schema.Observation, from []Source, read map[string][]string) []view {
 	var views []view
 	for _, m := range members {
 		obs, source := observations[m], from[m].ID
-		if obs.Evidence["kind"] != "platform_record" || !slices.Contains(platformSources, source) {
-			continue
-		}
-		if source == "bedrock-agentcore" && !strings.Contains(obs.Fingerprint, ":gateway/") {
+		if obs.Evidence["kind"] != "platform_record" || !slices.Contains(platformSources, source) && !isGateway(source, obs.Fingerprint) {
 			continue
 		}
 		views = append(views, platformView(source, obs.Evidence, slices.Contains(read[source], schema.RoleAccess)))

@@ -166,8 +166,8 @@ func builtThere(info connector.Info, a schema.Agent) bool {
 	if info.Category == connector.CategoryBuilder {
 		return true
 	}
-	return info.ID == "bedrock-agentcore" && slices.ContainsFunc(a.Keys, func(k string) bool {
-		return strings.Contains(k, ":gateway/")
+	return slices.ContainsFunc(a.Keys, func(k string) bool {
+		return strings.Contains(k, ":"+info.ID+":") && strings.Contains(k, ":gateway/")
 	})
 }
 
