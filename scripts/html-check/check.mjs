@@ -9,8 +9,9 @@
 // WCAG 2.2 AA. The page must make no request, log no error or warning, and
 // break no rule of its content security policy. The planted script must
 // show as text and never run. The keyboard alone must reach an agent and
-// open it. Printing draws every agent. It prints one line per file and each
-// problem, and exits 1 when there is a problem.
+// open it. In the agent table, on screen and on paper, every cell must hold
+// its own text. Printing draws every agent. It prints one line per file and
+// each problem, and exits 1 when there is a problem.
 //
 // It uses the Chrome installed on the machine and downloads nothing.
 
@@ -28,6 +29,9 @@ const THEMES = ['dark', 'light'];
 const FILES = ['full.html', 'local.html', 'nothing.html', 'planted.html'];
 const SENT = 'This run sent the report to the Trustabl Console at ';
 const LOCAL = 'Read-only: nothing in this report left this machine.';
+const SCREEN = { width: 1280, height: 900 };
+// An upright A4 page between Chrome's margins, the narrowest common paper.
+const PAPER = { width: 718, height: 1045 };
 
 const dir = process.argv[2];
 if (!dir) {
@@ -65,7 +69,7 @@ process.exit(problems.length === 0 ? 0 : 1);
 
 // checkFile opens one report and checks every screen of it.
 async function checkFile(name, url) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, offline: true });
+  const context = await browser.newContext({ viewport: SCREEN, offline: true });
   const page = await context.newPage();
   let where = name;
   page.on('request', (r) => {
@@ -142,8 +146,10 @@ async function checkFile(name, url) {
   for (const b of broken) problem(where, 'the content security policy blocked ' + b);
 
   if (name === 'planted.html') await checkPlanted(page, agents);
-  if (name === 'full.html') {
-    await checkKeyboard(page, name, url);
+  if (name === 'full.html') await checkKeyboard(page, name, url);
+  if (agents.length) {
+    await go(page, 'agents');
+    await checkCells(page, name + ' #agents');
     await checkPrint(page, name, agents.length);
   }
   await context.close();
@@ -258,10 +264,37 @@ async function checkKeyboard(page, name, url) {
   if (focus !== 'h1') problem(where, 'opening an agent puts the focus on ' + focus + ', not its heading');
 }
 
-// checkPrint: printing the agent table draws every agent, with no paging.
+// checkCells: in the agent table nothing runs out of its cell over the next
+// one, and no ordinary word is broken in two. Addresses and names from code
+// may break anywhere.
+async function checkCells(page, where) {
+  const found = await page.evaluate(() => {
+    const out = new Set();
+    for (const cell of document.querySelectorAll('main .agrid > div')) {
+      // Both widths are rounded, so one pixel is no overlap.
+      if (cell.scrollWidth > cell.clientWidth + 1) out.add('"' + cell.textContent.slice(0, 60) + '" runs out of its cell');
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const node = texts.currentNode;
+        for (const word of node.data.matchAll(/(?<!\S)[A-Za-z]{2,14}(?!\S)/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((r) => r.top)).size > 1) out.add('"' + word[0] + '" is broken in two');
+        }
+      }
+    }
+    return [...out];
+  });
+  for (const f of found) problem(where, f);
+}
+
+// checkPrint: printing the agent table draws every agent, with no paging, and
+// fits the paper.
 async function checkPrint(page, name, count) {
   const where = name + ' print';
   await go(page, 'agents');
+  await page.setViewportSize(PAPER);
   await page.emulateMedia({ media: 'print' });
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   const drawn = await page.evaluate(() => {
@@ -270,6 +303,14 @@ async function checkPrint(page, name, count) {
     return ids.size;
   });
   if (drawn !== count) problem(where, drawn + ' of ' + count + ' agents are drawn');
+  // The table's frame hides what it cannot hold, so measure the table itself.
+  const wider = await page.evaluate(() => {
+    const table = document.querySelector('main .ag-table');
+    return table.offsetWidth - table.parentElement.clientWidth;
+  });
+  if (wider > 1) problem(where, 'the agent table is ' + wider + ' pixels wider than the paper');
+  await checkCells(page, where);
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(SCREEN);
 }

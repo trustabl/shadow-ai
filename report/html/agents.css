@@ -21,6 +21,10 @@
 .ag-child{background:var(--color-bg-surface)}
 .ag-child .ac:first-child{padding-left:52px}
 .ag-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+/* A name from code or an address may have no place to break. */
+.ag-name,.ag-owner{overflow-wrap:anywhere}
+/* A risk that does not fit its column takes a second line. */
+@media screen{.agrid .fills .badge{white-space:normal}}
 .ag-link{font-weight:500}
 .ag-child .ag-name a{font-weight:400}
 .ag-strong{font-weight:600}
@@ -45,10 +49,22 @@
 .ag-noid-note{border-bottom:1px solid var(--color-border-muted)}
 .ag-work{font-size:13px;color:var(--color-text-secondary)}
 .ag-screen .tbl td{height:auto}
+/* Paper is narrower than the table on screen. A real table gives each column
+   room for its longest word, and repeats its head on every page. */
 @media print{
 .ag-scroll{overflow:visible}
-.ag-table{min-width:0}
-.agrid{grid-template-columns:2fr .5fr 1.2fr 1.3fr 1.1fr 1.3fr 1fr .9fr 1.2fr}
+.ag-table{display:table;width:100%;min-width:0;border-collapse:collapse}
+.ag-table>div{display:table-row-group}
+.ag-table>div:first-child{display:table-header-group;break-inside:avoid}
+.agrid{display:table-row}
+.agrid>div{display:table-cell;padding:6px 5px;vertical-align:middle;font-size:11px;line-height:15px}
+.agrid>div:first-child{width:22%;padding-left:12px}
+.agrid>div:nth-child(3){width:17%}
+.agrid>div:last-child{padding-right:12px}
+.ag-child .ac:first-child{padding-left:24px}
+.agrid>.ah,.agrid .hint,.agrid .badge,.agrid .score .at-least,.ag-iso-n{font-size:9px;line-height:12px}
+.agrid .badge{padding:1px 5px}
+.agrid .clip{white-space:normal;overflow-wrap:anywhere}
 .ag-row{break-inside:avoid}
 }
 .agrid a:hover,.ag-screen .tbl a:hover{color:var(--color-text-primary);text-decoration-thickness:2px}

@@ -298,10 +298,16 @@ function agNextCell(label, strong, why) {
   return agCell(null, [h('span', { class: strong ? 'ag-strong' : null }, label), why ? h('div', { class: 'hint' }, why) : null]);
 }
 
+// agBreaks lets a long address break after its @ first, not in mid-word.
+function agBreaks(text) {
+  const parts = text.split('@');
+  return parts.map((p, i) => (i < parts.length - 1 ? [p + '@', h('wbr')] : p));
+}
+
 function agNameCell(opts) {
   const line = h('div', { class: 'ag-name' });
   if (opts.toggle) line.appendChild(opts.toggle);
-  if (opts.href) line.appendChild(h('a', { href: opts.href, class: opts.child ? null : 'ag-link' }, opts.text));
+  if (opts.href) line.appendChild(h('a', { href: opts.href, class: opts.child ? null : 'ag-link' }, agBreaks(opts.text)));
   else line.appendChild(h('span', { class: 'ag-link' }, opts.text));
   if (opts.ut) line.appendChild(h('span', { class: ['badge', 'badge-neutral'] }, 'Untested'));
   return h('div', { role: 'cell', class: ['ac', opts.child ? 'ag-child-pad' : null] },
@@ -319,8 +325,8 @@ function agOneRow(r, child, id) {
   const kw = child && !hosted ? r.k + ' · ' + r.n : r.k + ' · ' + r.w;
   row.appendChild(agNameCell({ text: nameText, href: '#agent/' + r.id, child: child, ut: r.ut, kw: kw }));
   row.appendChild(agCell(null, [h('div', { class: 'ag-strong2' }, String(r.src)), h('div', { class: 'hint' }, r.src === 1 ? 'source' : 'sources')]));
-  row.appendChild(agCell(null, [
-    h('span', { class: r.owner.kind === 'none' || r.owner.kind === 'nc' ? 'c3' : null }, r.owner.text),
+  row.appendChild(agCell('ag-owner', [
+    h('span', { class: r.owner.kind === 'none' || r.owner.kind === 'nc' ? 'c3' : null }, agBreaks(r.owner.text)),
     r.owner.note ? h('div', { class: 'hint' }, r.owner.note) : null]));
   row.appendChild(agCell(null, h('span', { class: r.touch.quiet ? 'c3' : null }, r.touch.text)));
   row.appendChild(agRiskCell(r.risk));
@@ -369,7 +375,7 @@ function agGroupRow(e, open, childIds, onToggle) {
     if (ncO) p.push(ncO + ' not checked');
     ownerText = p.join(', ');
   }
-  row.appendChild(agCell(null, h('span', { class: named.length || sug ? null : 'c3' }, ownerText)));
+  row.appendChild(agCell('ag-owner', h('span', { class: named.length || sug ? null : 'c3' }, agBreaks(ownerText))));
 
   const tv = it.map((r) => r.touch.text);
   const tNc = tv.filter((v) => v === NOT_CHECKED).length;
