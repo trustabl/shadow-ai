@@ -15,7 +15,7 @@ For each source, Discover takes the first of these that has a credential:
 1. Environment variables named `TRUSTABL_<ID>_<FIELD>`, for example `TRUSTABL_OKTA_DOMAIN` and `TRUSTABL_OKTA_API_TOKEN`. A dash in the source id becomes an underscore.
 2. The OS keychain, where `connect` and the prompts store it.
 3. What the source's own connector finds, such as an existing CLI session.
-4. For the two AWS sources, `cloud-ecs` and `bedrock-agentcore`, the AWS default credential chain: a task, pod or instance role, or a profile. See [Roles on AWS](#roles-on-aws).
+4. For the two AWS sources, `cloud-ecs` and `bedrock-agentcore`, the IAM role of the task, pod or instance they run on. See [Roles on AWS](#roles-on-aws).
 
 A credential comes whole from one place. If a variable sets only part of a credential, the source shows as incomplete and names the missing field. Discover does not fill the gap from the keychain.
 
@@ -23,9 +23,30 @@ Settings, such as a domain, are merged field by field in the same order. A store
 
 ## Roles on AWS
 
-The two AWS sources need no key. Name the regions, with `TRUSTABL_CLOUD_ECS_REGIONS` or `TRUSTABL_BEDROCK_AGENTCORE_REGIONS`, and with no key set the source reads with the AWS default credential chain. Naming the regions, by variable or with `connect`, is what sets the source up, so the chain is then used in every run, also under `--yes` and in CI.
+The two AWS sources need no stored credential. Name the regions, with `TRUSTABL_CLOUD_ECS_REGIONS` or `TRUSTABL_BEDROCK_AGENTCORE_REGIONS`, and the source reads with the IAM role it finds: the task role of an ECS task, the role of an EKS pod or the role of an EC2 instance. AWS gives a short-lived credential for it, which is kept in memory only. Outside the Docker image, a source may use your AWS profile instead: see [the next section](#aws-outside-the-docker-image).
 
-If the region was only found on the machine (`AWS_REGION`, `AWS_DEFAULT_REGION` or a profile), nobody set the source up. The chain is then used only for a source you name with `--only`, or after you say yes to the question a run in a terminal asks. Detection itself never calls AWS.
+Naming the regions, by variable or with `connect`, is what sets the source up, so the role is then used in every run, also under `--yes` and in CI. If the region was only found on the machine, such as in `AWS_REGION`, nobody set the source up. The role is then used only for a source you name with `--only`, or after you say yes to the question a run in a terminal asks. Detection itself never calls AWS.
+
+The [Docker image](docker.md#read-aws-with-an-iam-role) reads AWS with a role only. Given anything else, the AWS sources do not run there.
+
+## AWS outside the Docker image
+
+None of this works in the Docker image. Outside it, such as on your own machine or in a CI job, the two AWS sources read with the AWS SDK's default credential chain. It finds a role as above, and also a profile of your AWS configuration: the one in `AWS_PROFILE`, or `default`. A profile comes before the role of a task or an instance, so on your own machine a source reads as your profile. You can name another one or give an access key instead:
+
+| Field | For `cloud-ecs` | For `bedrock-agentcore` |
+|---|---|---|
+| profile | `TRUSTABL_CLOUD_ECS_PROFILE` | `TRUSTABL_BEDROCK_AGENTCORE_PROFILE` |
+| access_key_id | `TRUSTABL_CLOUD_ECS_ACCESS_KEY_ID` | `TRUSTABL_BEDROCK_AGENTCORE_ACCESS_KEY_ID` |
+| secret_access_key | `TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY` | `TRUSTABL_BEDROCK_AGENTCORE_SECRET_ACCESS_KEY` |
+| session_token | `TRUSTABL_CLOUD_ECS_SESSION_TOKEN` | `TRUSTABL_BEDROCK_AGENTCORE_SESSION_TOKEN` |
+
+- Prefer a role or a profile over a long-lived key. `role_arn` works on top of each.
+- A key is whole or left out, and a session token belongs to a key. Half a key is refused, never completed from the chain.
+- A profile that runs a `credential_process` is refused. Export its credentials with `aws configure export-credentials --format env`.
+- `connect` stores the regions in the keychain, with a key or with none. If that entry cannot be read, the source does not run, and `doctor` says so.
+- A key in the variables of other AWS tools counts as borrowed: `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, or the older `AWS_ACCESS_KEY` with `AWS_SECRET_KEY`. Under `--yes` or in CI it is used only for a source you name with `--only`.
+- Detection takes the profile from `AWS_PROFILE` and that profile's region from `~/.aws/config`. It also notices `~/.aws/credentials`.
+- With a key and no `role_arn`, STS is not asked, so the source's `GetCallerIdentity` call is left out.
 
 ## The keychain
 
@@ -35,13 +56,13 @@ On Linux, the keychain is used only when a D-Bus session exists. Without one, an
 
 ## Prompts
 
-When you start the discovery run (`trustabl-discover` with no command) in a terminal, it tells you once about each new source it finds. A source that takes no credential, such as `a2a-cards`, is told about once it can run. If a source has no credential, it asks for one. An AWS source is different: it asks whether it may use the role or profile the machine has, and asks for no key. For the others, the first question is hidden. Press Enter to skip, and Discover remembers the skip and does not ask again. An answer that does not pass the source's checks is not stored. Press Ctrl-D to stop asking.
+When you start the discovery run (`trustabl-discover` with no command) in a terminal, it tells you once about each new source it finds. A source that takes no credential, such as `a2a-cards`, is told about once it can run. If a source has no credential, it asks for one. An AWS source is different: it asks for no key, only whether it may use the role the machine has, or the profile outside the Docker image. For the others, the first question is hidden. Press Enter to skip, and Discover remembers the skip and does not ask again. An answer that does not pass the source's checks is not stored. Press Ctrl-D to stop asking.
 
 To add a skipped source later, run `trustabl-discover connect <id>`.
 
 ## Unattended runs
 
-With `--yes`, or when a CI variable is set, nothing is asked. Credentials from `TRUSTABL_` variables or the keychain are used as usual. A credential borrowed from elsewhere on the machine, such as another tool's variables (`AZURE_CLIENT_SECRET`, `AWS_ACCESS_KEY_ID`), a CLI session, or the AWS default credential chain for a source nobody set up, is used only for a source you name with `--only`, or in the discovery run for the code host of an organization you name with `--org`, because it was not made for this tool and may be able to write. An `--only` list that names connectors alone leaves the machine and code scans running. One that names `endpoint` or `code` runs only the scans it names.
+With `--yes`, or when a CI variable is set, nothing is asked. Credentials from `TRUSTABL_` variables or the keychain are used as usual. A credential borrowed from elsewhere on the machine, such as another tool's variables (`AZURE_CLIENT_SECRET`), a CLI session, or the machine's AWS role for a source nobody set up, is used only for a source you name with `--only`, or in the discovery run for the code host of an organization you name with `--org`, because it was not made for this tool and may be able to write. An `--only` list that names connectors alone leaves the machine and code scans running. One that names `endpoint` or `code` runs only the scans it names.
 
 When Discover runs as root, as SYSTEM, or elevated, it does not run programs found on PATH, so no CLI session is borrowed.
 
