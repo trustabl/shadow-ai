@@ -20,6 +20,11 @@ func openInferenceRun(id, parent string) testSpan {
 	return testSpan{id: id, parent: parent, kind: 1, attrs: attrs{"openinference.span.kind": "AGENT"}}
 }
 
+// step is a part of a workflow that is no agent.
+func step(id, parent string) testSpan {
+	return testSpan{id: id, parent: parent, kind: 1, attrs: attrs{"openinference.span.kind": "CHAIN"}}
+}
+
 func TestAgents_ACallBelongsToTheNearestAgentAbove(t *testing.T) {
 	out := runLines(t, line(service("bot"),
 		// A child ends first, so it is written first.
@@ -39,6 +44,74 @@ func TestAgents_ACallBelongsToTheNearestAgentAbove(t *testing.T) {
 		if got := counted(out, what); got != want {
 			t.Errorf("%s = %d, want %d", what, got, want)
 		}
+	}
+}
+
+// LangGraph puts an agent's tools beside its runs, under the graph.
+func TestAgents_ACallBesideAnAgent(t *testing.T) {
+	t.Run("belongs to the only agent of its workflow", func(t *testing.T) {
+		out := runLines(t, line(service("research"),
+			step("a", ""),
+			openInferenceRun("b", "a"), modelCall("c", "b", "gpt-5"),
+			step("d", "a"), toolCall("e", "d", "search_papers"),
+			openInferenceRun("f", "a"),
+		))
+		wantAgents(t, out, map[string][]string{"research/research": {"search_papers", "model:gpt-5"}})
+		wantGaps(t, out)
+		if n := counted(out, "spans tied"); n != 6 {
+			t.Errorf("spans tied = %d, want 6", n)
+		}
+	})
+	t.Run("belongs to none of two", func(t *testing.T) {
+		out := runLines(t, line(service("bot"),
+			step("a", ""), toolCall("b", "a", "shared"),
+			step("c", "a"), agentRun("d", "c", "Triage"), toolCall("e", "c", "route"),
+			agentRun("f", "a", "Billing"),
+		))
+		wantAgents(t, out, map[string][]string{"bot/Triage": {"route"}, "bot/Billing": {}})
+		wantGaps(t, out, GapWithoutAgent)
+		if n := counted(out, "spans that name no agent"); n != 2 {
+			t.Errorf("spans that name no agent = %d, want 2", n)
+		}
+	})
+	t.Run("in the same web request is not the agent's", func(t *testing.T) {
+		out := runLines(t, line(service("bot"), plain("a", ""), agentRun("b", "a", "Triage"), modelCall("c", "a", "gpt-5")))
+		wantAgents(t, out, map[string][]string{"bot/Triage": {}})
+		wantGaps(t, out, GapWithoutAgent)
+	})
+	t.Run("in another service's workflow is not the agent's", func(t *testing.T) {
+		out := runLines(t, line(service("web"), step("a", ""), toolCall("b", "a", "charge")), line(service("bot"), agentRun("c", "a", "Triage")))
+		wantAgents(t, out, map[string][]string{"bot/Triage": {}})
+		wantGaps(t, out, GapWithoutAgent)
+	})
+}
+
+// What surrounds the runs of agents and used nothing is no loss. A run of an agent
+// that cannot be named is one, whatever it used.
+func TestAgents_WhatIsLost(t *testing.T) {
+	two := map[string][]string{"bot/Triage": {}, "bot/Billing": {}}
+	for name, tc := range map[string]struct {
+		service string
+		around  testSpan
+		alone   bool
+		want    map[string][]string
+		gaps    []string
+	}{
+		"a step around two agents":                   {"bot", step("a", ""), false, two, nil},
+		"an unnamed run around two agents":           {"bot", openInferenceRun("a", ""), false, two, nil},
+		"the same in a service with no name":         {"", openInferenceRun("a", ""), false, map[string][]string{"unknown_service/Triage": {}, "unknown_service/Billing": {}}, nil},
+		"an unnamed run in a service with no name":   {"", openInferenceRun("a", ""), true, nil, []string{GapWithoutAgent}},
+		"a step of a workflow with no agent, unused": {"bot", step("a", ""), true, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spans := []testSpan{tc.around}
+			if !tc.alone {
+				spans = append(spans, agentRun("b", "a", "Triage"), agentRun("c", "a", "Billing"))
+			}
+			out := runLines(t, line(service(tc.service), spans...))
+			wantAgents(t, out, tc.want)
+			wantGaps(t, out, tc.gaps...)
+		})
 	}
 }
 
@@ -116,6 +189,10 @@ func TestAgents_OddTraces(t *testing.T) {
 		out := runLines(t, line(service("bot"), toolCall("a", "b", "x"), toolCall("b", "a", "y"), toolCall("c", "c", "z")))
 		wantAgents(t, out, nil)
 		wantGaps(t, out, GapWithoutAgent)
+	})
+	t.Run("a loop of parents around an agent", func(t *testing.T) {
+		out := runLines(t, line(service("bot"), step("a", "b"), step("b", "a"), agentRun("c", "b", "Triage"), toolCall("d", "a", "x")))
+		wantAgents(t, out, map[string][]string{"bot/Triage": {"x"}})
 	})
 	t.Run("a parent that is not there", func(t *testing.T) {
 		out := runLines(t, line(service("bot"), toolCall("a", "dead", "x"), agentRun("b", "beef", "Triage")))

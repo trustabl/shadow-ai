@@ -169,17 +169,28 @@ func (a *agent) idle() bool {
 	return true
 }
 
-// none is the owner of a span that belongs to no agent.
-const none = int32(-1)
+// The owner of a span is an index of an agent, or one of these.
+const (
+	none    = int32(-1) // it belongs to no agent
+	unset   = int32(-2)
+	several = int32(-3) // of a workflow with the runs of more than one agent
+)
 
-// tally counts spans. Each span is in one of the last three.
-type tally struct{ read, tied, untied, unknown int }
+// tally counts spans. Each span is in one of tied, untied and unknown. The lost are
+// the untied that say something the report does not: that something was used, or
+// that an agent ran.
+type tally struct{ read, tied, untied, unknown, lost int }
 
 // agents ties each span to its agent, and gives the agents with what their spans
 // used.
 func (s *store) agents() ([]*agent, tally) {
 	var all []*agent
 	numbers := map[identity]int32{}
+	type handover struct {
+		from identity
+		to   int32
+	}
+	handovers := map[handover]bool{}
 	find := func(id identity, named bool, sp kept, above int32) int32 {
 		n, ok := numbers[id]
 		if !ok {
@@ -189,16 +200,29 @@ func (s *store) agents() ([]*agent, tally) {
 		}
 		a := all[n]
 		a.named = a.named || named
-		if above == none || !all[above].named || all[above].place != a.place {
+		if above != none && all[above].named && all[above].place == a.place {
+			return n
+		}
+		if after := s.sayings.all[sp.said].after; after != "" {
+			from := id
+			from.name = after
+			handovers[handover{from, n}] = true
+		} else {
 			a.top = true
 		}
 		return n
 	}
 
+	// inside gives a workflow the agent whose runs are in it, or several. A
+	// workflow is a span that is no agent's, with the run of an agent under it.
+	inside := map[int32]int32{}
+
 	// ownerOf is the agent of a span, given the agent of the span above it: the
-	// one it names, else the nearest above. Another service's agent stands
-	// above it too, unless the span's own service says which agent it is.
-	ownerOf := func(sp kept, above int32) int32 {
+	// one it names, else the nearest above, else the only one of the workflow it
+	// is. Another service's agent stands above it too, unless the span's own
+	// service says which agent it is.
+	ownerOf := func(i, above int32) int32 {
+		sp := s.spans[i]
 		what, from := s.sayings.all[sp.said], s.resources.all[sp.resource]
 		id := identity{from.place, from.namespace, from.service, what.agent}
 		switch {
@@ -216,35 +240,68 @@ func (s *store) agents() ([]*agent, tally) {
 			id.name = from.service
 			return find(id, false, sp, above)
 		}
+		if only, ok := inside[i]; ok && only != several && above == none {
+			return only
+		}
 		return above
 	}
 
-	const unset = int32(-2)
-	owners := make([]int32, len(s.spans))
-	for i := range owners {
-		owners[i] = unset
-	}
+	owners := slices.Repeat([]int32{unset}, len(s.spans))
 	var path []int32
-	for i := range s.spans {
-		// Up to the first span whose agent is known, then back down. A loop of
-		// parents ends where it began.
-		path = path[:0]
-		at, ok := int32(i), true
-		for ok && owners[at] == unset {
-			owners[at] = none
-			path = append(path, at)
-			sp := s.spans[at]
-			if at, ok = s.index[sp.parent]; !sp.hasAbove {
-				ok = false
+	walk := func() {
+		for i := range s.spans {
+			// Up to the first span whose agent is known, then back down. A loop
+			// of parents ends where it began.
+			path = path[:0]
+			at, ok := int32(i), true
+			for ok && owners[at] == unset {
+				owners[at] = none
+				path = append(path, at)
+				at, ok = s.above(at)
+			}
+			owner := none
+			if ok {
+				owner = owners[at]
+			}
+			for _, n := range slices.Backward(path) {
+				owner = ownerOf(n, owner)
+				owners[n] = owner
 			}
 		}
-		above := none
-		if ok {
-			above = owners[at]
+	}
+	walk()
+
+	// LangGraph puts an agent's tools beside its runs, under the graph. So a
+	// workflow with one agent in it is that agent's, and so is what is under it.
+	for i, n := range owners {
+		if n == none {
+			continue
 		}
-		for _, n := range slices.Backward(path) {
-			above = ownerOf(s.spans[n], above)
-			owners[n] = above
+		for at, ok := s.above(int32(i)); ok && owners[at] == none && s.sayings.all[s.spans[at].said].known &&
+			all[n].in(s.resources.all[s.spans[at].resource]); at, ok = s.above(at) {
+			if held, some := inside[at]; !some {
+				inside[at] = n
+			} else if held == n || held == several {
+				break // and so is each workflow above
+			} else {
+				inside[at] = several
+			}
+		}
+	}
+	if len(inside) > 0 {
+		for i, n := range owners {
+			if n == none {
+				owners[i] = unset
+			}
+		}
+		walk()
+	}
+
+	// The OpenAI Agents SDK runs the agent that takes over beside the one that
+	// handed over, which stands above it all the same when it is known here.
+	for h := range handovers {
+		if _, known := numbers[h.from]; !known {
+			all[h.to].top = true
 		}
 	}
 
@@ -257,6 +314,9 @@ func (s *store) agents() ([]*agent, tally) {
 			continue
 		case owners[i] == none:
 			count.untied++
+			if _, around := inside[int32(i)]; what.uses != ([useKinds]string{}) || what.run && !around {
+				count.lost++
+			}
 			continue
 		}
 		count.tied++
@@ -275,6 +335,15 @@ func (s *store) agents() ([]*agent, tally) {
 		return a.spans == 0 || !a.named && a.idle() && hasNamed[identity{a.place, a.namespace, a.service, ""}]
 	})
 	return all, count
+}
+
+// above is the span above a span, when it is here.
+func (s *store) above(i int32) (int32, bool) {
+	if !s.spans[i].hasAbove {
+		return 0, false
+	}
+	at, ok := s.index[s.spans[i].parent]
+	return at, ok
 }
 
 // credit adds what one of its spans says to an agent.

@@ -51,7 +51,7 @@ const (
 	// instrumentation this connector knows.
 	GapNotRecognized = "spans-not-recognized"
 	// GapWithoutAgent: some calls to a model, a tool or a data source belong to
-	// no agent the traces name.
+	// no agent the traces name, or an agent ran that they do not name.
 	GapWithoutAgent = "spans-without-agent"
 	// GapOtherLines: logs, metrics or profiles were in the files.
 	GapOtherLines = "log-and-metric-lines"
@@ -139,7 +139,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 
 	all, count := spans.agents()
 	out.Read += count.read
-	out.Unattributed = count.untied
+	out.Unattributed = count.lost
 	out.Counts = []connector.Count{
 		{What: "spans read", N: count.read},
 		{What: "spans tied to an agent", N: count.tied},
@@ -155,7 +155,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	case count.unknown == count.read:
 		out.AddGap(GapNotRecognized, connector.CodeNotVisible)
 	}
-	if count.untied > 0 {
+	if count.lost > 0 {
 		out.AddGap(GapWithoutAgent, connector.CodePartial)
 	}
 	if files.other > 0 {

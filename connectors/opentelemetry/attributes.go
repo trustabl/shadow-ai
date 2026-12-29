@@ -40,6 +40,7 @@ const (
 	oiAgentName    = "agent.name"
 	oiNodeName     = "graph.node.name"
 	oiNodeID       = "graph.node.id"
+	oiNodeParent   = "graph.node.parent_id"
 	oiToolName     = "tool.name"
 	oiModel        = "llm.model_name"
 	oiRequestModel = "llm.request.model_name"
@@ -93,7 +94,7 @@ var families = []struct {
 
 // alongside are span attributes read only next to one of the families': other
 // kinds of span use the same names for other things.
-var alongside = []string{serverAddress, serverPort, oiAgentName, oiNodeName, oiNodeID, oiToolName}
+var alongside = []string{serverAddress, serverPort, oiAgentName, oiNodeName, oiNodeID, oiNodeParent, oiToolName}
 
 // workloadKinds are the Kubernetes workloads a resource can name, each with the
 // attribute that names it. A pod, a job and a replica set are not here: most of
@@ -146,6 +147,8 @@ type said struct {
 	known bool
 	// agent is the agent the span names, or empty.
 	agent string
+	// after is the agent that handed its work over to this one, as a name.
+	after string
 	// arn is the agent's ARN, when the span gives its id as one.
 	arn string
 	// run is true for an agent's run, named or not.
@@ -198,6 +201,9 @@ func read(a attributes, kind int) said {
 		s.agent = a.one(tlEntity)
 	default:
 		s.agent = a.one(aiFunction)
+	}
+	if after := a.one(oiNodeParent); oi == "AGENT" && after != s.agent {
+		s.after = after
 	}
 	// Many frameworks make an agent's id up for each run, so an id counts only
 	// as an ARN, which the provider keeps.

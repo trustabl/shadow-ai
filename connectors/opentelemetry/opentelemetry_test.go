@@ -266,6 +266,25 @@ func TestKeys_SeveralAgentsInOneWorkload(t *testing.T) {
 		}
 		wantGaps(t, out)
 	})
+	// As OpenInference writes a handoff of the OpenAI Agents SDK: side by side.
+	node := func(id, name, parent string) testSpan {
+		s := openInferenceRun(id, "a")
+		s.attrs["graph.node.id"], s.attrs["graph.node.parent_id"] = name, parent
+		return s
+	}
+	t.Run("one hands over to the other", func(t *testing.T) {
+		out := runLines(t, line(onKubernetes("support", nil), step("a", ""), node("b", "Refunds", "Triage"), node("c", "Triage", ""), node("d", "Triage", "Refunds")))
+		if got := holders(out); !slices.Equal(got, []string{"Triage"}) {
+			t.Errorf("the key went to %v", got)
+		}
+		wantGaps(t, out)
+	})
+	t.Run("a parent that is no agent here", func(t *testing.T) {
+		out := runLines(t, line(onKubernetes("support", nil), step("a", ""), node("b", "Triage", "main")))
+		if got := holders(out); !slices.Equal(got, []string{"Triage"}) {
+			t.Errorf("the key went to %v", got)
+		}
+	})
 	t.Run("two side by side", func(t *testing.T) {
 		out := runLines(t, line(onKubernetes("support", nil), agentRun("a", "", "Triage"), agentRun("b", "", "Billing")))
 		if got := holders(out); len(got) != 0 {
