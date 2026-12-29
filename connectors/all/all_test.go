@@ -13,9 +13,9 @@ import (
 // v1 is every connector the first version ships, in id order.
 var v1 = []string{
 	"a2a-cards", "agent-365", "agentforce", "azure-devops", "bedrock-agentcore",
-	"bitbucket", "cloud-ecs", "cluster-kubernetes", "copilot-studio", "entra",
-	"fleet", "github", "gitlab", "google-workspace", "m365", "n8n", "okta",
-	"openai-frontier", "opentelemetry", "slack",
+	"bitbucket", "chrome-enterprise", "cloud-ecs", "cluster-kubernetes",
+	"copilot-studio", "entra", "fleet", "github", "gitlab", "google-workspace",
+	"m365", "n8n", "okta", "openai-frontier", "opentelemetry", "slack",
 }
 
 func TestRegistry_Builds(t *testing.T) {

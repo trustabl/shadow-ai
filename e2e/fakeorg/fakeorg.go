@@ -35,6 +35,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agentcore/agentcoretest"
 	"github.com/trustabl/shadow-ai/connectors/agentforce"
 	"github.com/trustabl/shadow-ai/connectors/agentforce/agentforcetest"
+	"github.com/trustabl/shadow-ai/connectors/chromeenterprise"
+	"github.com/trustabl/shadow-ai/connectors/chromeenterprise/chrometest"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio/copilotstudiotest"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
@@ -129,13 +131,33 @@ func Start(t testing.TB, now time.Time) *Org {
 		map[string]string{"my_domain_url": force.URL, "client_id": agentforcetest.SampleClientID},
 		map[string]string{"client_secret": agentforcetest.SampleClientSecret})
 
-	// bedrock-agentcore and cloud-ecs read with an access key, one endpoint name each.
+	// bedrock-agentcore, and cloud-ecs below, read with an access key, one endpoint name each.
 	core := agentcoretest.NewServer(agentcoretest.Sample())
 	t.Cleanup(core.Close)
 	org.Endpoints["agentcore"] = core.URL
 	add(agentcore.New(),
 		map[string]string{"regions": agentcoretest.SampleRegion},
 		map[string]string{"access_key_id": agentcoretest.SampleAccessKeyID, "secret_access_key": agentcoretest.SampleSecretAccessKey})
+
+	// chrome-enterprise and google-workspace sign in as one service account, so
+	// one token endpoint serves both. Its key is made now, never a real one.
+	keyJSON, pub := googletest.ServiceAccountKey(t)
+	googleSettings := func() map[string]string { return map[string]string{"admin_email": googletest.Admin} }
+	googleCred := func() map[string]string { return map[string]string{"service_account_key": keyJSON} }
+	workspace := googletest.Demo(pub, now)
+	workspace.Delegated = append(workspace.Delegated, chrometest.Scopes...)
+	workspaceSrv := serve(workspace.Handler())
+	org.Endpoints["google-oauth"] = workspaceSrv.URL
+	org.Endpoints["google-admin"] = workspaceSrv.URL
+	chrome := chrometest.For(workspace.Issuer, now)
+	for name, records := range chrome.Records {
+		// Without the machine and the profile that report nothing, which are
+		// gaps by design.
+		chrome.Records[name] = records[:2]
+	}
+	org.Endpoints["chrome-management"] = serve(chrome.Handler()).URL
+	add(chromeenterprise.New(), googleSettings(), googleCred())
+
 	ecsFake := ecstest.NewServer(withDigests(ecstest.Sample()))
 	t.Cleanup(ecsFake.Close)
 	org.Endpoints["ecs"] = ecsFake.URL
@@ -189,12 +211,7 @@ func Start(t testing.TB, now time.Time) *Org {
 	fleetSrv := connectortest.NewServer(t, rec)
 	add(fleet.New(), map[string]string{"url": fleetSrv.URL}, map[string]string{"token": rec.Token})
 
-	// google-workspace: a service account key made now, never a real one.
-	keyJSON, pub := googletest.ServiceAccountKey(t)
-	gfake := serve(googletest.Demo(pub, now).Handler())
-	org.Endpoints["google-oauth"] = gfake.URL
-	org.Endpoints["google-admin"] = gfake.URL
-	add(google.New(), map[string]string{"admin_email": googletest.Admin}, map[string]string{"service_account_key": keyJSON})
+	add(google.New(), googleSettings(), googleCred())
 
 	add(m365.New(), entraSettings(), entraSecretCred())
 
