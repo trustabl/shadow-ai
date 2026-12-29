@@ -230,6 +230,8 @@ func TestPrefilter(t *testing.T) {
 		{"workflow", []string{"README.md", wf}, true, uses("anthropics/claude-code-action@v1"), b, verdict{true, "workflow:claude-code-action"}, 1},
 		{"workflow with quotes", []string{wf}, true, uses("'OpenAI/Codex-Action@v1'"), b, verdict{true, "workflow:codex-action"}, 1},
 		{"workflow with a path", []string{wf}, true, uses("sst/opencode/github@latest"), b, verdict{true, "workflow:opencode-action"}, 1},
+		{"workflow with empty parts", []string{wf}, true, uses("anthropics//claude-code-action/@v1"), b, verdict{true, "workflow:claude-code-action"}, 1},
+		{"workflow with an escape", []string{wf}, true, uses(`"openai\/codex-action@v1"`), b, verdict{true, "workflow:codex-action"}, 1},
 		{"workflow after a manifest", []string{wf, "requirements.txt"}, true, uses("openai/codex-action@v1"), b, verdict{true, "workflow:codex-action"}, 2},
 		{"workflow with no agent", []string{wf}, true, uses("actions/checkout@v6"), b, verdict{false, "none"}, 1},
 		{"workflow unread", []string{wf}, true, nil, b, verdict{true, "unread"}, 1},

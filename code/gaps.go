@@ -40,7 +40,8 @@ const (
 	// only the actions their steps name. An agent started by a script, inside
 	// another action or by a workflow of another repo is not read.
 	GapWorkflowScriptsNotRead = "workflow_scripts_not_read"
-	// GapWorkflowFilesNotRead: a workflow file, or a part of one, was not read.
+	// GapWorkflowFilesNotRead: a workflow file, or a part of one, was not read,
+	// or an agent of one is not in the report.
 	GapWorkflowFilesNotRead = "workflow_files_not_read"
 	// GapValuesLeftOut: values the schema refuses were left out of the report.
 	GapValuesLeftOut = "values_left_out"

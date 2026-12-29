@@ -207,7 +207,8 @@ type line struct {
 }
 
 func (p *parser) document(s string) (any, error) {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
+	// YAML ends a line at \r\n, at \n and at a \r alone.
+	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
 	lines := strings.Split(s, "\n")
 	first := true
 	for i, l := range lines {
@@ -324,9 +325,6 @@ func (p *parser) parseNode(parent, depth int) (any, error) {
 	}
 	if !ok {
 		return nil, nil
-	}
-	if ln.text[0] == '-' && len(ln.text) > 1 && ln.text[1] == '\t' {
-		return nil, p.errf("a tab follows the sequence dash")
 	}
 	if isSeqLine(ln.text) {
 		if depth > MaxDepth {
@@ -503,6 +501,10 @@ func (p *parser) splitKey(t string) (key, rest string, ok bool, err error) {
 		return "", "", false, p.unsupported(t[0])
 	case '[', '{', '|', '>':
 		return "", "", false, nil
+	case '-':
+		if len(t) > 1 && t[1] == '\t' {
+			return "", "", false, p.errf("a tab follows the sequence dash")
+		}
 	case '?':
 		if len(t) == 1 || t[1] == ' ' {
 			return "", "", false, p.errf("a key that is not a scalar")
@@ -1253,6 +1255,10 @@ func (f *flowParser) scalar() (string, bool, error) {
 		return "", false, errors.New("aliases are not supported")
 	case '!':
 		return "", false, errors.New("tags are not supported")
+	case '?':
+		// Some readers take any ? here for the start of a key, others only one
+		// with a blank after it.
+		return "", false, errors.New("a key that is not a scalar")
 	case '%', '@', '`', '|', '>':
 		return "", false, errors.New("a reserved indicator starts this value")
 	}

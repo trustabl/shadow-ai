@@ -231,14 +231,8 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		return r, nil
 	}
 	own := newOwnerLookup(ctx, opt, in, abs, f, git, useGit, gitOK, g)
-	r.Agents = slices.Clone(f.WorkflowAgents)
 	if a != nil {
-		r.Agents = append(r.Agents, a.Agents...)
-	}
-	for i := range r.Agents {
-		r.Agents[i].Owner = own.claim(r.Agents[i].Path)
-	}
-	if a != nil {
+		r.Agents = slices.Clone(a.Agents)
 		r.Setups = repoSetups(f, a, opt.Bundle)
 		if a.FilesSkipped > 0 {
 			g.add(GapAnalyzerFilesSkipped)
@@ -257,6 +251,17 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 	} else if f.Candidate() {
 		p, fw, lang := f.candidateFile()
 		r.Candidate = &Candidate{Path: p, Framework: fw, Language: lang, Owner: own.claim(p)}
+	}
+	// The agents of workflow files go last. There can be many, and the owner
+	// lookups of one repo are limited.
+	r.Agents = append(r.Agents, f.WorkflowAgents...)
+	for i := range r.Agents {
+		// The agents of one file come one after the other and have one owner.
+		if i > 0 && r.Agents[i].Path == r.Agents[i-1].Path {
+			r.Agents[i].Owner = r.Agents[i-1].Owner
+			continue
+		}
+		r.Agents[i].Owner = own.claim(r.Agents[i].Path)
 	}
 	r.Gaps = g.list()
 	return r, nil

@@ -451,6 +451,7 @@ func TestParse_Refusals(t *testing.T) {
 		{"tab indentation", "a:\n\tb: 1\n"},
 		{"tab after spaces", "a:\n  \tb: 1\n"},
 		{"tab after dash", "-\ta\n"},
+		{"tab after a later dash", "a:\n- b: 1\n-\tc: 2\n"},
 		{"duplicate key", "a: 1\na: 2\n"},
 		{"duplicate nested", "x:\n  a: 1\n  a: 2\n"},
 		{"duplicate flow", "x: {a: 1, a: 2}\n"},
@@ -459,6 +460,8 @@ func TestParse_Refusals(t *testing.T) {
 		{"flow map key", "{a: b}: c\n"},
 		{"complex key", "? a\n: b\n"},
 		{"flow key in flow", "x: {[a]: b}\n"},
+		{"complex key in flow", "x: {? a: b}\n"},
+		{"key mark in flow", "x: {?a: b}\n"},
 		{"unterminated flow", "a: [1, 2\n"},
 		{"unterminated flow map", "a: {k: v\nb: 1\n"},
 		{"flow junk after", "a: [1] x\n"},
@@ -557,6 +560,15 @@ func TestParse_CRLF(t *testing.T) {
 	got := mustParse(t, "a: 1\r\nb:\r\n  - x\r\nc: |\r\n  l1\r\n  l2\r\n")
 	want := m("a", "1", "b", []any{"x"}, "c", "l1\nl2\n")
 	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %#v", got)
+	}
+}
+
+// A return alone ends a line too, so what follows it is not part of a comment
+// or of the value before it.
+func TestParse_LoneCR(t *testing.T) {
+	got := mustParse(t, "a: 1\r# note\rb:\n  - x # note\r  - y\nc: |\r  l1\r  l2\r")
+	if want := m("a", "1", "b", []any{"x", "y"}, "c", "l1\nl2\n"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %#v", got)
 	}
 }

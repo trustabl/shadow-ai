@@ -83,7 +83,8 @@ A step whose `uses:` names an AI action from the
 - the action, and the tag, branch or commit the step pins it to;
 - the names of the events that start the workflow, such as `issue_comment`;
 - the write permissions the file gives the job's token, such as
-  `contents:write`. They count as privileged access.
+  `contents:write`. They count as privileged access, except `id-token:write`:
+  on its own it changes nothing, and lets the job sign in to other services.
 
 It never keeps a prompt or any other `with:` value, nor an `env:` value. It
 runs nothing, expands nothing and fetches nothing that a file names.
@@ -105,8 +106,10 @@ keeps its workflow files though only GitHub runs them.
 
 Anyone who can open a pull request can write such a file, so an odd one is
 never read as clean. A file that is not valid YAML, is over 1 MiB, nests or
-repeats too much, or holds more than 100 agents gives what was found, if
-anything, and the gap `workflow_files_not_read`.
+repeats too much, holds more than 100 agents, or has a character that ends a
+line for some YAML readers only, gives what was found, if anything, and the
+gap `workflow_files_not_read`. One over 1 MiB also gives `skipped_cap`, as any
+YAML file does.
 
 ## The Analyzer
 
@@ -211,8 +214,10 @@ Keys:
 - at most 30 image keys and 30 ARNs per repo (`skipped_cap` past that), so
   ARNs cannot push image keys out.
 
-A report holds at most 1000 observations. Past that, the rest are left out
-and `skipped_cap` is named.
+A report holds at most 1000 observations. Past that, agents of workflow files
+are left out first and `workflow_files_not_read` is named, so that many such
+files cannot push another agent out. When that is not enough, the rest are
+left out and `skipped_cap` is named.
 
 Each agent also has findings counts, a privileged mark, tools and MCP server
 classes (info is not counted). These are in the scan's typed result, not in
@@ -305,8 +310,8 @@ is known of every other agent stays as it is.
 | `git_failed` | A git command failed, or Discover could not read the repo's git files. On Windows, that includes a repo whose git files name a path on another machine's network share, or one Discover cannot check. |
 | `setup_parts_not_read` | A coding-agent setup was found but its parts were not read. Only Claude Code's parts are read. This gap alone does not make the source `partial`. |
 | `workflow_scripts_not_read` | The repo has GitHub workflow files, and only the actions their steps name are read. An agent started from a script, inside another action or by a workflow of another repo is not found. This gap alone does not make the source `partial`. |
-| `workflow_files_not_read` | Some GitHub workflow files could not be read in full, so an agent that one of them starts may be missing. This gap alone does not make the source `partial`. |
-| `values_left_out` | The schema refused some values, and they were left out. |
+| `workflow_files_not_read` | Some GitHub workflow files could not be read in full, or the report had no room for their agents, so an agent that one of them starts may be missing. This gap alone does not make the source `partial`. |
+| `values_left_out` | The schema refused some values, and they were left out. For a workflow file, `workflow_files_not_read` says so instead. |
 | `skipped_cap` | A limit was hit, such as the finder's depth, entry or file size limit, the link keys, or 1000 observations. |
 | `scan_deadline` | The finder ran out of time. |
 | `skipped_special_file` | Links, devices or pipes were skipped. |

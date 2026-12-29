@@ -61,7 +61,7 @@ var (
 	pfGradle     = regexp.MustCompile(`["']([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)(?::[^"'\s]*)?["']`)
 	pfNuGetRef   = regexp.MustCompile(`(?i)<(?:PackageReference|PackageVersion)\b[^>]*\bInclude\s*=\s*"([^"]+)"`)
 	pfNuGetCfg   = regexp.MustCompile(`(?i)<package\b[^>]*\bid\s*=\s*"([^"]+)"`)
-	pfUses       = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9-]*(?:[/\\][A-Za-z0-9_.-]+)+[/\\]?@`)
+	pfUses       = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9-]*(?:[/\\]+[A-Za-z0-9_.-]+)+[/\\]*@`)
 	pfVendorDirs = map[string]bool{
 		"node_modules": true, "vendor": true, "third_party": true, "site-packages": true,
 		"bower_components": true, ".venv": true, "venv": true,

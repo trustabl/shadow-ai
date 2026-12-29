@@ -91,6 +91,9 @@ func TestWorkflowAgents_WaysToWriteAStep(t *testing.T) {
 		"json":            `{"jobs": {"a": {"steps": [{"uses": "openai/codex-action@v1"}]}}}`,
 		"alias":           "env:\n  agent: &agent openai/codex-action@v1\njobs:\n  a:\n    steps:\n      - uses: *agent\n",
 		"windows lines":   "jobs:\r\n  a:\r\n    steps:\r\n      - uses: openai/codex-action@v1\r\n",
+		"a mark at first": "\ufeffjobs:\n  a:\n    steps:\n      - uses: openai/codex-action@v1\n",
+		"a return alone":  "jobs:\n  a:\n    steps:\n      # note\r      - uses: openai/codex-action@v1\n",
+		"empty parts":     "jobs:\n  a:\n    steps:\n      - uses: openai//codex-action/@v1\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := one(t, text)
@@ -127,22 +130,39 @@ func TestWorkflowAgents_NotRead(t *testing.T) {
 	for i := range 100 {
 		manyJobs += fmt.Sprintf("  j%d:\n    steps: *all\n", i)
 	}
+	long := "      - uses: openai" + strings.Repeat("/", maxUsesLen) + "codex-action@v1\n"
+	names := strings.Repeat("abcdefghijklmnopqrstuvwxyz", 3)
+	var perms, events string
+	for i := range maxWorkflowNames + 1 {
+		perms += "      " + names[i%26:i/26+i%26+2] + ": write\n"
+		events += "  " + names[i%26:i/26+i%26+2] + ":\n"
+	}
 	for name, tc := range map[string]struct {
 		text  string
 		found int
 	}{
-		"markdown":          {"# Review\n\nUses the agent.\n", 0},
-		"no jobs":           {"name: x\non: push\n", 0},
-		"jobs is a list":    {"jobs:\n  - a\n", 0},
-		"merge key":         {"jobs:\n  a:\n    <<: *base\n", 0},
-		"tabs":              {"jobs:\n\ta:\n", 0},
-		"tag":               {"jobs: !!map\n  a:\n", 0},
-		"job is a name":     {"jobs:\n  a: b\n  c:\n    steps:\n" + step, 1},
-		"bad job id":        {"jobs:\n  a b:\n    steps:\n" + step + "  c:\n    steps:\n" + step, 1},
-		"steps is a name":   {"jobs:\n  a:\n    steps: x\n", 0},
-		"step is a name":    {"jobs:\n  a:\n    steps:\n      - x\n" + step, 1},
-		"too many agents":   {"jobs:\n  a:\n    steps:\n" + strings.Repeat(step, maxWorkflowAgents+1), maxWorkflowAgents},
-		"too many by alias": {manyJobs + "  z:\n    steps:\n" + step, 0},
+		"next line mark":     {"jobs:\n  a:\n    steps:\n" + step + "      # note\u0085" + step, 1},
+		"line separator":     {"jobs:\n  a:\n    steps:\n" + step + "      # note\u2028" + step, 1},
+		"paragraph mark":     {"jobs:\n  a:\n    steps:\n" + step + "      # note\u2029" + step, 1},
+		"mark in the middle": {"jobs:\n  a:\n    steps:\n" + step + "\ufeff" + step, 1},
+		"a comment only":     {"# note\u2028jobs:\n  a:\n    steps:\n" + step, 0},
+		"a key in braces":    {"jobs: {a: {? steps: [{uses: openai/codex-action@v1}]}}\n", 0},
+		"long uses":          {"jobs:\n  a:\n    steps:\n" + step + long, 1},
+		"many permissions":   {"jobs:\n  a:\n    permissions:\n" + perms + "    steps:\n" + step + "  b:\n    steps:\n" + step, 1},
+		"many for all jobs":  {"permissions:\n" + perms + "jobs:\n  a:\n    steps:\n" + step, 0},
+		"many events":        {"on:\n" + events + "jobs:\n  a:\n    steps:\n" + step, 0},
+		"markdown":           {"# Review\n\nUses the agent.\n", 0},
+		"no jobs":            {"name: x\non: push\n", 0},
+		"jobs is a list":     {"jobs:\n  - a\n", 0},
+		"merge key":          {"jobs:\n  a:\n    <<: *base\n", 0},
+		"tabs":               {"jobs:\n\ta:\n", 0},
+		"tag":                {"jobs: !!map\n  a:\n", 0},
+		"job is a name":      {"jobs:\n  a: b\n  c:\n    steps:\n" + step, 1},
+		"bad job id":         {"jobs:\n  a b:\n    steps:\n" + step + "  c:\n    steps:\n" + step, 1},
+		"steps is a name":    {"jobs:\n  a:\n    steps: x\n", 0},
+		"step is a name":     {"jobs:\n  a:\n    steps:\n      - x\n" + step, 1},
+		"too many agents":    {"jobs:\n  a:\n    steps:\n" + strings.Repeat(step, maxWorkflowAgents+1), maxWorkflowAgents},
+		"too many by alias":  {manyJobs + "  z:\n    steps:\n" + step, 0},
 	} {
 		agents, ok := workflowAgents(workflowPath, []byte(tc.text), embeddedBundle(t))
 		if ok || len(agents) != tc.found {
@@ -156,6 +176,7 @@ func TestWorkflowAgents_Permissions(t *testing.T) {
 		workflow, job string
 		want          []string
 	}{
+		"an identity only":      {"", "permissions: {contents: read, id-token: write}", []string{identityToken}},
 		"not said":              {"", "", nil},
 		"all write":             {"", "permissions: write-all", []string{"write-all"}},
 		"all read":              {"", "permissions: read-all", nil},
@@ -169,7 +190,7 @@ func TestWorkflowAgents_Permissions(t *testing.T) {
 		"a word of another key": {"", "permissions: PLANTED", nil},
 	} {
 		a := one(t, tc.workflow+"jobs:\n  a:\n    "+tc.job+"\n    steps:\n      - uses: openai/codex-action@v1\n")
-		if !reflect.DeepEqual(a.Workflow.Writes, tc.want) || a.Privileged != (len(tc.want) > 0) || !a.Opaque {
+		if !reflect.DeepEqual(a.Workflow.Writes, tc.want) || a.Privileged != (len(tc.want) > 0 && tc.want[0] != identityToken) || !a.Opaque {
 			t.Errorf("%s: writes %v, want %v (privileged %v, opaque %v)", name, a.Workflow.Writes, tc.want, a.Privileged, a.Opaque)
 		}
 	}
@@ -315,7 +336,7 @@ func TestScan_WorkflowAgentsBesideTheAnalyzer(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := res.Repos[0]
-		if len(r.Agents) != tc.agents || (r.Candidate != nil) != tc.noAnalyze || r.Agents[0].Workflow == nil {
+		if len(r.Agents) != tc.agents || (r.Candidate != nil) != tc.noAnalyze || r.Agents[tc.agents-1].Workflow == nil {
 			t.Errorf("no analyze %v: %d agents, candidate %+v", tc.noAnalyze, len(r.Agents), r.Candidate)
 		}
 	}
@@ -413,6 +434,67 @@ func TestBuildReport_OddWorkflowLeavesTheSourceUsed(t *testing.T) {
 	want := []string{GapWorkflowFilesNotRead, GapWorkflowScriptsNotRead}
 	if s := r.Sources[0]; s.Status != "used" || !reflect.DeepEqual(s.Gaps, want) || !reflect.DeepEqual(*r.NotCovered, want) {
 		t.Errorf("source %+v, not covered %v", s, r.NotCovered)
+	}
+}
+
+// A job id the schema refuses costs the record of that job, and nothing that is
+// known of another agent.
+func TestBuildReport_RefusedJobLeavesTheSourceUsed(t *testing.T) {
+	r := workflowReport(t, map[string]string{
+		workflowPath:              claudeWorkflow,
+		".github/workflows/b.yml": "jobs:\n  sk-abcdefghij0123456789abcdefghij:\n    steps:\n      - uses: openai/codex-action@v1\n",
+	})
+	want := []string{GapWorkflowFilesNotRead, GapWorkflowScriptsNotRead}
+	if s := r.Sources[0]; len(r.Observations) != 3 || s.Status != "used" || !reflect.DeepEqual(s.Gaps, want) {
+		t.Errorf("%d observations, source %+v", len(r.Observations), s)
+	}
+}
+
+// Many workflow files cannot push another agent out of the report.
+func TestBuildReport_WorkflowAgentsGiveWay(t *testing.T) {
+	flow := func(i int) Agent {
+		p := fmt.Sprintf(".github/workflows/w%04d.yml", i)
+		return Agent{ID: AgentID("codex-action", workflowClass, p, "a"), SDK: "openai/codex-action", Class: workflowClass, Path: p,
+			Name: "Codex", StartLine: 4, Opaque: true, Workflow: &Workflow{Job: "a", Agent: "codex-action", Action: "openai/codex-action", Ref: "v1"}}
+	}
+	inCode := func(i int) Agent {
+		p := fmt.Sprintf("src/a%04d.py", i)
+		return Agent{ID: AgentID("openai_agents", "Agent", p, "a"), SDK: "openai_agents", Class: "Agent", Path: p, Name: "a", StartLine: 1}
+	}
+	most := schema.MaxObservations
+	for name, tc := range map[string]struct {
+		flows, others, wantFlows, wantOthers int
+		status                               string
+		gaps                                 []string
+	}{
+		"room for all":       {10, 10, 20, 10, "used", nil},
+		"too many workflows": {most, 3, most - 4, 3, "used", []string{GapWorkflowFilesNotRead}},
+		"no room for them":   {3, most, 0, most, "used", []string{GapWorkflowFilesNotRead}},
+		"too many others":    {3, most + 1, 0, most, "partial", []string{schema.GapSkippedCap, GapWorkflowFilesNotRead}},
+	} {
+		var agents []Agent
+		for i := range tc.flows {
+			agents = append(agents, flow(i))
+		}
+		for i := range tc.others {
+			agents = append(agents, inCode(i))
+		}
+		r, err := BuildReport(oneRepo(agents...), reportMeta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkClean(t, r)
+		flows, others := 0, 0
+		for _, o := range r.Observations {
+			if strings.Contains(o.Fingerprint, ".github/") {
+				flows++
+			} else {
+				others++
+			}
+		}
+		if s := r.Sources[0]; flows != tc.wantFlows || others != tc.wantOthers || s.Status != tc.status || !reflect.DeepEqual(s.Gaps, tc.gaps) {
+			t.Errorf("%s: %d from workflows, %d others, source %+v", name, flows, others, s)
+		}
 	}
 }
 
