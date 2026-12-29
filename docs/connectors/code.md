@@ -8,7 +8,7 @@ It looks through repos already on your machine for AI agents and prints one repo
 
 ## What it reads
 
-- Files in each repo you name: manifests, source files (the first 256 KiB of each, for import lines), MCP client configs, coding-agent setup files, A2A agent cards and deploy files. It keeps names and settings, never file contents.
+- Files in each repo you name: manifests, source files (the first 256 KiB of each, for import lines), MCP client configs, coding-agent setup files, A2A agent cards, GitHub workflow files and deploy files. It keeps names and settings, never file contents.
 - Never a report Discover wrote. It skips the default report folder, `trustabl-discover-report`, and any JSON report of this tool kept in the repo under another name, so a report kept beside the code does not change the next run.
 - The first address of the `origin` remote in the repo's own git config, to name the repo. The raw address is not stored or printed.
 - CODEOWNERS and the git history of a path (the last 90 days, at most 200 lookups per repo), to name an owner.
@@ -41,7 +41,7 @@ Read access to the repo folders you name, and to the `.git` folder for the remot
 | `trustabl version` | 1 per run | 30 seconds. |
 | `trustabl scan --format json --no-rules-update <repo>` | 1 per repo with a lead | Local. 10 minutes each, run with `CI=1` and `TRUSTABL_TELEMETRY=disabled`. Output is read up to 256 MiB. |
 
-The finder has depth 32, 200,000 entries, 1 MiB per manifest, config or deploy file, 256 MiB read in all and 2 minutes. A report holds at most 1000 observations. The Analyzer is run with `--no-rules-update`, so it does not fetch rules. Whether the Analyzer makes network calls on its own is not covered here.
+The finder has depth 32, 200,000 entries, 1 MiB per manifest, config, deploy or workflow file, 500 workflow files, 256 MiB read in all and 2 minutes. A report holds at most 1000 observations. The Analyzer is run with `--no-rules-update`, so it does not fetch rules. Whether the Analyzer makes network calls on its own is not covered here.
 
 ## Audit events
 
@@ -49,7 +49,7 @@ It calls no vendor, so no vendor audit log records it. It runs local programs (g
 
 ## What it cannot see
 
-The code scan names these in the report: `analyzer_not_installed`, `analyzer_skipped`, `analyzer_too_old`, `analyzer_version_unknown`, `analyzer_failed`, `analyzer_timeout`, `analyzer_rules_not_cached`, `analyzer_wrong_binary`, `analyzer_bad_output`, `analyzer_files_skipped`, `analyzer_rules_stale`, `analyzer_rules_skipped`, `repo_no_remote`, `git_not_installed`, `git_failed`, `setup_parts_not_read`, `values_left_out`, `skipped_cap`, `scan_deadline`, `skipped_special_file`, `read_denied.repo` and `signatures_stale`. Each one's meaning is in the gap table of [Code scan](../code-scan.md). `setup_parts_not_read` is a limit of the scan, not a failed read, so on its own it does not make the source partial. Folders such as `node_modules`, `.venv` and `vendor` are not entered.
+The code scan names these in the report: `analyzer_not_installed`, `analyzer_skipped`, `analyzer_too_old`, `analyzer_version_unknown`, `analyzer_failed`, `analyzer_timeout`, `analyzer_rules_not_cached`, `analyzer_wrong_binary`, `analyzer_bad_output`, `analyzer_files_skipped`, `analyzer_rules_stale`, `analyzer_rules_skipped`, `repo_no_remote`, `git_not_installed`, `git_failed`, `setup_parts_not_read`, `workflow_scripts_not_read`, `workflow_files_not_read`, `values_left_out`, `skipped_cap`, `scan_deadline`, `skipped_special_file`, `read_denied.repo` and `signatures_stale`. Each one's meaning is in the gap table of [Code scan](../code-scan.md). `setup_parts_not_read`, `workflow_scripts_not_read` and `workflow_files_not_read` do not make the source partial on their own. Folders such as `node_modules`, `.venv` and `vendor` are not entered.
 
 ## Feedback
 
