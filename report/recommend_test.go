@@ -107,8 +107,8 @@ func TestRecommend_NoChange(t *testing.T) {
 	}
 }
 
-// Each kind of agent, alone in a report, against a catalog of endpoint, github,
-// gitlab, fleet, okta, agentforce and bedrock-agentcore.
+// Each kind of agent, alone in a report, against a catalog with a source or two of
+// each kind.
 func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 	cat := []connector.Info{
 		{ID: "endpoint", Category: connector.CategoryEndpoint, Free: true,
@@ -125,6 +125,10 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}},
 		{ID: "bedrock-agentcore", Category: connector.CategoryCloud,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}},
+		{ID: "litellm", Category: connector.CategoryGateway, Free: true,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess, connector.RoleControl}},
+		{ID: "contextforge", Category: connector.CategoryGateway, Free: true,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}},
 	}
 	cases := []struct {
 		name  string
@@ -166,6 +170,17 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			ID: "dsc_00000000000000c5", AgentType: "workload", Sources: []string{"bedrock-agentcore"},
 			Keys:       []string{"arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/support-Ab3dE5gH7j"},
 			NotChecked: []string{"touches"}}, nil},
+		{"agent behind a gateway", schema.Agent{
+			ID: "dsc_00000000000000c6", AgentType: "workload", Sources: []string{"litellm"},
+			NotChecked: []string{"owner", "touches"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"litellm"}}}},
+		{"agent a gateway calls", schema.Agent{
+			ID: "dsc_00000000000000c7", AgentType: "workload", Sources: []string{"contextforge"},
+			NotChecked: []string{"touches"}}, nil},
+		{"MCP server of a gateway", schema.Agent{
+			ID: "dsc_00000000000000c8", AgentType: "mcp_server", Sources: []string{"contextforge"},
+			NotChecked: []string{"touches"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"contextforge"}}}},
 		{"personal agent", schema.Agent{
 			ID: "dsc_00000000000000d4", AgentType: "personal_agent", Sources: []string{"okta"},
 			NotChecked: []string{"owner", "touches"}},

@@ -265,6 +265,30 @@ function sourceFacts(id) {
   return own(PAGE.sources, id) || {};
 }
 
+// GATEWAYS are the AI and MCP gateways: agents reach models and tools through
+// them, and the gateway can hold them to limits.
+const GATEWAYS = ['contextforge', 'litellm'];
+
+function isGateway(id) {
+  return GATEWAYS.indexOf(id) >= 0;
+}
+
+// throughGateway is true for an agent that a gateway lists.
+function throughGateway(a) {
+  return (a.sources || []).some(isGateway);
+}
+
+// gatewayRecord is what a gateway says of an agent it lists: its own address, the
+// team that owns the record, which the source writes after that address, and whether
+// the record is turned off. Null when no gateway lists the agent.
+function gatewayRecord(obs) {
+  const o = obs.find((x) => x.kind === 'agent' && isGateway(x.connector));
+  if (!o) return null;
+  const e = o.evidence;
+  const at = o.fingerprint.slice(('platform:' + e.platform + ':').length, -('/' + e.agent_id).length);
+  return { name: sourceName(o.connector), at: at, team: (e.environment || '').slice(at.length + 1), off: e.status === 'disabled' };
+}
+
 // displayName is the name of a signature id (a coding agent, a program).
 function displayName(id) {
   return own(PAGE.names, id) || id;

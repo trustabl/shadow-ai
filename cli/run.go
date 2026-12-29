@@ -253,7 +253,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	for _, line := range plan.NotAllowed() {
 		fmt.Fprintln(stderr, "note: "+line)
 	}
-	for _, note := range append(identityNotes(reg, res.Passes), passNotes(res.Passes)...) {
+	for _, note := range passNotes(res.Passes) {
 		fmt.Fprintln(stderr, note)
 	}
 	if res.Code != nil {
@@ -437,21 +437,6 @@ func withOrgs(m detect.Machine, orgs map[string][]string) detect.Machine {
 	return m
 }
 
-// identityNotes says what to set for each source that looked for an identity by
-// itself (connector.Spec.Ambient) and found none it could use. A Problem's
-// message is safe to show.
-func identityNotes(reg *connector.Registry, passes []connector.Result) []string {
-	var out []string
-	for _, pass := range passes {
-		c, ok := reg.Get(pass.ID)
-		if !ok || c.Info().Spec.Ambient == "" || pass.Problem == nil || pass.Problem.Code != connector.CodeNotConnected {
-			continue
-		}
-		out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
-	}
-	return out
-}
-
 // countLines says how much of what each source read it could use, for the
 // sources that count it.
 func countLines(passes []connector.Result) []string {
@@ -469,12 +454,22 @@ func countLines(passes []connector.Result) []string {
 	return out
 }
 
-// passNotes are what the sources have to say to the person at the terminal, such
-// as which file could not be read and how to fix it. The runner made them safe to
-// print. A report never holds them.
+// passNotes are what the sources have to say to the person at the terminal, in
+// their own words: why each one that was tried could not be read, such as which role
+// to use, and what one that ran could not use, such as a file. A report never holds
+// them, only a code. A Problem's message is safe to show, and the runner made the
+// notes of an Output safe. A source with no host to read was not tried, and its pass
+// has no Interactions.
 func passNotes(passes []connector.Result) []string {
 	var out []string
 	for _, pass := range passes {
+		switch {
+		case pass.Problem == nil || pass.Interactions == nil:
+		case pass.Status == connector.StatusNotConnected:
+			out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
+		case pass.Status == connector.StatusFailed:
+			out = append(out, "note: "+pass.ID+" failed: "+pass.Problem.Message)
+		}
 		if pass.Output == nil {
 			continue
 		}

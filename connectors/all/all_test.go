@@ -1,8 +1,11 @@
 package all_test
 
 import (
+	"os"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -14,8 +17,9 @@ import (
 var v1 = []string{
 	"a2a-cards", "agent-365", "agentforce", "azure-devops", "bedrock-agentcore",
 	"bitbucket", "chrome-enterprise", "cloud-ecs", "cluster-kubernetes",
-	"copilot-studio", "entra", "fleet", "github", "gitlab", "google-workspace",
-	"m365", "n8n", "okta", "openai-frontier", "opentelemetry", "slack",
+	"contextforge", "copilot-studio", "entra", "fleet", "github", "gitlab",
+	"google-workspace", "litellm", "m365", "n8n", "okta", "openai-frontier",
+	"opentelemetry", "slack",
 }
 
 func TestRegistry_Builds(t *testing.T) {
@@ -127,6 +131,24 @@ func TestConnectors_LiveOnlyAfterALiveCheck(t *testing.T) {
 		}
 		if checked && !info.Tested.Live() {
 			t.Errorf("%s had its live check but is not live", info.ID)
+		}
+	}
+}
+
+// The report page has its own list of the gateways, whose agents it words as the
+// gateway's.
+func TestConnectors_ThePageKnowsEveryGateway(t *testing.T) {
+	js, err := os.ReadFile("../../report/html/core.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := regexp.MustCompile(`const GATEWAYS = \[(.*)\]`).FindSubmatch(js)
+	if named == nil {
+		t.Fatal("core.js has no GATEWAYS")
+	}
+	for _, c := range all.Connectors() {
+		if info := c.Info(); info.Category == connector.CategoryGateway && !strings.Contains(string(named[1]), "'"+info.ID+"'") {
+			t.Errorf("GATEWAYS in core.js has no %s", info.ID)
 		}
 	}
 }

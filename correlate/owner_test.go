@@ -170,6 +170,28 @@ func TestPlatformPeopleOwnTheAgent(t *testing.T) {
 	}
 }
 
+// The person who holds an agent's API key owns it, before the owner a registry
+// names: a key is in use, a registry's owner is only written down.
+func TestKeyHolderOwnsTheAgent(t *testing.T) {
+	record := func(connector, address, role string) Input {
+		return edit(agentOn(connector, "x", "platform:litellm:llm.corp.test/agt-1"), func(o *schema.Observation) {
+			o.Source, o.Layer, o.Person = "platform:"+connector, 2, address
+			o.Evidence = schema.Evidence{"kind": "platform_record", "platform": connector, "agent_id": "agt-1", "person_roles": []string{role}}
+		})
+	}
+	for name, inputs := range map[string][]Input{
+		"alone":               {record("litellm", "dana@corp.test", "key-holder")},
+		"before a registry's": {record("agent-365", "lee@corp.test", "owner"), record("litellm", "dana@corp.test", "key-holder")},
+	} {
+		res := run(t, inputs)
+		if len(res.Agents) != 1 {
+			t.Errorf("%s: %+v", name, res)
+			continue
+		}
+		wantOwner(t, res.Agents[0], schema.Owner{Person: "dana@corp.test", Via: "key_creator", Strength: "strong"})
+	}
+}
+
 func TestExplicitClaimReplacesDerived(t *testing.T) {
 	in := withClaim(codeRow("lee@corp.test"), Claim{Via: "committer", Person: "dana@corp.test"})
 	res := run(t, []Input{in})

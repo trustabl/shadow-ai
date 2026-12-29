@@ -37,6 +37,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agentforce/agentforcetest"
 	"github.com/trustabl/shadow-ai/connectors/chromeenterprise"
 	"github.com/trustabl/shadow-ai/connectors/chromeenterprise/chrometest"
+	"github.com/trustabl/shadow-ai/connectors/contextforge"
+	"github.com/trustabl/shadow-ai/connectors/contextforge/contextforgetest"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio/copilotstudiotest"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
@@ -48,6 +50,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/google/googletest"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes/kubetest"
+	"github.com/trustabl/shadow-ai/connectors/litellm"
+	"github.com/trustabl/shadow-ai/connectors/litellm/litellmtest"
 	"github.com/trustabl/shadow-ai/connectors/m365"
 	"github.com/trustabl/shadow-ai/connectors/n8n"
 	"github.com/trustabl/shadow-ai/connectors/n8n/n8ntest"
@@ -181,6 +185,10 @@ func Start(t testing.TB, now time.Time) *Org {
 	add(kubernetes.New(),
 		map[string]string{"name": "lab", "api_url": kube.URL, "ca_file": caFile, "token_file": tokenFile}, nil)
 
+	// contextforge: the gateway's address is a setting.
+	forge := serve(contextforgetest.Handler(contextforgetest.Sample()))
+	add(contextforge.New(), map[string]string{"url": forge.URL}, map[string]string{"token": contextforgetest.SampleToken})
+
 	// copilot-studio: the studio fake's own settings and credential.
 	studioSettings := studio.Settings()
 	studioSettings["dataverse"] += "," + copilotstudiotest.SampleProductionEnvironment + "=" +
@@ -212,6 +220,10 @@ func Start(t testing.TB, now time.Time) *Org {
 	add(fleet.New(), map[string]string{"url": fleetSrv.URL}, map[string]string{"token": rec.Token})
 
 	add(google.New(), googleSettings(), googleCred())
+
+	// litellm: the gateway's address is a setting.
+	llm := serve(litellmtest.Handler(litellmtest.Sample()))
+	add(litellm.New(), map[string]string{"url": llm.URL}, map[string]string{"api_key": litellmtest.SampleAPIKey})
 
 	add(m365.New(), entraSettings(), entraSecretCred())
 

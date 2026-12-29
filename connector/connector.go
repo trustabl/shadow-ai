@@ -34,6 +34,10 @@ const (
 	CategoryEndpoint = "endpoint"
 	CategoryDevice   = "device"
 	CategorySecurity = "security"
+	// CategoryGateway is an AI or MCP gateway: agents reach models and tools
+	// through it. What it lists is only what goes through it, so it never says
+	// all that an agent can reach.
+	CategoryGateway = "gateway"
 	// CategoryTelemetry is what agents say about themselves as they run.
 	CategoryTelemetry = "telemetry"
 )
