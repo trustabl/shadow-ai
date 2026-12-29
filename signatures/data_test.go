@@ -58,6 +58,12 @@ type fixtures struct {
 		Language string `json:"language"`
 		Line     string `json:"line"`
 	} `json:"negative_imports"`
+	// NegativePackages are packages no framework may claim, such as a command
+	// line tool whose name is close to a framework's.
+	NegativePackages []struct {
+		Ecosystem string `json:"ecosystem"`
+		Name      string `json:"name"`
+	} `json:"negative_packages"`
 }
 
 func loadData(t *testing.T) (*Bundle, fixtures) {
@@ -316,6 +322,11 @@ func TestData_NoFixtureRowMatchesTwoEntries(t *testing.T) {
 	for _, fx := range f.NegativeImports {
 		if fw, ok := b.FrameworkByImport(fx.Language, fx.Line); ok {
 			t.Errorf("%s line %q matched framework %s", fx.Language, fx.Line, fw.ID)
+		}
+	}
+	for _, fx := range f.NegativePackages {
+		if fw, ok := b.FrameworkByPackage(fx.Ecosystem, fx.Name); ok {
+			t.Errorf("package %s %s matched framework %s", fx.Ecosystem, fx.Name, fw.ID)
 		}
 	}
 	for _, fx := range f.AIHosts {
