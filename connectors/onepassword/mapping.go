@@ -2,6 +2,8 @@ package onepassword
 
 import (
 	"maps"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -391,13 +393,29 @@ func osOf(deviceType string) string {
 	return ""
 }
 
+// onDisk finds a path on a machine: a slash that no name comes before, as in a
+// path from the root, a drive, a home folder or the current folder.
+var onDisk = regexp.MustCompile(`(?:^|[^\pL\pN_-])/`)
+
 // serverToken is an MCP server's name as a touch holds it, or blank when none
-// fits. People name servers, so a name can hold spaces, which a touch does not
-// take: each run of what it does not take becomes a hyphen. A name that is no set
-// of words, such as a URL with a query, is not used at all.
+// fits. People name servers, so a name can be an address, of which only the host
+// is kept, or a path on a machine, which is not used at all. It can hold spaces,
+// which a touch does not take: each run of what it does not take becomes a hyphen.
 func serverToken(name string) string {
 	const marks = "._:/@+-"
 	name = strings.ReplaceAll(strings.TrimSpace(name), "\u2019", "'")
+	if strings.Contains(name, "://") {
+		u, err := url.Parse(name)
+		// An @ in the path is a password with a slash in it, so what looks like the
+		// host is a part of that.
+		if err != nil || u.Scheme == "file" || strings.Contains(u.Path, "@") {
+			return ""
+		}
+		name = strings.ToLower(u.Hostname())
+	}
+	if onDisk.MatchString(name) {
+		return ""
+	}
 	fits := func(v string) bool {
 		_, leftOut := schema.KeepEvidenceValues("platform_record", "connectors", []string{"mcp:" + v})
 		return leftOut == 0 && schema.KeepTouch("mcp_server", v)

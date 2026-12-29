@@ -58,18 +58,23 @@ func TestSync_NoOwner(t *testing.T) {
 }
 
 // People name MCP servers. A name with spaces is kept in the form a touch
-// takes, and one that no touch can hold is counted and left out.
+// takes, an address is kept as its host, and a path on a machine is left out and
+// counted.
 func TestSync_ServerNames(t *testing.T) {
-	odd := "https://mcp.corp.test/sse?key=" + onepasswordtest.Private
 	out := sync(t, newSetup(t, func(f *onepasswordtest.Fake) {
 		rows := f.Connections["github"]
-		f.Servers = append(f.Servers, row{"server_name": odd, "connections_count": 1})
-		f.Connections[odd] = rows[1:]
+		for _, name := range []string{
+			"https://mcp.corp.test/" + onepasswordtest.Private + "?key=" + onepasswordtest.Private,
+			"/Users/" + onepasswordtest.Private + "/server.js",
+		} {
+			f.Servers = append(f.Servers, row{"server_name": name, "connections_count": 1})
+			f.Connections[name] = rows[1:]
+		}
 	}))
 	if got := gapCodes(out); !maps.Equal(got, map[string]string{connector.GapValuesLeftOut: connector.CodeValuesLeftOut}) {
 		t.Errorf("gaps %v", got)
 	}
-	if got, _ := find(t, out, "tool/claude/device/502").Evidence["connectors"].([]string); !slices.Equal(got, []string{"mcp:github"}) {
+	if got, _ := find(t, out, "tool/claude/device/502").Evidence["connectors"].([]string); !slices.Equal(got, []string{"mcp:github", "mcp:mcp.corp.test"}) {
 		t.Errorf("MCP servers %v", got)
 	}
 	noPrivateValue(t, out)
