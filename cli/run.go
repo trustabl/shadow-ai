@@ -247,6 +247,9 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {
 		return err
 	}
+	for _, line := range countLines(res.Passes) {
+		fmt.Fprintln(stdout, line)
+	}
 	for _, line := range plan.NotAllowed() {
 		fmt.Fprintln(stderr, "note: "+line)
 	}
@@ -434,10 +437,29 @@ func withOrgs(m detect.Machine, orgs map[string][]string) detect.Machine {
 	return m
 }
 
-// passNotes says why each source that was tried could not be read, in its own
-// words: the report holds only a code, and the words say what to do, such as which
-// role to use. A Problem's message is safe to show. A source with no host to read
-// was not tried, and its pass has no Interactions.
+// countLines says how much of what each source read it could use, for the
+// sources that count it.
+func countLines(passes []connector.Result) []string {
+	var out []string
+	for _, pass := range passes {
+		if pass.Output == nil || len(pass.Output.Counts) == 0 {
+			continue
+		}
+		var parts []string
+		for _, c := range pass.Output.Counts {
+			parts = append(parts, fmt.Sprintf("%s %d", c.What, c.N))
+		}
+		out = append(out, "Read by "+pass.ID+": "+strings.Join(parts, ", "))
+	}
+	return out
+}
+
+// passNotes are what the sources have to say to the person at the terminal, in
+// their own words: why each one that was tried could not be read, such as which role
+// to use, and what one that ran could not use, such as a file. A report never holds
+// them, only a code. A Problem's message is safe to show, and the runner made the
+// notes of an Output safe. A source with no host to read was not tried, and its pass
+// has no Interactions.
 func passNotes(passes []connector.Result) []string {
 	var out []string
 	for _, pass := range passes {
@@ -447,6 +469,12 @@ func passNotes(passes []connector.Result) []string {
 			out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
 		case pass.Status == connector.StatusFailed:
 			out = append(out, "note: "+pass.ID+" failed: "+pass.Problem.Message)
+		}
+		if pass.Output == nil {
+			continue
+		}
+		for _, note := range pass.Output.Notes {
+			out = append(out, "note: "+pass.ID+": "+note)
 		}
 	}
 	return out

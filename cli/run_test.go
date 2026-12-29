@@ -683,6 +683,45 @@ func TestGate_NoBaseNoteWhenCodeNotRead(t *testing.T) {
 	}
 }
 
+// A source with something to count and something to say: the counts go with the
+// summary and into the page, and what it says goes to the terminal only, because it
+// can name a file.
+func TestDiscover_CountsAndNotesOfASource(t *testing.T) {
+	f := connectortest.NewFake("files")
+	f.Meta.Spec = connector.Spec{Settings: []connector.Field{{Name: "path", Required: true}}}
+	f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
+		return &connector.Output{Read: 3,
+			Counts: []connector.Count{{What: "spans read", N: 3}, {What: "spans not recognized", N: 1}},
+			Notes:  []string{"payroll-2026.zst: not read because compressed."},
+		}, nil
+	}
+	m := machine()
+	m.Vars = map[string]string{"TRUSTABL_FILES_PATH": "/var/traces"}
+	out := filepath.Join(t.TempDir(), "r")
+	code, stdout, stderr := runDeps(testDeps(t, registryOf(t, f), m), "--no-endpoint", "--out", out)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, stdout, stderr)
+	}
+	if want := "\nRead by files: spans read 3, spans not recognized 1\n"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout %q", stdout)
+	}
+	if want := "note: files: payroll-2026.zst: not read because compressed.\n"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr %q", stderr)
+	}
+	for _, name := range []string{"report.json", "report.sarif", "report.html"} {
+		raw, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "payroll") {
+			t.Errorf("%s holds the note", name)
+		}
+		if counted := strings.Contains(string(raw), `"counts":[{"what":"spans read","n":3},{"what":"spans not recognized","n":1}]`); counted != (name == "report.html") {
+			t.Errorf("%s holds the counts: %v", name, counted)
+		}
+	}
+}
+
 // A source that was tried and could not be read says why in its own words, since
 // the summary and the report hold only a code. One with no host to read was not
 // tried, and says nothing.

@@ -36,7 +36,9 @@ import (
 //     connections the platform lists;
 //   - the records of an AI or MCP gateway give the agents that go through it the
 //     touches and reach it lists, which are never all of them, and the limits it
-//     enforces on them as a control.
+//     enforces on them as a control;
+//   - OpenTelemetry traces add the tools and MCP servers an agent was seen
+//     using. They say nothing of what it did not use.
 //
 // What a grant or a platform record lists counts even when its source was read
 // in part. The enforcement point of each agent comes from the detection data.
@@ -299,7 +301,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	}
 	views = append(views, platformViews(rec.Members, observations, from, read)...)
 	views = append(views, gatewayViews(rec.Members, observations, from, gateways)...)
-	acc := combine(views)
+	acc := addTraces(combine(views), rec.Members, observations, from)
 	f.Privileged = acc.priv
 	f.SensitiveReach = acc.reach
 	// A touch that was found is found, as for reach: only a column with nothing

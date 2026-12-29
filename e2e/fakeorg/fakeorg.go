@@ -1,6 +1,7 @@
 // Package fakeorg starts a stand-in organization for end-to-end tests: every
 // built-in connector that has a fake is connected and pointed at it. All the
 // servers listen on the loopback address only, so nothing leaves the machine.
+// The OpenTelemetry source reads a folder with a trace file in it instead.
 //
 // Left out on purpose: openai-frontier (it can never connect) and the four
 // repo connectors (azure-devops, bitbucket, github, gitlab).
@@ -56,6 +57,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/n8n/n8ntest"
 	"github.com/trustabl/shadow-ai/connectors/okta"
 	"github.com/trustabl/shadow-ai/connectors/okta/oktatest"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry/opentelemetrytest"
 	"github.com/trustabl/shadow-ai/connectors/slack"
 	"github.com/trustabl/shadow-ai/connectors/slack/slacktest"
 )
@@ -243,6 +246,14 @@ func Start(t testing.TB, now time.Time) *Org {
 	add(okta.New(),
 		map[string]string{"domain": "acme.okta.com", "client_id": oktatest.DemoClientID},
 		map[string]string{"private_key": oktaPEM})
+
+	// opentelemetry: a folder with one trace file. Its agent Support runs in the
+	// deployment of the cluster above.
+	traces := t.TempDir()
+	if err := os.WriteFile(filepath.Join(traces, "traces.jsonl"), []byte(opentelemetrytest.File(now)), 0o600); err != nil {
+		t.Fatalf("fakeorg: %v", err)
+	}
+	add(opentelemetry.New(), map[string]string{"path": traces}, nil)
 
 	// slack: the token is built in pieces so no token-shaped string sits in a file.
 	token := "xox" + "p-1234567890-fixture-owner-token-abcdef"

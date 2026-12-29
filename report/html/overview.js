@@ -174,6 +174,27 @@ const OV_GAPS = {
   'processes': 'Fleet cannot see running processes.',
   'hosts': 'The Fleet host list could not be read in full.',
   'host-software': 'Some hosts listed no software, so nothing on them could be matched.',
+  // OpenTelemetry traces
+  'agents-not-instrumented': 'An agent that sends no traces is not seen.',
+  'spans-sampled-out': 'What a sampler dropped before the file was written is not known.',
+  'log-only-tools': 'Tools that send only log records, as some coding agents do, are not seen.',
+  'mcp-servers-not-named': 'An MCP server on the agent’s own machine often has no name in a trace, so only its tools are shown.',
+  'no-spans': 'There was no span to read, so nothing is known about agents here.',
+  'spans-not-recognized': 'The spans come from no instrumentation this source knows, so agents may be missing.',
+  'spans-without-agent': 'Some calls name no agent, so what they used is not shown.',
+  'services-not-named': 'Some programs send no service name, so agents with the same name in two of them are shown as one.',
+  'log-and-metric-lines': 'Some of the data is logs or metrics, which are not read.',
+  'files-compressed': 'Some compressed files were not read, so set the file exporter to format json with no compression.',
+  'files-protobuf': 'Some files in protobuf were not read, so set the file exporter to format json.',
+  'files-not-traces': 'Some files hold no traces and were not read.',
+  'files-unreadable': 'Some files could not be opened.',
+  'files-over-limit': 'There are more files than one run lists, so some were not read.',
+  'links-not-followed': 'Some links were not followed.',
+  'lines-too-long': 'Some lines were longer than one run reads.',
+  'lines-unreadable': 'Some lines could not be understood.',
+  'older-traces-not-read': 'There were more traces than one run reads, so the oldest were left out.',
+  'agents-left-out': 'There are more agents than one run reports, so those seen longest ago were left out.',
+  'workloads-not-joined': 'Some workloads run more than one agent, so what another source says of the workload is not tied to any of them.',
   // Any source
   'pass-timeout': 'It reached its time limit before it finished.',
   'unnamed-gap': 'It reported a gap whose name could not be shown.',
@@ -343,6 +364,7 @@ function ovSetupCmd(id) {
     const d = ovDomain();
     return 'TRUSTABL_A2A_CARDS_HOSTS=' + (d ? 'agents.' + d : 'HOST') + ' trustabl-discover';
   }
+  if (id === 'opentelemetry') return 'TRUSTABL_OPENTELEMETRY_PATH=FOLDER trustabl-discover';
   if (OV_CONNECT.indexOf(id) >= 0) return 'trustabl-discover connect ' + id;
   return '';
 }
@@ -923,7 +945,7 @@ function ovRead(src) {
   const out = [];
   if (n.device) out.push(plural(n.device, 'machine', 'machines'));
   const gate = isGateway(src.id);
-  const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'] }[src.id];
+  const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'], opentelemetry: ['agent in the traces', 'agents in the traces'] }[src.id];
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
     if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
@@ -942,6 +964,12 @@ function ovRead(src) {
         : plural(n.principal, 'person behind them', 'people behind them'));
   }
   return out.length ? capital(list(out)) + '.' : 'Nothing found.';
+}
+
+// ovCounts says how much of what a source read it could use, for one that counts it.
+function ovCounts(facts) {
+  const c = facts.counts || [];
+  return c.length ? [capital(list(c.map((x) => x.what + ' ' + x.n))) + '.'] : [];
 }
 
 function ovHint(src) {
@@ -972,6 +1000,9 @@ function ovSetupText(src) {
   if (src.id === 'a2a-cards') {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the hosts you name.');
   }
+  if (src.id === 'opentelemetry') {
+    return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the trace files an OpenTelemetry Collector wrote.');
+  }
   if (c) return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its read-only credential in your keychain.');
   return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, 'trustabl-discover doctor'), ' shows what it needs.');
 }
@@ -994,7 +1025,7 @@ function ovSourceRow(src) {
     read = h('td', { class: 'c2' }, h('div', null, ovSetupText(src)));
   } else {
     const gaps = ovGapLines(src);
-    const lines = [ovRead(src)].concat(gaps);
+    const lines = [ovRead(src)].concat(ovCounts(f), gaps);
     if (src.status === 'failed') lines.push(src.problem ? 'Failed: ' + src.problem : 'Failed.');
     else if (src.status === 'partial' && !gaps.length && src.problem) lines.push(src.problem);
     read = h('td', { class: 'c2' }, h('div', null, lines.join(' ')));
