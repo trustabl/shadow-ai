@@ -15,6 +15,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/fleet"
 	"github.com/trustabl/shadow-ai/connectors/google"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
+	"github.com/trustabl/shadow-ai/connectors/litellm"
 	"github.com/trustabl/shadow-ai/connectors/m365"
 	"github.com/trustabl/shadow-ai/connectors/n8n"
 	"github.com/trustabl/shadow-ai/connectors/okta"
@@ -47,6 +48,7 @@ func Connectors() []connector.Connector {
 		r[2],                 // github
 		r[3],                 // gitlab
 		google.New(),         // google-workspace
+		litellm.New(),        // litellm
 		m365.New(),           // m365
 		n8n.New(),            // n8n
 		okta.New(),           // okta

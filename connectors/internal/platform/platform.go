@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 // GapReason is the reason for a gap that err caused: budget_spent when the
@@ -92,4 +93,25 @@ func Instance(base *url.URL) string {
 		name += "/" + strings.ToLower(prefix)
 	}
 	return name
+}
+
+// Record is the evidence of one record of a platform: its id there, the instance
+// it is on, and lists such as its tools and connectors. A value the schema does
+// not take is left out and counted, so that one odd name never costs the record.
+func Record(platform, id, environment string, lists map[string][]string) (evidence schema.Evidence, leftOut int) {
+	const kind = "platform_record"
+	evidence = schema.Evidence{"kind": kind, "platform": platform, "agent_id": id}
+	if schema.KeepEvidenceValue(kind, "environment", environment) {
+		evidence["environment"] = environment
+	} else {
+		leftOut++
+	}
+	for field, values := range lists {
+		kept, left := schema.KeepEvidenceValues(kind, field, values)
+		leftOut += left
+		if len(kept) > 0 {
+			evidence[field] = kept
+		}
+	}
+	return evidence, leftOut
 }

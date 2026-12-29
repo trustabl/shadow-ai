@@ -45,6 +45,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/google/googletest"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes/kubetest"
+	"github.com/trustabl/shadow-ai/connectors/litellm"
+	"github.com/trustabl/shadow-ai/connectors/litellm/litellmtest"
 	"github.com/trustabl/shadow-ai/connectors/m365"
 	"github.com/trustabl/shadow-ai/connectors/n8n"
 	"github.com/trustabl/shadow-ai/connectors/n8n/n8ntest"
@@ -192,6 +194,10 @@ func Start(t testing.TB, now time.Time) *Org {
 	org.Endpoints["google-oauth"] = gfake.URL
 	org.Endpoints["google-admin"] = gfake.URL
 	add(google.New(), map[string]string{"admin_email": googletest.Admin}, map[string]string{"service_account_key": keyJSON})
+
+	// litellm: the gateway's address is a setting.
+	llm := serve(litellmtest.Handler(litellmtest.Sample()))
+	add(litellm.New(), map[string]string{"url": llm.URL}, map[string]string{"api_key": litellmtest.SampleAPIKey})
 
 	add(m365.New(), entraSettings(), entraSecretCred())
 

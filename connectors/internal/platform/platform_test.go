@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 func TestGapReason(t *testing.T) {
@@ -98,5 +100,19 @@ func TestInstance(t *testing.T) {
 		if got := Instance(base); got != want {
 			t.Errorf("Instance(%q) = %q, want %q", address, got, want)
 		}
+	}
+}
+
+func TestRecord(t *testing.T) {
+	got, left := Record("litellm", "agt-1", "llm.corp.test", map[string][]string{
+		"connectors": {"mcp:github", "model:two words", "mcp:github"}, "tools": {"create issue"}, "knowledge": nil,
+	})
+	want := schema.Evidence{"kind": "platform_record", "platform": "litellm", "agent_id": "agt-1", "environment": "llm.corp.test",
+		"connectors": []string{"mcp:github"}, "tools": []string{"create issue"}}
+	if left != 1 || !reflect.DeepEqual(got, want) {
+		t.Errorf("Record = %v, %d left out", got, left)
+	}
+	if got, left = Record("litellm", "agt-1", "two words", nil); left != 1 || got["environment"] != nil {
+		t.Errorf("an odd environment: %v, %d left out", got, left)
 	}
 }

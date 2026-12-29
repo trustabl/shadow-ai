@@ -50,6 +50,7 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [github](github.md) | GitHub organization repos | found, identity, access, risk | live 2026-12-17, free |
 | [gitlab](gitlab.md) | GitLab group repos | found, identity, access, risk | live 2026-12-17, free |
 | [google-workspace](google-workspace.md) | Google Workspace | found, identity, access | untested |
+| [litellm](litellm.md) | LiteLLM | found, access, control | untested |
 | [m365](m365.md) | Microsoft 365 | found, access | untested |
 | [n8n](n8n.md) | n8n | found, access | live 2026-12-18, self-hosted |
 | [okta](okta.md) | Okta | found, identity, access | live 2026-12-18, free |

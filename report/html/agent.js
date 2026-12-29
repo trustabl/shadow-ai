@@ -385,7 +385,7 @@ function adDescription(m) {
   if (throughGateway(a) && (a.agent_type === 'workload' || a.agent_type === 'mcp_server')) {
     const env = adFirstEvidence(m.obs, 'environment');
     return h('p', { class: 'ad-desc' }, a.agent_type === 'workload' ? 'An agent registered in ' + names : 'An MCP server that ' + names + ' serves',
-      env ? [', at ', adMono(env)] : '', '.');
+      env ? [', at ', h('span', { class: 'mono' }, env)] : '', '.');
   }
   if (a.agent_type === 'workload') {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',
@@ -1092,7 +1092,8 @@ function adEvidence(o) {
       items.push('Sign-in log event', adMono(e.event || ''));
       break;
     case 'api_record':
-      items.push(o.kind === 'control' ? 'Limit read from' : 'API record', adMono([e.endpoint, e.record_id].filter(Boolean).join(' ')));
+      if (o.kind === 'control') items.push(['Limit read from ', h('span', { class: 'mono' }, [e.endpoint, e.record_id].filter(Boolean).join(' '))]);
+      else items.push('API record', adMono([e.endpoint, e.record_id].filter(Boolean).join(' ')));
       break;
     default:
       items.push(e.kind ? capital(String(e.kind).replace(/_/g, ' ')) : 'Record');

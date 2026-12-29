@@ -69,6 +69,17 @@ const OV_GAPS = {
   'google-workspace-token-sweep': 'Grants are read for a thousand people a run, and this run did not reach everyone.',
   'google-workspace-reports': 'The token audit log could not be read.',
   'google-workspace-reports-backlog': 'The token audit log holds more grants than one run reads.',
+  // LiteLLM
+  'litellm-hidden-agents': 'Only the agents this key was granted, or that a key names, are listed, so some may be missing.',
+  'litellm-other-rules': 'What an organization, a project, a team member, an end user or the gateway’s config file allows or limits is not read.',
+  'litellm-role': 'Its key is not known to be a viewer’s, so the gateway may have left records out without saying so.',
+  'litellm-keys': 'Its keys could not be read in full, so no limit on them is counted.',
+  'litellm-other-keys': 'Some keys name no agent, person or team, so nobody can be named for them.',
+  'litellm-people': 'The people who hold keys could not be read in full.',
+  'litellm-teams': 'Some teams could not be read, so what they allow and limit is not known in full.',
+  'litellm-agents': 'Its agents could not be read in full, so some may be missing.',
+  'litellm-mcp-servers': 'Its MCP servers could not be read in full, so some may be missing.',
+  'litellm-access-groups': 'Some access comes through an access group or a toolset, which is not followed.',
   // Microsoft 365
   'm365-app-permissions': 'The application permissions of some apps could not be read.',
   'm365-app-permissions-backlog': 'The tenant has more apps or permissions than one run reads.',
@@ -234,7 +245,7 @@ const OV_MECH = {
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
 // The sources that keep a credential: trustabl-discover connect <id> asks for it.
-const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'n8n', 'okta', 'slack'];
+const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'slack'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
   found: 'it finds agents the run did not see',
