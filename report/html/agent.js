@@ -64,7 +64,30 @@ const AD_REACH = [
   [/user|profile|openid|email/i, 'profile', 'every profile', 'Profiles'],
 ];
 
+// What a GitHub permission covers. The names are GitHub's own, for a workflow's
+// token (pull-requests) and for an app (pull_requests).
+const AD_GITHUB = {
+  actions: 'workflow runs', administration: 'the settings of its repositories', checks: 'check results', contents: 'code, files and releases',
+  deployments: 'deployments', discussions: 'discussions', issues: 'issues', members: 'members and teams', metadata: 'the names and basic facts of its repositories',
+  'organization-administration': 'the settings of the organization', packages: 'packages', pages: 'GitHub Pages sites', 'pull-requests': 'pull requests',
+  secrets: 'the secrets workflows use', 'security-events': 'code scanning alerts', statuses: 'commit statuses', workflows: 'workflow files',
+};
+
+// The kinds of risk a source of this release gives: the word for one, for
+// several, and the source.
+const AD_SIGNAL = {
+  finding: ['finding', 'findings', 'the Analyzer'],
+  credential_leaked: ['leaked AI key', 'leaked AI keys', 'GitHub secret scanning'],
+};
+
+function adSignal(x) {
+  return AD_SIGNAL[x.signal] || [x.signal, x.signal + 's', 'its source'];
+}
+
+// adSdkWord names what an agent in code is built with. An action of a workflow
+// is named as its file names it, owner/repo.
 function adSdkWord(sdk) {
+  if (sdk && sdk.indexOf('/') > 0) return sdk;
   return AD_SDK[sdk] || (sdk ? capital(sdk.replace(/_/g, ' ')) : '');
 }
 
@@ -208,8 +231,16 @@ function adPartsGaps(a) {
   return out;
 }
 
-// adScope turns a permission into words.
-function adScope(value) {
+// adScope turns a permission into words. github is true for a permission of
+// GitHub's own: its names look like those of other platforms and mean other things.
+function adScope(value, github) {
+  if (github) {
+    const cut = value.lastIndexOf(':');
+    const name = (cut < 0 ? value : value.slice(0, cut)).replace(/_/g, '-');
+    const covers = value === 'write-all' ? 'everything in the repository'
+      : name === 'id-token' ? '' : AD_GITHUB[name] || name.replace(/-/g, ' ');
+    return { value: value, name: value, app: false, access: name === 'id-token' ? 'sign-in' : /:read$/.test(value) ? 'read' : 'write', topic: null, covers: covers };
+  }
   const app = value.indexOf('application:') === 0;
   const raw = app ? value.slice(12) : value;
   const name = raw.indexOf('/') >= 0 && /^[0-9a-f-]{20,}\//i.test(raw) ? raw.slice(raw.indexOf('/') + 1) : raw;
@@ -223,6 +254,8 @@ function adScope(value) {
 
 function adScopeWhat(sc) {
   const verb = sc.access === 'write' ? 'Change' : sc.access === 'read' ? 'Read' : 'Use';
+  if (sc.covers) return verb + ' ' + sc.covers;
+  if (sc.covers === '') return 'Sign in to other services as this workflow';
   if (!sc.topic) return sc.access === 'unknown' ? 'Not described by this report' : verb + ' what it covers';
   if (sc.app) return verb + ' ' + sc.topic[2] + ', with no one signed in';
   return verb + ' the ' + sc.topic[1] + ' of each person who uses it';
@@ -230,6 +263,7 @@ function adScopeWhat(sc) {
 
 function adScopeAccess(sc) {
   if (sc.access === 'unknown') return { text: 'Not classified', badge: 'badge-neutral' };
+  if (sc.access === 'sign-in') return { text: 'Sign-in', badge: 'badge-neutral' };
   const base = sc.access === 'write' ? 'Write' : 'Read';
   if (sc.app && sc.topic) return { text: base + ', ' + sc.topic[2], badge: sc.access === 'write' ? 'badge-warning' : 'badge-medium' };
   return { text: base, badge: sc.access === 'write' ? 'badge-warning' : 'badge-neutral' };
@@ -249,7 +283,11 @@ function adModel(x) {
   m.clouds = m.touches.filter((t) => t.kind === 'cloud_resource').map((t) => t.value);
   m.hosts = m.touches.filter((t) => t.kind === 'host').map((t) => t.value);
   m.creds = m.touches.filter((t) => t.kind === 'credential').map((t) => t.value);
-  m.scopes = m.touches.filter((t) => t.kind === 'oauth_scope').map((t) => adScope(t.value));
+  m.workflow = (obs.find((o) => (o.evidence || {}).platform === 'github-actions') || {}).evidence || null;
+  // The installation of an app on a GitHub organization.
+  m.install = (obs.find((o) => (o.evidence || {}).platform === 'github') || {}).evidence || null;
+  const github = !!m.workflow || !!m.install;
+  m.scopes = m.touches.filter((t) => t.kind === 'oauth_scope').map((t) => adScope(t.value, github));
   // The grant rows: every permission of every grant observation.
   m.grantRows = [];
   const seen = new Set();
@@ -259,7 +297,7 @@ function adModel(x) {
       const k = o.connector + '|' + v;
       if (seen.has(k)) return;
       seen.add(k);
-      m.grantRows.push({ sc: adScope(v), connector: o.connector, admin: !!at.admin_consent, person: at.person, granted: at.granted_at });
+      m.grantRows.push({ sc: adScope(v, o.connector === 'github'), connector: o.connector, admin: !!at.admin_consent, person: at.person, granted: at.granted_at });
     });
   });
   m.admin = m.grantRows.some((g) => g.admin);
@@ -302,6 +340,10 @@ function adDescription(m) {
   const a = m.a;
   const names = list((a.sources || []).map(sourceName));
   const bits = [];
+  if (m.workflow) {
+    return h('p', { class: 'ad-desc' }, h('span', { class: 'mono' }, m.sdk), ', started by a GitHub workflow',
+      m.repo ? [' in ', h('span', { class: 'mono' }, m.repo)] : '', '.');
+  }
   if (a.agent_type === 'code_agent') {
     const lead = [adSdkWord(m.sdk), m.language ? 'in ' + (AD_LANG[m.language] || m.language) : ''].filter(Boolean).join(', ');
     const kids = [lead || 'Found'];
@@ -309,6 +351,11 @@ function adDescription(m) {
     else if (!lead) kids.push(' by ' + names);
     kids.push('.');
     return h('p', { class: 'ad-desc' }, kids);
+  }
+  if (m.install) {
+    const on = m.install.connectors || [];
+    return h('p', { class: 'ad-desc' }, 'A GitHub app installed on the organization ', h('span', { class: 'mono' }, m.install.environment),
+      on[0] === 'repos:all' ? ', for all of its repos.' : on[0] === 'repos:selected' ? ', for some of its repos.' : '.', m.install.status === 'suspended' ? ' It is suspended, so it can do nothing for now.' : '');
   }
   if (a.agent_type === 'personal_agent' && !installed(a)) {
     bits.push('Known from its grants in ' + names + '.');
@@ -407,13 +454,18 @@ function adTouchesCard(m) {
     });
     parts.push(nouns.length ? list(nouns) : plural(m.scopes.length, 'permission', 'permissions'));
     const reads = m.scopes.filter((s) => s.access === 'read').length;
-    hints.push([plural(m.scopes.length, 'permission', 'permissions') + (reads === m.scopes.length ? ', all read-only' : '')]);
+    if (nouns.length || reads === m.scopes.length) {
+      hints.push([plural(m.scopes.length, 'permission', 'permissions') + (reads === m.scopes.length ? ', all read-only' : '')]);
+    } else {
+      hints.push(m.scopes.filter((s) => s.access !== 'read').map((s) => s.name));
+    }
   }
   if (parts.length) {
     const flat = [].concat.apply([], hints);
-    const hint = m.scopes.length && parts.length === 1 ? flat[0] : flat.slice(0, 3).join(', ') + (flat.length > 3 ? ' and ' + (flat.length - 3) + ' more' : '');
+    const hint = flat.slice(0, 3).join(', ') + (flat.length > 3 ? ' and ' + (flat.length - 3) + ' more' : '');
     return [parts.join(', '), hint];
   }
+  if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
   if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
 }
@@ -425,10 +477,16 @@ function adRiskCard(m) {
     const order = ['critical', 'high', 'medium', 'low'];
     const top = order.find((s) => r.some((x) => x.severity === s)) || r[0].severity;
     const total = r.length;
-    return [total + ' ' + top + ' ' + (total === 1 ? 'finding' : 'findings'), 'From the Analyzer', top === 'high' || top === 'critical' ? 'ad-warn' : ''];
+    const words = r.map((x) => adSignal(x)[total === 1 ? 0 : 1]).filter((w, i, arr) => arr.indexOf(w) === i);
+    const from = r.map((x) => adSignal(x)[2]).filter((w, i, arr) => arr.indexOf(w) === i);
+    const noun = words.length === 1 ? words[0] : 'risks';
+    return [r.every((x) => x.severity === top) ? total + ' ' + top + ' ' + noun : total + ' ' + noun + ', worst ' + top, 'From ' + list(from), top === 'high' || top === 'critical' ? 'ad-warn' : ''];
   }
-  if (notChecked(a, 'risks')) return [NOT_CHECKED, 'No source in this release reads them'];
-  return ['None found', 'From the Analyzer'];
+  if (notChecked(a, 'risks')) {
+    return [NOT_CHECKED, m.workflow ? 'Its repo was not checked for leaked AI keys'
+      : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full' : 'No source in this release reads them'];
+  }
+  return ['None found', m.workflow ? 'No leaked AI key in its repo' : 'No finding from the Analyzer'];
 }
 
 function adStageCard(m) {
@@ -520,6 +578,12 @@ function adFactorText(m, f) {
       if (pts === 0 && !a.control) return 'Not counted';
       return adControlWords(m);
     case 'privileged_access': {
+      if (m.workflow) {
+        const writes = m.scopes.filter((s) => s.access === 'write').map((s) => s.name);
+        return pts > 0 ? 'Its workflow gives it ' + list(writes)
+          : m.scopes.length ? 'Not checked. Its workflow lets it sign in to other services, and does not say what it may do there.'
+            : 'Not checked. Its workflow file gives no write permission, but the repo\u2019s settings or another credential can.';
+      }
       if (notChecked(a, f)) return 'Not checked. No source in this release reads what a ' + kind + ' can do.';
       if (pts > 0) {
         const fl = adFlagWords(m);
@@ -528,6 +592,7 @@ function adFactorText(m, f) {
           const words = [].concat.apply([], fl.map((x) => x.words)).filter((w, k, arr) => arr.indexOf(w) === k);
           return /s$/.test(named[0]) ? 'Its ' + list(named) + ' ' + list(words) : 'In its ' + list(named) + ': ' + list(words.map((w) => w.replace(/^turn (.*) off$/, '$1 off').replace(/^allow /, 'allows ')));
         }
+        if (m.install) return 'Its installation gives it ' + list(m.scopes.filter((s) => s.access !== 'read').map((s) => s.name));
         return 'It holds a privileged permission or tool';
       }
       if (m.scopes.length && m.scopes.every((s) => s.access === 'read')) return 'None found: every permission only reads';
@@ -536,6 +601,7 @@ function adFactorText(m, f) {
     }
     case 'sensitive_reach': {
       if (notChecked(a, f)) {
+        if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent') return 'Not checked. No source read everything it reaches.';
         return 'Not checked. No source in this release reads what a ' + kind + ' can reach.';
@@ -545,6 +611,7 @@ function adFactorText(m, f) {
         if (m.mcps.length) doors.push(plural(m.mcps.length, 'MCP server', 'MCP servers') + ': ' + list(m.mcps));
         if (m.clouds.length) doors.push(plural(m.clouds.length, 'cloud resource', 'cloud resources') + ': ' + list(m.clouds));
         if (doors.length) return doors.join('. ');
+        if (m.install) return 'What ' + m.install.environment + ' keeps on GitHub';
         const nouns = [];
         m.scopes.forEach((s) => { if (s.topic && nouns.indexOf(s.topic[3]) < 0) nouns.push(s.topic[3]); });
         const every = m.appPerms.filter((s) => s.topic).map((s) => s.topic[2]);
@@ -560,9 +627,13 @@ function adFactorText(m, f) {
       return days ? 'Granted ' + day(g) + ', ' + plural(days, 'day', 'days') + ' before this run' : 'Seen before this run';
     }
     case 'active_risk': {
-      if (notChecked(a, f)) return 'Not checked. No source in this release reads risks for a ' + kind + '.';
       const r = a.risks || [];
-      if (r.length) return list(r.map((x) => plural(x.sources || 1, x.severity + ' ' + x.signal, x.severity + ' ' + x.signal + 's'))) + ' from the Analyzer';
+      if (r.length) return list(r.map((x) => plural(x.sources || 1, x.severity + ' ' + adSignal(x)[0], x.severity + ' ' + adSignal(x)[1]) + ' from ' + adSignal(x)[2]));
+      if (notChecked(a, 'risks')) {
+        return 'Not checked. ' + (m.workflow ? 'The Analyzer reads no workflow files, and its repo was not checked for leaked AI keys.'
+          : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full.' : 'No source in this release reads risks for a ' + kind + '.');
+      }
+      if (notChecked(a, f)) return m.workflow ? 'No leaked AI key in its repo. No other risk was checked.' : 'No finding from the Analyzer. Not every other risk was checked.';
       return 'None found';
     }
     case 'detection_confidence': {
@@ -608,8 +679,24 @@ function adScoreCard(m) {
 
 // ------------------------------------------------------------ kind sections
 
+// adWorkflowCard says how a GitHub workflow starts the agent.
+function adWorkflowCard(m) {
+  const w = m.workflow;
+  if (!w) return null;
+  const toks = (l) => h('span', { class: 'fills' }, l.map((v) => h('span', { class: 'badge badge-neutral tok' }, v)));
+  const rows = [['Job', h('span', { class: 'mono' }, w.agent_id)]];
+  if ((w.channels || []).length) rows.push(['Started by', toks(w.channels.map((c) => c.replace(/-/g, '_')))]);
+  rows.push(['Action', h('span', { class: 'mono' }, m.sdk)]);
+  if ((w.versions || []).length) rows.push(['Version', toks(w.versions)]);
+  return adSection('How its workflow starts it', m.path ? h('span', { class: 'mono' }, m.path) : '', [
+    adTable([{ label: 'Setting' }, { label: 'Value' }], rows),
+    h('div', { class: 'card-b ad-note ad-note-top' }, 'The report keeps names, never the prompt or any other value in the workflow.'),
+  ]);
+}
+
 function adToolsCard(m) {
   const a = m.a;
+  if (m.workflow) return null;
   if (a.agent_type !== 'code_agent' && !(m.repo && m.tools.length)) return null;
   const note = [];
   note.push(m.mcps.length ? '' : 'No MCP server and no hosted tool. ');
@@ -620,13 +707,19 @@ function adToolsCard(m) {
   ]);
 }
 
+// adFindingsRead reports whether a source read the agent's code in full, so that
+// no finding means there is none.
+function adFindingsRead(a) {
+  return SOURCES.some((s) => (s.id === 'code' || OV_PROVIDERS.indexOf(s.id) >= 0) && s.status === 'used' && (a.sources || []).indexOf(s.id) >= 0);
+}
+
 function adFindingsCard(m) {
   const a = m.a;
-  const r = a.risks || [];
-  if (!r.length && a.agent_type !== 'code_agent') return null;
+  const r = (a.risks || []).filter((x) => x.signal !== 'credential_leaked');
+  if (!r.length && (a.agent_type !== 'code_agent' || m.workflow)) return null;
   let body;
   if (!r.length) {
-    body = adNote(notChecked(a, 'risks') ? 'Not checked. No source in this release reads risks for this agent.' : 'None found.');
+    body = adNote(notChecked(a, 'risks') || !adFindingsRead(a) ? 'Not checked. What the Analyzer says of this agent was not read in full.' : 'None found.');
   } else {
     const count = r.length;
     const srcs = r.reduce((t, x) => t + (x.sources || 0), 0);
@@ -640,12 +733,25 @@ function adFindingsCard(m) {
   return adSection('Analyzer findings', 'Counts only', body);
 }
 
+// adLeakCard says that an AI key was leaked in the agent's repo.
+function adLeakCard(m) {
+  const r = (m.a.risks || []).find((x) => x.signal === 'credential_leaked');
+  if (!r) return null;
+  const known = { critical: 'GitHub says the key still works.', high: 'GitHub does not say whether the key still works.', low: 'GitHub says the key no longer works.' };
+  return adSection('Leaked AI key', 'From GitHub secret scanning', h('div', { class: 'card-b ad-stack' },
+    h('div', { class: 'ad-line' },
+      adBadge(capital(r.severity), r.severity === 'high' || r.severity === 'critical' ? 'badge-warning' : 'badge-medium'),
+      h('span', { class: 'ad-strong' }, 'Open alert in this agent\u2019s repository')),
+    adPara(['GitHub found the key of an AI provider in ', m.repo ? h('span', { class: 'mono' }, m.repo) : 'the repository', '. ', known[r.severity] || '',
+      ' Revoke it at the provider, then close the alert in the repository\u2019s Security tab. Discover never asks GitHub for the key itself.'])));
+}
+
 function adReachCard(m) {
   let rows;
   if (m.grantRows.length) {
     rows = m.grantRows.map((g) => {
       const acc = adScopeAccess(g.sc);
-      const how = g.sc.app ? 'app permission' : g.admin ? 'consented for everyone' : g.person ? 'granted by ' + g.person : 'granted by a person';
+      const how = m.install ? 'installed on ' + m.install.environment : g.sc.app ? 'app permission' : g.admin ? 'consented for everyone' : g.person ? 'granted by ' + g.person : 'granted by a person';
       return [
         h('div', null, h('div', { class: 'mono' }, g.sc.name), h('div', { class: 'hint' }, sourceName(g.connector) + ', ' + how)),
         adScopeWhat(g.sc),
@@ -662,7 +768,7 @@ function adReachCard(m) {
   }
   const reads = rows.length && (m.grantRows.length ? m.grantRows.map((g) => g.sc) : m.scopes).every((s) => s.access === 'read');
   const apps = m.agentApp || '';
-  return adSection('What it can reach',
+  return adSection(m.workflow ? 'What its workflow lets it do' : 'What it can reach',
     plural(rows.length, 'permission', 'permissions') + (apps ? ' for the ' + apps + ' app' : '') + (reads ? ', all read-only' : ''),
     adTable([{ label: 'Permission' }, { label: 'What it allows' }, { label: 'Access' }], rows));
 }
@@ -703,6 +809,15 @@ function adLastTraced(m) {
 }
 
 function adPlatformCard(m) {
+  if (m.workflow) return null; // adWorkflowCard says it
+  if (m.install) {
+    const on = m.install.connectors || [];
+    return adSection('How it is installed', 'Names only', adTable([{ label: 'Setting' }, { label: 'Value' }], [
+      ['Organization', h('span', { class: 'mono' }, m.install.environment)],
+      ['Repositories', on[0] === 'repos:all' ? 'All of them' : on[0] === 'repos:selected' ? 'Only the ones an owner chose' : 'Not given'],
+      ['Status', m.install.status === 'suspended' ? 'Suspended' : 'Active'],
+    ]));
+  }
   const rows = [];
   AD_PLATFORM_KEYS.forEach((k) => {
     const set = [];
@@ -882,9 +997,9 @@ function adNextCard(m) {
     paras.push(act.hint + '.');
   }
   const owner = a.owner && a.owner.person ? a.owner.person : '';
-  if ((a.risks || []).some((r) => r.severity === 'high' || r.severity === 'critical')) {
-    paras.push('Meanwhile, ' + (owner ? 'ask ' + owner + ' to fix the high finding.' : 'someone should fix the high finding.'));
-  }
+  const todo = (a.risks || []).filter((r) => r.severity === 'high' || r.severity === 'critical')
+    .map((r) => (r.signal === 'credential_leaked' ? 'revoke the leaked AI key' : 'fix the high finding')).filter((w, i, arr) => arr.indexOf(w) === i);
+  if (todo.length) paras.push('Meanwhile, ' + (owner ? 'ask ' + owner + ' to ' : 'someone should ') + list(todo) + '.');
   if (m.appPerms.length) {
     paras.push('Ask whoever consented whether it needs ' + list(m.appPerms.map((s) => s.name)) + ' with no one signed in. If it does not, an admin can remove the app permission.');
   }
@@ -915,7 +1030,8 @@ function adLevelRows(m) {
     const coding = a.agent_type === 'coding_agent';
     // An app, an extension or a plugin is installed; anything else is a command.
     const added = m.obs.every((o) => o.kind !== 'agent' || /^(installed_app|ide_extension|browser_extension)$/.test((o.evidence || {}).kind));
-    if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
+    if (m.workflow) h2 = 'GitHub Actions runs it';
+    else if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
     else if (coding || installed(a)) h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + (coding ? ' and its settings' : '');
     else if (a.agent_type === 'code_agent') h2 = 'A runtime is linked to this code';
     else h2 = 'Its platform record names where it runs';
@@ -982,7 +1098,8 @@ function adEvidence(o) {
         items.push('Traces', adMono(e.agent_id || ''), e.environment ? 'in environment ' + e.environment : '');
         break;
       }
-      items.push(e.platform ? 'Record in ' + e.platform : 'Platform record', e.agent_id ? adMono(e.agent_id) : '', e.environment ? 'environment ' + e.environment : '');
+      if (e.platform === 'github-actions') items.push(['Job ', h('span', { class: 'mono' }, e.agent_id), ' in GitHub Actions']);
+      else items.push(e.platform ? 'Record in ' + e.platform : 'Platform record', e.agent_id ? adMono(e.agent_id) : '', e.environment ? 'environment ' + e.environment : '');
       break;
     case 'oauth_grant':
       items.push('Grant with ' + plural((e.scopes || []).length, 'permission', 'permissions'), e.client_id ? adMono(e.client_id) : '', e.granted_at ? 'on ' + day(e.granted_at) : '');
@@ -1105,7 +1222,7 @@ function adTimelineCard(m) {
   const risks = (m.a.risks || []).length;
   const srcs = list((m.a.sources || []).map(sourceName));
   const first = factorPoints(m.a, 'time_ungoverned') === 5;
-  ev.push({ at: seen, text: 'This run. ' + (first ? 'First seen' : 'Seen') + ', through ' + adSrc(m.a.sources) + (risks ? ', with ' + plural(risks, 'finding', 'findings') : '') + '.' });
+  ev.push({ at: seen, text: 'This run. ' + (first ? 'First seen' : 'Seen') + ', through ' + adSrc(m.a.sources) + (risks ? ', with ' + plural(risks, 'risk', 'risks') : '') + '.' });
   ev.sort((x, y) => (x.at < y.at ? 1 : -1));
   return h('section', { class: 'card' },
     h('div', { class: 'card-h' }, h('h2', { class: 'title' }, 'Timeline')),
@@ -1138,7 +1255,7 @@ SCREENS.agent = (id) => {
   const g = m.obs.find((o) => o.kind === 'grant' && (o.attributes || {}).app);
   if (g) m.agentApp = g.attributes.app;
 
-  const left = [adScoreCard(m), adToolsCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTracesCard(m), adTimelineCard(m)];
+  const left = [adScoreCard(m), adWorkflowCard(m), adToolsCard(m), adLeakCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTracesCard(m), adTimelineCard(m)];
   const right = [adNextCard(m), adIsolationCard(m), adFoundCard(m), adOthersCard(m)];
   const node = h('div', { class: 'ad' },
     adHead(m),

@@ -64,9 +64,10 @@ func (c *Connector) Info() connector.Info {
 		Spec:     c.p.spec,
 		Probes:   c.p.probes,
 		// Every pass runs the code scan on its clones, so every pass has its
-		// standing limit too.
-		Gaps:    append(slices.Clone(c.p.gaps), GapSetupPartsNotRead),
-		Budgets: []connector.Budget{{API: c.p.id, Requests: syncBudget}},
+		// standing limits too.
+		Gaps:     append(slices.Clone(c.p.gaps), GapSetupPartsNotRead, GapWorkflowScriptsNotRead),
+		SideGaps: append(slices.Clone(c.p.sideGaps), GapWorkflowFilesNotRead),
+		Budgets:  []connector.Budget{{API: c.p.id, Requests: syncBudget}},
 	}
 }
 

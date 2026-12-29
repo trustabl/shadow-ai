@@ -87,6 +87,10 @@ type Info struct {
 	Probes []Probe
 	// Gaps is what the connector knows it cannot see, before it reads anything.
 	Gaps []string
+	// SideGaps are the gaps a pass may name without being partial: each is about
+	// something the pass reads beside its agents, so the agents it lists were
+	// still read in full. A pass that names one lists it like any other.
+	SideGaps []string
 	// Needs says what it takes from phase 1. When it is not empty the
 	// connector runs in phase 2.
 	Needs   []string
@@ -290,6 +294,11 @@ type Output struct {
 	// the pass could not read. Only the terminal shows them, because a note
 	// may name a file of theirs.
 	Notes []string
+	// LeakedKeys says, by repo (host/path), how bad the worst key of an AI
+	// provider is that the source knows was leaked there and is not dealt with,
+	// or "" when it looks for leaks there and knows of none. A repo that is not
+	// here was not checked. The run gives the risk to the agents in the repo.
+	LeakedKeys map[string]string
 }
 
 // Count is how many of one thing a pass met. What says it in plain words, such

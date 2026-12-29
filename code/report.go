@@ -35,7 +35,10 @@ const (
 	maxBuildRounds  = 8
 )
 
-var evidenceToken = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._:/@+-]{0,127}$`)
+var (
+	evidenceToken = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._:/@+-]{0,127}$`)
+	commitShape   = regexp.MustCompile(`^[0-9a-f]{40}$`)
+)
 
 // entry is one observation on its way into the report, with the names an
 // agent may fall back to when the schema refuses the one it has.
@@ -45,6 +48,9 @@ type entry struct {
 	next  int
 	// sortKey is the fingerprint, or for a part the evidence path.
 	sortKey string
+	// workflow marks an agent of a workflow file. Such an agent has two entries,
+	// side by side.
+	workflow bool
 }
 
 var kindRank = map[string]int{schema.KindAgent: 0, schema.KindLead: 1, schema.KindPart: 2}
@@ -52,8 +58,9 @@ var kindRank = map[string]int{schema.KindAgent: 0, schema.KindLead: 1, schema.Ki
 // BuildReport turns a scan result into a version 2 report that schema.ParseReport
 // accepts. A name the schema refuses falls back to the next one; any other
 // observation or setup it refuses is left out and counted in values_left_out.
-// Past schema.MaxObservations, the rest are left out and skipped_cap is named. It
-// fails only when the report itself is refused: a bad collector, run id or time.
+// Past schema.MaxObservations, the rest are left out and skipped_cap is named. For
+// an agent of a workflow file, workflow_files_not_read is named in place of both.
+// It fails only when the report itself is refused: a bad collector, run id or time.
 func BuildReport(res *Result, meta ReportMeta) (*schema.Report, error) {
 	if res == nil {
 		return nil, errors.New("no scan result to report")
@@ -89,14 +96,11 @@ func BuildReport(res *Result, meta ReportMeta) (*schema.Report, error) {
 		}
 		return setups[i].Client < setups[j].Client
 	})
-	capped := len(entries) > schema.MaxObservations
-	if capped {
-		entries = entries[:schema.MaxObservations]
-	}
+	extra := gaps{}
+	entries = fit(entries, extra)
 
-	left := false
 	for round := 0; round < maxBuildRounds; round++ {
-		report := assemble(res, meta, at, entries, setups, left, capped)
+		report := assemble(res, meta, at, entries, setups, extra)
 		raw, err := report.Canonical()
 		if err != nil {
 			return nil, errors.New("the report could not be encoded")
@@ -128,12 +132,16 @@ func BuildReport(res *Result, meta ReportMeta) (*schema.Report, error) {
 		if len(dropObs) > 0 {
 			var kept []*entry
 			for i, e := range entries {
-				if !dropObs[i] {
+				switch {
+				case !dropObs[i]:
 					kept = append(kept, e)
+				case e.workflow:
+					extra.add(GapWorkflowFilesNotRead)
+				default:
+					extra.add(GapValuesLeftOut)
 				}
 			}
 			entries = kept
-			left = true
 		}
 		if len(dropSetup) > 0 {
 			var kept []schema.Setup
@@ -143,13 +151,47 @@ func BuildReport(res *Result, meta ReportMeta) (*schema.Report, error) {
 				}
 			}
 			setups = kept
-			left = true
+			extra.add(GapValuesLeftOut)
 		}
 	}
 	return nil, errors.New("the report could not be made to pass the schema")
 }
 
-func assemble(res *Result, meta ReportMeta, at string, entries []*entry, setups []schema.Setup, left, capped bool) *schema.Report {
+// fit leaves out the entries a report has no room for, and names the gap. The
+// agents of workflow files go first: anyone who can open a pull request can write
+// many of them, and they must not push the others out.
+func fit(entries []*entry, extra gaps) []*entry {
+	over := len(entries) - schema.MaxObservations
+	if over <= 0 {
+		return entries
+	}
+	flows := 0
+	for _, e := range entries {
+		if e.workflow {
+			flows++
+		}
+	}
+	if flows > 0 {
+		extra.add(GapWorkflowFilesNotRead)
+	}
+	if over > flows {
+		extra.add(schema.GapSkippedCap)
+	}
+	room := max(0, flows-over) / 2 * 2 // both entries of an agent, or none
+	var kept []*entry
+	for _, e := range entries {
+		if e.workflow {
+			if room == 0 {
+				continue
+			}
+			room--
+		}
+		kept = append(kept, e)
+	}
+	return kept[:min(len(kept), schema.MaxObservations)]
+}
+
+func assemble(res *Result, meta ReportMeta, at string, entries []*entry, setups []schema.Setup, extra gaps) *schema.Report {
 	gapSet := map[string]bool{}
 	for _, g := range res.Gaps {
 		gapSet[g] = true
@@ -162,11 +204,8 @@ func assemble(res *Result, meta ReportMeta, at string, entries []*entry, setups 
 	for _, g := range meta.Gaps {
 		gapSet[g] = true
 	}
-	if left {
-		gapSet[GapValuesLeftOut] = true
-	}
-	if capped {
-		gapSet[schema.GapSkippedCap] = true
+	for g := range extra {
+		gapSet[g] = true
 	}
 	var gapList []string
 	for g := range gapSet {
@@ -271,13 +310,16 @@ func repoEntries(rr *RepoResult, meta ReportMeta, at string) ([]*entry, []schema
 				names = append(names, n)
 			}
 		}
-		e := &entry{obs: o, sortKey: o.Fingerprint}
 		if len(names) > 0 {
-			e.obs.Name = names[0]
-			e.names = names
-			e.next = 1
+			o.Name = names[0]
 		}
-		out = append(out, e)
+		out = append(out, &entry{obs: o, names: names, next: 1, sortKey: o.Fingerprint, workflow: a.Workflow != nil})
+		if a.Workflow != nil {
+			// What the workflow says about it, on the same fingerprint, so both
+			// are one agent.
+			o.Evidence = workflowRecord(a.Workflow)
+			out = append(out, &entry{obs: o, names: names, next: 1, sortKey: o.Fingerprint, workflow: true})
+		}
 	}
 
 	if c := rr.Candidate; c != nil {
@@ -333,6 +375,28 @@ func repoEntries(rr *RepoResult, meta ReportMeta, at string) ([]*entry, []schema
 		setups = append(setups, su)
 	}
 	return out, setups
+}
+
+// workflowRecord is the evidence of how a workflow starts an agent: the job, the
+// agent's action, its version and the events. A version or an event that the
+// schema does not take is left out.
+func workflowRecord(w *Workflow) schema.Evidence {
+	ev := schema.Evidence{"kind": "platform_record", "platform": "github-actions", "agent_id": w.Job, "built_with": w.Agent}
+	events := make([]string, len(w.Events))
+	for i, e := range w.Events {
+		events[i] = strings.ReplaceAll(e, "_", "-") // the schema takes no underscore here
+	}
+	if kept, _ := schema.KeepEvidenceValues("platform_record", "channels", events); len(kept) > 0 {
+		ev["channels"] = kept
+	}
+	ref := w.Ref
+	if commitShape.MatchString(ref) {
+		ref = ref[:12] // a full commit reads as a secret
+	}
+	if kept, _ := schema.KeepEvidenceValues("platform_record", "versions", []string{ref}); len(kept) > 0 {
+		ev["versions"] = kept
+	}
+	return ev
 }
 
 // fileStem is a path's file name without its extension.

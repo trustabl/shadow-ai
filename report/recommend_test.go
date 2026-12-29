@@ -108,12 +108,14 @@ func TestRecommend_NoChange(t *testing.T) {
 }
 
 // Each kind of agent, alone in a report, against a catalog of endpoint, github,
-// fleet, okta and agentforce.
+// gitlab, fleet, okta, agentforce and bedrock-agentcore.
 func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 	cat := []connector.Info{
 		{ID: "endpoint", Category: connector.CategoryEndpoint, Free: true,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleControl}},
 		{ID: "github", Category: connector.CategoryCode, Free: true,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk}},
+		{ID: "gitlab", Category: connector.CategoryCode, Free: true,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk}},
 		{ID: "fleet", Category: connector.CategoryDevice, Free: true,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleControl}},
@@ -142,10 +144,15 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			Keys:       []string{"repo:github.com/acme/agents:src/a.py#agt_1a2b3c4d"},
 			NotChecked: []string{"owner", "touches", "risks"}},
 			[]schema.Recommendation{
-				{Column: "owner", Agents: 1, Connectors: []string{"github"}},
-				{Column: "touches", Agents: 1, Connectors: []string{"github"}},
-				{Column: "risks", Agents: 1, Connectors: []string{"github"}},
+				{Column: "owner", Agents: 1, Connectors: []string{"github", "gitlab"}},
+				{Column: "touches", Agents: 1, Connectors: []string{"github", "gitlab"}},
+				{Column: "risks", Agents: 1, Connectors: []string{"github", "gitlab"}},
 			}},
+		{"agent in a workflow file", schema.Agent{
+			ID: "dsc_00000000000000b3", AgentType: "code_agent", Sources: []string{"code"},
+			Keys:       []string{"repo:github.com/acme/agents:.github/workflows/claude.yml#agt_1a2b3c4d"},
+			NotChecked: []string{"touches", "risks"}},
+			[]schema.Recommendation{{Column: "risks", Agents: 1, Connectors: []string{"github"}}}},
 		{"builder agent", schema.Agent{
 			ID: "dsc_00000000000000c3", AgentType: "builder_agent", Sources: []string{"agentforce"},
 			NotChecked: []string{"owner", "touches", "risks"}},

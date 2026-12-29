@@ -4,7 +4,7 @@ This page is for people who read, check or extend the detection data of Trustabl
 
 ## What the bundle is
 
-One data file, `signatures/signatures.json`, holds everything the tool recognizes: coding agents and other products, the agents people sign in to, agent frameworks and MCP SDKs, where MCP servers are configured, AI provider hosts, programs that enforce policy, and the settings that decide when two observations are one. It is built into the binary. No detection list lives in Go code.
+One data file, `signatures/signatures.json`, holds everything the tool recognizes: coding agents and other products, the agents people sign in to, agent frameworks and MCP SDKs, where MCP servers are configured, AI provider hosts, the GitHub actions that start an agent, the kinds of AI provider keys GitHub can find, programs that enforce policy, and the settings that decide when two observations are one. It is built into the binary. No detection list lives in Go code.
 
 The tool never checks for updates and makes no network call to read the bundle. To use newer data without a new binary, pass `--signatures FILE` (see below).
 
@@ -26,7 +26,7 @@ Terms used below:
 | `format` | integer, must be 1 |
 | `version` | the bundle's date, `YYYY-MM-DD`, a real date |
 | `products` | required, at least one |
-| `personal_agents`, `frameworks`, `mcp_configs`, `ai_hosts`, `enforcement_programs`, `owner_fields` | optional lists |
+| `personal_agents`, `frameworks`, `mcp_configs`, `ai_hosts`, `workflow_actions`, `secret_types`, `enforcement_programs`, `owner_fields` | optional lists |
 | `correlation` | required |
 
 ### Products
@@ -58,10 +58,12 @@ A layout has `part` (`settings`, `skill`, `subagent`, `plugins`, `marketplaces`)
 
 ### The other lists
 
-- `personal_agents`: `id`, `name`, `vendor`, `lead_signatures` (product ids, each used by one personal agent only), `client_ids` (provider to a list of ids, unique per provider), `names` (unique after lowercasing and collapsing spaces), `words`, `enforcement`, `sources`, `note`.
+- `personal_agents`: `id`, `name`, `vendor`, `lead_signatures` (product ids, each used by one personal agent only), `client_ids` (provider to a list of ids, unique per provider; for `github`, the App ID of a GitHub App), `names` (unique after lowercasing and collapsing spaces), `words`, `enforcement`, `sources`, `note`.
 - `frameworks`: `id`, `name`, `vendor`, `kind` (`agent_framework` or `mcp_sdk`), `packages` (by `npm`, `pypi`, `go`, `maven`, `nuget`; unique per ecosystem; npm, maven and nuget names compared in lowercase, pypi names after PEP 503, Go module paths as written; a maven name holds exactly one `:`), `imports` (patterns by `python`, `javascript`, `go`, `java`, `csharp`), `enforcement`, `sources`, `note`. At least one package or import. A source line takes the first framework in bundle order whose pattern matches it, so a framework built on another (LangGraph on LangChain) is listed before it.
 - `mcp_configs`: `client` (a product id), `scope` (`user`, `project`, `managed`), `os`, `path` (path template), `format` (`json`, `jsonc`, `toml`, `yaml`), `key` (a dotted path of up to 8 names, where `*` stands for any one key), `sources`.
 - `ai_hosts`: `host` (lowercase; at most one `*`, inside one label, never in the last two labels; unique), `provider`, `sources`.
+- `workflow_actions`: `id` (not the id of a framework), `name`, `vendor`, `actions` (the actions that start the agent, as `owner/repo` or `owner/repo/path` without a version; unique across entries, compared in lowercase), `job` (the id of the one job in which the action starts the agent, for a generated workflow that uses it in other jobs too), `enforcement`, `sources`, `note`. List an action only when it runs an agent, not when it only asks a model for text.
+- `secret_types`: `type` (the name GitHub's secret scanning has for a kind of key, unique), `provider`, `sources`. List a kind only when its keys are for an AI provider.
 - `enforcement_programs`: `id`, `name`, `vendor`, `trustabl` (true for the project's own policy program), `programs` (1 to 8 program names, unique across all entries), `agents` (product ids), `sources`.
 - `correlation`: `junk_values` (placeholder values that never identify a machine) and `key_cap` (1 to 1000). It has no sources because it holds settings.
 - `owner_fields`: `id`, `files` (1 to 4 path templates under `~/`), `format` (`gitconfig`), `key`, `sources`.
@@ -131,5 +133,5 @@ The `version` is the bundle's date. `trustabl-discover version` prints it with i
 
 1. Find a public `https` source for every fact and put it in `sources`.
 2. Add the entry to `signatures/signatures.json`, keeping the two-space indent and the field order of the tables above.
-3. Add a fixture to `signatures/testdata/rows.json`: a row as a reader sees it on a real machine (normalized path, real version) for a product, a grant for a personal agent, a package name or import line for a framework, a host, or a hook command.
+3. Add a fixture to `signatures/testdata/rows.json`: a row as a reader sees it on a real machine (normalized path, real version) for a product, a grant for a personal agent, also for a GitHub App, a package name or import line for a framework, a host, a step's `uses` value for a workflow action, or a hook command. A kind of key needs none, because GitHub does the matching.
 4. Run `go test ./signatures/`. The tests refuse a bundle that breaks any rule on this page. They also check that every entry and every pattern matches a fixture, that no product row matches two products, and that no detection data has crept into Go code.

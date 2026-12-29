@@ -12,7 +12,7 @@ It lists the projects of a GitLab group and its subgroups, decides from file pat
 
 - `GET /api/v4/groups/{group}/projects` (100 per page, subgroups included, archived left out, with statistics): `id`, `path_with_namespace`, `default_branch`, `archived`, `empty_repo`, `statistics.repository_size`. Archived and empty projects, and projects with no default branch, are skipped.
 - `GET /api/v4/projects/{id}/repository/tree` (recursive, 100 per page): the `path` of each file. At most 10 pages for a project.
-- `GET /api/v4/projects/{id}/repository/files/{path}/raw`: up to 10 manifest files per project, such as `package.json` or `requirements.txt`. Each is read only to look for package names of known agent frameworks. A manifest is not kept.
+- `GET /api/v4/projects/{id}/repository/files/{path}/raw`: up to 10 manifest files per project, such as `package.json` or `requirements.txt`, and up to 10 GitHub Actions workflow files, which a project moved from GitHub may still hold. A manifest is read only to look for package names of known agent frameworks, and a workflow file only to look for known AI actions. Neither is kept.
 - `GET /api/v4/user`: only when it borrows a token, to check it.
 - `git clone --depth 1` of each candidate project, then the code scan reads the clone. See [Code scan](../code-scan.md).
 
@@ -42,10 +42,10 @@ There is one credential form, a token. Detect looks for `GITLAB_TOKEN`, then the
 | `GET /api/v4/user` | 0 or 1 | Only when a token is borrowed. |
 | `GET /api/v4/groups/{group}/projects` | ceil(project records / 100) per group | At most 1000 pages. A next-page number past that is an error and a `repos-not-listed` gap. |
 | `GET /api/v4/projects/{id}/repository/tree` | 1 to 10 per project | 100 entries per page. A larger tree counts as cut short, and the project is cloned. |
-| `GET /api/v4/projects/{id}/repository/files/{path}/raw` | 0 to 10 per project | None when a marker path is seen. More than 10 manifests means no reads and a clone. |
+| `GET /api/v4/projects/{id}/repository/files/{path}/raw` | 0 to 20 per project | Up to 10 manifests and 10 GitHub Actions workflow files. None when a marker path is seen. More than 10 of either means no reads and a clone. |
 | `git clone` (not an API call) | 1 per candidate project | At most `max_repos` (default 1000), 5 minutes each. |
 
-API requests per run: the `GET /api/v4/user` check (0 or 1) + list pages + T + M, where T is 1 to 10 for each listed project and M is at most 10 per project. The request budget for `gitlab` is 200,000 per pass; a pass that runs out stops and the report names a gap. Projects over 1 GiB (by the repository size GitLab reports) are not cloned. A pass in the discovery run may run for up to 6 hours, so a large group can be read in full. A pass that runs out of time keeps what it read and the report carries a `pass-timeout` gap. The `GET /api/v4/user` check is sent under the API name `gitlab-api`, while the budget is declared for `gitlab`, so the check has no budget of its own and gets the default of 10,000.
+API requests per run: the `GET /api/v4/user` check (0 or 1) + list pages + T + M, where T is 1 to 10 for each listed project and M is at most 20 per project. The request budget for `gitlab` is 200,000 per pass; a pass that runs out stops and the report names a gap. Projects over 1 GiB (by the repository size GitLab reports) are not cloned. A pass in the discovery run may run for up to 6 hours, so a large group can be read in full. A pass that runs out of time keeps what it read and the report carries a `pass-timeout` gap. The `GET /api/v4/user` check is sent under the API name `gitlab-api`, while the budget is declared for `gitlab`, so the check has no budget of its own and gets the default of 10,000.
 
 ## Audit events
 
@@ -53,19 +53,21 @@ It signs in with a token on every call, lists projects, reads trees and manifest
 
 ## What it cannot see
 
-The first five are always listed. The rest appear when a pass meets them.
+The first six are always listed. The rest appear when a pass meets them.
 
 - `default-branch-only`: only the default branch was read.
-- `repos-prefiltered`: some projects were skipped on manifests and paths alone.
+- `repos-prefiltered`: some projects were skipped on manifests, workflow files and paths alone.
 - `committers-not-read`: clones are shallow, so who committed is not known.
 - `archived-repos`: archived projects were skipped.
-- `setup_parts_not_read`: the code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read. It is a standing limit, not a failed read, so it does not make the pass partial.
+- `setup_parts_not_read`: the code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read.
+- `workflow_scripts_not_read`: of a GitHub Actions workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found.
+- `workflow_files_not_read`: some GitHub Actions workflow files could not be read in full, so an agent that one of them starts may be missing.
 - `repos-not-listed`: the project list was cut short, for example by an error on a later page.
 - `repos-not-scanned`: a clone or scan failed, a project had no usable path, or time ran out. The reason is one of `missing_permission`, `unreachable`, `timeout`, `provider_error`, `credential_refused`, `rate_limited`, `budget_spent` or `limit_reached`, and `partial` for a project with no usable name.
 - `repos-over-limit`: more candidates than `max_repos`.
 - `repos-too-large`: projects over 1 GiB were not cloned.
 
-Gaps from the code scan on a repo are added with the reason `partial`. Each one makes the pass partial, except `setup_parts_not_read`.
+Gaps from the code scan on a repo are added with the reason `partial`. Each gap that is not always listed makes the pass partial, except `workflow_files_not_read`: it leaves what is known of every other agent as it is.
 
 ## Feedback
 
