@@ -339,6 +339,47 @@ func TestSurvey_NoHosts(t *testing.T) {
 	}
 }
 
+// A source with no credential, such as a folder of files, shows on no machine by
+// itself. Giving it the settings it requires is how somebody asks for it.
+func TestSurvey_NoCredentialButItsSettings(t *testing.T) {
+	files := connectortest.NewFake("files")
+	files.Meta.Spec = connector.Spec{Settings: []connector.Field{
+		{Name: "path", Required: true, Check: func(v string) string {
+			if strings.Contains(v, "://") {
+				return "must not be an address"
+			}
+			return ""
+		}},
+		{Name: "note"},
+	}}
+	path, note := detect.VarName("files", "path"), detect.VarName("files", "note")
+	for name, c := range map[string]struct {
+		vars   map[string]string
+		status string
+		found  bool
+	}{
+		"set":                        {map[string]string{path: "/var/traces"}, detect.StatusReady, true},
+		"not set":                    {nil, detect.StatusNotDetected, false},
+		"blank":                      {map[string]string{path: "  "}, detect.StatusNotDetected, false},
+		"only one it can do without": {map[string]string{note: "x"}, detect.StatusNotDetected, false},
+		"set to what it refuses":     {map[string]string{path: "https://files.example.com"}, detect.StatusIncomplete, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := detect.Survey(t.Context(), opts(t, registry(t, files), detecttest.Machine{GOOS: "linux", Vars: c.vars}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := find(t, p, "files")
+			if s.Status != c.status || s.Detected != c.found {
+				t.Errorf("status = %q (%s), detected = %v", s.Status, s.Why, s.Detected)
+			}
+			if c.status == detect.StatusReady && (len(p.Jobs()) != 1 || p.Jobs()[0].Settings["path"] != "/var/traces") {
+				t.Errorf("jobs = %+v", p.Jobs())
+			}
+		})
+	}
+}
+
 func TestSurvey_Refused(t *testing.T) {
 	f := fake("okta")
 	f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
