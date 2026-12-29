@@ -27,7 +27,7 @@ const AD_EDITOR = {
 // How an owner is known (owner.via), in words.
 const AD_VIA = {
   codeowners: 'CODEOWNERS',
-  device_owner: 'the machine\u2019s owner record',
+  device_owner: 'the person\u2019s own machine',
   home_account: 'the home folder',
   registry: 'the agent registry',
   oauth_consent: 'the person\u2019s own consent',
@@ -114,12 +114,15 @@ function adHost(m) {
 }
 
 // adVia says how an agent's owner is known. When Chrome gave the name, it is
-// the person signed in to the profile the extension is in.
+// the person signed in to the profile the extension is in. When no machine is
+// named, it is the person who was seen using the agent.
 function adVia(m) {
   const o = m.a.owner;
   const chrome = (o.via === 'home_account' || o.via === 'registry') && o.person &&
     m.obs.some((x) => x.connector === 'chrome-enterprise' && x.person === o.person);
-  return chrome ? 'its Chrome profile' : AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
+  if (chrome) return 'its Chrome profile';
+  if (o.via === 'device_owner' && noMachine(m.a)) return 'the person\u2019s own use of it';
+  return AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
 }
 
 // adChrome words what Chrome says of an extension: how it was installed, what

@@ -233,7 +233,8 @@ const OV_ROLES = [['found', 'Found'], ['identity', 'Owner'], ['access', 'Touches
 // The words for each owner source, by how the owner is known.
 const OV_VIA = {
   codeowners: 'CODEOWNERS',
-  device_owner: 'a machine’s owner record',
+  device_owner: 'the person’s own machine',
+  use: 'the person’s own use',
   home_account: 'this machine’s home folder',
   committer: 'the commit history',
   registry: 'the agent registry',
@@ -792,7 +793,10 @@ function ovLocalOwners() {
     kids.push(h('span', null, o.none.length ? o.weak.length + ' have a suggested owner: ' + txt : txt));
   }
   const groups = {};
-  o.strong.forEach((a) => { (groups[a.owner.via] = groups[a.owner.via] || []).push(a); });
+  o.strong.forEach((a) => {
+    const via = a.owner.via === 'device_owner' && noMachine(a) ? 'use' : a.owner.via;
+    (groups[via] = groups[via] || []).push(a);
+  });
   Object.keys(groups).forEach((via) => {
     const arr = groups[via];
     const who = list(persons(arr).slice(0, 3));
