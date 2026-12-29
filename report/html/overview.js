@@ -69,6 +69,14 @@ const OV_GAPS = {
   'google-workspace-token-sweep': 'Grants are read for a thousand people a run, and this run did not reach everyone.',
   'google-workspace-reports': 'The token audit log could not be read.',
   'google-workspace-reports-backlog': 'The token audit log holds more grants than one run reads.',
+  // Chrome Enterprise
+  'chrome-browsers': 'The managed browsers could not be read in full.',
+  'chrome-profiles': 'The managed profiles could not be read in full.',
+  'chrome-extensions-unreported': 'Some Chrome profiles or machines list no extensions. They may have none, or Chrome reporting may be off.',
+  'chrome-extensions-not-listed': 'Google counts extensions on some machines and does not list them, so they were not read.',
+  'chrome-serials': 'Chrome gave no serial number for some machines (it sends none from Linux), so one that another source lists too shows twice.',
+  'chrome-shared-machines': 'Google marks some machine records as shared, so one record may stand for several machines.',
+  'chrome-unmanaged': 'Other browsers, and Chrome that the company does not manage, are not seen.',
   // Microsoft 365
   'm365-app-permissions': 'The application permissions of some apps could not be read.',
   'm365-app-permissions-backlog': 'The tenant has more apps or permissions than one run reads.',
@@ -227,7 +235,7 @@ const OV_MECH = {
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
 // The sources that keep a credential: trustabl-discover connect <id> asks for it.
-const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'n8n', 'okta', 'slack'];
+const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'n8n', 'okta', 'slack'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
   found: 'it finds agents the run did not see',
