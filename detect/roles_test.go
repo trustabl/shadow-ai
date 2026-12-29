@@ -252,6 +252,9 @@ func TestPrepare_AWSRolesOnlyOffersTheRole(t *testing.T) {
 	if want := head + "  Use it? [y/N]: yes\n  regions [us-east-1]: eu-west-1\nStored in the OS keychain.\n"; term.Transcript() != want {
 		t.Errorf("transcript:\n%s\nwant:\n%s", term.Transcript(), want)
 	}
+	if jobs := p.Jobs(); len(jobs) != 1 || jobs[0].Settings["regions"] != "eu-west-1" {
+		t.Errorf("jobs with a region typed: %+v", jobs)
+	}
 	again := detecttest.NewTerminal(t)
 	if p = prep(t, o, again); again.Transcript() != "" || find(t, p, ecs.ID).Status != detect.StatusReady {
 		t.Errorf("second run: %q, said %q", find(t, p, ecs.ID).Status, again.Transcript())
