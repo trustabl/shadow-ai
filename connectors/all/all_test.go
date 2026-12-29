@@ -18,8 +18,8 @@ var v1 = []string{
 	"a2a-cards", "agent-365", "agentforce", "azure-devops", "bedrock-agentcore",
 	"bitbucket", "chrome-enterprise", "cloud-ecs", "cluster-kubernetes",
 	"contextforge", "copilot-studio", "entra", "fleet", "github", "gitlab",
-	"google-workspace", "litellm", "m365", "n8n", "okta", "openai-frontier",
-	"opentelemetry", "slack",
+	"google-workspace", "litellm", "m365", "n8n", "okta", "onepassword",
+	"openai-frontier", "opentelemetry", "slack",
 }
 
 func TestRegistry_Builds(t *testing.T) {

@@ -119,6 +119,19 @@ const OV_GAPS = {
   'slack-approved-apps': 'The apps the organization approved could not be read in full.',
   'slack-audit-logs': 'Slack’s audit log could not be read.',
   'slack-audit-logs-backlog': 'Slack’s audit log holds more app installs than one run reads.',
+  // 1Password
+  'ai-insights-refused': '1Password refused AI Insights: the plan does not include it, the account has it turned off, or the key may not read it.',
+  'ai-insights-off': 'AI Insights is not turned on, or has collected nothing yet.',
+  'ai-apps': 'Not every AI app could be read, so some may be missing.',
+  'ai-app-people': 'The people who use some AI apps could not be read.',
+  'ai-mcp-servers': 'Not every MCP server could be read, so some may be missing.',
+  'ai-mcp-connections': 'The machines some MCP servers are set up on could not be read.',
+  'registered-people': 'Not every person could be read, so some of what it found names no one.',
+  'registered-machines': 'Not every machine could be read, so some of what it found names no machine.',
+  'use-not-collected': 'Some use is never collected: apps 1Password does not know, private browsing, and data the account does not collect.',
+  'app-use-names-no-machine': 'A person’s use of an app names no machine, so only an app with an MCP server is tied to one.',
+  'ignored-apps': 'The use of an app the company marked ignored is left out.',
+  'surfaces-past-ten': 'Only the ten tools each person used an app through most are listed.',
   // OpenAI Frontier
   'no-public-api': 'OpenAI Frontier publishes no API that lists its agents, so this source reads nothing.',
   // The code scan and the Analyzer
@@ -261,6 +274,8 @@ const OV_ROLES = [['found', 'Found'], ['identity', 'Owner'], ['access', 'Touches
 // The words for each owner source, by how the owner is known.
 const OV_VIA = {
   codeowners: 'CODEOWNERS',
+  device_owner: 'the person’s own machine',
+  use: 'the person’s own use',
   home_account: 'this machine’s home folder',
   committer: 'the commit history',
   registry: 'the agent registry',
@@ -284,7 +299,7 @@ const OV_MECH = {
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
 // The sources that keep a credential: trustabl-discover connect <id> asks for it.
-const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'slack'];
+const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'onepassword', 'slack'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
   found: 'it finds agents the run did not see',
@@ -821,7 +836,10 @@ function ovLocalOwners() {
     kids.push(h('span', null, o.none.length ? o.weak.length + ' have a suggested owner: ' + txt : txt));
   }
   const groups = {};
-  o.strong.forEach((a) => { (groups[a.owner.via] = groups[a.owner.via] || []).push(a); });
+  o.strong.forEach((a) => {
+    const via = a.owner.via === 'device_owner' && noMachine(a) ? 'use' : a.owner.via;
+    (groups[via] = groups[via] || []).push(a);
+  });
   Object.keys(groups).forEach((via) => {
     const arr = groups[via];
     const who = list(persons(arr).slice(0, 3));

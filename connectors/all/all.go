@@ -21,6 +21,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/m365"
 	"github.com/trustabl/shadow-ai/connectors/n8n"
 	"github.com/trustabl/shadow-ai/connectors/okta"
+	"github.com/trustabl/shadow-ai/connectors/onepassword"
 	"github.com/trustabl/shadow-ai/connectors/openaifrontier"
 	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
 	"github.com/trustabl/shadow-ai/connectors/slack"
@@ -57,6 +58,7 @@ func Connectors() []connector.Connector {
 		m365.New(),             // m365
 		n8n.New(),              // n8n
 		okta.New(),             // okta
+		onepassword.New(),      // onepassword
 		openaifrontier.New(),   // openai-frontier
 		opentelemetry.New(),    // opentelemetry
 		slack.New(),            // slack

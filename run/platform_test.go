@@ -139,6 +139,18 @@ func TestAccess_PlatformSourcesMatchTheCatalog(t *testing.T) {
 	}
 }
 
+// The source whose MCP servers are read as touches is a connector, and says it
+// fills access.
+func TestAccess_UsageSourceMatchesTheCatalog(t *testing.T) {
+	i := slices.IndexFunc(all.Connectors(), func(c connector.Connector) bool { return c.Info().ID == usageSource })
+	if i < 0 {
+		t.Fatalf("no source has the id %s", usageSource)
+	}
+	if !hasRole(all.Connectors()[i].Info().Roles, connector.RoleAccess) {
+		t.Errorf("%s adds touches and does not claim access", usageSource)
+	}
+}
+
 // An n8n agent shows what it touches and its score counts it, also when n8n
 // was read in part. Only a full read lets an agent with nothing listed read
 // none found.

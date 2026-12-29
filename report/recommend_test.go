@@ -121,6 +121,8 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			Roles: []connector.Role{connector.RoleFound, connector.RoleControl}},
 		{ID: "okta", Category: connector.CategoryIdentity,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}},
+		{ID: "onepassword", Category: connector.CategoryDevice,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}},
 		{ID: "agentforce", Category: connector.CategoryBuilder,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}},
 		{ID: "bedrock-agentcore", Category: connector.CategoryCloud,
@@ -188,6 +190,11 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 				{Column: "owner", Agents: 1, Connectors: []string{"okta"}},
 				{Column: "touches", Agents: 1, Connectors: []string{"okta"}},
 			}},
+		// 1Password can name who uses an app, and never lists all it touches.
+		{"app a person uses", schema.Agent{
+			ID: "dsc_00000000000000d5", AgentType: "personal_agent", Sources: []string{"onepassword"},
+			NotChecked: []string{"owner", "touches"}},
+			[]schema.Recommendation{{Column: "owner", Agents: 1, Connectors: []string{"onepassword"}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

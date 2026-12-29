@@ -27,6 +27,7 @@ const AD_EDITOR = {
 // How an owner is known (owner.via), in words.
 const AD_VIA = {
   codeowners: 'CODEOWNERS',
+  device_owner: 'the person\u2019s own machine',
   home_account: 'the home folder',
   registry: 'the agent registry',
   oauth_consent: 'the person\u2019s own consent',
@@ -114,18 +115,33 @@ function adHost(m) {
 }
 
 // adVia says how an agent's owner is known. When Chrome gave the name, it is
-// the person signed in to the profile the extension is in.
+// the person signed in to the profile the extension is in. When no machine is
+// named, it is the person who was seen using the agent.
 function adVia(m) {
   const o = m.a.owner;
   const chrome = (o.via === 'home_account' || o.via === 'registry') && o.person &&
     m.obs.some((x) => x.connector === 'chrome-enterprise' && x.person === o.person);
-  return chrome ? 'its Chrome profile' : AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
+  if (chrome) return 'its Chrome profile';
+  if (o.via === 'device_owner' && noMachine(m.a)) return 'the person\u2019s own use of it';
+  return AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
 }
 
 // adChrome words what Chrome says of an extension: how it was installed, what
 // the policy says, and that it is off.
 function adChrome(status) {
   return String(status).replace(/-(policy-says|turned-off)/g, ', $1').replace(/-/g, ' ');
+}
+
+// The ways 1Password saw a person use an app.
+const AD_WAYS = { browser: 'in a browser', cli: 'on the command line', 'desktop-app': 'as a desktop app', 'ide-extension': 'in an editor' };
+
+// adUse says how 1Password saw an agent used. It is blank for an agent 1Password
+// does not list.
+function adUse(m) {
+  const obs = m.obs.filter((o) => o.kind === 'agent' && (o.evidence || {}).platform === 'onepassword');
+  if (!obs.length) return '';
+  const ways = Object.keys(AD_WAYS).filter((w) => obs.some((o) => (o.evidence.channels || []).includes(w)));
+  return sourceName('onepassword') + ' saw it ' + (ways.length ? 'used ' + list(ways.map((w) => AD_WAYS[w])) : 'in use') + '.';
 }
 
 function adMono(t) {
@@ -373,6 +389,7 @@ function adDescription(m) {
     return h('p', { class: 'ad-desc' }, 'A GitHub app installed on the organization ', h('span', { class: 'mono' }, m.install.environment),
       on[0] === 'repos:all' ? ', for all of its repos.' : on[0] === 'repos:selected' ? ', for some of its repos.' : '.', m.install.status === 'suspended' ? ' It is suspended, so it can do nothing for now.' : '');
   }
+  if (noMachine(a) && adUse(m)) return h('p', { class: 'ad-desc' }, adUse(m));
   if (a.agent_type === 'personal_agent' && !installed(a)) {
     bits.push('Known from its grants in ' + names + '.');
     if (m.admin) bits.push('An admin consented to it for everyone.');
@@ -854,6 +871,8 @@ function adPlatformCard(m) {
       if (v == null || v === '') return;
       const chrome = ofExtension(e);
       if (chrome && k[0] === 'tools') label = 'Permissions';
+      // 1Password's status is what the company decided about the app.
+      if (e.platform === 'onepassword' && k[0] === 'status') label = 'Company\u2019s mark';
       (Array.isArray(v) ? v : [v]).map((x) => (chrome && k[0] === 'status' ? capital(adChrome(x)) : String(x)))
         .forEach((x) => { if (set.indexOf(x) < 0) set.push(x); });
     });
@@ -1015,7 +1034,7 @@ function adNextCard(m) {
   const host = adHost(m);
   const place = host ? 'the ' + host + ' it runs in' + (host.includes(' ') ? ' are' : ' is')
     : a.agent_type === 'code_agent' ? (adSdkWord(m.sdk) || 'its framework') + ' is'
-      : a.agent_type === 'personal_agent' ? (installed(a) ? 'the machine it runs on' : 'the grant in ' + list((a.sources || []).map(sourceName))) + ' is'
+      : a.agent_type === 'personal_agent' ? (installed(a) ? 'the machine it runs on' : adUse(m) ? sourceName('onepassword') : 'the grant in ' + list((a.sources || []).map(sourceName))) + ' is'
         : a.agent_type === 'coding_agent' ? 'its hooks and settings are'
           : throughGateway(a) ? 'the gateway it goes through is'
             : 'the platform it runs on is';
@@ -1063,7 +1082,7 @@ function adLevelRows(m) {
   if (level >= 2) {
     const coding = a.agent_type === 'coding_agent';
     // An app, an extension or a plugin is installed; anything else is a command.
-    const added = m.obs.every((o) => o.kind !== 'agent' || ofExtension(o.evidence || {}) || /^(installed_app|ide_extension)$/.test((o.evidence || {}).kind));
+    const added = m.obs.every((o) => o.kind !== 'agent' || ofExtension(o.evidence || {}) || /^(installed_app|ide_extension|platform_record)$/.test((o.evidence || {}).kind));
     if (m.workflow) h2 = 'GitHub Actions runs it';
     else if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
     else if (coding || installed(a)) h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + (coding ? ' and its settings' : '');
@@ -1090,6 +1109,8 @@ function adIsolationCard(m) {
   let say = '';
   if (installed(a)) {
     if (a.action !== 'propose_isolation') say = 'It works on a person\u2019s machine, and the next step is to control it there.';
+  } else if (a.agent_type === 'personal_agent' && adUse(m)) {
+    say = 'People use it on their own machines, so there is nothing to move into a sandbox. Control it there, or through its sign-in, instead.';
   } else if (a.agent_type === 'personal_agent') {
     say = 'Found, but it runs in the vendor\u2019s cloud, so there is nothing to move into a sandbox. Control it through the grant and sign-in instead.';
   } else if (a.agent_type === 'coding_agent') {
@@ -1136,7 +1157,7 @@ function adEvidence(o) {
       // On a machine the extension has a record of its own beside this one.
       else if (ofExtension(e) && /^device:/.test(o.source)) items.push(capital(adChrome(e.status)));
       else if (ofExtension(e)) items.push('Chrome extension', adMono([e.agent_id].concat(e.versions || []).join(' ')), adChrome(e.status));
-      else items.push(e.platform ? 'Record in ' + e.platform : 'Platform record', e.agent_id ? adMono(e.agent_id) : '', e.environment ? 'environment ' + e.environment : '');
+      else items.push(e.platform ? 'Record in ' + sourceName(e.platform) : 'Platform record', e.agent_id ? adMono(e.agent_id) : '', e.environment ? 'environment ' + e.environment : '');
       break;
     case 'oauth_grant':
       items.push('Grant with ' + plural((e.scopes || []).length, 'permission', 'permissions'), e.client_id ? adMono(e.client_id) : '', e.granted_at ? 'on ' + day(e.granted_at) : '');

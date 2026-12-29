@@ -117,7 +117,9 @@ async function checkFile(name, url) {
     }
     if (name === 'full.html') {
       where = name + ' #agents ' + theme + ', a group open';
-      await go(page, 'agents');
+      // The coding agents, because the page keeps the last filter, and the first
+      // page of a longer list may hold no group.
+      await go(page, 'agents/kind:coding_agent');
       // A group open: the first one starts open, so open another when
       // there is one. Either way, check the table with a group open.
       const opener = page.locator('main button[aria-expanded="false"]').first();

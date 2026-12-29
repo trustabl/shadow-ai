@@ -137,7 +137,7 @@ func fillsAny(info connector.Info, column string, agents []schema.Agent) bool {
 // code source reads agents in code, the machine scan reads agents on a
 // machine, and any other source reads only the agents it listed itself: a
 // builder platform and a gateway their touches, an identity source a personal
-// agent's.
+// agent's. A source of machines reads no grants, so it never fills touches.
 func fills(info connector.Info, column string, a schema.Agent) bool {
 	switch info.Category {
 	case connector.CategoryCode:
@@ -160,7 +160,7 @@ func fills(info connector.Info, column string, a schema.Agent) bool {
 		return false
 	}
 	if column == "touches" {
-		return a.AgentType == "personal_agent" || builtThere(info, a)
+		return a.AgentType == "personal_agent" && info.Category != connector.CategoryDevice || builtThere(info, a)
 	}
 	return column == "owner"
 }
