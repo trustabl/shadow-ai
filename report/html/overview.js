@@ -150,6 +150,7 @@ const OV_GAPS = {
 const OV_LATER = {
   browser_builtin_ai: 'AI features built into a browser',
   jetbrains_bundled: 'plugins that come with a JetBrains editor',
+  other_browsers: 'extensions in browsers it does not know',
   safari_extensions: 'Safari extensions',
   msix: 'MSIX packages',
   wsl: 'Windows Subsystem for Linux',
@@ -163,7 +164,7 @@ const OV_LATER_PARTS = { cursor: 'Cursor', 'gemini-cli': 'Gemini CLI', vscode: '
 // sentence that names it.
 function ovGap(code) {
   if (OV_GAPS[code]) return OV_GAPS[code];
-  if (code.indexOf('read_denied.') === 0) return 'It was not allowed to read ' + code.slice(12).replace(/[_-]/g, ' ') + '.';
+  if (code.indexOf('read_denied.') === 0) return 'It was not allowed to read ' + code.slice(12).replace(/[_-]/g, ' ').replace('jetbrains', 'JetBrains') + '.';
   if (code.indexOf('key_conflict.') === 0) return 'Two records disagreed on one ' + code.slice(13) + ' key.';
   return 'This source named a gap, ' + code + ', that this page has no wording for.';
 }
