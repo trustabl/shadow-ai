@@ -476,9 +476,10 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 
 // askedFor is true for a source with no credential whose required settings are
 // all in variables. Nothing on a machine gives such a source away, so setting it
-// up is how somebody asks for it.
+// up is how somebody asks for it. One that finds an identity by itself
+// (connector.Spec.Ambient) says so in Detect.
 func askedFor(info connector.Info, getenv func(string) (string, bool)) bool {
-	if len(info.Spec.Credentials) > 0 || getenv == nil {
+	if len(info.Spec.Credentials) > 0 || info.Spec.Ambient != "" || getenv == nil {
 		return false
 	}
 	required := false

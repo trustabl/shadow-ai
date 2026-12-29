@@ -378,6 +378,16 @@ func TestSurvey_NoCredentialButItsSettings(t *testing.T) {
 			}
 		})
 	}
+
+	// A source that finds an identity by itself says whether it found one.
+	files.Meta.Spec.Ambient = "role of this machine"
+	p, err := detect.Survey(t.Context(), opts(t, registry(t, files), detecttest.Machine{GOOS: "linux", Vars: map[string]string{path: "/var/traces"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := find(t, p, "files"); s.Detected {
+		t.Errorf("found by its settings alone, with an identity of its own: %+v", s)
+	}
 }
 
 func TestSurvey_Refused(t *testing.T) {

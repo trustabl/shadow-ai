@@ -69,6 +69,8 @@ Then point Discover at the file, or at a folder of them:
 TRUSTABL_OPENTELEMETRY_PATH=/var/lib/otelcol/agents trustabl-discover
 ```
 
+In the [Docker image](../docker.md), mount the folder and give its path inside the container.
+
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
 | path | `TRUSTABL_OPENTELEMETRY_PATH` | yes | A trace file, or a folder of them, on this machine or a drive it has mounted. Rotated files and folders in the folder are read too. An address (`https://...`) is refused. |
