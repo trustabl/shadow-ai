@@ -2318,6 +2318,16 @@
       "language": "java",
       "line": "import com.github.copilot.sdk.CopilotClient;",
       "want": "copilot-sdk"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.tools import Tool, ToolInvocation, ToolResult",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.microsoft.copilot.*;",
+      "want": "copilot-sdk"
     }
   ],
   "ai_hosts": [
@@ -2584,6 +2594,22 @@
     {
       "language": "csharp",
       "line": "using Microsoft.Copilot.Studio.Client;"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.tools import registry"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.session import get_session"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.rpc import server"
+    },
+    {
+      "language": "go",
+      "line": "\t\"github.com/github/copilot-sdk/gopher\""
     }
   ],
   "negative_packages": [

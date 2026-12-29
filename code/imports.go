@@ -35,7 +35,10 @@ func importCandidate(language, line string) bool {
 	case "python":
 		return strings.HasPrefix(t, "import ") || strings.HasPrefix(t, "from ")
 	case "javascript":
-		return strings.Contains(line, "import") || strings.Contains(line, "require(")
+		// The last line of an import written over several lines, and a line that
+		// exports from a package, name it without the word import.
+		return strings.Contains(line, "import") || strings.Contains(line, "require(") ||
+			((strings.HasPrefix(t, "}") || strings.HasPrefix(t, "export ")) && strings.Contains(t, "from"))
 	case "go":
 		return strings.Contains(line, `"`)
 	case "java":
