@@ -382,10 +382,11 @@ function adDescription(m) {
     const once = sig.filter((v, i) => sig.indexOf(v) === i);
     return h('p', { class: 'ad-desc' }, (once.length ? capital(list(once)) : 'Found by ' + names) + where + '.');
   }
-  if (throughGateway(a) && (a.agent_type === 'workload' || a.agent_type === 'mcp_server')) {
-    const env = adFirstEvidence(m.obs, 'environment');
-    return h('p', { class: 'ad-desc' }, a.agent_type === 'workload' ? 'An agent registered in ' + names : 'An MCP server that ' + names + ' serves',
-      env ? [', at ', h('span', { class: 'mono' }, env)] : '', '.');
+  const gate = gatewayRecord(m.obs);
+  if (gate && (a.agent_type === 'workload' || a.agent_type === 'mcp_server')) {
+    return h('p', { class: 'ad-desc' }, a.agent_type === 'workload' ? 'An agent registered in ' + gate.name : 'An MCP server that ' + gate.name + ' serves',
+      ' at ', h('span', { class: 'mono' }, gate.at), '.',
+      gate.team ? [' The team ', h('span', { class: 'mono' }, gate.team), ' owns it.'] : '', gate.off ? ' It is turned off there.' : '');
   }
   if (a.agent_type === 'workload') {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',

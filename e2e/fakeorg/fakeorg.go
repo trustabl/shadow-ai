@@ -34,6 +34,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agentcore/agentcoretest"
 	"github.com/trustabl/shadow-ai/connectors/agentforce"
 	"github.com/trustabl/shadow-ai/connectors/agentforce/agentforcetest"
+	"github.com/trustabl/shadow-ai/connectors/contextforge"
+	"github.com/trustabl/shadow-ai/connectors/contextforge/contextforgetest"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio/copilotstudiotest"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
@@ -157,6 +159,10 @@ func Start(t testing.TB, now time.Time) *Org {
 	}
 	add(kubernetes.New(),
 		map[string]string{"name": "lab", "api_url": kube.URL, "ca_file": caFile, "token_file": tokenFile}, nil)
+
+	// contextforge: the gateway's address is a setting.
+	forge := serve(contextforgetest.Handler(contextforgetest.Sample()))
+	add(contextforge.New(), map[string]string{"url": forge.URL}, map[string]string{"token": contextforgetest.SampleToken})
 
 	// copilot-studio: the studio fake's own settings and credential.
 	studioSettings := studio.Settings()

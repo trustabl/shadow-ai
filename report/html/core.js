@@ -278,6 +278,17 @@ function throughGateway(a) {
   return (a.sources || []).some(isGateway);
 }
 
+// gatewayRecord is what a gateway says of an agent it lists: its own address, the
+// team that owns the record, which the source writes after that address, and whether
+// the record is turned off. Null when no gateway lists the agent.
+function gatewayRecord(obs) {
+  const o = obs.find((x) => x.kind === 'agent' && isGateway(x.connector));
+  if (!o) return null;
+  const e = o.evidence;
+  const at = o.fingerprint.slice(('platform:' + e.platform + ':').length, -('/' + e.agent_id).length);
+  return { name: sourceName(o.connector), at: at, team: (e.environment || '').slice(at.length + 1), off: e.status === 'disabled' };
+}
+
 // displayName is the name of a signature id (a coding agent, a program).
 function displayName(id) {
   return own(PAGE.names, id) || id;

@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	source = "platform:" + ID
 	// registered is the confidence that a record of the gateway is what it says, and
 	// holds that someone who holds a key uses an agent with it.
 	registered = 100
@@ -174,11 +173,11 @@ func (p *pass) writeUser(id string, u use) {
 // writeTeam reports a team whose keys name neither an agent nor a person. Its name
 // is written after the gateway's.
 func (p *pass) writeTeam(id string, u use) {
-	environment := p.instance
-	if t := p.teams[id]; t != nil && t.Alias != "" && schema.KeepEvidenceValue("platform_record", "environment", p.instance+"/"+t.Alias) {
-		environment += "/" + t.Alias
+	place := p.instance
+	if t := p.teams[id]; t != nil {
+		place = platform.Place(p.instance, t.Alias)
 	}
-	if o, ok := p.record("team/"+id, environment, u); ok {
+	if o, ok := p.record("team/"+id, place, u); ok {
 		p.principal(o, "team/"+id, "application", u)
 	}
 }
@@ -214,21 +213,10 @@ func (p *pass) writeGateway() {
 
 // record is what every observation of an id on this gateway has in common. It
 // reports false, and counts a value left out, for an id the schema does not take.
-func (p *pass) record(id, environment string, u use) (schema.Observation, bool) {
-	fingerprint := "platform:" + ID + ":" + p.instance + "/" + id
-	if _, ok := schema.ParseKey(fingerprint); !ok || !schema.KeepEvidenceValue("platform_record", "agent_id", id) {
-		p.leftOut++
-		return schema.Observation{}, false
-	}
-	evidence, left := platform.Record(ID, id, environment, map[string][]string{"connectors": u.connectors, "tools": u.tools})
+func (p *pass) record(id, place string, u use) (schema.Observation, bool) {
+	o, left, ok := platform.Record(ID, p.instance, id, place, p.in.Now, map[string][]string{"connectors": u.connectors, "tools": u.tools})
 	p.leftOut += left
-	return schema.Observation{
-		Source:      source,
-		ObservedAt:  p.in.Now.UTC().Format(time.RFC3339),
-		Fingerprint: fingerprint,
-		Evidence:    evidence,
-		Keys:        []string{fingerprint},
-	}, true
+	return o, ok
 }
 
 // control reports a limit the gateway enforces on what has the key: where it was
@@ -244,7 +232,7 @@ func (p *pass) control(key, path, recordID string) {
 	p.out.Observations = append(p.out.Observations, schema.Observation{
 		Kind:       schema.KindControl,
 		Role:       string(connector.RoleControl),
-		Source:     source,
+		Source:     "platform:" + ID,
 		ObservedAt: p.in.Now.UTC().Format(time.RFC3339),
 		Confidence: registered,
 		Evidence:   evidence,

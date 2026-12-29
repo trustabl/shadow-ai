@@ -9,6 +9,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agent365"
 	"github.com/trustabl/shadow-ai/connectors/agentcore"
 	"github.com/trustabl/shadow-ai/connectors/agentforce"
+	"github.com/trustabl/shadow-ai/connectors/contextforge"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/connectors/entra"
@@ -42,6 +43,7 @@ func Connectors() []connector.Connector {
 		r[1],                 // bitbucket
 		ecs.New(),            // cloud-ecs
 		kubernetes.New(),     // cluster-kubernetes
+		contextforge.New(),   // contextforge
 		copilotstudio.New(),  // copilot-studio
 		entra.New(),          // entra
 		fleet.New(),          // fleet

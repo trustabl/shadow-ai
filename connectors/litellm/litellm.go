@@ -159,7 +159,7 @@ func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 	for _, u := range users.rows {
 		p.users[u.ID] = u
 	}
-	p.allUsers = p.listed(GapPeople, len(users.rows), users.cut, users.err)
+	p.allUsers = platform.Listed(p.out, GapPeople, len(users.rows), users.cut, users.err)
 	me := p.users[self.UserID]
 	if me.Role == roleAdmin || self.UserID == builtInAdmin {
 		return nil, connector.Problemf(connector.CodeCredentialRefused, adminKey)
@@ -170,9 +170,9 @@ func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 	}
 
 	keys := g.keys(ctx)
-	p.allKeys = p.listed(GapKeys, len(keys.rows), keys.cut, keys.err) && viewer
+	p.allKeys = platform.Listed(p.out, GapKeys, len(keys.rows), keys.cut, keys.err) && viewer
 	agents := g.agents(ctx)
-	p.listed(GapAgents, len(agents.rows), agents.cut, agents.err)
+	platform.Listed(p.out, GapAgents, len(agents.rows), agents.cut, agents.err)
 	if keys.err != nil && agents.err != nil && len(keys.rows)+len(agents.rows) == 0 {
 		return nil, keys.err
 	}
@@ -180,7 +180,7 @@ func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 		p.agents[agents.rows[i].ID] = &agents.rows[i]
 	}
 	servers := g.servers(ctx)
-	whole := p.listed(GapServers, len(servers.rows), servers.cut, servers.err)
+	whole := platform.Listed(p.out, GapServers, len(servers.rows), servers.cut, servers.err)
 	if !viewer || self.narrowed() || me.OwnRules != "" {
 		p.out.AddGap(GapServers, connector.CodeNotVisible)
 		whole = false
@@ -191,22 +191,6 @@ func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 	p.readAgents(ctx, g, others, connector.IsStatus(agents.err, http.StatusNotFound))
 	p.write(p.readTeams(ctx, g, p.live(others)))
 	return p.out, nil
-}
-
-// listed counts a listing that was read and names the gap of one that was not
-// read in full. It reports whether it was.
-func (p *pass) listed(gap string, rows int, cut string, err error) bool {
-	p.out.Read += rows
-	switch {
-	case err != nil:
-		p.out.AddGap(gap, platform.GapReason(err))
-		return false
-	case cut != "":
-		p.out.AddGap(gap, cut)
-		return false
-	}
-	p.out.Read++
-	return true
 }
 
 // others is the keys without the one the gateway is read with, and without those a

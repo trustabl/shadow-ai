@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
@@ -103,16 +104,58 @@ func TestInstance(t *testing.T) {
 	}
 }
 
+func TestPlace(t *testing.T) {
+	for _, tc := range []struct {
+		names []string
+		want  string
+	}{
+		{nil, "gw.corp.test"},
+		{[]string{"", "  ", "&"}, "gw.corp.test"},
+		{[]string{"platform", "t-1"}, "gw.corp.test/platform"},
+		{[]string{"Data  Platform (EMEA)", "t-1"}, "gw.corp.test/Data-Platform-EMEA"},
+		{[]string{"Dana's Team", "t-1"}, "gw.corp.test/Dana-s-Team"},
+		{[]string{"../../etc", "t-1"}, "gw.corp.test/..-..-etc"},
+		{[]string{"Équipe données", "t-1"}, "gw.corp.test/t-1"},
+		{[]string{strings.Repeat("x", 200), "t-1"}, "gw.corp.test/t-1"},
+	} {
+		if got := Place("gw.corp.test", tc.names...); got != tc.want {
+			t.Errorf("Place(%q) = %q, want %q", tc.names, got, tc.want)
+		}
+	}
+}
+
 func TestRecord(t *testing.T) {
-	got, left := Record("litellm", "agt-1", "llm.corp.test", map[string][]string{
+	now := time.Date(2026, 1, 15, 9, 30, 0, 0, time.FixedZone("", 3600))
+	got, left, ok := Record("litellm", "llm.corp.test", "agt-1", "llm.corp.test/ops", now, map[string][]string{
 		"connectors": {"mcp:github", "model:two words", "mcp:github"}, "tools": {"create issue"}, "knowledge": nil,
 	})
-	want := schema.Evidence{"kind": "platform_record", "platform": "litellm", "agent_id": "agt-1", "environment": "llm.corp.test",
-		"connectors": []string{"mcp:github"}, "tools": []string{"create issue"}}
-	if left != 1 || !reflect.DeepEqual(got, want) {
-		t.Errorf("Record = %v, %d left out", got, left)
+	want := schema.Observation{
+		Source: "platform:litellm", ObservedAt: "2026-01-15T08:30:00Z", Fingerprint: "platform:litellm:llm.corp.test/agt-1",
+		Evidence: schema.Evidence{"kind": "platform_record", "platform": "litellm", "agent_id": "agt-1", "environment": "llm.corp.test/ops",
+			"connectors": []string{"mcp:github"}, "tools": []string{"create issue"}},
+		Keys: []string{"platform:litellm:llm.corp.test/agt-1"},
 	}
-	if got, left = Record("litellm", "agt-1", "two words", nil); left != 1 || got["environment"] != nil {
-		t.Errorf("an odd environment: %v, %d left out", got, left)
+	if !ok || left != 1 || !reflect.DeepEqual(got, want) {
+		t.Errorf("Record = %+v, %d left out, %t", got, left, ok)
+	}
+	if got, left, ok = Record("litellm", "llm.corp.test", "agt-1", "two words", now, nil); !ok || left != 1 || got.Evidence["environment"] != nil {
+		t.Errorf("an odd place: %v, %d left out, %t", got, left, ok)
+	}
+	if _, left, ok = Record("litellm", "llm.corp.test", "two words", "llm.corp.test", now, nil); ok || left != 1 {
+		t.Errorf("an odd id: %d left out, %t", left, ok)
+	}
+}
+
+func TestListed(t *testing.T) {
+	var out connector.Output
+	if !Listed(&out, "whole", 3, "", nil) || out.Read != 4 || len(out.Gaps) != 0 {
+		t.Errorf("a whole listing: %+v", out)
+	}
+	if Listed(&out, "cut", 2, connector.CodePartial, nil) || Listed(&out, "refused", 1, connector.CodePartial, &connector.APIError{Status: 403}) {
+		t.Error("a listing that was not read in full counts as whole")
+	}
+	want := []connector.Gap{{Name: "cut", Reason: connector.CodePartial}, {Name: "refused", Reason: connector.CodeMissingPermission}}
+	if out.Read != 7 || !reflect.DeepEqual(out.Gaps, want) {
+		t.Errorf("Read %d, gaps %+v", out.Read, out.Gaps)
 	}
 }

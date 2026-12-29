@@ -13,7 +13,7 @@ A key is not an agent. A key that names an agent adds what it may use, and its l
 | An agent registered in it | An agent. When one person holds all its live keys, that person is its owner, known by an API key. |
 | Keys of a person, with no agent | One lead: someone who holds a key may use an agent with it. |
 | Keys of a user with no address | One service. |
-| Keys of a team, with no user | One team. |
+| Keys of a team, with no user | One team. Its name is written after the gateway's address, with a hyphen for each space or mark. |
 | MCP servers | One MCP server, the gateway itself, with the servers behind it. |
 
 ## What it reads

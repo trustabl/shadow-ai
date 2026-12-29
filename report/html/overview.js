@@ -38,6 +38,15 @@ const OV_GAPS = {
   'flow-and-apex-callouts': 'What a flow or an Apex action calls is not shown.',
   'connected-systems': 'External service registrations could not be read, so the credential of an external action is not known.',
   'queries-incomplete': 'A listing ended early, so some agents or actions may be missing.',
+  // IBM ContextForge
+  'contextforge-hidden-items': 'Its token sees the public records and those of one team, so other teams’ records and private ones are missing.',
+  'contextforge-people': 'Who uses the gateway, and with which tokens, is not read.',
+  'contextforge-limits': 'What its plugins, roles and tokens limit is not read.',
+  'contextforge-role': 'Whether its token is an admin’s could not be read.',
+  'contextforge-servers': 'Its virtual servers could not be read in full, so some may be missing.',
+  'contextforge-tools': 'Not every tool could be read, so some tools, and the MCP servers they come from, may be missing.',
+  'contextforge-mcp-servers': 'Its MCP servers could not be read in full, so some may be missing.',
+  'contextforge-agents': 'Its agents could not be read in full, so some may be missing.',
   // Microsoft Copilot Studio
   'classic-agents': 'Classic chatbots are not in its inventory.',
   'unpublished-agents': 'An agent shows once it is published.',
@@ -245,7 +254,7 @@ const OV_MECH = {
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
 // The sources that keep a credential: trustabl-discover connect <id> asks for it.
-const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'slack'];
+const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'slack'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
   found: 'it finds agents the run did not see',
@@ -917,8 +926,9 @@ function ovRead(src) {
   if (n.control) out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit') : plural(n.control, 'managed control', 'managed controls'));
   if (n.grant) out.push(plural(n.grant, 'app grant', 'app grants'));
   if (n.principal) {
-    out.push(gate ? plural(n.principal, 'team or service that holds a key', 'teams and services that hold a key')
-      : plural(n.principal, 'person behind them', 'people behind them'));
+    out.push(src.id === 'contextforge' ? plural(n.principal, 'team that owns some of them', 'teams that own them')
+      : gate ? plural(n.principal, 'team or service that holds a key', 'teams and services that hold a key')
+        : plural(n.principal, 'person behind them', 'people behind them'));
   }
   return out.length ? capital(list(out)) + '.' : 'Nothing found.';
 }

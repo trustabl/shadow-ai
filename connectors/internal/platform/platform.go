@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -95,23 +96,69 @@ func Instance(base *url.URL) string {
 	return name
 }
 
-// Record is the evidence of one record of a platform: its id there, the instance
-// it is on, and lists such as its tools and connectors. A value the schema does
-// not take is left out and counted, so that one odd name never costs the record.
-func Record(platform, id, environment string, lists map[string][]string) (evidence schema.Evidence, leftOut int) {
-	const kind = "platform_record"
-	evidence = schema.Evidence{"kind": kind, "platform": platform, "agent_id": id}
-	if schema.KeepEvidenceValue(kind, "environment", environment) {
-		evidence["environment"] = environment
+// Place is where a record is: the server, and after it the first of names that the
+// report takes there, such as the team that owns the record. People write spaces and
+// punctuation in a team's name, which the report does not take, so each run of them
+// becomes a hyphen.
+func Place(instance string, names ...string) string {
+	for _, name := range names {
+		words := strings.FieldsFunc(name, func(r rune) bool {
+			return r <= unicode.MaxASCII && !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '.' && r != '_'
+		})
+		at := instance + "/" + strings.Join(words, "-")
+		if len(words) > 0 && schema.KeepEvidenceValue(recordKind, "environment", at) {
+			return at
+		}
+	}
+	return instance
+}
+
+const recordKind = "platform_record"
+
+// Record is what every observation of a record of a platform has in common: its id
+// there, the server it is on, where it is, and lists such as its tools and
+// connectors. A value the schema does not take is left out and counted, so that one
+// odd name never costs the record. It reports false for an id the schema does not
+// take, since nothing can be said of that record.
+func Record(platform, instance, id, place string, now time.Time, lists map[string][]string) (o schema.Observation, leftOut int, ok bool) {
+	fingerprint := "platform:" + platform + ":" + instance + "/" + id
+	if _, ok := schema.ParseKey(fingerprint); !ok || !schema.KeepEvidenceValue(recordKind, "agent_id", id) {
+		return schema.Observation{}, 1, false
+	}
+	evidence := schema.Evidence{"kind": recordKind, "platform": platform, "agent_id": id}
+	if schema.KeepEvidenceValue(recordKind, "environment", place) {
+		evidence["environment"] = place
 	} else {
 		leftOut++
 	}
 	for field, values := range lists {
-		kept, left := schema.KeepEvidenceValues(kind, field, values)
+		kept, left := schema.KeepEvidenceValues(recordKind, field, values)
 		leftOut += left
 		if len(kept) > 0 {
 			evidence[field] = kept
 		}
 	}
-	return evidence, leftOut
+	return schema.Observation{
+		Source:      "platform:" + platform,
+		ObservedAt:  now.UTC().Format(time.RFC3339),
+		Fingerprint: fingerprint,
+		Evidence:    evidence,
+		Keys:        []string{fingerprint},
+	}, leftOut, true
+}
+
+// Listed counts a listing that was read and names the gap of one that was not read
+// in full: cut is the gap's reason, or "". It reports whether it was.
+func Listed(out *connector.Output, gap string, rows int, cut string, err error) bool {
+	out.Read += rows
+	switch {
+	case err != nil:
+		out.AddGap(gap, GapReason(err))
+		return false
+	case cut != "":
+		out.AddGap(gap, cut)
+		return false
+	}
+	out.Read++
+	return true
 }
