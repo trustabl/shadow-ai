@@ -100,6 +100,9 @@ type Facts struct {
 	AgentType string
 	// OnPersonsMachine is true when the agent runs on a person's own machine.
 	OnPersonsMachine bool
+	// InBrowser is true when the agent is a browser on a person's machine, or an
+	// extension of one. The caller sets it.
+	InBrowser bool
 	// EnforcementPoint is true when something sits in the agent's path that can
 	// enforce a control.
 	EnforcementPoint bool

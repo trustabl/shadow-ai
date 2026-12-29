@@ -79,3 +79,29 @@ func TestBuild_EnforcementPointMovesToConstrain(t *testing.T) {
 		t.Fatalf("action = %q", a.Action)
 	}
 }
+
+// Only an agent that is a browser or an extension of one is held to its
+// browser. OpenClaw runs on its own, so it can be isolated, and a coding agent
+// has a rule of its own.
+func TestInBrowser(t *testing.T) {
+	b := embeddedBundle(t)
+	dev := "@dev_0123456789abcdef"
+	for _, tc := range []struct {
+		name string
+		rec  correlate.Record
+		want bool
+	}{
+		{"extension", correlate.Record{AgentType: "personal_agent", Keys: []string{"sig:nanobrowser" + dev}}, true},
+		{"AI browser", correlate.Record{AgentType: "personal_agent", Keys: []string{"sig:comet-browser" + dev}}, true},
+		{"agent of its own", correlate.Record{AgentType: "personal_agent", Keys: []string{"sig:openclaw" + dev}}, false},
+		{"coding agent in the browser", correlate.Record{AgentType: "coding_agent", Keys: []string{"sig:claude-chrome" + dev}}, false},
+		{"known from a grant", correlate.Record{AgentType: "personal_agent", Name: "Perplexity", Keys: []string{"oauth-client:okta:0oa1example"}}, false},
+	} {
+		if got := inBrowser(b, tc.rec); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if inBrowser(nil, correlate.Record{AgentType: "personal_agent"}) {
+		t.Error("no bundle: got true")
+	}
+}

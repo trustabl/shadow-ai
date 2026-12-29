@@ -319,7 +319,7 @@ function agRowShell(child, id) {
 }
 
 function agOneRow(r, child, id) {
-  const hosted = r.type === 'personal_agent';
+  const hosted = r.type === 'personal_agent' && !installed(r.a);
   const row = agRowShell(child, id);
   const nameText = child ? (hosted && r.owner.kind !== 'none' && r.owner.kind !== 'nc' ? r.owner.text : r.w) : r.n;
   const kw = child && !hosted ? r.k + ' · ' + r.n : r.k + ' · ' + r.w;
@@ -343,7 +343,7 @@ function agGroupRow(e, open, childIds, onToggle) {
   const top = it[0];
   const n = it.length;
   const cnt = (f) => it.filter(f).length;
-  const hosted = top.type === 'personal_agent';
+  const hosted = top.type === 'personal_agent' && !installed(top.a);
   const row = agRowShell(false, null);
 
   const btn = h('button', {

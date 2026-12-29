@@ -16,6 +16,14 @@ const AD_SDK = {
 const AD_LANG = { python: 'Python', typescript: 'TypeScript', javascript: 'JavaScript', go: 'Go', java: 'Java', csharp: 'C#', ruby: 'Ruby' };
 const AD_IDE = { vscode: 'VS Code', jetbrains: 'JetBrains', cursor: 'Cursor' };
 
+// The browsers and JetBrains editors whose name is not just the words of their
+// id: chrome_beta reads Chrome Beta, and GoLand reads GoLand.
+const AD_BROWSER = { chrome_for_testing: 'Chrome for Testing', opera_gx: 'Opera GX', browser_os: 'BrowserOS', browser_os_neo: 'BrowserOS neo' };
+const AD_EDITOR = {
+  IntelliJIdea: 'IntelliJ IDEA', IdeaIC: 'IntelliJ IDEA Community', PyCharmCE: 'PyCharm Community',
+  AndroidStudio: 'Android Studio', AndroidStudioPreview: 'Android Studio Preview',
+};
+
 // How an owner is known (owner.via), in words.
 const AD_VIA = {
   codeowners: 'CODEOWNERS',
@@ -58,6 +66,27 @@ const AD_REACH = [
 
 function adSdkWord(sdk) {
   return AD_SDK[sdk] || (sdk ? capital(sdk.replace(/_/g, ' ')) : '');
+}
+
+function adBrowser(id) {
+  return own(AD_BROWSER, id) || String(id || 'browser').split('_').map(capital).join(' ');
+}
+
+// adEditor names the JetBrains editor a plugin is in, which its path holds:
+// ~/.local/share/JetBrains/PyCharmCE2026.1/junie.
+function adEditor(path) {
+  const hit = /\/(?:JetBrains|Google)\/([A-Za-z]+)(\d+(?:\.\d+)+)\//.exec(path || '');
+  return hit ? (own(AD_EDITOR, hit[1]) || hit[1]) + ' ' + hit[2] : '';
+}
+
+// adHost is what holds an agent that is only an extension or a plugin: the
+// browser, the editor or both. It is blank for any other agent.
+function adHost(m) {
+  const hosts = m.obs.filter((o) => o.kind === 'agent').map((o) => {
+    const e = o.evidence || {};
+    return e.kind === 'browser_extension' ? 'browser' : adEditor(e.path) ? 'editor' : '';
+  });
+  return hosts.includes('') ? '' : list(hosts.filter((v, i) => hosts.indexOf(v) === i));
 }
 
 function adMono(t) {
@@ -281,13 +310,13 @@ function adDescription(m) {
     kids.push('.');
     return h('p', { class: 'ad-desc' }, kids);
   }
-  if (a.agent_type === 'personal_agent') {
+  if (a.agent_type === 'personal_agent' && !installed(a)) {
     bits.push('Known from its grants in ' + names + '.');
     if (m.admin) bits.push('An admin consented to it for everyone.');
     if (m.appPerms.length) bits.push('It holds an app permission (' + list(m.appPerms.map((s) => s.name)) + ').');
     return h('p', { class: 'ad-desc' }, bits.join(' '));
   }
-  if (a.agent_type === 'coding_agent') {
+  if (a.agent_type === 'coding_agent' || installed(a)) {
     const sig = [];
     const proc = adFirstEvidence(m.obs, 'process');
     const pv = (m.obs.find((o) => (o.evidence || {}).process) || { evidence: {} }).evidence.version;
@@ -295,12 +324,15 @@ function adDescription(m) {
     m.obs.forEach((o) => {
       const e = o.evidence || {};
       if (e.kind === 'ide_extension') sig.push('the ' + (AD_IDE[e.ide] || e.ide) + ' extension');
-      if (e.kind === 'installed_app') sig.push('the ' + e.app + ' app');
+      if (e.kind === 'browser_extension') sig.push('the ' + adBrowser(e.browser) + ' extension');
+      if (e.kind === 'installed_app') sig.push(adEditor(e.path) ? 'the ' + adEditor(e.path) + ' plugin' : 'the ' + e.app + ' app');
       if (e.kind === 'python_package') sig.push('the ' + e.package + ' package');
     });
     if (!sig.length && m.obs.some((o) => (o.evidence || {}).kind === 'file')) sig.push('its settings files');
     const where = m.devices.length ? ', on ' + list(m.devices) : '';
-    return h('p', { class: 'ad-desc' }, (sig.length ? capital(list(sig)) : 'Found by ' + names) + where + '.');
+    // Two sources that saw the same install say it once.
+    const once = sig.filter((v, i) => sig.indexOf(v) === i);
+    return h('p', { class: 'ad-desc' }, (once.length ? capital(list(once)) : 'Found by ' + names) + where + '.');
   }
   if (a.agent_type === 'workload') {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',
@@ -805,12 +837,14 @@ function adNextCard(m) {
   const paras = [];
   const under = a.score != null && a.score < 70;
   const scoreWord = 'Its score' + (a.score_partial ? ' so far' : '') + (a.score == null ? '' : under ? ' is under 70' : ' is ' + (a.score_partial ? 'at least ' : '') + a.score);
-  const place = a.agent_type === 'code_agent' ? (adSdkWord(m.sdk) || 'its framework')
-    : a.agent_type === 'personal_agent' ? 'the grant in ' + list((a.sources || []).map(sourceName))
-      : a.agent_type === 'coding_agent' ? 'its hooks and settings'
-        : 'the platform it runs on';
+  const host = adHost(m);
+  const place = host ? 'the ' + host + ' it runs in' + (host.includes(' ') ? ' are' : ' is')
+    : a.agent_type === 'code_agent' ? (adSdkWord(m.sdk) || 'its framework') + ' is'
+      : a.agent_type === 'personal_agent' ? (installed(a) ? 'the machine it runs on' : 'the grant in ' + list((a.sources || []).map(sourceName))) + ' is'
+        : a.agent_type === 'coding_agent' ? 'its hooks and settings are'
+          : 'the platform it runs on is';
   if (a.action === 'move_to_constrain') {
-    paras.push(scoreWord + ', and ' + place + (a.agent_type === 'coding_agent' ? ' are' : ' is') + ' a place to control it' + (a.agent_type === 'code_agent' ? ', so it is constrained where it runs rather than moved into a sandbox.' : '.'));
+    paras.push(scoreWord + ', and ' + place + ' a place to control it' + (a.agent_type === 'code_agent' ? ', so it is constrained where it runs rather than moved into a sandbox.' : '.'));
   } else if (a.action === 'manage_in_trustabl') {
     paras.push('A control already enforces it: ' + adControlWords(m).replace(/,? enforce a policy$/, '').replace(/^A control enforces a policy: /, 'a ').replace(/^A /, 'a ').replace(/^Managed/, 'managed') + '. Manage it in Trustabl from here.');
   } else if (a.action === 'propose_isolation') {
@@ -849,7 +883,11 @@ function adLevelRows(m) {
   // L2
   let h2;
   if (level >= 2) {
-    if (a.agent_type === 'coding_agent') h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + ' and its settings';
+    const coding = a.agent_type === 'coding_agent';
+    // An app, an extension or a plugin is installed; anything else is a command.
+    const added = m.obs.every((o) => o.kind !== 'agent' || /^(installed_app|ide_extension|browser_extension)$/.test((o.evidence || {}).kind));
+    if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
+    else if (coding || installed(a)) h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + (coding ? ' and its settings' : '');
     else if (a.agent_type === 'code_agent') h2 = 'A runtime is linked to this code';
     else h2 = 'Its platform record names where it runs';
   } else {
@@ -870,11 +908,14 @@ function adIsolationCard(m) {
   for (let i = 1; i <= 5; i++) segs.appendChild(h('span', { class: ['seg', i <= level ? 'ad-seg-on' : 'ad-seg-off'] }));
   const aside = h('span', { class: 'ad-level' }, h('span', { class: 'ad-strong' }, level ? 'L' + level : NOT_CHECKED), level ? segs : null);
   const rows = adLevelRows(m);
-  const say = a.agent_type === 'personal_agent'
-    ? 'Found, but it runs in the vendor\u2019s cloud, so there is nothing to move into a sandbox. Control it through the grant and sign-in instead.'
-    : a.agent_type === 'coding_agent'
-      ? 'A coding agent works on a person\u2019s machine, so it is controlled in place, through hooks and settings, not moved into a sandbox.'
-      : '';
+  let say = '';
+  if (installed(a)) {
+    if (a.action !== 'propose_isolation') say = 'It works on a person\u2019s machine, so it is controlled in place, not moved into a sandbox.';
+  } else if (a.agent_type === 'personal_agent') {
+    say = 'Found, but it runs in the vendor\u2019s cloud, so there is nothing to move into a sandbox. Control it through the grant and sign-in instead.';
+  } else if (a.agent_type === 'coding_agent') {
+    say = 'A coding agent works on a person\u2019s machine, so it is controlled in place, ' + (adHost(m) ? '' : 'through hooks and settings, ') + 'not moved into a sandbox.';
+  }
   return h('section', { class: 'card' },
     h('div', { class: 'card-h' }, h('h2', { class: 'title' }, 'Isolation readiness'), aside),
     h('ul', { class: 'ad-list' }, rows.map((r) => h('li', { class: 'row-item' },
@@ -896,7 +937,10 @@ function adEvidence(o) {
       items.push('Process ' + [e.process, e.version].filter(Boolean).join(' '), e.path ? adMono(e.path) : '');
       break;
     case 'installed_app':
-      items.push('App ' + [e.app, e.version].filter(Boolean).join(' '), e.path ? adMono(e.path) : '');
+      items.push((adEditor(e.path) ? adEditor(e.path) + ' plugin ' : 'App ') + [e.app, e.version].filter(Boolean).join(' '), e.path ? adMono(e.path) : '');
+      break;
+    case 'browser_extension':
+      items.push(adBrowser(e.browser) + ' extension', adMono([e.extension, e.version].filter(Boolean).join(' ')));
       break;
     case 'ide_extension':
       items.push((AD_IDE[e.ide] || e.ide || 'IDE') + ' extension', adMono([e.extension, e.version].filter(Boolean).join(' ')));
