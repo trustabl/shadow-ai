@@ -50,8 +50,11 @@ func TestBuild_GatewayAgent(t *testing.T) {
 		agent("elsewhere", "mcp:github"), control("elsewhere", "slack", "enforce"),
 		agent("open", "mcp:github"),
 		agent("models", "model:all-proxy-models"),
-		agent("idle"),
+		agent("called"),
+		agent("held"), control("held", "litellm", "enforce"),
+		agent("server"),
 	}
+	observations[len(observations)-1].AgentType = "mcp_server"
 	from := make([]Source, len(observations))
 	for i, o := range observations {
 		from[i] = Source{ID: o.Connector}
@@ -66,8 +69,8 @@ func TestBuild_GatewayAgent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(built.Report.Agents) != 6 {
-			t.Fatalf("%s: %d agents, want 6: a control makes none", status, len(built.Report.Agents))
+		if len(built.Report.Agents) != 8 {
+			t.Fatalf("%s: %d agents, want 8: a control makes none", status, len(built.Report.Agents))
 		}
 		for _, name := range []string{"limited", "watched", "elsewhere", "open"} {
 			a := agentOf(t, built.Report, name)
@@ -85,8 +88,12 @@ func TestBuild_GatewayAgent(t *testing.T) {
 				t.Errorf("%s %s: control %+v, stage %q, action %q, not checked %v", status, name, a.Control, a.Stage, a.Action, a.NotChecked)
 			}
 		}
-		for _, name := range []string{"models", "idle"} {
+		// The gateway can hold what calls through it, never an agent that it only calls.
+		for name, action := range map[string]string{"models": "move_to_constrain", "called": "propose_isolation", "held": "manage_in_trustabl", "server": "move_to_constrain"} {
 			a := agentOf(t, built.Report, name)
+			if a.Action != action {
+				t.Errorf("%s %s: action %q, want %q", status, name, a.Action, action)
+			}
 			for _, col := range []string{"touches", risk.FactorSensitiveReach, risk.FactorPrivileged} {
 				if !slices.Contains(a.NotChecked, col) {
 					t.Errorf("%s %s: %s reads checked: %v", status, name, col, a.NotChecked)

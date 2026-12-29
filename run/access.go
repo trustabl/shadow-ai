@@ -315,6 +315,14 @@ func gatewayRecord(obs schema.Observation, from Source, gateways map[string]bool
 	return gateways[from.ID] && obs.Kind == schema.KindAgent && obs.Evidence["kind"] == "platform_record"
 }
 
+// callsThrough reports whether a gateway's record shows that the agent's own calls
+// go through the gateway: it is an MCP server the gateway offers, or there is
+// something it may use there. A gateway also lists agents that it only calls, and it
+// holds nothing that those do.
+func callsThrough(obs schema.Observation) bool {
+	return obs.AgentType == "mcp_server" || len(stringsOf(obs.Evidence["connectors"])) > 0 || len(stringsOf(obs.Evidence["tools"])) > 0
+}
+
 // platformView is what one platform record says. What it lists is found, read
 // in full or not. Touches are judged when the source was read in full and the
 // record hides nothing: no entry that no touch can name, and no part of the

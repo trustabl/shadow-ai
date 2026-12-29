@@ -167,10 +167,14 @@ func fills(info connector.Info, column string, a schema.Agent) bool {
 
 // builtThere reports whether the connector's platform lists what the agent is
 // built to use, or what it may use there: every agent of a builder platform or of
-// an AI or MCP gateway, and an AgentCore gateway. An AgentCore runtime's tools are
-// in its code, which no platform lists.
+// LiteLLM, an MCP server of ContextForge, and an AgentCore gateway. What an agent
+// that ContextForge calls uses is not in ContextForge, and an AgentCore runtime's
+// tools are in its code, which no platform lists.
 func builtThere(info connector.Info, a schema.Agent) bool {
-	if info.Category == connector.CategoryBuilder || info.Category == connector.CategoryGateway {
+	switch {
+	case info.ID == "contextforge":
+		return a.AgentType == "mcp_server"
+	case info.Category == connector.CategoryBuilder || info.Category == connector.CategoryGateway:
 		return true
 	}
 	return slices.ContainsFunc(a.Keys, func(k string) bool {

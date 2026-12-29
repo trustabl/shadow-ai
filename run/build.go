@@ -253,7 +253,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 		if from[m].ID == "endpoint" {
 			fromMachine = true
 		}
-		if gatewayRecord(observations[m], from[m], gateways) {
+		if gatewayRecord(observations[m], from[m], gateways) && callsThrough(observations[m]) {
 			throughGateway = true
 		}
 	}
@@ -349,13 +349,15 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	for _, m := range rec.Members {
 		if c, ok := enforcedControl(observations[m]); ok && gateways[from[m].ID] {
 			f.Controls.Enforced = append(f.Controls.Enforced, c)
+			throughGateway = true
 		}
 	}
 	machineRead := false
 	if _, ok := read["endpoint"]; ok && fromMachine {
 		machineRead = true
 	}
-	// A gateway sits in the path of the agents it lists, so it can hold them.
+	// A gateway sits in the path of the agents that call through it, so it can hold
+	// them.
 	f.EnforcementPoint = throughGateway || enforcementPoint(g.Bundle, rec, codeAgents)
 	return agentFacts{facts: f, touches: acc.touches, notChecked: notChecked,
 		parts: partsOf(rec.Members, observations), partsRead: partsWereRead(g.Bundle, clientsOf(rec.Keys), machineRead),

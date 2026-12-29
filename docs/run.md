@@ -72,7 +72,7 @@ LiteLLM and IBM ContextForge sit between agents and the models and tools they us
 
 ### The next step
 
-The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. A gateway is an enforcement point for the agents behind it. An agent with none keeps "Propose isolation". A coding agent on a machine is never sent to isolation, and neither is an AI browser or an agent found only as a browser extension: each is controlled where it runs.
+The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. A gateway is an enforcement point for what goes through it: its own MCP servers, and each agent that may use something there or that it holds to a limit. It is none for an agent that it only calls. An agent with no enforcement point keeps "Propose isolation". A coding agent on a machine is never sent to isolation, and neither is an AI browser or an agent found only as a browser extension: each is controlled where it runs.
 
 Two more fields say how far a record can be trusted:
 
