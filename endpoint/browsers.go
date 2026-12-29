@@ -25,8 +25,9 @@ const browserClass = "browser_extensions"
 // The browser names are osquery's, which a Fleet server passes on; osquery has
 // none for Chrome for Testing, Opera GX, Opera Air and BrowserOS. The folders
 // come from Chromium's docs/user_data_dir.md, osquery's chrome tables, the
-// browsers' Homebrew casks (macOS), BrowserOS's build files, and for the Linux
-// packages the snap and Flatpak rules on where an app keeps its settings.
+// browsers' Homebrew casks (macOS), BrowserOS's build files, Yandex Browser's
+// help pages (Linux), and for the Linux packages the snap and Flatpak rules on
+// where an app keeps its settings.
 var chromiumRoots = []struct{ os, dir, browser string }{
 	{"windows", "~/AppData/Local/Google/Chrome/User Data", "chrome"},
 	{"windows", "~/AppData/Local/Google/Chrome Beta/User Data", "chrome_beta"},
@@ -84,6 +85,7 @@ var chromiumRoots = []struct{ os, dir, browser string }{
 	{"linux", "~/.config/BraveSoftware/Brave-Browser-Nightly", "brave_nightly"},
 	{"linux", "~/.config/chromium", "chromium"},
 	{"linux", "~/.config/vivaldi", "vivaldi"},
+	{"linux", "~/.config/yandex-browser", "yandex"},
 	{"linux", "~/.config/yandex-browser-beta", "yandex"},
 	{"linux", "~/.config/opera", "opera"},
 	{"linux", "~/.config/browser-os", "browser_os"},

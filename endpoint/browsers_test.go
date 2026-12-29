@@ -134,6 +134,7 @@ func TestBrowserExtensions_EveryFolder(t *testing.T) {
 			linux + ".config/BraveSoftware/Brave-Browser-Nightly":                   "brave_nightly",
 			linux + ".config/chromium":                                              "chromium",
 			linux + ".config/vivaldi":                                               "vivaldi",
+			linux + ".config/yandex-browser":                                        "yandex",
 			linux + ".config/yandex-browser-beta":                                   "yandex",
 			linux + ".config/opera":                                                 "opera",
 			linux + ".config/browser-os":                                            "browser_os",
