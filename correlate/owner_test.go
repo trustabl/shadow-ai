@@ -170,6 +170,28 @@ func TestPlatformPeopleOwnTheAgent(t *testing.T) {
 	}
 }
 
+// The person whose machine an agent is on owns it, also when the source cannot
+// name the machine.
+func TestDeviceOwnerRoleOwnsTheAgent(t *testing.T) {
+	use := func(id, source string, keys ...string) Input {
+		return edit(agentOn("onepassword", "x", keys...), func(o *schema.Observation) {
+			o.Source, o.Person, o.Fingerprint = source, "dana@corp.test", "platform:onepassword:"+id
+			o.Evidence = schema.Evidence{"kind": "platform_record", "platform": "onepassword", "agent_id": id, "person_roles": []string{"device-owner"}}
+		})
+	}
+	for name, in := range map[string]Input{
+		"no machine": use("app/chatgpt/person/32", "saas:onepassword"),
+		"a machine":  use("tool/claude/device/502", "device:dev-0142", serialKey("C02ABC123XYZ")),
+	} {
+		res := run(t, []Input{in})
+		if len(res.Agents) != 1 {
+			t.Errorf("%s: %+v", name, res)
+			continue
+		}
+		wantOwner(t, res.Agents[0], schema.Owner{Person: "dana@corp.test", Via: "device_owner", Strength: "strong"})
+	}
+}
+
 func TestExplicitClaimReplacesDerived(t *testing.T) {
 	in := withClaim(codeRow("lee@corp.test"), Claim{Via: "committer", Person: "dana@corp.test"})
 	res := run(t, []Input{in})

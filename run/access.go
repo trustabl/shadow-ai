@@ -55,17 +55,23 @@ func combine(views []view) view {
 	if out.priv != risk.Found && privNone {
 		out.priv = risk.NoneFound
 	}
-	slices.SortFunc(out.touches, func(a, b schema.Touch) int {
+	out.touches = touchSet(out.touches)
+	return out
+}
+
+// touchSet is touches as a sorted set, cut to what one agent keeps.
+func touchSet(touches []schema.Touch) []schema.Touch {
+	slices.SortFunc(touches, func(a, b schema.Touch) int {
 		if c := strings.Compare(a.Kind, b.Kind); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Value, b.Value)
 	})
-	out.touches = slices.Compact(out.touches)
-	if len(out.touches) > maxTouches {
-		out.touches = out.touches[:maxTouches]
+	touches = slices.Compact(touches)
+	if len(touches) > maxTouches {
+		touches = touches[:maxTouches]
 	}
-	return out
+	return touches
 }
 
 // clientsOf is the signature ids in the sig: keys of an agent, as a sorted
@@ -338,6 +344,30 @@ func platformView(source string, evidence schema.Evidence, full bool) view {
 	return v
 }
 
+// usageSource is the source that lists the AI apps people use, and the MCP
+// servers set up in each.
+const usageSource = "onepassword"
+
+// addServers adds the MCP servers 1Password found set up in an agent to v, what
+// the other sources say of it. 1Password reads neither an agent's tools nor what a
+// person granted it, so it judges nothing. What another source read in full, or
+// did not find, stays as it says, except that a server that was found is reach.
+func addServers(v view, members []int, observations []schema.Observation, from []Source) view {
+	for _, m := range members {
+		if from[m].ID != usageSource {
+			continue
+		}
+		for _, c := range stringsOf(observations[m].Evidence["connectors"]) {
+			if server, ok := strings.CutPrefix(c, "mcp:"); ok && schema.KeepTouch("mcp_server", server) {
+				v.reach = risk.Found
+				v.touches = append(v.touches, schema.Touch{Kind: "mcp_server", Value: server})
+			}
+		}
+	}
+	v.touches = touchSet(v.touches)
+	return v
+}
+
 // connectionTouch is the touch of one connection of a platform record. Its kind
 // is empty when the entry names no kind of touch: another agent, a registration
 // or only the kind of a target. Its value is empty when the entry has no name.
@@ -368,13 +398,13 @@ func connectionTouch(source, connection string) schema.Touch {
 }
 
 // grantSourceRead reports whether a source that lists grants read this
-// personal agent in full: one of its members came from a source that is
-// neither the machine scan nor the code scan, and that source's sources entry
-// claims the access role.
+// personal agent in full: one of its members came from a source whose sources
+// entry claims the access role. The machine scan, the code scan and 1Password
+// claim it for what an agent is set up with, and read no grants.
 func grantSourceRead(rec correlate.Record, from []Source, read map[string][]string) bool {
 	for _, m := range rec.Members {
 		id := from[m].ID
-		if id == "endpoint" || id == code.ConnectorID {
+		if id == "endpoint" || id == code.ConnectorID || id == usageSource {
 			continue
 		}
 		if slices.Contains(read[id], schema.RoleAccess) {

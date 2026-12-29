@@ -70,7 +70,7 @@ func Demo(key string, now time.Time) *Fake {
 		Usages: map[string][]map[string]any{
 			"claude": {
 				usage("11", "31", 0, 40, at(time.Hour), surface("Claude Desktop", "desktop_app", 40, at(time.Hour))),
-				usage("12", "32", 14, 20, at(5*time.Hour), surface("Claude Code", "cli", 20, at(5*time.Hour)), surface("Chrome", "browser", 14, at(6*time.Hour))),
+				usage("12", "32", 14, 20, at(5*time.Hour), surface("Claude Code CLI", "cli", 20, at(5*time.Hour)), surface("Chrome", "browser", 14, at(6*time.Hour))),
 			},
 			"cursor":  {usage("13", "31", 0, 25, at(2*time.Hour), surface("Cursor", "desktop_app", 25, at(2*time.Hour)))},
 			"chatgpt": {usage("14", "33", 9, 0, at(3*time.Hour), surface("Safari", "browser", 9, at(3*time.Hour)))},

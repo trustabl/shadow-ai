@@ -33,10 +33,13 @@ import (
 //     privileged access (write or admin scopes);
 //   - the records of n8n, Agentforce, Copilot Studio and AgentCore gateways give
 //     the agents built there their touches and reach, from the tools and
-//     connections the platform lists.
+//     connections the platform lists;
+//   - 1Password adds the MCP servers set up in the apps it lists. It says nothing
+//     of what else an app touches.
 //
 // What a grant or a platform record lists counts even when its source was read
-// in part. The enforcement point of each agent comes from the detection data.
+// in part. The enforcement point of each agent comes from the detection data, and
+// 1Password is one for every app it lists.
 // Vault items, known vulnerabilities and departed owners have no source in this
 // build: what they would fill stays "not checked", and the score says so.
 
@@ -241,12 +244,15 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		}
 	}
 
+	// 1Password lists what people use on their machines, also when it cannot say
+	// on which one, and its checks can hold a machine back over an app.
+	used := slices.Contains(rec.Sources, usageSource)
 	f := risk.Facts{
 		Owner:             ownerTier(rec.Owner),
 		FirstSeen:         rec.FirstSeen,
 		Confidence:        rec.Confidence,
 		AgentType:         rec.AgentType,
-		OnPersonsMachine:  rec.AgentType == "coding_agent" && len(rec.Devices) > 0,
+		OnPersonsMachine:  rec.AgentType == "coding_agent" && (used || len(rec.Devices) > 0),
 		InBrowser:         inBrowser(g.Bundle, rec, observations),
 		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3,
 		Repo:              rec.Repo,
@@ -281,7 +287,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		views = append(views, v)
 	}
 	views = append(views, platformViews(rec.Members, observations, from, read)...)
-	acc := combine(views)
+	acc := addServers(combine(views), rec.Members, observations, from)
 	f.Privileged = acc.priv
 	f.SensitiveReach = acc.reach
 	// A touch that was found is found, as for reach: only a column with nothing
@@ -330,7 +336,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 	if _, ok := read["endpoint"]; ok && fromMachine {
 		machineRead = true
 	}
-	f.EnforcementPoint = enforcementPoint(g.Bundle, rec, codeAgents)
+	f.EnforcementPoint = used || enforcementPoint(g.Bundle, rec, codeAgents)
 	return agentFacts{facts: f, touches: acc.touches, notChecked: notChecked,
 		parts: partsOf(rec.Members, observations), partsRead: partsWereRead(g.Bundle, clientsOf(rec.Keys), machineRead),
 		thirdPartyOnly: len(rec.Devices) > 0 && !slices.Contains(rec.Sources, "endpoint")}
