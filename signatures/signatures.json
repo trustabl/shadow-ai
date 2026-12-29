@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026-12-15",
+  "version": "2026-12-30",
   "products": [
     {
       "id": "claude",
@@ -1821,6 +1821,58 @@
       "note": "Python, .NET and Go packages."
     },
     {
+      "id": "copilot-sdk",
+      "name": "Copilot SDK",
+      "vendor": "Microsoft",
+      "kind": "agent_framework",
+      "packages": {
+        "npm": [
+          "@microsoft/copilot-sdk",
+          "@github/copilot-sdk"
+        ],
+        "pypi": [
+          "microsoft-copilot-sdk",
+          "github-copilot-sdk"
+        ],
+        "go": [
+          "github.com/microsoft/copilot-sdk/go/v2",
+          "github.com/github/copilot-sdk/go"
+        ],
+        "maven": [
+          "com.microsoft:copilot-sdk",
+          "com.github:copilot-sdk-java"
+        ],
+        "nuget": [
+          "Microsoft.Copilot.SDK",
+          "GitHub.Copilot.SDK"
+        ]
+      },
+      "imports": {
+        "python": [
+          "^\\s*from\\s+copilot(?:\\.(?:session|tools|rpc))?\\s+import\\s+[^#]*\\b(?:CopilotClient|CopilotSession|RuntimeConnection|define_tool|Permission(?:Handler|Invocation|Decision\\w*)|Elicitation(?:Context|Result)|ToolInvocation)\\b",
+          "^\\s*from\\s+copilot\\.(?:session_events|generated\\.(?:rpc|session_events))\\s+import\\b"
+        ],
+        "javascript": [
+          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:@(?:microsoft|github)/copilot-sdk)(?:/[^'\"]*)?['\"]"
+        ],
+        "go": [
+          "\"(?:github\\.com/(?:microsoft|github)/copilot-sdk/go)(?:/[^\"]*)?\""
+        ],
+        "java": [
+          "^\\s*import\\s+(?:static\\s+)?com\\.(?:microsoft|github)\\.copilot\\.(?:(?:sdk|rpc|tool|generated)\\.|\\*|(?:CopilotClient|CopilotSession)\\b)"
+        ],
+        "csharp": [
+          "^\\s*(?:global\\s+)?using\\s+(?:static\\s+)?(?:Microsoft|GitHub)\\.Copilot(?:\\.(?:SDK|Rpc))*\\s*;"
+        ]
+      },
+      "sources": [
+        "https://github.com/microsoft/copilot-sdk",
+        "https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md",
+        "https://docs.github.com/en/copilot/how-tos/copilot-sdk/getting-started"
+      ],
+      "note": "Version 2 moved it from GitHub to Microsoft and renamed every package; both sets of names are listed. The Copilot CLI's own package, @github/copilot, is a product and not listed here. The Python module is named copilot, a common word, so its patterns ask for names only the SDK has."
+    },
+    {
       "id": "semantic-kernel",
       "name": "Semantic Kernel",
       "vendor": "Microsoft",
@@ -2006,17 +2058,21 @@
         "npm": [
           "ai",
           "@ai-sdk/openai",
-          "@ai-sdk/gateway"
+          "@ai-sdk/gateway",
+          "@ai-sdk/workflow",
+          "@workflow/ai"
         ]
       },
       "imports": {
         "javascript": [
-          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:ai|@ai-sdk/[\\w.-]+)(?:/[^'\"]*)?['\"]"
+          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:ai|@ai-sdk/[\\w.-]+|@workflow/ai)(?:/[^'\"]*)?['\"]"
         ]
       },
       "sources": [
-        "https://ai-sdk.dev/docs/getting-started/nodejs"
-      ]
+        "https://ai-sdk.dev/docs/getting-started/nodejs",
+        "https://vercel.com/kb/guide/durableagent-to-workflowagent"
+      ],
+      "note": "Workflow agents are part of it: @ai-sdk/workflow, and the deprecated @workflow/ai before it. The plain workflow package runs durable functions and is not listed."
     },
     {
       "id": "bedrock-agentcore",

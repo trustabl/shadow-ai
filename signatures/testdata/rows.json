@@ -1876,6 +1876,66 @@
       "ecosystem": "npm",
       "name": "agents",
       "want": "cloudflare-agents"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@microsoft/copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@github/copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "microsoft-copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "github-copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "go",
+      "name": "github.com/microsoft/copilot-sdk/go/v2",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "go",
+      "name": "github.com/github/copilot-sdk/go",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "maven",
+      "name": "com.microsoft:copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "maven",
+      "name": "com.github:copilot-sdk-java",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "Microsoft.Copilot.SDK",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "GitHub.Copilot.SDK",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@ai-sdk/workflow",
+      "want": "vercel-ai-sdk"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@workflow/ai",
+      "want": "vercel-ai-sdk"
     }
   ],
   "framework_imports": [
@@ -2178,6 +2238,96 @@
       "language": "python",
       "line": "from livekit import agents",
       "want": "livekit-agents"
+    },
+    {
+      "language": "python",
+      "line": "from copilot import CopilotClient, define_tool",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.session import PermissionHandler",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.generated.rpc import SessionUpdateOptionsParams",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { CopilotClient, approveAll } from \"@microsoft/copilot-sdk\";",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { CopilotClient } from \"@github/copilot-sdk\";",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { joinSession } from \"@microsoft/copilot-sdk/extension\";",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "go",
+      "line": "\tcopilot \"github.com/microsoft/copilot-sdk/go/v2\"",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "go",
+      "line": "\t\"github.com/github/copilot-sdk/go\"",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.microsoft.copilot.CopilotClient;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.github.copilot.rpc.ToolDefinition;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "csharp",
+      "line": "using Microsoft.Copilot;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "csharp",
+      "line": "using GitHub.Copilot.Rpc;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { WorkflowAgent } from '@ai-sdk/workflow';",
+      "want": "vercel-ai-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { DurableAgent } from '@workflow/ai/agent';",
+      "want": "vercel-ai-sdk"
+    },
+    {
+      "language": "csharp",
+      "line": "using GitHub.Copilot.SDK;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.github.copilot.sdk.CopilotClient;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.tools import Tool, ToolInvocation, ToolResult",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.microsoft.copilot.*;",
+      "want": "copilot-sdk"
     }
   ],
   "ai_hosts": [
@@ -2420,6 +2570,60 @@
     {
       "language": "python",
       "line": "import livekit"
+    },
+    {
+      "language": "python",
+      "line": "from copilot import settings"
+    },
+    {
+      "language": "python",
+      "line": "import copilot"
+    },
+    {
+      "language": "javascript",
+      "line": "import { sleep } from 'workflow';"
+    },
+    {
+      "language": "javascript",
+      "line": "import { x } from \"@github/copilot-language-server\";"
+    },
+    {
+      "language": "java",
+      "line": "import com.microsoft.copilot.eclipse.core.CopilotCore;"
+    },
+    {
+      "language": "csharp",
+      "line": "using Microsoft.Copilot.Studio.Client;"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.tools import registry"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.session import get_session"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.rpc import server"
+    },
+    {
+      "language": "go",
+      "line": "\t\"github.com/github/copilot-sdk/gopher\""
+    }
+  ],
+  "negative_packages": [
+    {
+      "ecosystem": "npm",
+      "name": "@github/copilot"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "workflow"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@microsoft/copilot-studio-client"
     }
   ]
 }
