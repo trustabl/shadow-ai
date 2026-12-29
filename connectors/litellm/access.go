@@ -160,8 +160,8 @@ func (r *registry) levelOf(p *permission, isTeam bool) level {
 
 // reach is the MCP servers one key or agent may use, by id, each with the tools it
 // is limited to there, or nil for every tool. unread says that it may use more,
-// through an access group or a toolset. whole is false when the gateway may have
-// more servers than it showed.
+// through an access group or a toolset. whole is false when something else that was
+// not read may add servers.
 type reach struct {
 	servers map[string][]string
 	unread  bool
@@ -170,8 +170,9 @@ type reach struct {
 
 // keyReach works out the MCP servers a key may use the way LiteLLM does: what the
 // key and its team grant, both of them when both name servers; then only what the
-// agent's own list also has; then every server that is open to all keys. A key of
-// an admin or a viewer that has no team and no list of its own uses every server.
+// agent's own list also has; then every server that is open to all keys. A key with
+// no list of its own also uses the servers its holder submitted, and every server
+// when it is on no team and its holder is an admin or a viewer.
 func (r *registry) keyReach(k virtualKey, t *team, a *agent, owner user) reach {
 	own, shared, ceiling := r.levelOf(k.Permission, false), level{}, level{}
 	if own.none {
@@ -185,10 +186,11 @@ func (r *registry) keyReach(k virtualKey, t *team, a *agent, owner user) reach {
 		ceiling = r.levelOf(a.Permission, false)
 		ceiling.unread = ceiling.unread || len(a.AccessGroups) > 0
 	}
-	unscoped := k.TeamID == "" && (k.Permission == nil || k.Permission.Servers == nil)
+	noList := k.Permission == nil || k.Permission.Servers == nil
+	everything := noList && k.TeamID == "" && owner.seesAll()
 	var ids map[string]bool
 	switch {
-	case unscoped && owner.seesAll() && owner.OwnRules == "":
+	case everything:
 		ids = r.served()
 	case own.bound && shared.bound && !shared.unread:
 		ids = both(own.servers, shared.servers)
@@ -197,7 +199,7 @@ func (r *registry) keyReach(k virtualKey, t *team, a *agent, owner user) reach {
 	default:
 		ids = shared.servers
 	}
-	if ceiling.bound && !ceiling.unread {
+	if ceiling.bound && !ceiling.unread && !everything {
 		ids = both(ids, ceiling.servers)
 	}
 	open := map[string]bool{}
@@ -205,15 +207,33 @@ func (r *registry) keyReach(k virtualKey, t *team, a *agent, owner user) reach {
 		open[id] = true
 	}
 	for id := range r.served() {
-		if r.byID[id].OpenToAll {
+		s := r.byID[id]
+		if s.OpenToAll || noList && s.SubmittedBy != "" && s.SubmittedBy == k.UserID {
 			open[id] = true
 		}
 	}
 	return reach{
 		servers: r.withTools(open, own, shared, ceiling),
 		unread:  own.unread || shared.unread || ceiling.unread || len(k.AccessGroups) > 0,
-		whole:   r.whole,
+		whole:   r.whole && allKnown(k, t, owner, own.bound),
 	}
+}
+
+// allKnown reports whether keyReach had all it takes to find every server a key may
+// use. Some versions let an admin or a viewer use every server whatever the key
+// says. A key that names no servers has those of its team, and a person's key on no
+// team may have those of all the person's teams: that is a setting of the gateway,
+// which no listing shows.
+func allKnown(k virtualKey, t *team, owner user, named bool) bool {
+	switch {
+	case k.UserID != "" && (owner.ID == "" || owner.seesAll()):
+		return false
+	case named:
+		return true
+	case k.TeamID != "":
+		return t != nil && (t.PermissionID == "" || t.Permission != nil)
+	}
+	return k.UserID == ""
 }
 
 // managedReach is what an agent with an identity of its own may use: its own

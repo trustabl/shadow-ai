@@ -21,15 +21,17 @@ A key is not an agent. A key that names an agent adds what it may use, and its l
 Every request is a `GET`, with the key as a bearer token.
 
 - `/key/info`: the key's own record: its user, team, allowed routes and MCP scope.
-- `/user/list`: user id, address, role, models, budget and rates, and whether the user has rules of their own.
+- `/user/list`, first for the key's own user and then for everyone: user id, address, role, models, budget and rates, and whether the user has rules of their own.
 - `/key/list` with `return_full_object=true`: for each key its user, team, agent, models, budget and rates, MCP scope, access groups, whether it is blocked and when it expires.
 - `/v2/team/list`: for each team its id, alias, models, budget and rates, access groups and whether it is blocked.
 - `/team/info`: what one team is granted of MCP, which the listing leaves out.
 - `/v1/agents`: agent id, name, whether it is enabled, its rates, its grants and access groups.
 - `/v1/agents/{agent_id}`: the same, for an agent that a key names and the listing left out.
-- `/v1/mcp/server`: server id, name, alias, allowed tools, access groups, whether it is open to all keys and whether it is approved.
+- `/v1/mcp/server`: server id, name, alias, allowed tools, access groups, the id of the user who submitted it, whether it is open to all keys and whether it is approved.
 
 A key counts as access only while it works: not blocked, not expired, and its team not blocked. The keys a sign-in to LiteLLM's dashboard makes are left out, and so is the key this source uses.
+
+An agent that is turned off is reported as disabled. LiteLLM takes no call from one that has an identity of its own, so nothing is listed as its access. The keys of any other agent still work, and still count.
 
 What it keeps per record: names and ids, models as `model:<name>`, MCP servers as `mcp:<alias>`, and tools by name where a list limits them. `model:all-proxy-models` means every model. The run counts MCP servers and tools as what an agent touches. Models are listed on the agent's page but are not touches.
 
@@ -41,9 +43,9 @@ A limit that LiteLLM holds a key to becomes a control, with the mechanism `mcp-g
 
 - a budget, a budget for a length of time, tokens or requests a minute, tokens a day, or requests at once. Zero counts: it lets nothing through;
 - a list of models that leaves some out;
-- a list of tools on every MCP server the key may use.
+- a list of tools on every MCP server the key may use, when the run knows all of those servers. It does not for a key of an admin or a viewer, for a key whose user or team could not be read, or for a person's key that is on no team and names no server itself.
 
-They count from the key, the budget linked to it, its team, or its user when it has no team. An agent's own rates count too, and so do the lists of an agent that has an identity of its own. These do not count: an empty or missing value, an empty list, a list with `*`, `all-proxy-models` or `all-team-models`, a soft budget (it only sends an alert), a budget for one model, and a grant of MCP servers on its own.
+They count from the key, the budget linked to it, its team, or its user when it has no team. An agent's own tokens or requests a minute count too when LiteLLM takes calls from it, with a live key or with an identity of its own. So do the lists of an agent that has an identity of its own. These do not count: an agent's rates for one session (an agent can leave the session out), an empty or missing value, an empty list, a list with `*`, `all-proxy-models` or `all-team-models`, a soft budget (it only sends an alert), a budget for one model, and a grant of MCP servers on its own.
 
 An agent or a holder gets the control only when none of its live keys is without a limit. When the keys could not all be read, no limit on them counts. The report says that a limit exists and which listing shows it, never how high it is. An agent with no limit keeps the stage "not checked".
 
@@ -53,7 +55,7 @@ You need a LiteLLM proxy with a database, and a virtual key for this source.
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| url | `TRUSTABL_LITELLM_URL` | yes | The address of your proxy, for example `https://llm.corp.test`. A path prefix is allowed and makes a different gateway. |
+| url | `TRUSTABL_LITELLM_URL` | yes | The address of your proxy, for example `https://llm.corp.test`. It must start with `https://`, since the key is never sent over plain http. A path prefix is allowed and makes a different gateway. |
 | api_key | `TRUSTABL_LITELLM_API_KEY` | yes | The virtual key, on one line with no spaces. |
 
 Make a user with the role `proxy_admin_viewer` ("Admin (View Only)" in the dashboard), then a key for that user. An admin can do both from a shell:
@@ -75,14 +77,14 @@ Run `trustabl-discover connect litellm` to store the key in the keychain. Detect
 
 A virtual key of a user with the role `proxy_admin_viewer`. That role reads what an admin reads, cannot call a model and cannot change the gateway.
 
-The master key, a sign-in token and an admin's key are refused, because each can change the gateway. A key of a narrower role still runs, but LiteLLM then leaves out records without saying so. The run names the `litellm-role` gap and counts no limit read from keys.
+The master key, a sign-in token and an admin's key are refused, because each can change the gateway. A key of a narrower role still runs, but LiteLLM then leaves out records without saying so. The same goes for a key whose role LiteLLM does not tell, which could be an admin's. The run names the `litellm-role` gap for both and counts no limit read from keys.
 
 ## Footprint
 
 | Call | How many per run | Notes |
 |---|---|---|
 | `GET /key/info` | 1 | |
-| `GET /user/list` | ceil(U / 100), at least 1 | U is the number of users. |
+| `GET /user/list` | 1 for the key's own user, then ceil(U / 100), at least 1 | U is the number of users. |
 | `GET /key/list` | ceil(K / 100), at least 1 | K is the number of keys, dead ones included. |
 | `GET /v1/agents` | 1 | It never asks for LiteLLM's health check, which would call the agents. |
 | `GET /v1/mcp/server` | 1 | See below. |
@@ -103,13 +105,13 @@ LiteLLM's own audit log, an option of its paid edition, has entries for records 
 Named in every report:
 
 - `litellm-hidden-agents`: LiteLLM lists only the agents granted to the key it is asked with. Agents that keys name are read one by one, so an agent that no key names and that was not granted to this key is missing.
-- `litellm-other-rules`: what an organization, a project, a team member, an end user, a person's own MCP list or the gateway's config file allows or limits is not read. An agent can be held to more than the report says, and a person can use less.
+- `litellm-other-rules`: what an organization, a project, a team member, an end user, a person's own MCP list or the gateway's config file allows or limits is not read. An agent can be held to more than the report says, and a person can use less. A person's key on no team can also reach the MCP servers of all that person's teams, when the config file says so.
 
 Named when a run meets them:
 
 - `litellm-role`: the key's role is not `proxy_admin_viewer`, or could not be read, so an empty or short list proves nothing.
 - `litellm-keys`: the keys could not be read in full.
-- `litellm-people`: the users could not be read in full, so a key's holder may show as an id.
+- `litellm-people`: the users could not be read in full, so a key's holder may show as an id, and what an admin's key may use can be missing.
 - `litellm-teams`: a team of a live key could not be read, so what it grants is not known.
 - `litellm-agents`: the agents could not be read in full, or one that a key names could not be read. A LiteLLM that has no agents, such as 1.74, answers 404 and gets this gap.
 - `litellm-mcp-servers`: the MCP servers could not be read in full, or this source's key has a scope that makes LiteLLM cut them.

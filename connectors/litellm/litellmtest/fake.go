@@ -133,7 +133,7 @@ func Server(id, name, alias string, fields Row) Row {
 		"env": Row{"TOKEN": Planted}, "command": Planted, "args": []string{Planted}, "mcp_info": Row{"description": Planted},
 		"authorization_url": "https://login.corp.test/" + Planted, "token_url": "https://login.corp.test/" + Planted + "/token",
 		"health_check_error": Planted, "teams": []Row{}, "mcp_access_groups": []string{}, "allowed_tools": []string{},
-		"allow_all_keys": false, "approval_status": "active",
+		"allow_all_keys": false, "approval_status": "active", "submitted_by": nil,
 	}, fields)
 }
 
@@ -184,7 +184,7 @@ func Sample() Fixture {
 		},
 		Agents: []Row{
 			Agent(SampleTriageAgent, "Ticket triage", nil),
-			Agent(SampleResearchAgent, "Research helper", nil),
+			Agent(SampleResearchAgent, "Research helper", Row{"session_rpm_limit": 5}),
 			Agent(SampleInvoiceAgent, "Invoice matcher", Row{"identity_managed": true, "rpm_limit": 30,
 				"object_permission": Permission(Row{"models": []string{"gpt-5"}, "mcp_tool_permissions": Row{SampleTickets: []string{"find_ticket"}}})}),
 		},
@@ -256,7 +256,10 @@ func (s *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/key/info" && s.fixture.Self != nil:
 		answer(w, http.StatusOK, Row{"key": s.fixture.APIKey, "info": s.fixture.Self})
 	case path == "/user/list":
-		s.page(w, r, "users", "total", "page_size", s.fixture.Users)
+		id := strings.ToLower(r.URL.Query().Get("user_ids"))
+		s.page(w, r, "users", "total", "page_size", slices.DeleteFunc(slices.Clone(s.fixture.Users), func(u Row) bool {
+			return !strings.Contains(strings.ToLower(u["user_id"].(string)), id)
+		}))
 	case path == "/key/list":
 		s.page(w, r, "keys", "total_count", "size", s.fixture.Keys)
 	case path == "/v2/team/list":

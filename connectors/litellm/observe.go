@@ -97,25 +97,40 @@ func (p *pass) write(keys []virtualKey) {
 	}
 }
 
-// writeAgent reports one agent with what its live keys may use. An agent with an
-// identity of its own uses its own grants, with or without a key. The one person
-// who holds every key of an agent answers for it.
+// managedUse is what an agent with an identity of its own may use: its own grants,
+// with or without a key, and nothing while it is turned off.
+func (p *pass) managedUse(a *agent) use {
+	var u use
+	if a.off() {
+		return u
+	}
+	x := p.servers.managedReach(*a)
+	p.addReach(&u, x)
+	if a.Permission != nil {
+		models := a.Permission.Models
+		if len(models) > 0 && !finite(models) {
+			models = []string{allModels}
+		}
+		u.connectors = append(u.connectors, modelEntries(models)...)
+	}
+	if x.toolsLimited() {
+		u.limit = pathServers
+	}
+	return u
+}
+
+// writeAgent reports one agent with what it may use: what its live keys may, or its
+// own grants when it has an identity of its own. The one person who holds every key
+// of an agent answers for it.
 func (p *pass) writeAgent(a *agent, keys []virtualKey) {
 	u := p.useOf(keys, a)
+	// calls is whether the gateway takes any call of the agent's. A limit on one that
+	// it only calls says nothing of what the agent does.
+	calls := len(keys) > 0
 	if a.Managed {
-		x := p.servers.managedReach(*a)
-		u = use{people: u.people}
-		p.addReach(&u, x)
-		if a.Permission != nil {
-			models := a.Permission.Models
-			if len(models) > 0 && !finite(models) {
-				models = []string{allModels}
-			}
-			u.connectors = append(u.connectors, modelEntries(models)...)
-		}
-		if x.toolsLimited() {
-			u.limit = pathServers
-		}
+		people := u.people
+		u, calls = p.managedUse(a), !a.off()
+		u.people = people
 	}
 	o, ok := p.record(a.ID, p.instance, u)
 	if !ok {
@@ -123,7 +138,7 @@ func (p *pass) writeAgent(a *agent, keys []virtualKey) {
 	}
 	o.Kind, o.Role, o.Confidence = schema.KindAgent, string(connector.RoleFound), registered
 	o.Layer, o.AgentType, o.Name = 2, "workload", schema.NameOr("LiteLLM agent", a.Name, "LiteLLM agent "+a.ID)
-	if a.Enabled != nil && !*a.Enabled {
+	if a.off() {
 		o.Evidence["status"] = "disabled"
 	}
 	if p.allKeys && len(u.people) == 1 {
@@ -134,7 +149,7 @@ func (p *pass) writeAgent(a *agent, keys []virtualKey) {
 		}
 	}
 	p.out.Observations = append(p.out.Observations, o)
-	if a.limited() {
+	if calls && a.limited() {
 		p.control(o.Fingerprint, pathAgents, a.ID)
 	} else {
 		p.control(o.Fingerprint, u.limit, "")

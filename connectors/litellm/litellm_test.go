@@ -247,14 +247,48 @@ func TestSync_RefusesAnAdminKey(t *testing.T) {
 	builtIn := fake.Sample()
 	builtIn.Self["user_id"] = "default_user_id"
 	builtIn.Status = map[string]int{"/user/list": 500}
-	for name, f := range map[string]fake.Fixture{"master key": master, "an admin's key": admin, "the built-in admin's key": builtIn} {
+	last := fake.Sample()
+	last.Users = append(last.Users[2:], fake.User(fake.SampleViewer, fake.Row{"user_role": "proxy_admin"}))
+	last.Edit = func(path string, page int, body map[string]any) {
+		if path == "/user/list" && page > 1 {
+			delete(body, "users")
+		}
+	}
+	for name, f := range map[string]fake.Fixture{"master key": master, "an admin's key": admin, "the built-in admin's key": builtIn,
+		"the key of an admin whom the listing never gets to": last} {
 		r, s := run(t, f)
 		if r.Output != nil || r.Problem == nil || r.Problem.Code != connector.CodeCredentialRefused || !strings.Contains(r.Problem.Message, "proxy_admin_viewer") {
 			t.Errorf("%s: output %v, problem %v", name, r.Output, r.Problem)
 		}
-		if slices.ContainsFunc(s.Requests(), func(r string) bool { return strings.Contains(r, "/key/list") }) {
-			t.Errorf("%s: it was used to read the keys", name)
+		// The master key has no record, so everyone is asked for to tell it from another service.
+		if got := s.Requests(); len(got) > 2 && name != "master key" || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "/key/list") }) {
+			t.Errorf("%s: it was used to read more: %v", name, got)
 		}
+	}
+}
+
+// The role of a key's user is still known when LiteLLM does not take the question for
+// one user, and when it gives others whose id has that one in it.
+func TestSync_FindsItsOwnUser(t *testing.T) {
+	f := fake.Sample()
+	f.Users = append([]fake.Row{fake.User("old-"+fake.SampleViewer, fake.Row{"user_role": "proxy_admin"})}, f.Users...)
+	if r, _ := run(t, f); r.Status != connector.StatusUsed || len(gapsOf(r)) != 0 {
+		t.Errorf("another user's id has this one in it: status %q, problem %v, gaps %v", r.Status, r.Problem, gapsOf(r))
+	}
+	for role, status := range map[string]string{"proxy_admin_viewer": connector.StatusUsed, "proxy_admin": connector.StatusFailed} {
+		f = fake.Sample()
+		f.Users[1]["user_role"] = role
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Has("user_ids") {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				return
+			}
+			fake.Handler(f).ServeHTTP(w, r)
+		}))
+		if r := runAt(t, s.URL, f.APIKey); r.Status != status {
+			t.Errorf("a gateway that does not take the question, role %s: status %q, problem %v", role, r.Status, r.Problem)
+		}
+		s.Close()
 	}
 }
 
@@ -326,6 +360,23 @@ func TestSync_NamesWhatItCouldNotRead(t *testing.T) {
 	}
 }
 
+// A list of tools on the MCP servers that were read is no limit while the team that
+// may grant more was not.
+func TestSync_NoLimitWhenATeamWasNotRead(t *testing.T) {
+	for status, want := range map[int]string{0: "/v1/mcp/server", 403: "", 404: ""} {
+		f := fake.Sample()
+		f.Teams[0]["models"] = nil
+		for _, server := range f.Servers {
+			server["allowed_tools"] = []string{"get"}
+		}
+		f.Status = map[string]int{"/team/info": status}
+		r, s := run(t, f)
+		if _, limits := recordsOf(t, r, hostOf(s)); limits["team/"+fake.SampleSupportTeam] != want || (gapsOf(r)[litellm.GapTeams] == "") != (status == 0) {
+			t.Errorf("the team answers %d: limit %q, want %q, gaps %v", status, limits["team/"+fake.SampleSupportTeam], want, gapsOf(r))
+		}
+	}
+}
+
 // A narrower role gets its own rows with a 200, so a short or empty listing is
 // never "none".
 func TestSync_AShortListingIsNotNone(t *testing.T) {
@@ -360,6 +411,8 @@ func TestSync_LeavesOutDeadKeys(t *testing.T) {
 		"expired, offset": {"expires": "2026-01-15T10:29:59+01:00"},
 	} {
 		f := fake.Sample()
+		// The agent's own rate is no limit either: the gateway takes no call of its own.
+		f.Agents[0]["rpm_limit"] = 5
 		for k, v := range dead {
 			f.Keys[1][k], f.Keys[5][k] = v, v
 		}
@@ -520,6 +573,19 @@ func TestSync_AgentsThatKeysName(t *testing.T) {
 	}
 	if got := records[fake.SampleResearchAgent]; got.Status != "disabled" || got.Name != "LiteLLM agent "+fake.SampleResearchAgent {
 		t.Errorf("a disabled agent = %+v", got)
+	}
+
+	// LiteLLM takes no call from an agent with an identity of its own that is turned
+	// off. Another agent's key works all the same.
+	f = fake.Sample()
+	f.Agents[1]["enabled"], f.Agents[2]["enabled"] = false, false
+	r, s = run(t, f)
+	records, limits := recordsOf(t, r, hostOf(s))
+	if got := records[fake.SampleInvoiceAgent]; got.Status != "disabled" || got.Uses != nil || got.Tools != nil || limits[fake.SampleInvoiceAgent] != "" {
+		t.Errorf("a managed agent that is turned off = %+v, limit %q", got, limits[fake.SampleInvoiceAgent])
+	}
+	if got := records[fake.SampleResearchAgent]; got.Status != "disabled" || got.Uses == nil {
+		t.Errorf("another agent that is turned off = %+v", got)
 	}
 
 	f = fake.Sample()

@@ -293,7 +293,7 @@ func (g *gateway) self(ctx context.Context) (caller, error) {
 }
 
 // user is someone who can hold a key. OwnRules is the id of rules set on the
-// person, which this listing does not spell out.
+// person, which this listing does not spell out. They only ever narrow.
 type user struct {
 	limits
 	ID       string   `json:"user_id"`
@@ -305,6 +305,22 @@ type user struct {
 
 func (g *gateway) users(ctx context.Context) result[user] {
 	return pages(ctx, g, listUsers, func(u user, _ json.RawMessage) string { return u.ID })
+}
+
+// user is one person's row, or an empty one when it cannot be read. LiteLLM also
+// gives the people whose id only has this one in it.
+func (g *gateway) user(ctx context.Context, id string) user {
+	if id == "" {
+		return user{}
+	}
+	one := listUsers
+	one.query = url.Values{"user_ids": {id}}
+	for _, u := range pages(ctx, g, one, func(u user, _ json.RawMessage) string { return u.ID }).rows {
+		if u.ID == id {
+			return u
+		}
+	}
+	return user{}
 }
 
 // virtualKey is one key. Nothing that could open the gateway, and no alias or
@@ -378,13 +394,17 @@ type agent struct {
 	AccessGroups []string    `json:"access_group_ids"`
 	TPM          amount      `json:"tpm_limit"`
 	RPM          amount      `json:"rpm_limit"`
-	SessionTPM   amount      `json:"session_tpm_limit"`
-	SessionRPM   amount      `json:"session_rpm_limit"`
 }
 
+// off reports whether the agent is turned off. LiteLLM then takes no call from one
+// with an identity of its own. The keys of any other agent still work.
+func (a agent) off() bool { return a.Enabled != nil && !*a.Enabled }
+
 // limited reports whether the agent's own record limits it, whatever key it uses.
+// Its rates for one session are not read: they hold only calls that name a session,
+// and an agent can leave that out.
 func (a agent) limited() bool {
-	return bool(a.TPM || a.RPM || a.SessionTPM || a.SessionRPM) ||
+	return bool(a.TPM || a.RPM) ||
 		a.Managed && a.Permission != nil && finite(a.Permission.Models) && len(a.AccessGroups) == 0
 }
 
@@ -418,6 +438,7 @@ type server struct {
 	AllowedTools []string `json:"allowed_tools"`
 	Groups       []string `json:"mcp_access_groups"`
 	OpenToAll    bool     `json:"allow_all_keys"`
+	SubmittedBy  string   `json:"submitted_by"`
 	Approval     string   `json:"approval_status"`
 }
 

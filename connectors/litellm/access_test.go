@@ -18,21 +18,25 @@ func decode[T any](t *testing.T, raw string) T {
 	return row
 }
 
-// servers are five: github and tickets are in the group "work", status is open to
-// every key, github limits its tools, and one waits for a review.
+// servers are six: github and tickets are in the group "work", status is open to
+// every key, github limits its tools, dana submitted one, and one waits for a review.
 func servers(whole bool) *registry {
 	return newRegistry([]server{
 		{ID: "s-git", Alias: "github", Name: "github_mcp", Groups: []string{"work"}, AllowedTools: []string{"read", "write"}},
 		{ID: "s-tick", Name: "tickets", Groups: []string{"work"}},
 		{ID: "s-files", Name: "files"},
 		{ID: "s-status", Name: "status", OpenToAll: true},
-		{ID: "s-draft", Name: "draft", Groups: []string{"work", "drafts"}, Approval: "pending_review", OpenToAll: true},
+		{ID: "s-mine", Name: "mine", SubmittedBy: "dana"},
+		{ID: "s-draft", Name: "draft", Groups: []string{"work", "drafts"}, Approval: "pending_review", OpenToAll: true, SubmittedBy: "dana"},
 	}, whole)
 }
 
 func TestKeyReach(t *testing.T) {
-	const viewer = `{"user_id": "u", "user_role": "proxy_admin_viewer"}`
-	all := []string{"s-files", "s-git", "s-status", "s-tick"}
+	const (
+		viewer = `{"user_id": "u", "user_role": "proxy_admin_viewer"}`
+		admin  = `{"user_id": "u", "user_role": "proxy_admin"}`
+	)
+	all := []string{"s-files", "s-git", "s-mine", "s-status", "s-tick"}
 	for _, c := range []struct {
 		name, key, team, agent, user string
 		want                         []string
@@ -65,8 +69,13 @@ func TestKeyReach(t *testing.T) {
 		{name: "a viewer's key with no scope", key: `{"user_id": "u"}`, user: viewer, want: all},
 		{name: "a viewer's key with an empty scope", key: `{"user_id": "u", "object_permission": {"mcp_servers": []}}`, user: viewer, want: []string{"s-status"}},
 		{name: "a viewer's key on a team", key: `{"user_id": "u", "team_id": "t"}`, team: `{}`, user: viewer, want: []string{"s-status"}},
-		{name: "a viewer with rules of their own", key: `{"user_id": "u"}`, user: `{"user_id": "u", "user_role": "proxy_admin_viewer", "object_permission_id": "op"}`, want: []string{"s-status"}},
+		{name: "a viewer with rules of their own, which only narrow", key: `{"user_id": "u"}`, user: `{"user_id": "u", "user_role": "proxy_admin_viewer", "object_permission_id": "op"}`, want: all},
+		{name: "an admin's key, whatever its agent's list says", key: `{"user_id": "u"}`, user: admin, agent: `{"object_permission": {"mcp_servers": ["files"]}}`, want: all},
+		{name: "an admin's key with a list of its own", key: `{"user_id": "u", "object_permission": {"mcp_servers": ["github", "files"]}}`, user: admin,
+			agent: `{"object_permission": {"mcp_servers": ["files"]}}`, want: []string{"s-files", "s-status"}},
 		{name: "a plain user's key", key: `{"user_id": "u"}`, user: `{"user_id": "u", "user_role": "internal_user"}`, want: []string{"s-status"}},
+		{name: "a server its holder submitted", key: `{"user_id": "dana", "team_id": "t"}`, team: `{}`, want: []string{"s-mine", "s-status"}},
+		{name: "a server its holder submitted, with a list of its own", key: `{"user_id": "dana", "object_permission": {"mcp_servers": []}}`, want: []string{"s-status"}},
 	} {
 		var (
 			tm *team
@@ -138,6 +147,39 @@ func TestToolsOfAServer(t *testing.T) {
 		x.whole = false
 		if x.toolsLimited() {
 			t.Errorf("%s: limited, with servers that may be hidden", c.name)
+		}
+	}
+}
+
+// A list of tools on every server in reach is a limit only when no other server can be
+// in reach.
+func TestToolLists_NeedEveryServerKnown(t *testing.T) {
+	r := newRegistry([]server{{ID: "s-status", OpenToAll: true, AllowedTools: []string{"get"}}}, true)
+	const named = `"object_permission": {"mcp_servers": ["s-status"]}`
+	person := user{ID: "u"}
+	for _, c := range []struct {
+		name, key, team string
+		owner           user
+		want            bool
+	}{
+		{name: "nobody's key", key: `{}`, want: true},
+		{name: "a team's key", key: `{"team_id": "t"}`, team: `{}`, want: true},
+		{name: "a team that was not read", key: `{"team_id": "t"}`},
+		{name: "a team whose grants were not read", key: `{"team_id": "t"}`, team: `{"object_permission_id": "op"}`},
+		{name: "servers of its own, and a team that was not read", key: `{"team_id": "t", ` + named + `}`, want: true},
+		{name: "a person's key on a team", key: `{"user_id": "u", "team_id": "t"}`, team: `{}`, owner: person, want: true},
+		{name: "a person's key on no team", key: `{"user_id": "u"}`, owner: person},
+		{name: "a person's key with servers of its own", key: `{"user_id": "u", ` + named + `}`, owner: person, want: true},
+		{name: "a holder who was not read", key: `{"user_id": "u", ` + named + `}`},
+		{name: "an admin's key", key: `{"user_id": "u", ` + named + `}`, owner: user{ID: "u", Role: roleAdmin}},
+	} {
+		var tm *team
+		if c.team != "" {
+			row := decode[team](t, c.team)
+			tm = &row
+		}
+		if x := r.keyReach(decode[virtualKey](t, c.key), tm, nil, c.owner); x.toolsLimited() != c.want || len(x.servers) != 1 {
+			t.Errorf("%s: limited %v, want %v, by %v", c.name, x.toolsLimited(), c.want, x.servers)
 		}
 	}
 }

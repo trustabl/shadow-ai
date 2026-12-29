@@ -149,6 +149,12 @@ func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 	if selfErr != nil && (!errors.As(selfErr, &refused) || refused.Status == http.StatusUnauthorized) {
 		return nil, selfErr
 	}
+	// The key's own user comes first: a key that can change the gateway reads nothing
+	// more, and the listing of everyone can end before that row.
+	me := g.user(ctx, self.UserID)
+	if me.Role == roleAdmin || self.UserID == builtInAdmin {
+		return nil, connector.Problemf(connector.CodeCredentialRefused, adminKey)
+	}
 	users := g.users(ctx)
 	if connector.IsStatus(selfErr, http.StatusNotFound) {
 		if connector.IsStatus(users.err, http.StatusNotFound) {
@@ -160,9 +166,10 @@ func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 		p.users[u.ID] = u
 	}
 	p.allUsers = platform.Listed(p.out, GapPeople, len(users.rows), users.cut, users.err)
-	me := p.users[self.UserID]
-	if me.Role == roleAdmin || self.UserID == builtInAdmin {
-		return nil, connector.Problemf(connector.CodeCredentialRefused, adminKey)
+	if me.ID == "" {
+		if me = p.users[self.UserID]; me.Role == roleAdmin {
+			return nil, connector.Problemf(connector.CodeCredentialRefused, adminKey)
+		}
 	}
 	viewer := me.Role == roleViewer
 	if !viewer {
