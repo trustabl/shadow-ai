@@ -910,7 +910,7 @@ function adIsolationCard(m) {
   const rows = adLevelRows(m);
   let say = '';
   if (installed(a)) {
-    if (a.action !== 'propose_isolation') say = 'It works on a person\u2019s machine, so it is controlled in place, not moved into a sandbox.';
+    if (a.action !== 'propose_isolation') say = 'It works on a person\u2019s machine, and the next step is to control it there.';
   } else if (a.agent_type === 'personal_agent') {
     say = 'Found, but it runs in the vendor\u2019s cloud, so there is nothing to move into a sandbox. Control it through the grant and sign-in instead.';
   } else if (a.agent_type === 'coding_agent') {

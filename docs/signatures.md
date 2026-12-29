@@ -87,7 +87,7 @@ Its id is confirmed on the store's own page or in the maker's docs, and that pag
 - `browser` holds the id in the Chrome Web Store or the Microsoft Edge store, or a Firefox add-on's id as Firefox writes it. Some of those are a GUID in braces, and the braces stay.
 - `jetbrains` holds the plugin's id in the JetBrains Marketplace and the name it is listed under. The machine scan goes by the id, and by the name only when the plugin gives no id. Fleet gives only the name.
 
-An AI browser, and a browser extension that is not part of a coding agent, is a `personal_agent` whose only capability is `browser`. The run goes by that when it picks the next step: it never proposes to isolate one (see [run.md](run.md)).
+An AI browser is a `personal_agent` whose only capability is `browser`, and so is an extension that works for the person. An extension that hands the browser to another agent is an `mcp_server`. The run never proposes to isolate an AI browser or an agent found only as an extension (see [run.md](run.md)).
 
 ## Check and use a newer bundle
 

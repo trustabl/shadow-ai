@@ -10,9 +10,14 @@ import (
 	"github.com/trustabl/shadow-ai/signatures"
 )
 
-// inBrowser reports whether an agent on a machine is a browser, or an extension
-// of one: a personal agent whose product can do nothing but work in a browser.
-func inBrowser(b *signatures.Bundle, rec correlate.Record) bool {
+// inBrowser reports whether an agent works inside a browser: every source found
+// it as a browser extension, or it is a personal agent whose product can do
+// nothing but work in a browser, as an AI browser is.
+func inBrowser(b *signatures.Bundle, rec correlate.Record, observations []schema.Observation) bool {
+	elsewhere := func(m int) bool { return observations[m].Evidence["kind"] != "browser_extension" }
+	if len(rec.Members) > 0 && !slices.ContainsFunc(rec.Members, elsewhere) {
+		return true
+	}
 	if b == nil || rec.AgentType != "personal_agent" {
 		return false
 	}

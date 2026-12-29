@@ -243,7 +243,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		Confidence:        rec.Confidence,
 		AgentType:         rec.AgentType,
 		OnPersonsMachine:  rec.AgentType == "coding_agent" && len(rec.Devices) > 0,
-		InBrowser:         inBrowser(g.Bundle, rec),
+		InBrowser:         inBrowser(g.Bundle, rec, observations),
 		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3,
 		Repo:              rec.Repo,
 		FrameworkDetected: len(codeAgents) > 0,
