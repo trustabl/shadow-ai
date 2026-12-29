@@ -105,6 +105,27 @@ func TestDiscover_OddWorkflowFile(t *testing.T) {
 	}
 }
 
+// A workflow file is read on its own, so a gap in the scan of the code takes
+// nothing from its agent.
+func TestDiscover_WorkflowAgentWithoutTheAnalyzer(t *testing.T) {
+	dir := workflowRepo(t, map[string]string{"claude.yml": writesWorkflow, "warden.yml": silentWorkflow})
+	if err := os.WriteFile(filepath.Join(dir, "requirements.txt"), []byte("openai-agents==0.3.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := discoverRepo(t, dir, func(o *Options) { o.NoAnalyze = true })
+	if s := entry(t, res.Report, code.ConnectorID); s.Status != "partial" || !slices.Contains(s.Gaps, code.GapAnalyzerSkipped) {
+		t.Fatalf("source %+v", s)
+	}
+	a := agentOf(t, res.Report, "Claude Code Action (claude)")
+	if points(a, risk.FactorPrivileged) != 20 || len(a.Touches) != 2 || slices.Contains(a.NotChecked, "touches") {
+		t.Errorf("touches %v, not checked %v", a.Touches, a.NotChecked)
+	}
+	a = agentOf(t, res.Report, "Warden (warden)")
+	if len(a.Touches) != 0 || !slices.Contains(a.NotChecked, "touches") || !slices.Contains(a.NotChecked, risk.FactorPrivileged) {
+		t.Errorf("touches %v, not checked %v", a.Touches, a.NotChecked)
+	}
+}
+
 // At the pull request gate a workflow agent has changed when its events or its
 // permissions have, not when its action was updated or its step moved.
 func TestShapes_WorkflowAgent(t *testing.T) {

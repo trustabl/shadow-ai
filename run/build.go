@@ -254,10 +254,23 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 	var notChecked []string
 
 	// Touches, reach and privileged access. Each source that can see the
-	// agent's touches gives a view; the views are combined.
+	// agent's touches gives a view; the views are combined. The Analyzer reads the
+	// agents in code. A workflow file is read on its own, so a gap in the scan of
+	// the code says nothing about the agent it starts.
 	var views []view
-	if roles[schema.RoleAccess] && len(codeAgents) > 0 {
-		views = append(views, codeView(codeAgents))
+	var analyzed, started []code.Agent
+	for _, a := range codeAgents {
+		if a.Workflow != nil {
+			started = append(started, a)
+		} else {
+			analyzed = append(analyzed, a)
+		}
+	}
+	if roles[schema.RoleAccess] && len(analyzed) > 0 {
+		views = append(views, codeView(analyzed))
+	}
+	if len(started) > 0 {
+		views = append(views, codeView(started))
 	}
 	if fromMachine && machine != nil && rec.AgentType == "coding_agent" && slices.Contains(read["endpoint"], schema.RoleAccess) {
 		views = append(views, machineView(g.Bundle, machine, clientsOf(rec.Keys)))
@@ -280,7 +293,6 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 	// providers leaked in the agent's repo. A risk that was found is found. With
 	// none, an agent the Analyzer reads needs its findings read, and one in a
 	// workflow file, which the Analyzer does not read, needs the leaked keys.
-	analyzed := slices.DeleteFunc(slices.Clone(codeAgents), func(a code.Agent) bool { return a.Workflow != nil })
 	findingsRead := roles[schema.RoleRisk] && len(analyzed) > 0
 	leak, leaksRead := g.LeakedKeys[rec.Repo]
 	leaksRead = leaksRead && len(codeAgents) > 0
