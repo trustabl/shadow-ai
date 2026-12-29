@@ -54,6 +54,7 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [m365](m365.md) | Microsoft 365 | found, access | untested |
 | [n8n](n8n.md) | n8n | found, access | live 2026-12-18, self-hosted |
 | [okta](okta.md) | Okta | found, identity, access | live 2026-12-18, free |
+| [onepassword](onepassword.md) | 1Password | found, identity, access | untested |
 | [openai-frontier](openai-frontier.md) | OpenAI Frontier | found | untested |
 | [slack](slack.md) | Slack | access | untested |
 

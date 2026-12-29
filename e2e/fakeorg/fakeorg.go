@@ -52,6 +52,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/n8n/n8ntest"
 	"github.com/trustabl/shadow-ai/connectors/okta"
 	"github.com/trustabl/shadow-ai/connectors/okta/oktatest"
+	"github.com/trustabl/shadow-ai/connectors/onepassword"
+	"github.com/trustabl/shadow-ai/connectors/onepassword/onepasswordtest"
 	"github.com/trustabl/shadow-ai/connectors/slack"
 	"github.com/trustabl/shadow-ai/connectors/slack/slacktest"
 )
@@ -231,6 +233,12 @@ func Start(t testing.TB, now time.Time) *Org {
 	add(okta.New(),
 		map[string]string{"domain": "acme.okta.com", "client_id": oktatest.DemoClientID},
 		map[string]string{"private_key": oktaPEM})
+
+	// onepassword: sam's machine is the one Fleet's recording holds. The key is
+	// built in pieces so no key-shaped string sits in a file.
+	usageKey := "k2sk" + "_v1_" + "fixturefixture0123456789"
+	org.Endpoints["onepassword"] = serve(onepasswordtest.Demo(usageKey, now).Handler()).URL
+	add(onepassword.New(), map[string]string{}, map[string]string{"api_key": usageKey})
 
 	// slack: the token is built in pieces so no token-shaped string sits in a file.
 	token := "xox" + "p-1234567890-fixture-owner-token-abcdef"

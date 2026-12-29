@@ -15,7 +15,7 @@ var v1 = []string{
 	"a2a-cards", "agent-365", "agentforce", "azure-devops", "bedrock-agentcore",
 	"bitbucket", "chrome-enterprise", "cloud-ecs", "cluster-kubernetes",
 	"copilot-studio", "entra", "fleet", "github", "gitlab", "google-workspace",
-	"m365", "n8n", "okta", "openai-frontier", "slack",
+	"m365", "n8n", "okta", "onepassword", "openai-frontier", "slack",
 }
 
 func TestRegistry_Builds(t *testing.T) {

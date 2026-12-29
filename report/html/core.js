@@ -320,6 +320,12 @@ function actionOf(a) {
   return ACTION[a.action] || null;
 }
 
+// noMachine is true for an agent that no machine is known to hold: a personal
+// agent known from its grants, or an agent known only from a person's use of it.
+function noMachine(a) {
+  return (a.agent_type === 'personal_agent' || a.agent_type === 'coding_agent') && !(a.devices || []).length && !inProfile(a);
+}
+
 // installed is true for a personal agent that a machine holds, such as an AI
 // browser or an extension. Any other personal agent is known from the grants it
 // was given.

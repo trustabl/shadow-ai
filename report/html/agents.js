@@ -322,10 +322,10 @@ function agRowShell(child, id) {
 }
 
 function agOneRow(r, child, id) {
-  const hosted = (r.type === 'personal_agent' && !installed(r.a)) || inProfile(r.a);
+  const apart = noMachine(r.a) || inProfile(r.a);
   const row = agRowShell(child, id);
-  const nameText = child ? (hosted && r.owner.kind !== 'none' && r.owner.kind !== 'nc' ? r.owner.text : r.w) : r.n;
-  const kw = child && !hosted ? r.k + ' · ' + r.n : r.k + ' · ' + r.w;
+  const nameText = child ? (apart && r.owner.kind !== 'none' && r.owner.kind !== 'nc' ? r.owner.text : r.w) : r.n;
+  const kw = child && !apart ? r.k + ' · ' + r.n : r.k + ' · ' + r.w;
   row.appendChild(agNameCell({ text: nameText, href: '#agent/' + r.id, child: child, ut: r.ut, kw: kw }));
   row.appendChild(agCell(null, [h('div', { class: 'ag-strong2' }, String(r.src)), h('div', { class: 'hint' }, r.src === 1 ? 'source' : 'sources')]));
   row.appendChild(agCell('ag-owner', [
@@ -346,16 +346,16 @@ function agGroupRow(e, open, childIds, onToggle) {
   const top = it[0];
   const n = it.length;
   const cnt = (f) => it.filter(f).length;
-  const hosted = top.type === 'personal_agent' && !installed(top.a);
+  const what = it.some((r) => noMachine(r.a)) ? ' records' : ' installs';
   const row = agRowShell(false, null);
 
   const btn = h('button', {
     type: 'button', class: ['chev', 'no-print'], 'aria-expanded': open ? 'true' : 'false', 'data-key': e.key,
-    'aria-label': (open ? 'Hide the ' : 'Show the ') + n + (hosted ? ' records of ' : ' installs of ') + top.n,
+    'aria-label': (open ? 'Hide the ' : 'Show the ') + n + what + ' of ' + top.n,
     'aria-controls': childIds.join(' '),
     on: { click: onToggle },
   }, icon('chevron', open ? 'ic ag-open' : 'ic'));
-  row.appendChild(agNameCell({ text: top.n, toggle: btn, ut: it.some((r) => r.ut), kw: top.k + ' · ' + n + (hosted ? ' records' : ' installs') }));
+  row.appendChild(agNameCell({ text: top.n, toggle: btn, ut: it.some((r) => r.ut), kw: top.k + ' · ' + n + what }));
 
   const srcs = it.map((r) => r.src);
   const lo = Math.min.apply(null, srcs);
