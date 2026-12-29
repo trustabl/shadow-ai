@@ -6,34 +6,23 @@
 package googletest
 
 import (
-	"crypto"
 	"encoding/json"
-	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/trustabl/shadow-ai/connectors/internal/fakeauth"
+	"github.com/trustabl/shadow-ai/connectors/internal/googleauth/googleauthtest"
 )
 
 // Fake is a stand-in Google Workspace domain. Set its fields before Handler is
 // served; they are not locked.
 type Fake struct {
-	// ClientEmail is the service account's address, the assertion's issuer.
-	ClientEmail string
-	// PublicKey verifies the service account's assertions; nil checks only
-	// their contents.
-	PublicKey crypto.PublicKey
-	// AdminEmail is the admin the service account may act as.
-	AdminEmail string
-	// Delegated are the scopes domain-wide delegation covers. A token request
-	// to act as the admin for another is refused with unauthorized_client, as
-	// Google does.
-	Delegated []string
-	Users     []map[string]any
+	// Issuer gives the service account its access tokens.
+	*googleauthtest.Issuer
+	Users []map[string]any
 	// Tokens are each user's grants, by user id.
 	Tokens map[string][]map[string]any
 	// Activities are token activities, in any order; the API serves them
@@ -48,8 +37,6 @@ type Fake struct {
 	AdminSDKDisabled bool
 
 	mu       sync.Mutex
-	issued   int
-	tokens   map[string][]string
 	requests []string
 }
 
@@ -70,9 +57,8 @@ func (g *Fake) AddActivity(a map[string]any) {
 // Handler serves the domain: the token endpoint at /token, the Admin SDK under
 // /admin.
 func (g *Fake) Handler() http.Handler {
-	g.tokens = map[string][]string{}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /token", g.token)
+	mux.HandleFunc("POST /token", g.Issuer.Token)
 	mux.HandleFunc("GET /admin/directory/v1/users", g.authorized(Scopes[0], g.users))
 	mux.HandleFunc("GET /admin/directory/v1/users/{id}/tokens", g.authorized(Scopes[1], g.userTokens))
 	mux.HandleFunc("GET /admin/reports/v1/activity/users/all/applications/token", g.authorized(Scopes[2], g.activities))
@@ -82,15 +68,6 @@ func (g *Fake) Handler() http.Handler {
 		g.mu.Unlock()
 		mux.ServeHTTP(w, r)
 	})
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -106,56 +83,9 @@ func googleError(w http.ResponseWriter, status int, reason, message string) {
 	}})
 }
 
-func oauthError(w http.ResponseWriter, status int, code, description string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"error": code, "error_description": description})
-}
-
-func (g *Fake) token(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil || r.Form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
-		oauthError(w, 400, "unsupported_grant_type", "Invalid grant_type.")
-		return
-	}
-	header, claims, ok := fakeauth.VerifyJWT(r.Form.Get("assertion"), g.PublicKey)
-	if !ok || claims["iss"] != g.ClientEmail || claims["aud"] != "https://oauth2.googleapis.com/token" || header["kid"] == nil {
-		oauthError(w, 400, "invalid_grant", "Invalid JWT Signature.")
-		return
-	}
-	iat, _ := claims["iat"].(float64)
-	exp, _ := claims["exp"].(float64)
-	if exp-iat > 3600 || exp < float64(time.Now().Unix()) {
-		oauthError(w, 400, "invalid_grant", "Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe.")
-		return
-	}
-	scope, _ := claims["scope"].(string)
-	scopes := strings.Fields(scope)
-	// With no sub the token is for the service account itself. With one it acts
-	// as that user, which only delegation allows.
-	if sub, _ := claims["sub"].(string); sub != "" {
-		refused := sub != g.AdminEmail
-		for _, s := range scopes {
-			refused = refused || !contains(g.Delegated, s)
-		}
-		if refused {
-			oauthError(w, 401, "unauthorized_client", "Client is unauthorized to retrieve access tokens using this method, or client not authorized for any of the scopes requested.")
-			return
-		}
-	}
-	g.mu.Lock()
-	g.issued++
-	tok := fmt.Sprintf("fake-token-%d", g.issued)
-	g.tokens[tok] = scopes
-	g.mu.Unlock()
-	writeJSON(w, map[string]any{"access_token": tok, "scope": strings.Join(scopes, " "), "token_type": "Bearer", "expires_in": 3599})
-}
-
 func (g *Fake) authorized(scope string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		g.mu.Lock()
-		scopes, ok := g.tokens[tok]
-		g.mu.Unlock()
+		scopes, ok := g.Issuer.Scopes(r)
 		if !ok {
 			googleError(w, 401, "authError", "Invalid Credentials")
 			return
@@ -164,7 +94,7 @@ func (g *Fake) authorized(scope string, h http.HandlerFunc) http.HandlerFunc {
 			googleError(w, 403, "accessNotConfigured", "The Admin SDK API has not been used in this project before, or it is disabled.")
 			return
 		}
-		if !contains(scopes, scope) {
+		if !slices.Contains(scopes, scope) {
 			googleError(w, 403, "forbidden", "Not Authorized to access this resource/api")
 			return
 		}

@@ -14,7 +14,7 @@ import (
 // it as a browser extension, or it is a personal agent whose product can do
 // nothing but work in a browser, as an AI browser is.
 func inBrowser(b *signatures.Bundle, rec correlate.Record, observations []schema.Observation) bool {
-	elsewhere := func(m int) bool { return observations[m].Evidence["kind"] != "browser_extension" }
+	elsewhere := func(m int) bool { return !ofExtension(observations[m].Evidence) }
 	if len(rec.Members) > 0 && !slices.ContainsFunc(rec.Members, elsewhere) {
 		return true
 	}
@@ -27,6 +27,13 @@ func inBrowser(b *signatures.Bundle, rec correlate.Record, observations []schema
 		}
 	}
 	return false
+}
+
+// ofExtension reports whether evidence is of an extension in a browser: that it
+// is there, or what Chrome Enterprise says about it, which is all there is for
+// one on a machine the company does not manage.
+func ofExtension(e schema.Evidence) bool {
+	return e["kind"] == "browser_extension" || (e["kind"] == "platform_record" && e["platform"] == "chrome-enterprise")
 }
 
 // enforcementPoint reports whether the bundle names something that can
