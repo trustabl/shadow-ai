@@ -31,7 +31,6 @@ const AD_VIA = {
   registry: 'the agent registry',
   oauth_consent: 'the person\u2019s own consent',
   delegated_grant: 'the person\u2019s own grant',
-  device_owner: 'the person set for its machine',
 };
 
 const AD_FLAGS = {
@@ -90,12 +89,13 @@ function adHost(m) {
   return hosts.includes('') ? '' : list(hosts.filter((v, i) => hosts.indexOf(v) === i));
 }
 
-// adVia says how an agent's owner is known. Chrome names the person who is
-// signed in to the profile an extension is in.
-function adVia(a) {
-  const via = a.owner.via;
-  if ((via === 'home_account' || via === 'registry') && (a.sources || []).indexOf('chrome-enterprise') >= 0) return 'its Chrome profile';
-  return AD_VIA[via] || (via ? via.replace(/_/g, ' ') : 'a source');
+// adVia says how an agent's owner is known. When Chrome gave the name, it is
+// the person signed in to the profile the extension is in.
+function adVia(m) {
+  const o = m.a.owner;
+  const chrome = (o.via === 'home_account' || o.via === 'registry') && o.person &&
+    m.obs.some((x) => x.connector === 'chrome-enterprise' && x.person === o.person);
+  return chrome ? 'its Chrome profile' : AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
 }
 
 // adChrome words what Chrome says of an extension: how it was installed, what
@@ -398,7 +398,7 @@ function adOwnerCard(m) {
   const a = m.a;
   const o = a.owner;
   if (o && (o.person || o.account)) {
-    const word = adVia(a);
+    const word = adVia(m);
     return [ownerWord(a), o.strength === 'weak' ? 'Suggested by ' + word : 'From ' + word + ', not confirmed'];
   }
   if (a.unowned) return ['No owner', m.admin ? 'A consent for everyone names no person' : 'No source names a person as its owner'];
@@ -522,7 +522,7 @@ function adFactorText(m, f) {
     case 'no_owner': {
       const o = a.owner;
       if (o && (o.person || o.account)) {
-        const word = adVia(a);
+        const word = adVia(m);
         return o.strength === 'weak'
           ? ownerWord(a) + ', suggested by ' + word + ': a weak source'
           : ownerWord(a) + ' from ' + word + ': a strong source, not confirmed';
