@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -311,6 +312,51 @@ func (n notRead) ReadAt([]byte, int64) (int, error) {
 func TestReadDescriptor_JarSize(t *testing.T) {
 	if _, err := readDescriptor(notRead{t}, maxJarSize+1); err != errOverLimit {
 		t.Errorf("err %v, want %v", err, errOverLimit)
+	}
+}
+
+// hollow is a file of zeros that ends in tail, as a sparse file can be.
+type hollow struct {
+	size int64
+	tail []byte
+}
+
+func (h hollow) ReadAt(p []byte, off int64) (int, error) {
+	clear(p)
+	if at := h.size - int64(len(h.tail)) - off; at < 0 {
+		copy(p, h.tail[-at:])
+	} else if at < int64(len(p)) {
+		copy(p[at:], h.tail)
+	}
+	if left := h.size - off; left < int64(len(p)) {
+		return int(left), io.EOF
+	}
+	return len(p), nil
+}
+
+// A jar says in its last bytes how many entries it has, and archive/zip sets
+// memory aside for that many. One that says more than a scan may read is
+// skipped before that.
+func TestReadDescriptor_Entries(t *testing.T) {
+	const size = 64 << 20
+	for entries, over := range map[uint64]bool{maxJarEntries: false, maxJarEntries + 1: true} {
+		var tail bytes.Buffer
+		for _, v := range []any{
+			// The zip64 end of central directory, which holds the count.
+			uint32(0x06064b50), uint64(44), uint16(45), uint16(45), uint32(0), uint32(0), entries, entries, uint64(0), uint64(0),
+			// The record that says where that one is.
+			uint32(0x07064b50), uint32(0), uint64(size - 98), uint32(1),
+			// The end of central directory, whose own count is full.
+			uint32(0x06054b50), uint16(0), uint16(0), uint16(0xffff), uint16(0xffff), uint32(0), uint32(0), uint16(0),
+		} {
+			if err := binary.Write(&tail, binary.LittleEndian, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := readDescriptor(hollow{size, tail.Bytes()}, size)
+		if err == nil || (err == errOverLimit) != over {
+			t.Errorf("a jar that says it has %d entries: %v", entries, err)
+		}
 	}
 }
 

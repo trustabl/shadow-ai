@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"cmp"
+	"encoding/binary"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -27,10 +28,11 @@ import (
 const jetbrainsClass = "jetbrains_plugins"
 
 const (
-	maxPluginJars  = 64        // jars looked at in one plugin
-	maxJarSize     = 400 << 20 // bytes of one jar; the JetBrains Marketplace takes no larger plugin
-	maxJarRead     = 16 << 20  // bytes read from one jar: its list of entries, and the descriptor
-	maxPluginDescr = 1 << 20   // bytes of the descriptor, unpacked
+	maxPluginJars  = 64              // jars looked at in one plugin
+	maxJarSize     = 400 << 20       // bytes of one jar; the JetBrains Marketplace takes no larger plugin
+	maxJarRead     = 16 << 20        // bytes read from one jar: its list of entries, and the descriptor
+	maxJarEntries  = maxJarRead / 46 // entries a jar may say it has; each takes 46 bytes of that list, or more
+	maxPluginDescr = 1 << 20         // bytes of the descriptor, unpacked
 )
 
 const pluginDescriptor = "META-INF/plugin.xml"
@@ -223,7 +225,7 @@ func readDescriptor(f io.ReaderAt, size int64) ([]byte, error) {
 	if size > maxJarSize {
 		return nil, errOverLimit
 	}
-	z, err := zip.NewReader(f, size)
+	z, err := zip.NewReader(entryLimit{f}, size)
 	if err != nil {
 		return nil, err
 	}
@@ -247,6 +249,20 @@ func readDescriptor(f io.ReaderAt, size int64) ([]byte, error) {
 		return data, err
 	}
 	return nil, errNoDescriptor
+}
+
+// entryLimit stops archive/zip at a jar that says it has more entries than a
+// scan may read. A jar says so, for more than 65,535, in a record of its own,
+// the zip64 end of central directory. This sees the record as archive/zip
+// reads it, before any memory is set aside.
+type entryLimit struct{ io.ReaderAt }
+
+func (l entryLimit) ReadAt(p []byte, off int64) (int, error) {
+	n, err := l.ReaderAt.ReadAt(p, off)
+	if n >= 40 && string(p[:4]) == "PK\x06\x06" && binary.LittleEndian.Uint64(p[32:]) > maxJarEntries {
+		return 0, errOverLimit
+	}
+	return n, err
 }
 
 // pluginInfo is all that is kept of a plugin descriptor.
