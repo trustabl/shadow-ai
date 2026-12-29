@@ -31,6 +31,7 @@ const AD_VIA = {
   registry: 'the agent registry',
   oauth_consent: 'the person\u2019s own consent',
   delegated_grant: 'the person\u2019s own grant',
+  key_creator: 'its API key',
 };
 
 const AD_FLAGS = {
@@ -381,6 +382,11 @@ function adDescription(m) {
     const once = sig.filter((v, i) => sig.indexOf(v) === i);
     return h('p', { class: 'ad-desc' }, (once.length ? capital(list(once)) : 'Found by ' + names) + where + '.');
   }
+  if (throughGateway(a) && (a.agent_type === 'workload' || a.agent_type === 'mcp_server')) {
+    const env = adFirstEvidence(m.obs, 'environment');
+    return h('p', { class: 'ad-desc' }, a.agent_type === 'workload' ? 'An agent registered in ' + names : 'An MCP server that ' + names + ' serves',
+      env ? [', at ', adMono(env)] : '', '.');
+  }
   if (a.agent_type === 'workload') {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',
       adFirstEvidence(m.obs, 'cluster') ? 'cluster ' + adFirstEvidence(m.obs, 'cluster') : '',
@@ -465,7 +471,7 @@ function adTouchesCard(m) {
     return [parts.join(', '), hint];
   }
   if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
-  if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' ? 'No source read all it touches' : 'No source reads what it touches'];
+  if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
 }
 
@@ -491,7 +497,8 @@ function adRiskCard(m) {
 function adStageCard(m) {
   const a = m.a;
   if (!a.stage || notChecked(a, 'stage')) {
-    return [NOT_CHECKED, a.agent_type === 'coding_agent' ? 'No source read its controls' : 'Read only for coding agents on a machine'];
+    return [NOT_CHECKED, a.agent_type === 'coding_agent' ? 'No source read its controls'
+      : throughGateway(a) ? 'No limit read from its gateway' : 'Read only for coding agents on a machine and agents behind a gateway'];
   }
   const managed = m.parts.filter((p) => p.scope === 'managed');
   let hint = '';
@@ -503,7 +510,7 @@ function adStageCard(m) {
         if (kinds.indexOf(w) < 0) kinds.push(w);
       });
       hint = capital(list(kinds));
-    } else if (a.control) hint = 'Enforced by ' + a.control.mechanism;
+    } else if (a.control) hint = 'Enforced by ' + (a.control.mechanism === 'mcp-gateway' ? 'its gateway' : a.control.mechanism);
   } else if (a.stage === 'unconstrained') {
     hint = 'No managed hook or setting found';
   }
@@ -552,6 +559,7 @@ function adControlWords(m) {
     });
     return capital(list(kinds)) + (src ? ', set by ' + (src === 'mdm' ? 'MDM' : src) + ',' : '') + ' enforce a policy';
   }
+  if (a.control && a.control.mechanism === 'mcp-gateway') return 'Its gateway enforces limits on it';
   if (a.control) return 'A control enforces a policy: ' + a.control.mechanism;
   return 'Nothing constrains it';
 }
@@ -602,7 +610,7 @@ function adFactorText(m, f) {
       if (notChecked(a, f)) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
-        if (a.agent_type === 'builder_agent') return 'Not checked. No source read everything it reaches.';
+        if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
         return 'Not checked. No source in this release reads what a ' + kind + ' can reach.';
       }
       if (pts > 0) {
@@ -957,9 +965,12 @@ function adNextCard(m) {
     : a.agent_type === 'code_agent' ? (adSdkWord(m.sdk) || 'its framework') + ' is'
       : a.agent_type === 'personal_agent' ? (installed(a) ? 'the machine it runs on' : 'the grant in ' + list((a.sources || []).map(sourceName))) + ' is'
         : a.agent_type === 'coding_agent' ? 'its hooks and settings are'
-          : 'the platform it runs on is';
+          : throughGateway(a) ? 'the gateway it goes through is'
+            : 'the platform it runs on is';
   if (a.action === 'move_to_constrain') {
     paras.push(scoreWord + ', and ' + place + ' a place to control it' + (a.agent_type === 'code_agent' ? ', so it is constrained where it runs rather than moved into a sandbox.' : '.'));
+  } else if (a.action === 'manage_in_trustabl' && a.control && a.control.mechanism === 'mcp-gateway') {
+    paras.push('Its gateway already enforces limits on it. Manage it in Trustabl from here.');
   } else if (a.action === 'manage_in_trustabl') {
     paras.push('A control already enforces it: ' + adControlWords(m).replace(/,? enforce a policy$/, '').replace(/^A control enforces a policy: /, 'a ').replace(/^A /, 'a ').replace(/^Managed/, 'managed') + '. Manage it in Trustabl from here.');
   } else if (a.action === 'propose_isolation') {
@@ -1081,7 +1092,7 @@ function adEvidence(o) {
       items.push('Sign-in log event', adMono(e.event || ''));
       break;
     case 'api_record':
-      items.push('API record', adMono([e.endpoint, e.record_id].filter(Boolean).join(' ')));
+      items.push(o.kind === 'control' ? 'Limit read from' : 'API record', adMono([e.endpoint, e.record_id].filter(Boolean).join(' ')));
       break;
     default:
       items.push(e.kind ? capital(String(e.kind).replace(/_/g, ' ')) : 'Record');

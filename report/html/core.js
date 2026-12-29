@@ -265,6 +265,19 @@ function sourceFacts(id) {
   return own(PAGE.sources, id) || {};
 }
 
+// GATEWAYS are the AI and MCP gateways: agents reach models and tools through
+// them, and the gateway can hold them to limits.
+const GATEWAYS = ['contextforge', 'litellm'];
+
+function isGateway(id) {
+  return GATEWAYS.indexOf(id) >= 0;
+}
+
+// throughGateway is true for an agent that a gateway lists.
+function throughGateway(a) {
+  return (a.sources || []).some(isGateway);
+}
+
 // displayName is the name of a signature id (a coding agent, a program).
 function displayName(id) {
   return own(PAGE.names, id) || id;

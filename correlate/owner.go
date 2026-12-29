@@ -119,8 +119,9 @@ func (c ownerClaim) owner() *schema.Owner {
 }
 
 // roleOf is what an agent observation of a platform says its person is to the
-// agent: "owner", else "sponsor", else "". Only a platform that names people by
-// role has one, so any other source's person is never taken for an owner here.
+// agent: "owner", else "sponsor", else "key-holder" (the person who holds the
+// agent's API key), else "". Only a platform that names people by role has one, so
+// any other source's person is never taken for an owner here.
 func roleOf(obs schema.Observation) string {
 	if obs.Evidence["kind"] != "platform_record" {
 		return ""
@@ -134,7 +135,7 @@ func roleOf(obs schema.Observation) string {
 		}
 		return false
 	}
-	for _, role := range []string{"owner", "sponsor"} {
+	for _, role := range []string{"owner", "sponsor", "key-holder"} {
 		if has(role) {
 			return role
 		}
@@ -182,6 +183,8 @@ func claimsOf(bd *building, inputs []Input, keys []inputKeys, deviceOf []int, de
 				out = append(out, newClaim("registry", obs.Person, ""))
 			case role == "sponsor":
 				sponsors = append(sponsors, newClaim("registry", obs.Person, ""))
+			case role == "key-holder":
+				out = append(out, newClaim("key_creator", obs.Person, ""))
 			case hasForm(keys[m].merge, schema.KeyRepo):
 				out = append(out, newClaim("codeowners", obs.Person, ""))
 			case deviceOf[m] >= 0:

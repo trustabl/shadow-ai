@@ -217,13 +217,14 @@ const OV_VIA = {
   oauth_consent: 'the consent of an app',
   delegated_grant: 'a delegated grant',
   cloudtrail_creator: 'the AWS creator record',
+  key_creator: 'an API key',
 };
 
 // The words for what holds an agent in place.
 const OV_MECH = {
   agt: 'An agent control',
   hooks: 'A managed hook',
-  'mcp-gateway': 'An MCP gateway',
+  'mcp-gateway': 'A gateway',
   openshell: 'A sandbox',
   'strands-box': 'A sandbox',
   'vendor-policy': 'A vendor policy',
@@ -890,16 +891,24 @@ function ovRead(src) {
   });
   const out = [];
   if (n.device) out.push(plural(n.device, 'machine', 'machines'));
+  const gate = isGateway(src.id);
   const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'] }[src.id];
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
-    out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
+    if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
+    else out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
   });
-  if (n.lead) out.push(n.lead + (n.lead === 1 ? ' installed app that may be an agent' : ' installed apps that may be agents'));
+  if (n.lead) {
+    out.push(gate ? plural(n.lead, 'person who holds a key', 'people who hold a key')
+      : plural(n.lead, 'installed app that may be an agent', 'installed apps that may be agents'));
+  }
   if (n.part) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
-  if (n.control) out.push(plural(n.control, 'managed control', 'managed controls'));
+  if (n.control) out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit') : plural(n.control, 'managed control', 'managed controls'));
   if (n.grant) out.push(plural(n.grant, 'app grant', 'app grants'));
-  if (n.principal) out.push(plural(n.principal, 'person behind them', 'people behind them'));
+  if (n.principal) {
+    out.push(gate ? plural(n.principal, 'team or service that holds a key', 'teams and services that hold a key')
+      : plural(n.principal, 'person behind them', 'people behind them'));
+  }
   return out.length ? capital(list(out)) + '.' : 'Nothing found.';
 }
 

@@ -303,7 +303,7 @@ func TestProjection_EveryFieldIsJustified(t *testing.T) {
 		"platform_record.agent_identity": "its Entra agent identity, which links it to its record",
 		"platform_record.blueprint":      "the blueprint its identity was made from",
 		"platform_record.identity_state": "whether its identity can sign in",
-		"platform_record.person_roles":   "what the observation's person is to it: owner or sponsor; never the person, who is the observation's own field",
+		"platform_record.person_roles":   "what the observation's person is to it: owner, sponsor or holder of its key; never the person, who is the observation's own field",
 		"workload.workload":              "the workload",
 		"workload.cluster":               "which cluster",
 		"workload.namespace":             "where in the cluster",

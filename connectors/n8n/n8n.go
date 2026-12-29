@@ -163,12 +163,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	if err != nil {
 		return nil, connector.Problemf(connector.CodeNotConnected, "the url setting is not usable: %v", err)
 	}
-	instance := strings.ToLower(base.Host)
-	// Two instances on one host under different path prefixes are different
-	// instances.
-	if prefix := strings.Trim(base.Path, "/"); prefix != "" {
-		instance += "/" + strings.ToLower(prefix)
-	}
+	instance := platform.Instance(base)
 
 	out := &connector.Output{}
 	gaps := map[string]bool{}
