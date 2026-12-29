@@ -59,12 +59,24 @@ type host interface {
 	forget()
 }
 
+// orgReader is a host that can say more about an organization than what its
+// repos hold.
+type orgReader interface {
+	// readOrg reads it and adds it to out. What it may not read is a named gap:
+	// nothing it does fails the pass.
+	readOrg(ctx context.Context, org string, in connector.Input, out *connector.Output)
+	// orgGaps names what readOrg reads, for an organization the pass did not
+	// get to.
+	orgGaps() []string
+}
+
 // provider is what one code host adds to the shared connector.
 type provider struct {
 	id, name string
 	spec     connector.Spec
 	probes   []connector.Probe
 	gaps     []string
+	sideGaps []string         // gaps that leave every agent the pass lists as it is
 	tested   connector.Tested // its live check; the zero value is untested
 	open     func(in connector.Input, s *session) (host, error)
 	detect   func(ctx context.Context, env connector.Env) (connector.Availability, error)

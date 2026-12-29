@@ -84,6 +84,10 @@ const (
 	// workflow file, or a part of one, was not read. It leaves every agent the
 	// pass lists as it is, so it does not make the pass partial.
 	GapWorkflowFilesNotRead = "workflow_files_not_read"
+	// GapInstalledApps says the AI apps installed on an organization were not
+	// read, or not all of them. Only GitHub has them. No agent in code depends on
+	// them, so it does not make the pass partial either.
+	GapInstalledApps = "installed-apps-not-checked"
 )
 
 // maxListPages is how many listing pages one organization may take. It is a

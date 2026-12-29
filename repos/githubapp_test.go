@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -221,34 +222,43 @@ func TestAppAuth_NotInstalled(t *testing.T) {
 	}
 }
 
+// A token is asked for read access only, and for more than the two permissions
+// the code scan needs only when the installation already holds it: GitHub
+// refuses the whole token otherwise, so an App set up before would stop working.
 func TestAppAuth_AsksForReadOnly(t *testing.T) {
 	key, pemText := sesRSAKey(t)
-	clock := newFakeClock(sesStart())
-	f := newFakeGitHub(t, clock)
-	f.AppID, f.AppKey = "123", key
-	f.Orgs["acme"] = []fakeRepo{{Name: "a"}}
-	h := githubTestOpen(t, f, clock,
-		map[string]string{"orgs": "acme", "app_id": "123"}, map[string]string{"private_key": pemText})
-	if _, err := h.gitAuth(context.Background(), orgRepo{Org: "acme"}); err != nil {
-		t.Fatal(err)
-	}
-	var body string
-	for _, s := range f.Seen() {
-		if s.Call == "POST /app/installations/{id}/access_tokens" {
-			body = s.Body
-			if s.Header.Get("Content-Type") != "application/json" {
-				t.Errorf("content type = %q", s.Header.Get("Content-Type"))
+	for name, tc := range map[string]struct{ holds, want map[string]string }{
+		"an App set up for the code scan": {nil,
+			map[string]string{"contents": "read", "metadata": "read"}},
+		"an App that can do more": {map[string]string{permApps: "write", "members": "write", "actions": "read"},
+			map[string]string{"contents": "read", "metadata": "read", permApps: "read"}},
+	} {
+		clock := newFakeClock(sesStart())
+		f := newFakeGitHub(t, clock)
+		f.AppID, f.AppKey, f.Holds = "123", key, tc.holds
+		f.Orgs["acme"] = []fakeRepo{{Name: "a"}}
+		h := githubTestOpen(t, f, clock,
+			map[string]string{"orgs": "acme", "app_id": "123"}, map[string]string{"private_key": pemText})
+		if _, err := h.gitAuth(context.Background(), orgRepo{Org: "acme"}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var body string
+		for _, s := range f.Seen() {
+			if s.Call == "POST /app/installations/{id}/access_tokens" {
+				body = s.Body
+				if s.Header.Get("Content-Type") != "application/json" {
+					t.Errorf("%s: content type = %q", name, s.Header.Get("Content-Type"))
+				}
 			}
 		}
-	}
-	var got struct {
-		Permissions map[string]string `json:"permissions"`
-	}
-	if err := json.Unmarshal([]byte(body), &got); err != nil {
-		t.Fatalf("body = %q: %v", body, err)
-	}
-	want := map[string]string{"contents": "read", "metadata": "read"}
-	if len(got.Permissions) != 2 || got.Permissions["contents"] != "read" || got.Permissions["metadata"] != "read" {
-		t.Fatalf("permissions = %v, want %v", got.Permissions, want)
+		var got struct {
+			Permissions map[string]string `json:"permissions"`
+		}
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatalf("%s: body = %q: %v", name, body, err)
+		}
+		if !maps.Equal(got.Permissions, tc.want) {
+			t.Errorf("%s: asked for %v, want %v", name, got.Permissions, tc.want)
+		}
 	}
 }

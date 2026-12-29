@@ -298,13 +298,15 @@ func syncOK(rec *syncRecorder) ScanFunc { return rec.scan() }
 func TestSync_EmptyOrgReadsAsUsed(t *testing.T) {
 	r := syncNewRig(t, GitHubID)
 	r.k.github.Orgs["acme"] = []fakeRepo{}
+	r.k.github.Installed = map[string][]string{"acme": {}}
 	rec := &syncRecorder{}
 	c := r.connector(rec.scan())
 	out, err := c.Sync(context.Background(), r.input(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Read != 1 || len(out.Gaps) != 0 || len(out.Observations) != 0 {
+	// The list of repos and the list of installed apps, both empty.
+	if out.Read != 2 || len(out.Gaps) != 0 || len(out.Observations) != 0 {
 		t.Fatalf("output = %+v", out)
 	}
 	if problems := connectortest.CheckOutput(c.Info(), out); len(problems) > 0 {
@@ -738,6 +740,7 @@ func TestSync_SetupPartsGapIsAStandingLimit(t *testing.T) {
 	}{
 		{"no scan gap", nil, connector.StatusUsed},
 		{"the limit alone", []string{GapSetupPartsNotRead}, connector.StatusUsed},
+		{"a workflow file not read", []string{GapWorkflowFilesNotRead}, connector.StatusUsed},
 		{"a failed read alone", []string{"analyzer_not_installed"}, connector.StatusPartial},
 		{"a failed read beside it", []string{GapSetupPartsNotRead, "analyzer_not_installed"}, connector.StatusPartial},
 	} {

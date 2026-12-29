@@ -59,6 +59,7 @@ func githubProvider() provider {
 			AddressSettings: []string{"url"},
 			Permissions: []string{
 				"Read access to Contents and Metadata on the organization's repositories, through a fine-grained token or a GitHub App. A classic token needs repo, which can also write.",
+				"Optional, to list the AI apps installed on the organization: read access to the organization's Administration, for an organization owner or a GitHub App. A classic token needs admin:read.",
 			},
 		},
 		probes: []connector.Probe{
@@ -66,10 +67,11 @@ func githubProvider() provider {
 			{Kind: connector.ProbeEnv, Name: "GH_TOKEN"},
 			{Kind: connector.ProbeEnv, Name: "GITHUB_TOKEN"},
 		},
-		gaps:   []string{GapDefaultBranchOnly, GapReposPrefiltered, GapCommittersNotRead, GapArchivedRepos},
-		tested: connector.Tested{Date: "2026-12-17", Tenant: connector.TenantFree},
-		open:   githubOpen,
-		detect: githubDetect,
+		gaps:     []string{GapDefaultBranchOnly, GapReposPrefiltered, GapCommittersNotRead, GapArchivedRepos},
+		sideGaps: []string{GapInstalledApps},
+		tested:   connector.Tested{Date: "2026-12-17", Tenant: connector.TenantFree},
+		open:     githubOpen,
+		detect:   githubDetect,
 	}
 }
 

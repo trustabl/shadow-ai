@@ -254,7 +254,9 @@ function adModel(x) {
   m.hosts = m.touches.filter((t) => t.kind === 'host').map((t) => t.value);
   m.creds = m.touches.filter((t) => t.kind === 'credential').map((t) => t.value);
   m.workflow = (obs.find((o) => (o.evidence || {}).platform === 'github-actions') || {}).evidence || null;
-  const github = !!m.workflow || obs.some((o) => o.kind === 'grant' && o.connector === 'github');
+  // The installation of an app on a GitHub organization.
+  m.install = (obs.find((o) => (o.evidence || {}).platform === 'github') || {}).evidence || null;
+  const github = !!m.workflow || !!m.install;
   m.scopes = m.touches.filter((t) => t.kind === 'oauth_scope').map((t) => adScope(t.value, github));
   // The grant rows: every permission of every grant observation.
   m.grantRows = [];
@@ -319,6 +321,11 @@ function adDescription(m) {
     else if (!lead) kids.push(' by ' + names);
     kids.push('.');
     return h('p', { class: 'ad-desc' }, kids);
+  }
+  if (m.install) {
+    const on = m.install.connectors || [];
+    return h('p', { class: 'ad-desc' }, 'A GitHub app installed on the organization ', h('span', { class: 'mono' }, m.install.environment),
+      on[0] === 'repos:all' ? ', for all of its repos.' : on[0] === 'repos:selected' ? ', for some of its repos.' : '.', m.install.status === 'suspended' ? ' It is suspended, so it can do nothing for now.' : '');
   }
   if (a.agent_type === 'personal_agent') {
     bits.push('Known from its grants in ' + names + '.');
@@ -546,6 +553,7 @@ function adFactorText(m, f) {
           const words = [].concat.apply([], fl.map((x) => x.words)).filter((w, k, arr) => arr.indexOf(w) === k);
           return /s$/.test(named[0]) ? 'Its ' + list(named) + ' ' + list(words) : 'In its ' + list(named) + ': ' + list(words.map((w) => w.replace(/^turn (.*) off$/, '$1 off').replace(/^allow /, 'allows ')));
         }
+        if (m.install) return 'Its installation gives it ' + list(m.scopes.filter((s) => s.access !== 'read').map((s) => s.name));
         return 'It holds a privileged permission or tool';
       }
       if (m.scopes.length && m.scopes.every((s) => s.access === 'read')) return 'None found: every permission only reads';
@@ -564,6 +572,7 @@ function adFactorText(m, f) {
         if (m.mcps.length) doors.push(plural(m.mcps.length, 'MCP server', 'MCP servers') + ': ' + list(m.mcps));
         if (m.clouds.length) doors.push(plural(m.clouds.length, 'cloud resource', 'cloud resources') + ': ' + list(m.clouds));
         if (doors.length) return doors.join('. ');
+        if (m.install) return 'What ' + m.install.environment + ' keeps on GitHub';
         const nouns = [];
         m.scopes.forEach((s) => { if (s.topic && nouns.indexOf(s.topic[3]) < 0) nouns.push(s.topic[3]); });
         const every = m.appPerms.filter((s) => s.topic).map((s) => s.topic[2]);
@@ -694,7 +703,7 @@ function adReachCard(m) {
   if (m.grantRows.length) {
     rows = m.grantRows.map((g) => {
       const acc = adScopeAccess(g.sc);
-      const how = g.sc.app ? 'app permission' : g.admin ? 'consented for everyone' : g.person ? 'granted by ' + g.person : 'granted by a person';
+      const how = m.install ? 'installed on ' + m.install.environment : g.sc.app ? 'app permission' : g.admin ? 'consented for everyone' : g.person ? 'granted by ' + g.person : 'granted by a person';
       return [
         h('div', null, h('div', { class: 'mono' }, g.sc.name), h('div', { class: 'hint' }, sourceName(g.connector) + ', ' + how)),
         adScopeWhat(g.sc),
@@ -726,6 +735,14 @@ const AD_PLATFORM_KEYS = [
 
 function adPlatformCard(m) {
   if (m.workflow) return null; // adWorkflowCard says it
+  if (m.install) {
+    const on = m.install.connectors || [];
+    return adSection('How it is installed', 'Names only', adTable([{ label: 'Setting' }, { label: 'Value' }], [
+      ['Organization', h('span', { class: 'mono' }, m.install.environment)],
+      ['Repositories', on[0] === 'repos:all' ? 'All of them' : on[0] === 'repos:selected' ? 'Only the ones an owner chose' : 'Not given'],
+      ['Status', m.install.status === 'suspended' ? 'Suspended' : 'Active'],
+    ]));
+  }
   const rows = [];
   AD_PLATFORM_KEYS.forEach((k) => {
     const set = [];

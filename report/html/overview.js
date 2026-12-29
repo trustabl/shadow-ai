@@ -122,6 +122,7 @@ const OV_GAPS = {
   'repos-not-scanned': 'Some repos were not scanned, because a clone or scan failed, a repo had no usable name, or time ran out.',
   'repos-over-limit': 'More repos qualified for a scan than max_repos allows, so the rest were not scanned.',
   'repos-too-large': 'Repos over 1 GiB were not cloned.',
+  'installed-apps-not-checked': 'The AI apps installed on the GitHub organization were not checked, or not all of them. The credential needs read access to the organization’s Administration.',
   // This machine
   'skipped_outside': 'Some files outside the folders it reads were skipped.',
   'skipped_unparsed': 'Some files could not be understood and were skipped.',
