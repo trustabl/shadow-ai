@@ -85,6 +85,10 @@ type Info struct {
 	Probes []Probe
 	// Gaps is what the connector knows it cannot see, before it reads anything.
 	Gaps []string
+	// SideGaps are the gaps a pass may name without being partial: each is about
+	// something the pass reads beside its agents, so the agents it lists were
+	// still read in full. A pass that names one lists it like any other.
+	SideGaps []string
 	// Needs says what it takes from phase 1. When it is not empty the
 	// connector runs in phase 2.
 	Needs   []string
@@ -280,6 +284,11 @@ type Output struct {
 	// did not look for, in a connector that fills owners for others. The run
 	// says their owner was not checked, not that they have none.
 	OwnerNotRead []string
+	// LeakedKeys says, by repo (host/path), how bad the worst key of an AI
+	// provider is that the source knows was leaked there and is not dealt with,
+	// or "" when it looks for leaks there and knows of none. A repo that is not
+	// here was not checked. The run gives the risk to the agents in the repo.
+	LeakedKeys map[string]string
 }
 
 // Gap is something a pass could not read. Name is what the report lists and

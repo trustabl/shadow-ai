@@ -280,6 +280,50 @@ func TestFrameworkByImport(t *testing.T) {
 	}
 }
 
+func TestMatchAction(t *testing.T) {
+	m := minimal()
+	m["workflow_actions"] = []any{
+		act("root", map[string]any{"actions": a("Acme/Agent")}),
+		act("sub", map[string]any{"actions": a("acme/agent/review", "acme/tools/bots/fix"), "job": "agent"}),
+	}
+	b, err := Parse(marshal(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for uses, want := range map[string][3]string{
+		"acme/agent@v1":          {"root", "Acme/Agent", "v1"},
+		"ACME/agent@main":        {"root", "Acme/Agent", "main"},
+		"acme/agent":             {"root", "Acme/Agent", ""},
+		" acme/agent@v1 ":        {"root", "Acme/Agent", "v1"},
+		"acme/agent/@v1":         {"root", "Acme/Agent", "v1"},
+		"acme\\agent@v1":         {"root", "Acme/Agent", "v1"},
+		"acme/agent@feature/a":   {"root", "Acme/Agent", "feature/a"},
+		"acme/agent/review@v1":   {"sub", "acme/agent/review", "v1"},
+		"acme/agent/review/@v1":  {"sub", "acme/agent/review", "v1"},
+		"acme/tools/bots/fix@v1": {"sub", "acme/tools/bots/fix", "v1"},
+		"acme/agent/other@v1":    {},
+		"acme/tools@v1":          {},
+		"acme/tools/bots@v1":     {},
+		"acme@v1":                {},
+		"./acme/agent@v1":        {},
+		"docker://acme/agent@v1": {},
+		"https://acme/agent@v1":  {},
+		"@v1":                    {},
+		"":                       {},
+	} {
+		var got [3]string
+		if m, ok := b.MatchAction(uses); ok {
+			got = [3]string{m.Agent.ID, m.Action, m.Ref}
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", uses, got, want)
+		}
+	}
+	if m, _ := b.MatchAction("acme/tools/bots/fix@v1"); m.Agent.Job != "agent" {
+		t.Errorf("job %q, want agent", m.Agent.Job)
+	}
+}
+
 func TestAIHostFor(t *testing.T) {
 	b := matchBundle(t)
 	for _, tc := range []struct {

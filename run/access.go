@@ -97,6 +97,18 @@ func tokenTouches(kind string, values []string) []schema.Touch {
 	return out
 }
 
+// scopeTouches is one touch per distinct permission. Each is checked alone, so
+// the touches are never cut to the number of scopes one grant may hold.
+func scopeTouches(scopes []string) []schema.Touch {
+	var out []schema.Touch
+	for _, s := range sortedSet(scopes) {
+		if kept, _ := schema.ValidScopes([]string{s}); len(kept) == 1 {
+			out = append(out, schema.Touch{Kind: "oauth_scope", Value: kept[0]})
+		}
+	}
+	return out
+}
+
 // machineView is what this machine's MCP configs say about the coding agents
 // of the given clients. It is judged only when the bundle names an MCP config
 // location of one of the clients on this OS.
@@ -155,11 +167,13 @@ func settingsPriv(setups []endpoint.Setup, clients []string) risk.Check {
 	return risk.NotChecked
 }
 
-// codeView is what the Analyzer says about agents in code. An agent whose
-// tools it could not see is not judged.
+// codeView is what the Analyzer or a workflow file says about agents in code. An
+// agent whose tools could not be seen is not judged, and an agent a workflow
+// starts is one: the write permissions of its job are touches and privileged
+// access, but a file that gives none does not say the agent has none.
 func codeView(agents []code.Agent) view {
 	v := view{judged: true, priv: risk.NoneFound}
-	var tools, servers []string
+	var tools, servers, writes []string
 	found := false
 	for _, a := range agents {
 		tools = append(tools, a.Tools...)
@@ -167,6 +181,9 @@ func codeView(agents []code.Agent) view {
 		servers = append(servers, a.MCPServers...)
 		if len(a.MCPServers) > 0 {
 			found = true
+		}
+		if a.Workflow != nil {
+			writes = append(writes, a.Workflow.Writes...)
 		}
 		if a.Opaque {
 			v.judged = false
@@ -178,7 +195,7 @@ func codeView(agents []code.Agent) view {
 			v.priv = risk.NotChecked
 		}
 	}
-	v.touches = append(tokenTouches("tool", tools), tokenTouches("mcp_server", servers)...)
+	v.touches = slices.Concat(tokenTouches("tool", tools), tokenTouches("mcp_server", servers), scopeTouches(writes))
 	switch {
 	case found:
 		v.reach = risk.Found
@@ -214,13 +231,7 @@ func grantView(members []int, observations []schema.Observation, judged bool) (v
 	v := view{judged: judged, reach: risk.NoneFound}
 	if grant {
 		v.reach = risk.Found
-		// Each scope is checked alone, so the touches are never cut to the
-		// number of scopes one grant may hold.
-		for _, s := range sortedSet(scopes) {
-			if kept, _ := schema.ValidScopes([]string{s}); len(kept) == 1 {
-				v.touches = append(v.touches, schema.Touch{Kind: "oauth_scope", Value: kept[0]})
-			}
-		}
+		v.touches = scopeTouches(scopes)
 	}
 	// Any write or admin scope is found, read in full or not. None found needs
 	// a source that read the agent in full, a scope list on every grant, and

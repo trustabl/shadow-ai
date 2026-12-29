@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 
@@ -119,6 +120,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			return nil, err
 		}
 	}
+	leakedKeys := map[string]string{}
 	isRepo := map[string]bool{}
 	for _, c := range repos.All(nil) {
 		isRepo[c.Info().ID] = true
@@ -140,6 +142,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		if res.Output == nil {
 			continue
 		}
+		maps.Copy(leakedKeys, res.Output.LeakedKeys)
 		looked := used && hasRole(info.Roles, connector.RoleIdentity)
 		for _, obs := range res.Output.Observations {
 			// A connector leaves the collector blank: the run names it.
@@ -309,7 +312,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		At: at, RunID: o.RunID, Collector: o.Collector, ToolVersion: o.ToolVersion,
 		Bundle: o.Bundle, State: st, Catalog: o.Catalog,
 		Observations: observations, From: from, Sources: sources,
-		NotCovered: notCovered, Setups: setups, Machine: machine, InCode: agentsInCode,
+		NotCovered: notCovered, Setups: setups, Machine: machine, InCode: agentsInCode, LeakedKeys: leakedKeys,
 		ForGate: o.ForGate, Interactive: o.Interactive,
 	}, o.Lap)
 	if err != nil {

@@ -52,6 +52,11 @@ func TestReposAdapter_ConnectorsListEveryStandingLimit(t *testing.T) {
 				t.Errorf("%s does not list the standing limit %q: gaps %v", info.ID, name, info.Gaps)
 			}
 		}
+		for _, name := range code.SideGaps() {
+			if !slices.Contains(info.SideGaps, name) {
+				t.Errorf("%s does not list the side gap %q: side gaps %v", info.ID, name, info.SideGaps)
+			}
+		}
 	}
 }
 

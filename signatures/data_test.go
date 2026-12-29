@@ -64,6 +64,14 @@ type fixtures struct {
 		Ecosystem string `json:"ecosystem"`
 		Name      string `json:"name"`
 	} `json:"negative_packages"`
+	// WorkflowSteps are uses values of workflow steps, as people write them.
+	WorkflowSteps []struct {
+		Uses string `json:"uses"`
+		Want string `json:"want"`
+	} `json:"workflow_steps"`
+	// NegativeWorkflowSteps are uses values no workflow action may claim, such as
+	// a helper action in the same repo as a listed one.
+	NegativeWorkflowSteps []string `json:"negative_workflow_steps"`
 }
 
 func loadData(t *testing.T) (*Bundle, fixtures) {
@@ -109,6 +117,12 @@ func TestData_EveryEntryNamesASource(t *testing.T) {
 	}
 	for _, fw := range b.Frameworks {
 		check("framework "+fw.ID, fw.Sources)
+	}
+	for _, a := range b.WorkflowActions {
+		check("workflow action "+a.ID, a.Sources)
+	}
+	for _, s := range b.SecretTypes {
+		check("secret type "+s.Type, s.Sources)
 	}
 	for i, c := range b.MCPConfigs {
 		check("mcp config "+strconv.Itoa(i)+" ("+c.Path+")", c.Sources)
@@ -198,6 +212,21 @@ func TestData_EveryEntryMatchesAFixtureRow(t *testing.T) {
 	for _, fw := range b.Frameworks {
 		if !frameworks[fw.ID] {
 			t.Errorf("framework %s matches no fixture", fw.ID)
+		}
+	}
+
+	// Every listed action needs a step of its own, not only every entry.
+	steps := map[string]bool{}
+	for _, fx := range f.WorkflowSteps {
+		if m, ok := b.MatchAction(fx.Uses); ok && m.Agent.ID == fx.Want {
+			steps[actionName(fx.Uses)] = true
+		}
+	}
+	for _, a := range b.WorkflowActions {
+		for _, name := range a.Actions {
+			if !steps[actionName(name)] {
+				t.Errorf("workflow action %s: %s matches no fixture step", a.ID, name)
+			}
 		}
 	}
 
@@ -329,6 +358,16 @@ func TestData_NoFixtureRowMatchesTwoEntries(t *testing.T) {
 			t.Errorf("package %s %s matched framework %s", fx.Ecosystem, fx.Name, fw.ID)
 		}
 	}
+	for _, fx := range f.WorkflowSteps {
+		if m, ok := b.MatchAction(fx.Uses); !ok || m.Agent.ID != fx.Want {
+			t.Errorf("step %q: got %q, want %s", fx.Uses, m.Action, fx.Want)
+		}
+	}
+	for _, uses := range f.NegativeWorkflowSteps {
+		if m, ok := b.MatchAction(uses); ok {
+			t.Errorf("step %q matched workflow action %s", uses, m.Agent.ID)
+		}
+	}
 	for _, fx := range f.AIHosts {
 		var hits []string
 		for _, h := range b.AIHosts {
@@ -411,6 +450,24 @@ func TestData_ClaudeCodeManagedSources(t *testing.T) {
 	}
 }
 
+// TestData_GitHubApps holds that every app id of GitHub's is a number, since the
+// name in an app's address can pass to another app.
+func TestData_GitHubApps(t *testing.T) {
+	b, _ := loadData(t)
+	apps := 0
+	for _, a := range b.PersonalAgents {
+		for _, id := range a.ClientIDs["github"] {
+			apps++
+			if n, err := strconv.ParseInt(id, 10, 64); err != nil || n <= 0 || strconv.FormatInt(n, 10) != id {
+				t.Errorf("personal agent %s: %q is not an app id", a.ID, id)
+			}
+		}
+	}
+	if apps == 0 {
+		t.Error("no GitHub app is listed")
+	}
+}
+
 // TestData_NoDetectionListInGoCode holds the rule that no detection list
 // lives in Go code: no string literal in the module's code equals a name,
 // host, path or program the bundle holds.
@@ -448,6 +505,17 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 				add(s)
 			}
 		}
+	}
+	for _, a := range b.WorkflowActions {
+		for _, s := range a.Actions {
+			add(s)
+		}
+	}
+	// A key type is compared as written: in capitals the same words are the name
+	// of an environment variable, which is not GitHub's name for the key.
+	secretTypes := map[string]bool{}
+	for _, s := range b.SecretTypes {
+		secretTypes[s.Type] = true
 	}
 
 	// allowed names a bundle term one package must hold as a literal, and
@@ -491,7 +559,7 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 				return true
 			}
 			s, err := strconv.Unquote(lit.Value)
-			if err != nil || !terms[strings.ToLower(s)] {
+			if err != nil || !terms[strings.ToLower(s)] && !secretTypes[s] {
 				return true
 			}
 			if dir, ok := allowed[s]; ok && strings.HasPrefix(filepath.ToSlash(path), "../"+dir+"/") {

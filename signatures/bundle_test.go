@@ -33,6 +33,14 @@ func product(id string, extra map[string]any) map[string]any {
 	return p
 }
 
+func act(id string, extra map[string]any) map[string]any {
+	a := map[string]any{"id": id, "name": id, "actions": []any{"acme/agent"}, "sources": src()}
+	for k, v := range extra {
+		a[k] = v
+	}
+	return a
+}
+
 func src() []any { return []any{"https://example.com/x"} }
 
 func marshal(t *testing.T, m map[string]any) []byte {
@@ -145,6 +153,25 @@ func TestParse_Refuses(t *testing.T) {
 		{"personal lead shared", set("personal_agents", []any{pa("claude"), map[string]any{"id": "two", "name": "Two", "lead_signatures": []any{"claude"}, "sources": src()}}), "personal_agents[1].lead_signatures[0]"},
 		{"framework empty", set("frameworks", []any{map[string]any{"id": "fw", "name": "Fw", "kind": "mcp_sdk", "sources": src()}}), "frameworks[0]"},
 		{"maven no colon", set("frameworks", []any{map[string]any{"id": "fw", "name": "Fw", "kind": "mcp_sdk", "packages": map[string]any{"maven": []any{"a.b"}}, "sources": src()}}), "frameworks[0].packages.maven[0]"},
+		{"action with no repo", set("workflow_actions", []any{act("a", map[string]any{"actions": []any{"acme"}})}), "workflow_actions[0].actions[0]"},
+		{"action with a ref", set("workflow_actions", []any{act("a", map[string]any{"actions": []any{"acme/agent@v1"}})}), "workflow_actions[0].actions[0]"},
+		{"action of the repo itself", set("workflow_actions", []any{act("a", map[string]any{"actions": []any{"./agent"}})}), "workflow_actions[0].actions[0]"},
+		{"action shared", set("workflow_actions", []any{act("a", nil), act("b", map[string]any{"actions": []any{"Acme/Agent"}})}), "workflow_actions[1].actions[0]"},
+		{"action id repeated", set("workflow_actions", []any{act("a", nil), act("a", map[string]any{"actions": []any{"acme/other"}})}), "workflow_actions[1].id"},
+		{"action id of a framework", func(m map[string]any) {
+			m["frameworks"] = []any{map[string]any{"id": "a", "name": "A", "kind": "mcp_sdk", "packages": map[string]any{"npm": []any{"a"}}, "sources": src()}}
+			m["workflow_actions"] = []any{act("a", nil)}
+		}, "workflow_actions[0].id"},
+		{"no action", set("workflow_actions", []any{act("a", map[string]any{"actions": []any{}})}), "workflow_actions[0].actions"},
+		{"action job", set("workflow_actions", []any{act("a", map[string]any{"job": "a b"})}), "workflow_actions[0].job"},
+		{"action enforcement", set("workflow_actions", []any{act("a", map[string]any{"enforcement": []any{"luck"}})}), "workflow_actions[0].enforcement[0]"},
+		{"action sources", set("workflow_actions", []any{act("a", map[string]any{"sources": []any{}})}), "workflow_actions[0].sources"},
+		{"secret type shape", set("secret_types", []any{map[string]any{"type": "OpenAI key", "provider": "openai", "sources": src()}}), "secret_types[0].type"},
+		{"secret type twice", set("secret_types", []any{
+			map[string]any{"type": "acme_api_key", "provider": "acme", "sources": src()},
+			map[string]any{"type": "acme_api_key", "provider": "other", "sources": src()},
+		}), "secret_types[1].type"},
+		{"secret type provider", set("secret_types", []any{map[string]any{"type": "acme_api_key", "provider": "Acme!", "sources": src()}}), "secret_types[0].provider"},
 		{"programs shared", set("enforcement_programs", []any{
 			map[string]any{"id": "a", "name": "A", "programs": []any{"tool"}, "sources": src()},
 			map[string]any{"id": "b", "name": "B", "programs": []any{"tool"}, "sources": src()},

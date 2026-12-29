@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -189,14 +190,10 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		g.add(n)
 	}
 
-	if !f.Candidate() {
-		r.Analyzer = AnalyzerNotNeeded
-		r.Gaps = g.list()
-		return r, nil
-	}
-
 	var a *analysis
 	switch {
+	case !f.Candidate():
+		r.Analyzer = AnalyzerNotNeeded
 	case opt.NoAnalyze:
 		r.Analyzer = AnalyzerSkipped
 		g.add(GapAnalyzerSkipped)
@@ -229,12 +226,13 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		r.Analyzer = AnalyzerOK
 	}
 
+	if !f.Candidate() && len(f.WorkflowAgents) == 0 {
+		r.Gaps = g.list()
+		return r, nil
+	}
 	own := newOwnerLookup(ctx, opt, in, abs, f, git, useGit, gitOK, g)
 	if a != nil {
-		r.Agents = a.Agents
-		for i := range r.Agents {
-			r.Agents[i].Owner = own.claim(r.Agents[i].Path)
-		}
+		r.Agents = slices.Clone(a.Agents)
 		r.Setups = repoSetups(f, a, opt.Bundle)
 		if a.FilesSkipped > 0 {
 			g.add(GapAnalyzerFilesSkipped)
@@ -250,9 +248,20 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 				g.add(GapSetupPartsNotRead)
 			}
 		}
-	} else {
+	} else if f.Candidate() {
 		p, fw, lang := f.candidateFile()
 		r.Candidate = &Candidate{Path: p, Framework: fw, Language: lang, Owner: own.claim(p)}
+	}
+	// The agents of workflow files go last. There can be many, and the owner
+	// lookups of one repo are limited.
+	r.Agents = append(r.Agents, f.WorkflowAgents...)
+	for i := range r.Agents {
+		// The agents of one file come one after the other and have one owner.
+		if i > 0 && r.Agents[i].Path == r.Agents[i-1].Path {
+			r.Agents[i].Owner = r.Agents[i-1].Owner
+			continue
+		}
+		r.Agents[i].Owner = own.claim(r.Agents[i].Path)
 	}
 	r.Gaps = g.list()
 	return r, nil

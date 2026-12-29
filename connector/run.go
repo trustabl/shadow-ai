@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -301,19 +302,9 @@ func safeSync(ctx context.Context, c Connector, in Input, log *slog.Logger) (out
 
 // hasOwnGap reports whether the pass named a gap its Info does not list.
 func hasOwnGap(info Info, own []Gap) bool {
-	for _, g := range own {
-		known := false
-		for _, name := range info.Gaps {
-			if name == g.Name {
-				known = true
-				break
-			}
-		}
-		if !known {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(own, func(g Gap) bool {
+		return !slices.Contains(info.Gaps, g.Name) && !slices.Contains(info.SideGaps, g.Name)
+	})
 }
 
 // cleanGaps makes the pass's own gaps fit the report: a name that is not a

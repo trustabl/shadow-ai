@@ -24,6 +24,8 @@ type syncPass struct {
 	out     *connector.Output
 	// cloned counts the candidates that were cloned, to hold them to max.
 	cloned int
+	// orgsRead counts the organizations whose own records were read or refused.
+	orgsRead int
 	// listErr is the first listing error.
 	listErr error
 	// stop is set when the pass must end: the deadline, a refused credential,
@@ -81,6 +83,11 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		}
 		p.org(ctx, org)
 	}
+	if h, ok := h.(orgReader); ok && p.orgsRead < len(orgs) {
+		for _, g := range h.orgGaps() {
+			p.out.AddGap(g, connector.CodePartial)
+		}
+	}
 	if p.out.Read == 0 && p.listErr != nil {
 		return nil, p.listErr
 	}
@@ -122,6 +129,11 @@ func (p *syncPass) org(ctx context.Context, org string) {
 	}
 	if p.stop && err != nil {
 		return
+	}
+	// Before the repos, which can take the rest of the pass.
+	if h, ok := p.h.(orgReader); ok {
+		h.readOrg(ctx, org, l, p.in, p.out)
+		p.orgsRead++
 	}
 	for _, r := range l.Repos {
 		if ctx.Err() != nil {
