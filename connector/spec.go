@@ -27,9 +27,27 @@ type Spec struct {
 	// chain. It is shown to people. Empty means a credential is needed. With
 	// it, a credential is empty or whole: a form marks the fields a whole one
 	// needs as Required.
-	Ambient      string
+	Ambient string
+	// Refuses is what the connector does not use though a person may give it.
+	Refuses      Refusal
 	Requirements []string
 	Permissions  []string
+}
+
+// Refusal names what a connector does not use though a person may give it,
+// such as an access key when it reads with a role only. A source that was
+// given any of it is not read: the identity the connector finds by itself
+// (Spec.Ambient) never stands in for the one a person gave.
+type Refusal struct {
+	// Fields are settings and credential fields the Spec does not take. Such
+	// a field is given when the source's own variable for it is set.
+	Fields []string
+	// Signs are the provider's own variables and files. A variable is given
+	// when it is set, a file when it is there. No file is opened.
+	Signs []Probe
+	// Why says how the connector reads instead, for a person, as a sentence
+	// with no capital and no full stop.
+	Why string
 }
 
 // CredentialForm is one way to give a connector its credential.

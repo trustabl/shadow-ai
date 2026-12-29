@@ -68,14 +68,21 @@ var (
 )
 
 // Connector is the AgentCore connector.
-type Connector struct{}
+type Connector struct {
+	// rolesOnly reads AWS with an IAM role only (awsread.RolesOnly).
+	rolesOnly bool
+}
 
 // New returns the connector. Settings and the credential arrive with each pass.
 func New() *Connector { return &Connector{} }
 
+// NewRolesOnly returns the connector as the Docker image has it: it reads with
+// the IAM role of its task, pod or instance, and takes no key and no profile.
+func NewRolesOnly() *Connector { return &Connector{rolesOnly: true} }
+
 // Info describes the connector.
-func (*Connector) Info() connector.Info {
-	return connector.Info{
+func (c *Connector) Info() connector.Info {
+	info := connector.Info{
 		ID:       ID,
 		Name:     "Amazon Bedrock AgentCore",
 		Roles:    []connector.Role{connector.RoleFound, connector.RoleAccess},
@@ -89,16 +96,23 @@ func (*Connector) Info() connector.Info {
 				"An AWS account that runs Amazon Bedrock AgentCore",
 			},
 			Permissions: []string{
-				"Read-only access to AgentCore: bedrock-agentcore:ListAgentRuntimes, GetAgentRuntime, ListGateways, GetGateway, ListGatewayTargets and GetGatewayTarget, as a role to assume, an access key, or the default AWS credential chain",
+				"Read-only access to AgentCore: bedrock-agentcore:ListAgentRuntimes, GetAgentRuntime, ListGateways, GetGateway, ListGatewayTargets and GetGatewayTarget",
 			},
 		},
 		Probes: awsread.Probes(),
 		Gaps:   []string{GapRuntimeTools, GapUnlistedRegions},
 	}
+	if c.rolesOnly {
+		return awsread.RolesOnly(info)
+	}
+	return info
 }
 
 // Detect reads local signals only: the AWS variables, files and profile.
-func (*Connector) Detect(_ context.Context, env connector.Env) (connector.Availability, error) {
+func (c *Connector) Detect(_ context.Context, env connector.Env) (connector.Availability, error) {
+	if c.rolesOnly {
+		return awsread.DetectRole(env), nil
+	}
 	return awsread.Detect(env), nil
 }
 
@@ -185,12 +199,16 @@ func (p *pass) add(o schema.Observation, dropped int) {
 // Sync reads every region once, whatever order they are named in. A region
 // that cannot be read is a gap; when nothing could be read in any region the
 // pass fails with the first error.
-func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
+func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
 	regions, err := regionsOf(in)
 	if err != nil {
 		return nil, err
 	}
-	auth, err := awsread.AuthFrom(in)
+	authFrom := awsread.AuthFrom
+	if c.rolesOnly {
+		authFrom = awsread.RoleAuthFrom
+	}
+	auth, err := authFrom(in)
 	if err != nil {
 		return nil, err
 	}

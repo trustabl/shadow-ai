@@ -59,3 +59,18 @@ func Connectors() []connector.Connector {
 func Registry() (*connector.Registry, error) {
 	return connector.NewRegistry(Connectors()...)
 }
+
+// RolesOnlyRegistry is Registry for the Docker image. The sources that read
+// AWS do it there with an IAM role only, and take no key.
+func RolesOnlyRegistry() (*connector.Registry, error) {
+	list := Connectors()
+	for i, c := range list {
+		switch c.(type) {
+		case *agentcore.Connector:
+			list[i] = agentcore.NewRolesOnly()
+		case *ecs.Connector:
+			list[i] = ecs.NewRolesOnly()
+		}
+	}
+	return connector.NewRegistry(list...)
+}
