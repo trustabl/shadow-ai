@@ -122,6 +122,7 @@ const OV_GAPS = {
   'repos-not-scanned': 'Some repos were not scanned, because a clone or scan failed, a repo had no usable name, or time ran out.',
   'repos-over-limit': 'More repos qualified for a scan than max_repos allows, so the rest were not scanned.',
   'repos-too-large': 'Repos over 1 GiB were not cloned.',
+  'leaked-keys-not-checked': 'Not every repo was checked for leaked AI keys. It needs GitHub secret scanning on the repo, and a credential with read access to the organization’s secret scanning alerts.',
   'installed-apps-not-checked': 'The AI apps installed on the GitHub organization were not checked, or not all of them. The credential needs read access to the organization’s Administration.',
   // This machine
   'skipped_outside': 'Some files outside the folders it reads were skipped.',
@@ -670,8 +671,7 @@ function ovTouches(x) {
     else bits.push('A ' + sev + 'risk: ' + String(r.signal || 'unknown').replace(/_/g, ' ') + '.');
   });
   if (!head.length) {
-    if (notChecked(a, 'touches')) return h('td', { class: 'c3' }, NOT_CHECKED);
-    return h('td', null, h('div', { class: 'c3' }, a.agent_type === 'coding_agent' ? 'No MCP servers' : 'No tools found'),
+    return h('td', null, h('div', { class: 'c3' }, notChecked(a, 'touches') ? NOT_CHECKED : a.agent_type === 'coding_agent' ? 'No MCP servers' : 'No tools found'),
       bits.length ? h('div', { class: 'hint' }, bits.join(' ')) : null);
   }
   return h('td', null, h('div', null, head.join(', ')), bits.length ? h('div', { class: 'hint' }, bits.join(' ')) : null);

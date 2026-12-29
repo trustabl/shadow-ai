@@ -29,6 +29,9 @@ type orgRepo struct {
 	Clone string
 	// Bytes is the size the provider reports, or 0 when it does not say.
 	Bytes int64
+	// LooksForSecrets is true when the provider says it scans the repo for
+	// secrets.
+	LooksForSecrets bool
 	// ref is the host's own handle for API calls, in a form the provider
 	// picks, such as <project id>/<repo id>.
 	ref string
@@ -62,9 +65,9 @@ type host interface {
 // orgReader is a host that can say more about an organization than what its
 // repos hold.
 type orgReader interface {
-	// readOrg reads it and adds it to out. What it may not read is a named gap:
-	// nothing it does fails the pass.
-	readOrg(ctx context.Context, org string, in connector.Input, out *connector.Output)
+	// readOrg reads it and adds it to out. l is the organization's repos. What it
+	// may not read is a named gap: nothing it does fails the pass.
+	readOrg(ctx context.Context, org string, l listing, in connector.Input, out *connector.Output)
 	// orgGaps names what readOrg reads, for an organization the pass did not
 	// get to.
 	orgGaps() []string

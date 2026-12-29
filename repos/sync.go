@@ -132,7 +132,7 @@ func (p *syncPass) org(ctx context.Context, org string) {
 	}
 	// Before the repos, which can take the rest of the pass.
 	if h, ok := p.h.(orgReader); ok {
-		h.readOrg(ctx, org, p.in, p.out)
+		h.readOrg(ctx, org, l, p.in, p.out)
 		p.orgsRead++
 	}
 	for _, r := range l.Repos {

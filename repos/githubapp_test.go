@@ -230,8 +230,8 @@ func TestAppAuth_AsksForReadOnly(t *testing.T) {
 	for name, tc := range map[string]struct{ holds, want map[string]string }{
 		"an App set up for the code scan": {nil,
 			map[string]string{"contents": "read", "metadata": "read"}},
-		"an App that can do more": {map[string]string{permApps: "write", "members": "write", "actions": "read"},
-			map[string]string{"contents": "read", "metadata": "read", permApps: "read"}},
+		"an App that can do more": {map[string]string{permApps: "write", permAlerts: "read", "members": "write", "actions": "read"},
+			map[string]string{"contents": "read", "metadata": "read", permApps: "read", permAlerts: "read"}},
 	} {
 		clock := newFakeClock(sesStart())
 		f := newFakeGitHub(t, clock)

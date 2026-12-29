@@ -88,6 +88,10 @@ const (
 	// read, or not all of them. Only GitHub has them. No agent in code depends on
 	// them, so it does not make the pass partial either.
 	GapInstalledApps = "installed-apps-not-checked"
+	// GapLeakedKeys says leaked keys of AI providers were not checked, or not in
+	// every repo. Only GitHub is asked for them. The agents of a repo that was not
+	// checked say so themselves, so it does not make the pass partial.
+	GapLeakedKeys = "leaked-keys-not-checked"
 )
 
 // maxListPages is how many listing pages one organization may take. It is a

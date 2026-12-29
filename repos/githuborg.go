@@ -19,16 +19,19 @@ import (
 // Each read needs a permission the code scan does not, so a credential without
 // it is common. Then the read is a named gap, and the pass goes on.
 
-// permApps is what a GitHub App needs to list the apps installed on an
-// organization.
-const permApps = "organization_administration"
+// What a GitHub App needs for each read.
+const (
+	permApps   = "organization_administration"
+	permAlerts = "secret_scanning_alerts"
+)
 
 // orgGaps names what readOrg reads, for an organization it never got to.
-func (h *githubHost) orgGaps() []string { return []string{GapInstalledApps} }
+func (h *githubHost) orgGaps() []string { return []string{GapInstalledApps, GapLeakedKeys} }
 
-// readOrg reads what GitHub says about org itself. An app's id is known on
-// github.com only: an Enterprise Server gives its own apps their own ids.
-func (h *githubHost) readOrg(ctx context.Context, org string, in connector.Input, out *connector.Output) {
+// readOrg reads what GitHub says about org itself, on github.com only. An
+// Enterprise Server gives apps ids of its own, and one that is too old to know
+// hide_secret would answer with the secrets.
+func (h *githubHost) readOrg(ctx context.Context, org string, l listing, in connector.Input, out *connector.Output) {
 	if h.nameHost != githubDefaultHost {
 		for _, g := range h.orgGaps() {
 			out.AddGap(g, connector.CodeNotVisible)
@@ -37,6 +40,9 @@ func (h *githubHost) readOrg(ctx context.Context, org string, in connector.Input
 	}
 	if err := h.installedApps(ctx, org, in, out); err != nil {
 		out.AddGap(GapInstalledApps, orgCode(err))
+	}
+	if err := h.leakedKeys(ctx, org, l, in, out); err != nil {
+		out.AddGap(GapLeakedKeys, orgCode(err))
 	}
 }
 
@@ -161,4 +167,97 @@ func addApp(org, id string, m signatures.GrantMatch, rec githubInstall, now time
 	agent.Evidence, installed.Evidence = maps.Clone(grant), record
 	out.Observations = append(out.Observations, agent, given, installed)
 	out.OwnerNotRead = append(out.OwnerNotRead, fingerprint)
+}
+
+// githubAlert is one secret scanning alert. It has no field for the secret, and
+// leakedKeys asks GitHub to leave it out of the answer.
+type githubAlert struct {
+	State      string `json:"state"`
+	Type       string `json:"secret_type"`
+	Validity   string `json:"validity"`
+	Repository struct {
+		FullName string `json:"full_name"`
+	} `json:"repository"`
+}
+
+// leakRank orders how bad a leaked key is.
+var leakRank = map[string]int{"": 0, "low": 1, "high": 2, "critical": 3}
+
+// leakSeverity is how bad an open alert is, by whether GitHub says the key still
+// works. For many kinds of key it cannot tell.
+func leakSeverity(validity string) string {
+	switch validity {
+	case "active":
+		return "critical"
+	case "inactive":
+		return "low"
+	}
+	return "high"
+}
+
+// leakedKeys notes the worst open alert on a key of an AI provider in each repo
+// of org. A repo with none is clean only when the whole list was read and GitHub
+// says it scans that repo, so any other repo is a gap.
+func (h *githubHost) leakedKeys(ctx context.Context, org string, l listing, in connector.Input, out *connector.Output) error {
+	var types []string
+	for _, t := range in.Signatures.SecretTypes {
+		types = append(types, t.Type)
+	}
+	if len(types) == 0 {
+		return connector.Problemf(connector.CodeProviderError, "the detection data lists no kind of key")
+	}
+	if out.LeakedKeys == nil {
+		out.LeakedKeys = map[string]string{}
+	}
+	for page, after := 0, ""; ; page++ {
+		if page == maxListPages {
+			return errOrgCut()
+		}
+		// Every page is asked for in full, not by the link of the page before, so
+		// hide_secret is always there.
+		query := url.Values{
+			"state": {"open"}, "hide_secret": {"true"}, "secret_type": {strings.Join(types, ",")},
+			"per_page": {"100"}, "after": {after},
+		}
+		var alerts []githubAlert
+		header, err := h.orgPage(ctx, org, permAlerts,
+			h.api+"/orgs/"+url.PathEscape(org)+"/secret-scanning/alerts?"+query.Encode(), "/orgs/{org}/secret-scanning/alerts", &alerts)
+		if err != nil {
+			return err
+		}
+		if alerts == nil {
+			return errOrgCut()
+		}
+		out.Read += len(alerts)
+		for _, a := range alerts {
+			repo, ok := h.nameOf(a.Repository.FullName)
+			if !ok || a.State != "open" || !slices.Contains(types, a.Type) {
+				continue
+			}
+			if s := leakSeverity(a.Validity); leakRank[s] > leakRank[out.LeakedKeys[repo]] {
+				out.LeakedKeys[repo] = s
+			}
+		}
+		next := connector.NextLink(header)
+		if next == "" {
+			break
+		}
+		u, err := url.Parse(next)
+		if err != nil || u.Query().Get("after") == "" || u.Query().Get("after") == after {
+			return errOrgCut()
+		}
+		after = u.Query().Get("after")
+	}
+	out.Read++
+	for _, r := range l.Repos {
+		if out.LeakedKeys[r.Name] != "" {
+			continue
+		}
+		if r.LooksForSecrets {
+			out.LeakedKeys[r.Name] = ""
+		} else {
+			out.AddGap(GapLeakedKeys, connector.CodeNotVisible)
+		}
+	}
+	return nil
 }

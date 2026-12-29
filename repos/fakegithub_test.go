@@ -51,6 +51,11 @@ type fakeGitHub struct {
 	// writes the record. An organization that is not here answers 403, as it does
 	// for a credential without the permission.
 	Installed map[string][]string
+	// Alerts maps an organization to its secret scanning alerts, whatever their
+	// state and kind, so a test sees what the source itself leaves out. Without
+	// hide_secret each one comes with fakeLeakedSecret, as on GitHub. An
+	// organization that is not here answers 404.
+	Alerts map[string][]fakeAlert
 	// Refuse maps a call to the status it answers instead.
 	Refuse map[string]int
 	// Holds are the permissions of the app's own installations, besides the two
@@ -65,6 +70,12 @@ type fakeGitHub struct {
 	mints          int
 	prefixStripped bool
 }
+
+// fakeAlert is one secret scanning alert.
+type fakeAlert struct{ Repo, State, Type, Validity string }
+
+// fakeLeakedSecret is the secret of every alert.
+var fakeLeakedSecret = "leaked" + "-key-" + strings.Repeat("9z", 10)
 
 func newFakeGitHub(t *testing.T, clock *fakeClock) *fakeGitHub {
 	t.Helper()
@@ -171,6 +182,9 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "orgs" && parts[2] == "installations":
 		f.record("GET /orgs/{org}/installations", r, p)
 		f.userRoute(w, token, func() { f.installed(w, r, parts[1], token) })
+	case r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "orgs" && parts[2] == "secret-scanning" && parts[3] == "alerts":
+		f.record("GET /orgs/{org}/secret-scanning/alerts", r, p)
+		f.userRoute(w, token, func() { f.alerts(w, r, parts[1], token) })
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "orgs" && parts[2] == "repos":
 		f.record("GET /orgs/{org}/repos", r, p)
 		f.userRoute(w, token, func() { f.listRepos(w, r, parts[1]) })
@@ -284,6 +298,42 @@ func (f *fakeGitHub) installed(w http.ResponseWriter, r *http.Request, org, toke
 	fmt.Fprintf(w, `{"total_count": %d, "installations": [%s]}`, len(list), strings.Join(list[lo:hi], ","))
 }
 
+// alerts lists the alerts of org by cursor, PageSize at a time. The link to the
+// next page names no filter.
+func (f *fakeGitHub) alerts(w http.ResponseWriter, r *http.Request, org, token string) {
+	list, ok := f.Alerts[org]
+	if status := f.Refuse["GET /orgs/{org}/secret-scanning/alerts"]; status != 0 {
+		f.fail(w, status)
+		return
+	}
+	if !ok || strings.HasPrefix(token, "ghs_") && f.Holds["secret_scanning_alerts"] == "" {
+		f.fail(w, http.StatusNotFound)
+		return
+	}
+	size := f.PageSize
+	if size <= 0 {
+		size = 100
+	}
+	lo, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Query().Get("after"), "cursor-"))
+	hi := min(lo+size, len(list))
+	if hi < len(list) {
+		w.Header().Set("Link", fmt.Sprintf(`<https://%s%s?after=cursor-%d>; rel="next"`, r.Host, r.URL.Path, hi))
+	}
+	out := []map[string]any{}
+	for i, a := range list[lo:hi] {
+		rec := map[string]any{
+			"number": lo + i + 1, "state": a.State, "secret_type": a.Type, "validity": a.Validity,
+			"html_url":           "https://github.com/" + org + "/" + a.Repo + "/security/secret-scanning/1",
+			"resolution_comment": "see payroll", "repository": map[string]any{"id": 1, "full_name": org + "/" + a.Repo, "private": true},
+		}
+		if r.URL.Query().Get("hide_secret") != "true" {
+			rec["secret"] = fakeLeakedSecret
+		}
+		out = append(out, rec)
+	}
+	json.NewEncoder(w).Encode(out)
+}
+
 func (f *fakeGitHub) mint(w http.ResponseWriter, token, id, body string) {
 	if !f.jwtOK(token) {
 		f.fail(w, http.StatusUnauthorized)
@@ -368,6 +418,7 @@ func (f *fakeGitHub) listRepos(w http.ResponseWriter, r *http.Request, org strin
 		Archived      bool   `json:"archived"`
 		Disabled      bool   `json:"disabled"`
 		Size          int64  `json:"size"`
+		Security      any    `json:"security_and_analysis"`
 	}
 	out := []rec{}
 	for _, rp := range repos[lo:hi] {
@@ -375,7 +426,12 @@ func (f *fakeGitHub) listRepos(w http.ResponseWriter, r *http.Request, org strin
 		if rp.Empty || rp.SizeZero {
 			kib = 0
 		}
-		out = append(out, rec{githubFullName(key, rp), githubBranch(rp), rp.Archived, rp.Disabled, kib})
+		var security any
+		if rp.SecretScanning != "" {
+			security = map[string]any{"secret_scanning": map[string]string{"status": rp.SecretScanning},
+				"secret_scanning_push_protection": map[string]string{"status": "enabled"}}
+		}
+		out = append(out, rec{githubFullName(key, rp), githubBranch(rp), rp.Archived, rp.Disabled, kib, security})
 	}
 	json.NewEncoder(w).Encode(out)
 }

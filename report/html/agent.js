@@ -445,10 +445,11 @@ function adRiskCard(m) {
     const total = r.length;
     const words = r.map((x) => adSignal(x)[total === 1 ? 0 : 1]).filter((w, i, arr) => arr.indexOf(w) === i);
     const from = r.map((x) => adSignal(x)[2]).filter((w, i, arr) => arr.indexOf(w) === i);
-    return [total + ' ' + top + ' ' + (words.length === 1 ? words[0] : 'risks'), 'From ' + list(from), top === 'high' || top === 'critical' ? 'ad-warn' : ''];
+    const noun = words.length === 1 ? words[0] : 'risks';
+    return [r.every((x) => x.severity === top) ? total + ' ' + top + ' ' + noun : total + ' ' + noun + ', worst ' + top, 'From ' + list(from), top === 'high' || top === 'critical' ? 'ad-warn' : ''];
   }
-  if (notChecked(a, 'risks')) return [NOT_CHECKED, m.workflow ? 'The Analyzer reads no workflow files' : 'No source in this release reads them'];
-  return ['None found', 'From the Analyzer'];
+  if (notChecked(a, 'risks')) return [NOT_CHECKED, m.workflow ? 'Its repo was not checked for leaked AI keys' : 'No source in this release reads them'];
+  return ['None found', m.workflow ? 'No leaked AI key in its repo' : 'From the Analyzer'];
 }
 
 function adStageCard(m) {
@@ -590,7 +591,8 @@ function adFactorText(m, f) {
     case 'active_risk': {
       const r = a.risks || [];
       if (r.length) return list(r.map((x) => plural(x.sources || 1, x.severity + ' ' + adSignal(x)[0], x.severity + ' ' + adSignal(x)[1]) + ' from ' + adSignal(x)[2]));
-      if (notChecked(a, f) && m.workflow) return 'Not checked. The Analyzer reads no workflow files.';
+      if (notChecked(a, 'risks') && m.workflow) return 'Not checked. The Analyzer reads no workflow files, and its repo was not checked for leaked AI keys.';
+      if (notChecked(a, f) && m.workflow) return 'No leaked AI key in its repo. No other risk was checked.';
       if (notChecked(a, f)) return 'Not checked. No source in this release reads risks for a ' + kind + '.';
       return 'None found';
     }
@@ -665,13 +667,19 @@ function adToolsCard(m) {
   ]);
 }
 
+// adFindingsRead reports whether a source read the agent's code in full, so that
+// no finding means there is none.
+function adFindingsRead(a) {
+  return SOURCES.some((s) => (s.id === 'code' || OV_PROVIDERS.indexOf(s.id) >= 0) && s.status === 'used' && (a.sources || []).indexOf(s.id) >= 0);
+}
+
 function adFindingsCard(m) {
   const a = m.a;
   const r = (a.risks || []).filter((x) => x.signal !== 'credential_leaked');
   if (!r.length && (a.agent_type !== 'code_agent' || m.workflow)) return null;
   let body;
   if (!r.length) {
-    body = adNote(notChecked(a, 'risks') ? 'Not checked. No source in this release reads risks for this agent.' : 'None found.');
+    body = adNote(notChecked(a, 'risks') || !adFindingsRead(a) ? 'Not checked. What the Analyzer says of this agent was not read in full.' : 'None found.');
   } else {
     const count = r.length;
     const srcs = r.reduce((t, x) => t + (x.sources || 0), 0);
@@ -920,9 +928,9 @@ function adNextCard(m) {
     paras.push(act.hint + '.');
   }
   const owner = a.owner && a.owner.person ? a.owner.person : '';
-  if ((a.risks || []).some((r) => r.severity === 'high' || r.severity === 'critical')) {
-    paras.push('Meanwhile, ' + (owner ? 'ask ' + owner + ' to fix the high finding.' : 'someone should fix the high finding.'));
-  }
+  const todo = (a.risks || []).filter((r) => r.severity === 'high' || r.severity === 'critical')
+    .map((r) => (r.signal === 'credential_leaked' ? 'revoke the leaked AI key' : 'fix the high finding')).filter((w, i, arr) => arr.indexOf(w) === i);
+  if (todo.length) paras.push('Meanwhile, ' + (owner ? 'ask ' + owner + ' to ' : 'someone should ') + list(todo) + '.');
   if (m.appPerms.length) {
     paras.push('Ask whoever consented whether it needs ' + list(m.appPerms.map((s) => s.name)) + ' with no one signed in. If it does not, an admin can remove the app permission.');
   }

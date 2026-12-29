@@ -284,6 +284,11 @@ type Output struct {
 	// did not look for, in a connector that fills owners for others. The run
 	// says their owner was not checked, not that they have none.
 	OwnerNotRead []string
+	// LeakedKeys says, by repo (host/path), how bad the worst key of an AI
+	// provider is that the source knows was leaked there and is not dealt with,
+	// or "" when it looks for leaks there and knows of none. A repo that is not
+	// here was not checked. The run gives the risk to the agents in the repo.
+	LeakedKeys map[string]string
 }
 
 // Gap is something a pass could not read. Name is what the report lists and

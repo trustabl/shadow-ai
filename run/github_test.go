@@ -75,3 +75,37 @@ func TestDiscover_InstalledAppsNotChecked(t *testing.T) {
 		t.Errorf("source %+v", s)
 	}
 }
+
+// A key leaked in a repo is a risk of the agent in it, also when the repo was
+// read from this machine. A repo GitHub does not say it scans is not clean.
+func TestDiscover_LeakedKey(t *testing.T) {
+	scanned := `[{"full_name": "acme/app", "default_branch": "main", "size": 4, "security_and_analysis": {"secret_scanning": {"status": "enabled"}}}]`
+	alert := `[{"number": 7, "state": "open", "secret_type": "anthropic_api_key", "validity": "active", "repository": {"full_name": "Acme/App"}}]`
+	for name, tc := range map[string]struct {
+		more    map[string]string
+		want    []schema.Risk
+		checked bool
+	}{
+		"a leak":            {map[string]string{"/orgs/acme/repos": scanned, "/orgs/acme/secret-scanning/alerts": alert}, []schema.Risk{{Signal: risk.SignalCredentialLeaked, Severity: risk.SeverityCritical, Sources: 1}}, true},
+		"none":              {map[string]string{"/orgs/acme/repos": scanned, "/orgs/acme/secret-scanning/alerts": `[]`}, nil, true},
+		"none, not scanned": {map[string]string{"/orgs/acme/secret-scanning/alerts": `[]`}, nil, false},
+		"no permission":     {map[string]string{"/orgs/acme/repos": scanned}, nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := discoverRepo(t, workflowRepo(t, map[string]string{"claude.yml": writesWorkflow}), withGitHub(t, githubAnswers(tc.more)))
+			a := agentOf(t, res.Report, "Claude Code Action (claude)")
+			if !slices.Equal(a.Risks, tc.want) || slices.Contains(a.NotChecked, "risks") == tc.checked {
+				t.Errorf("risks %+v, not checked %v", a.Risks, a.NotChecked)
+			}
+			s := entry(t, res.Report, repos.GitHubID)
+			if s.Status != "used" || slices.Contains(s.Gaps, repos.GapLeakedKeys) == tc.checked {
+				t.Errorf("source %+v", s)
+			}
+			// No other kind of risk is checked, so the score stays a floor until a
+			// leak gives it every point a risk can.
+			if got := slices.Contains(a.NotChecked, risk.FactorActiveRisk); got != (len(tc.want) == 0) {
+				t.Errorf("not checked %v, factors %v", a.NotChecked, a.Factors)
+			}
+		})
+	}
+}

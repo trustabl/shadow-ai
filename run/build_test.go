@@ -125,6 +125,65 @@ func TestBuild_RisksAndNotChecked(t *testing.T) {
 	}
 }
 
+// A leaked key is a risk of every agent in its repo. No leaked key is no risk
+// only where nothing else had to be read: the Analyzer reads agents in code, but
+// no workflow file.
+func TestBuild_LeakedKeys(t *testing.T) {
+	b := embeddedBundle(t)
+	at := bundleDay(t, b).AddDate(0, 0, 3)
+	finding := schema.Risk{Signal: risk.SignalFinding, Severity: risk.SeverityHigh, Sources: 1}
+	leak := func(severity string) schema.Risk {
+		return schema.Risk{Signal: risk.SignalCredentialLeaked, Severity: severity, Sources: 1}
+	}
+	for name, tc := range map[string]struct {
+		workflow bool
+		status   string // of the code scan
+		leaked   map[string]string
+		want     []schema.Risk
+		checked  bool
+	}{
+		"a leak and a finding":                 {false, connector.StatusUsed, map[string]string{"github.com/acme/a": "critical"}, []schema.Risk{leak("critical"), finding}, true},
+		"a leak, with the findings not read":   {false, connector.StatusPartial, map[string]string{"github.com/acme/a": "low"}, []schema.Risk{leak("low")}, true},
+		"no leak, with the findings not read":  {false, connector.StatusPartial, map[string]string{"github.com/acme/a": ""}, nil, false},
+		"a leak in another repo":               {false, connector.StatusPartial, map[string]string{"github.com/acme/b": "critical"}, nil, false},
+		"a workflow, with a leak":              {true, connector.StatusUsed, map[string]string{"github.com/acme/a": "high"}, []schema.Risk{leak("high")}, true},
+		"a workflow, with no leak":             {true, connector.StatusUsed, map[string]string{"github.com/acme/a": ""}, nil, true},
+		"a workflow, with no leak looked for":  {true, connector.StatusUsed, nil, nil, false},
+		"a workflow, in a repo not looked at":  {true, connector.StatusUsed, map[string]string{"github.com/acme/b": ""}, nil, false},
+		"a workflow, with a partial code scan": {true, connector.StatusPartial, map[string]string{"github.com/acme/a": ""}, nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path, agent := "src/a.py", code.Agent{Findings: schema.Findings{High: 1}}
+			if tc.workflow {
+				path, agent = ".github/workflows/a.yml", code.Agent{Workflow: &code.Workflow{}}
+			}
+			fp := "repo:github.com/acme/a:" + path + "#agt_1"
+			built, err := Build(Gathered{
+				At: at, RunID: "run-1", Collector: "night", ToolVersion: "9.9.9",
+				Bundle: b, State: state.New(), Catalog: catalogOf(),
+				Observations: []schema.Observation{{
+					SchemaVersion: schema.Version2, Collector: "night", ObservedAt: at.Format(time.RFC3339),
+					Kind: schema.KindAgent, Source: "repo:github.com/acme/a", Layer: 1, AgentType: "code_agent",
+					Name: "a", Fingerprint: fp, Confidence: 100, Connector: code.ConnectorID, Role: schema.RoleFound,
+					Evidence: schema.Evidence{"kind": "repo_file", "language": "python", "path": path, "sdk": "openai_agents", "start_line": 3},
+					Keys:     []string{"repo:github.com/acme/a", fp},
+				}},
+				From: []Source{{ID: code.ConnectorID}},
+				Sources: []schema.SourceEntry{report.SourceEntry(codeInfo(),
+					connector.Result{ID: code.ConnectorID, Status: tc.status}, "")},
+				InCode: map[string]code.Agent{fp: agent}, LeakedKeys: tc.leaked,
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := built.Report.Agents[0]
+			if !slices.Equal(a.Risks, tc.want) || slices.Contains(a.NotChecked, "risks") == tc.checked {
+				t.Errorf("risks %+v, not checked %v", a.Risks, a.NotChecked)
+			}
+		})
+	}
+}
+
 // A connector may list an observation's keys in any order, and a reader of the
 // report gets them back sorted. The report holds them sorted, so every id an
 // agent entry gives for its observations is one the report, read back from

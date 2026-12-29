@@ -21,7 +21,7 @@ const sesAppKeyMessage = "the GitHub App key must be an RSA private key in PEM"
 
 // optionalPermissions are asked for only when the app's installation already
 // holds them: GitHub refuses the whole token when it does not.
-var optionalPermissions = []string{permApps}
+var optionalPermissions = []string{permApps, permAlerts}
 
 // appAuth turns a GitHub App's key into installation tokens, one for each
 // organization.

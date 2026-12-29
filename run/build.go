@@ -27,6 +27,8 @@ import (
 //   - the code scan and the Analyzer give agents in code their touches, reach,
 //     privileged access and risks. An agent a workflow starts gets only the write
 //     permissions its workflow file gives, since the Analyzer reads no such file;
+//   - GitHub's secret scanning gives agents in code the risk of an AI provider's
+//     key leaked in their repo;
 //   - OAuth grants give the agents they are tied to their touches, reach and
 //     privileged access (write or admin scopes);
 //   - the records of n8n, Agentforce, Copilot Studio and AgentCore gateways give
@@ -60,6 +62,7 @@ type Gathered struct {
 	Setups                        []schema.Setup
 	Machine                       *endpoint.Result      // nil when no machine was scanned
 	InCode                        map[string]code.Agent // agents in code by fingerprint
+	LeakedKeys                    map[string]string     // by repo, as connector.Output has it
 	ForGate                       bool                  // also score every agent for the pull request gate
 	Interactive                   bool                  // a person could be asked
 }
@@ -273,17 +276,29 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		notChecked = append(notChecked, "touches")
 	}
 
-	// Risks: in this build only the Analyzer's findings can be checked, and it
-	// does not read workflow files.
+	// Risks: this build can check the Analyzer's findings, and the keys of AI
+	// providers leaked in the agent's repo. A risk that was found is found. With
+	// none, an agent the Analyzer reads needs its findings read, and one in a
+	// workflow file, which the Analyzer does not read, needs the leaked keys.
 	analyzed := slices.DeleteFunc(slices.Clone(codeAgents), func(a code.Agent) bool { return a.Workflow != nil })
-	if roles[schema.RoleRisk] && len(analyzed) > 0 {
-		f.SignalsChecked = []string{risk.SignalFinding}
+	findingsRead := roles[schema.RoleRisk] && len(analyzed) > 0
+	leak, leaksRead := g.LeakedKeys[rec.Repo]
+	leaksRead = leaksRead && len(codeAgents) > 0
+	if findingsRead {
+		f.SignalsChecked = append(f.SignalsChecked, risk.SignalFinding)
 		for _, a := range analyzed {
 			if sev := worst(a.Findings); sev != "" {
 				f.Risks = append(f.Risks, schema.Risk{Signal: risk.SignalFinding, Severity: sev, Sources: 1})
 			}
 		}
-	} else {
+	}
+	if leaksRead {
+		f.SignalsChecked = append(f.SignalsChecked, risk.SignalCredentialLeaked)
+		if leak != "" {
+			f.Risks = append(f.Risks, schema.Risk{Signal: risk.SignalCredentialLeaked, Severity: leak, Sources: 1})
+		}
+	}
+	if len(f.Risks) == 0 && !findingsRead && (len(analyzed) > 0 || !leaksRead) {
 		notChecked = append(notChecked, "risks")
 	}
 
