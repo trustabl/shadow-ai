@@ -20,7 +20,7 @@ const (
 // given OS, sorted. They are always named in not_covered.
 func LaterGaps(os string) []string {
 	out := []string{
-		"jetbrains", "browser_builtin_ai",
+		"browser_builtin_ai", "jetbrains_bundled",
 		"parts.gemini-cli", "parts.vscode", "parts.cursor", "parts.codex-hooks",
 	}
 	switch os {

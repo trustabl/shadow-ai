@@ -40,7 +40,7 @@ func TestValidLabel(t *testing.T) {
 }
 
 func TestLaterGaps(t *testing.T) {
-	want := []string{"jetbrains", "browser_builtin_ai", "parts.gemini-cli", "parts.vscode",
+	want := []string{"browser_builtin_ai", "jetbrains_bundled", "parts.gemini-cli", "parts.vscode",
 		"parts.cursor", "parts.codex-hooks", "rpm", "snap", "flatpak"}
 	sort.Strings(want)
 	if got := LaterGaps("linux"); !reflect.DeepEqual(got, want) {
