@@ -35,7 +35,10 @@ const (
 	maxBuildRounds  = 8
 )
 
-var evidenceToken = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._:/@+-]{0,127}$`)
+var (
+	evidenceToken = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._:/@+-]{0,127}$`)
+	commitShape   = regexp.MustCompile(`^[0-9a-f]{40}$`)
+)
 
 // entry is one observation on its way into the report, with the names an
 // agent may fall back to when the schema refuses the one it has.
@@ -271,13 +274,16 @@ func repoEntries(rr *RepoResult, meta ReportMeta, at string) ([]*entry, []schema
 				names = append(names, n)
 			}
 		}
-		e := &entry{obs: o, sortKey: o.Fingerprint}
 		if len(names) > 0 {
-			e.obs.Name = names[0]
-			e.names = names
-			e.next = 1
+			o.Name = names[0]
 		}
-		out = append(out, e)
+		out = append(out, &entry{obs: o, names: names, next: 1, sortKey: o.Fingerprint})
+		if a.Workflow != nil {
+			// What the workflow says about it, on the same fingerprint, so both
+			// are one agent.
+			o.Evidence = workflowRecord(a.Workflow)
+			out = append(out, &entry{obs: o, names: names, next: 1, sortKey: o.Fingerprint})
+		}
 	}
 
 	if c := rr.Candidate; c != nil {
@@ -333,6 +339,28 @@ func repoEntries(rr *RepoResult, meta ReportMeta, at string) ([]*entry, []schema
 		setups = append(setups, su)
 	}
 	return out, setups
+}
+
+// workflowRecord is the evidence of how a workflow starts an agent: the job, the
+// agent's action, its version and the events. A version or an event that the
+// schema does not take is left out.
+func workflowRecord(w *Workflow) schema.Evidence {
+	ev := schema.Evidence{"kind": "platform_record", "platform": "github-actions", "agent_id": w.Job, "built_with": w.Agent}
+	events := make([]string, len(w.Events))
+	for i, e := range w.Events {
+		events[i] = strings.ReplaceAll(e, "_", "-") // the schema takes no underscore here
+	}
+	if kept, _ := schema.KeepEvidenceValues("platform_record", "channels", events); len(kept) > 0 {
+		ev["channels"] = kept
+	}
+	ref := w.Ref
+	if commitShape.MatchString(ref) {
+		ref = ref[:12] // a full commit reads as a secret
+	}
+	if kept, _ := schema.KeepEvidenceValues("platform_record", "versions", []string{ref}); len(kept) > 0 {
+		ev["versions"] = kept
+	}
+	return ev
 }
 
 // fileStem is a path's file name without its extension.

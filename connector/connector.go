@@ -85,6 +85,10 @@ type Info struct {
 	Probes []Probe
 	// Gaps is what the connector knows it cannot see, before it reads anything.
 	Gaps []string
+	// SideGaps are the gaps a pass may name without being partial: each is about
+	// something the pass reads beside its agents, so the agents it lists were
+	// still read in full. A pass that names one lists it like any other.
+	SideGaps []string
 	// Needs says what it takes from phase 1. When it is not empty the
 	// connector runs in phase 2.
 	Needs   []string

@@ -110,7 +110,8 @@ function agTouches(a) {
     if (!named.length && !others) bits.push('Sign-in only');
     else {
       const shown = named.map((w, i) => (i === 0 || /^(SharePoint|MCP)/.test(w) ? w : w.charAt(0).toLowerCase() + w.slice(1)));
-      if (others) shown.push(plural(others, 'other permission', 'other permissions'));
+      const other = words.length > 1 ? 'other permission' : 'permission';
+      if (others) shown.push(plural(others, other, other + 's'));
       bits.push(shown.join(', '));
     }
   }
@@ -132,6 +133,8 @@ function agRisks(a) {
       if (x.signal === 'finding') {
         const n = x.sources || 1;
         text = n + ' ' + (x.severity || '') + (n === 1 ? ' finding' : ' findings');
+      } else if (x.signal === 'credential_leaked') {
+        text = 'Leaked AI key';
       } else {
         text = capital(String(x.signal || 'risk').replace(/_/g, ' '));
       }

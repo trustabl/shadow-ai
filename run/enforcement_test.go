@@ -41,6 +41,20 @@ func TestEnforcementPoint(t *testing.T) {
 	}
 }
 
+func TestEnforcementPoint_Workflow(t *testing.T) {
+	b := embeddedBundle(t)
+	for action, want := range map[string]bool{
+		"anthropics/claude-code-action": true,
+		"getsentry/warden":              false,
+		"acme/no-such-action":           false,
+	} {
+		agents := []code.Agent{{SDK: action, Workflow: &code.Workflow{Action: action}}}
+		if got := enforcementPoint(b, correlate.Record{AgentType: "code_agent"}, agents); got != want {
+			t.Errorf("%s: got %v, want %v", action, got, want)
+		}
+	}
+}
+
 // The agent only Fleet lists is third-party only; Claude Code, which the
 // machine scan found, is not.
 func TestBuild_ThirdPartyOnly(t *testing.T) {

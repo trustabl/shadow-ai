@@ -89,6 +89,14 @@ func CheckInfo(info Info) error {
 			return bad("gaps", "lists %s twice", g)
 		}
 	}
+	for i, g := range info.SideGaps {
+		if !ValidGapName(g) {
+			return bad("side gaps", "holds a name that is not valid")
+		}
+		if slices.Contains(info.Gaps, g) || slices.Contains(info.SideGaps[:i], g) {
+			return bad("side gaps", "lists %s twice", g)
+		}
+	}
 	for i, n := range info.Needs {
 		if !validNeed(n) {
 			return bad("needs", "holds a need that is not valid")

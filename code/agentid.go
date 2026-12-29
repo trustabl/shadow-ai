@@ -10,10 +10,13 @@ import (
 	"github.com/trustabl/shadow-ai/schema"
 )
 
-// Agent is one agent the Analyzer found, reduced to allow-listed facts.
-// Lists are sorted sets and Path uses forward slashes.
+// Agent is one agent in code: one the Analyzer found, reduced to allow-listed
+// facts, or one a workflow file starts. Lists are sorted sets and Path uses
+// forward slashes.
 type Agent struct {
-	ID          string
+	ID string
+	// SDK is what the agent is built with: a framework, or the action that starts
+	// it from a workflow.
 	SDK         string
 	Class       string
 	Language    string
@@ -29,6 +32,9 @@ type Agent struct {
 	Findings    schema.Findings
 	Rules       []string
 	Owner       OwnerClaim
+	// Workflow is set only for an agent a workflow starts. The Analyzer did not
+	// read such an agent, so its findings are not known.
+	Workflow *Workflow
 }
 
 // AgentID returns the Analyzer's agent id: "agt_" plus the first 8 hex digits

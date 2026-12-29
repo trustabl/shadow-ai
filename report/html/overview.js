@@ -109,11 +109,13 @@ const OV_GAPS = {
   'git_not_installed': 'Git was not found.',
   'git_failed': 'A git command failed.',
   'setup_parts_not_read': 'A coding-agent setup was found, but its parts were not read.',
+  'workflow_scripts_not_read': 'An agent that a GitHub workflow starts from a script, inside another action or through a workflow of another repo is not found.',
+  'workflow_files_not_read': 'Some GitHub workflow files could not be read in full, so an agent that one of them starts may be missing.',
   'values_left_out': 'Some values were left out of the report because it does not take them.',
   'values-left-out': 'Some values were left out of the report because it does not take them.',
   // GitHub, GitLab, Bitbucket and Azure DevOps repos
   'default-branch-only': 'Only the default branch of each repo was read.',
-  'repos-prefiltered': 'Repos whose manifests and paths show no sign of an agent were not cloned or scanned.',
+  'repos-prefiltered': 'Repos whose manifests, workflow files and paths show no sign of an agent were not cloned or scanned.',
   'committers-not-read': 'The clones are shallow, so who committed to a repo is not known.',
   'archived-repos': 'Archived and disabled repos were skipped.',
   'repos-not-listed': 'The repo listing stopped before its end.',
@@ -663,6 +665,7 @@ function ovTouches(x) {
   (a.risks || []).forEach((r) => {
     const sev = r.severity ? r.severity + ' ' : '';
     if (r.signal === 'finding') bits.push('A ' + sev + 'finding from the Analyzer.');
+    else if (r.signal === 'credential_leaked') bits.push('A leaked AI key in its repo.');
     else bits.push('A ' + sev + 'risk: ' + String(r.signal || 'unknown').replace(/_/g, ' ') + '.');
   });
   if (!head.length) {

@@ -25,7 +25,8 @@ import (
 //     and the settings as the client applies them), their parts, and their
 //     controls from the managed settings;
 //   - the code scan and the Analyzer give agents in code their touches, reach,
-//     privileged access and risks;
+//     privileged access and risks. An agent a workflow starts gets only the write
+//     permissions its workflow file gives, since the Analyzer reads no such file;
 //   - OAuth grants give the agents they are tied to their touches, reach and
 //     privileged access (write or admin scopes);
 //   - the records of n8n, Agentforce, Copilot Studio and AgentCore gateways give
@@ -272,10 +273,12 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		notChecked = append(notChecked, "touches")
 	}
 
-	// Risks: in this build only the Analyzer's findings can be checked.
-	if roles[schema.RoleRisk] && len(codeAgents) > 0 {
+	// Risks: in this build only the Analyzer's findings can be checked, and it
+	// does not read workflow files.
+	analyzed := slices.DeleteFunc(slices.Clone(codeAgents), func(a code.Agent) bool { return a.Workflow != nil })
+	if roles[schema.RoleRisk] && len(analyzed) > 0 {
 		f.SignalsChecked = []string{risk.SignalFinding}
-		for _, a := range codeAgents {
+		for _, a := range analyzed {
 			if sev := worst(a.Findings); sev != "" {
 				f.Risks = append(f.Risks, schema.Risk{Signal: risk.SignalFinding, Severity: sev, Sources: 1})
 			}

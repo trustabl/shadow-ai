@@ -56,7 +56,7 @@ type ScanFunc func(ctx context.Context, t Target) (*Found, error)
 const (
 	// GapDefaultBranchOnly says only the default branch was read.
 	GapDefaultBranchOnly = "default-branch-only"
-	// GapReposPrefiltered says repos were skipped on manifest and path
+	// GapReposPrefiltered says repos were skipped on manifest, workflow and path
 	// evidence alone, without reading imports.
 	GapReposPrefiltered = "repos-prefiltered"
 	// GapCommittersNotRead says clones are shallow, so committers are unknown.
@@ -76,6 +76,14 @@ const (
 	// every pass, so each connector lists it, and a pass that names it is not
 	// partial for that.
 	GapSetupPartsNotRead = "setup_parts_not_read"
+	// GapWorkflowScriptsNotRead is the code scan's own gap of the same name: of a
+	// workflow file it reads only the actions its steps name. It is a standing
+	// limit of every pass too.
+	GapWorkflowScriptsNotRead = "workflow_scripts_not_read"
+	// GapWorkflowFilesNotRead is the code scan's own gap of the same name: a
+	// workflow file, or a part of one, was not read. It leaves every agent the
+	// pass lists as it is, so it does not make the pass partial.
+	GapWorkflowFilesNotRead = "workflow_files_not_read"
 )
 
 // maxListPages is how many listing pages one organization may take. It is a
@@ -87,6 +95,7 @@ const (
 	maxTreePages     = 10
 	pageSize         = 100
 	maxManifests     = 10
+	maxWorkflows     = 10
 	maxManifestBytes = 1 << 20
 	maxPathListBytes = 16 << 20
 	defaultMaxRepos  = 1000
