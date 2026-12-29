@@ -77,7 +77,7 @@ func (f *Fake) Lists(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/customers/{customer}/profiles", f.list(Profiles, "chromeBrowserProfiles", Scopes[1], 100, 200))
 }
 
-func (f *Fake) list(name, records, scope string, size, most int) http.HandlerFunc {
+func (f *Fake) list(name, records, scope string, usual, most int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		f.mu.Lock()
@@ -98,6 +98,7 @@ func (f *Fake) list(name, records, scope string, size, most int) http.HandlerFun
 			refuse(w, 400, "INVALID_ARGUMENT", "")
 			return
 		}
+		size := usual
 		if n, err := strconv.Atoi(q.Get("pageSize")); err == nil && n > 0 {
 			size = min(n, most)
 		}

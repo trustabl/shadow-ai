@@ -20,11 +20,11 @@ Each request names the fields it wants, so Google does not send the rest. An ext
 
 - **The machine.** Machines are matched with other sources by serial number, never by name. Chrome sends a serial number from Windows. On a Mac, the id Chrome enrolls with is the Mac's serial number, so that is used. Chrome sends none from Linux.
 - **The person.** The address signed in to the profile, which can be a personal one. On a machine this person is a suggested owner, unless an admin noted an address as the machine's user in the Admin console: then that person is the owner.
-- **A managed profile on a machine that is not enrolled.** The extension is listed once for the person the profile belongs to, with no machine. A profile that is in both lists is counted once.
+- **A managed profile on a machine that is not enrolled, or was not read.** The extension is listed once for the person the profile belongs to, with no machine. A profile that is in both lists is counted once.
 - **Permissions.** What the extension asks for, optional permissions included. A permission for every address reads "all sites". An address pattern is shown as its host, never its path.
 - **Status.** How it was installed, then what the policy says, then whether it is off:
 
-| In the report | What Google says |
+| In the JSON report | What Google says |
 |---|---|
 | `installed-by-admin` | Installed by policy. |
 | `installed-normally` | Installed by a person, or it came with the browser. |
@@ -33,6 +33,8 @@ Each request names the fields it wants, so Google does not send the rest. An ext
 | `installed-several-ways`, `installed-another-way`, `install-way-not-given` | Several install types, one with no name of its own, or none given. |
 | `...-policy-says-force`, `...-policy-says-block` | The policy says the extension should be forced, or should be blocked. |
 | `...-turned-off` | The extension is off. Google's reference says of the profile list that the person turned it off, and of the browser list only that it is off. |
+
+The HTML page says the same in words.
 
 A policy that says an extension should be blocked is not listed as a control. Google's field says what the policy wants, not that Chrome did it.
 
@@ -83,9 +85,10 @@ The connector requests access tokens as the admin it acts as and reads the two l
 - `chrome-unmanaged`: other browsers, such as Edge, Brave or Firefox, and Chrome that is not enrolled and has no managed profile. This is always listed.
 - `chrome-extensions-unreported`: some machines or profiles list no extensions. Chrome sends them only where reporting is on, and only for a profile in use, so this does not mean there are none.
 - `chrome-extensions-not-listed`: Google counts extensions on some machines and does not list them, so they were not read. Please [send feedback](#feedback) if you see this.
-- `chrome-browsers`: the enrolled machines could not be read, or not to the end of the list. Delegate the browser scope, and act as an admin who may read managed browsers. Also named when the Chrome Management API is not enabled.
+- `chrome-browsers`: the enrolled machines could not be read, or not to the end of the list. Delegate the browser scope, and act as an admin who may read managed browsers. Also named when the Chrome Management API is not enabled. An extension on a machine that was not read can still come from the profile list. It is then listed by person with no machine, and shows twice when another source finds it on that machine.
 - `chrome-profiles`: the same for the managed profiles, with the profile scope.
 - `chrome-serials`: some machines have no serial number, as every Linux machine does. One that another source lists too shows twice.
+- `chrome-unnamed`: a machine has no name, or an AI extension is in a managed profile that gives no address. The report needs one or the other, so these are left out.
 - `chrome-shared-machines`: Google marks a record as one that may stand for several machines. Machines copied from one image look like this.
 - `values-left-out`: some versions or permissions were left out because the report does not take them.
 

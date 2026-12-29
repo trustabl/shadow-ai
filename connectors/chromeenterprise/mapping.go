@@ -18,12 +18,37 @@ const confidenceDevice = 90
 type machineSeen struct {
 	source string
 	keys   []string
-	// given holds the extensions the browser list gave, by person. listed are
-	// the people it gave any for, and silent counts the profiles, by person,
-	// that list none.
+	// given holds the extensions the browser list gave, by person, and people
+	// the profiles of each person here.
 	given  map[string]bool
-	listed map[string]bool
-	silent map[string]int
+	people map[string]*profilesSeen
+	// counted says that Google counts extensions here, listed or not.
+	counted bool
+}
+
+// profilesSeen counts one person's profiles on a machine by whether they list
+// extensions. A profile can be in both lists.
+type profilesSeen struct {
+	listed, silent int // in the browser list, with some and with none
+	told, quiet    int // in the profile list, with some and with none
+}
+
+func (at *machineSeen) of(person string) *profilesSeen {
+	s := at.people[person]
+	if s == nil {
+		s = &profilesSeen{}
+		at.people[person] = s
+	}
+	return s
+}
+
+// unreported is how many of the profiles list no extensions in either list.
+func (s *profilesSeen) unreported() int {
+	if s.listed > 0 {
+		// One in the profile list may be the one that is listed here.
+		return s.silent
+	}
+	return max(s.silent-s.told, s.quiet)
 }
 
 // addMachine adds an enrolled machine and each AI extension in its browsers.
@@ -32,6 +57,7 @@ func (p *pass) addMachine(m machine) {
 	name, ok := devicekit.Name(m.Name)
 	if !ok {
 		p.out.Unattributed++
+		p.unnamed++
 		return
 	}
 	if m.Identifiers.Collision {
@@ -51,14 +77,14 @@ func (p *pass) addMachine(m machine) {
 	keys := devicekit.Keys("device-name:"+name, serial, own)
 	at := p.machines[strings.Join(keys, " ")]
 	if at == nil {
-		at = &machineSeen{source: "device:" + name, keys: keys, given: map[string]bool{}, listed: map[string]bool{}, silent: map[string]int{}}
+		at = &machineSeen{source: "device:" + name, keys: keys, given: map[string]bool{}, people: map[string]*profilesSeen{}}
 		p.machines[strings.Join(keys, " ")] = at
 	}
 	if m.PermanentID != "" {
 		p.byID[m.PermanentID] = at
 	}
+	at.counted = at.counted || m.ExtensionCount != "" && m.ExtensionCount != "0"
 
-	var agents []schema.Observation
 	profiles := 0
 	for _, b := range m.Browsers {
 		for _, prof := range b.Profiles {
@@ -66,27 +92,21 @@ func (p *pass) addMachine(m machine) {
 			p.out.Read += len(prof.Extensions)
 			person := address(prof.Email)
 			if len(prof.Extensions) == 0 {
-				at.silent[person]++
+				at.of(person).silent++
 				continue
 			}
-			at.listed[person] = true
+			at.of(person).listed++
 			seenAt := devicekit.ObservedAt(p.in.Now, prof.ReportedAt, b.ReportedAt, m.ReportedAt, m.ActiveAt)
 			for _, e := range prof.Extensions {
 				at.given[person+" "+e.ID] = true
-				agents = append(agents, p.onMachine(at, person, browser(b.Channel), seenAt, e)...)
+				p.onMachine(at, person, browser(b.Channel), seenAt, e)
 			}
 		}
 	}
 	if profiles == 0 {
-		at.silent[""]++
+		at.of("").silent++
 	}
-	if len(at.listed) == 0 && m.ExtensionCount != "" && m.ExtensionCount != "0" {
-		p.notListed++
-	}
-	for person := range at.listed {
-		p.placePerson(name, person, at)
-	}
-	for person := range at.silent {
+	for person := range at.people {
 		p.placePerson(name, person, at)
 	}
 
@@ -114,7 +134,6 @@ func (p *pass) addMachine(m machine) {
 		Keys:       slices.Clone(keys),
 		Attributes: attrs,
 	})
-	p.out.Observations = append(p.out.Observations, devicekit.Dedupe(agents)...)
 }
 
 // placePerson notes that a person is signed in on a machine with this name. Two
@@ -131,8 +150,8 @@ func (p *pass) placePerson(name, person string, at *machineSeen) {
 }
 
 // addProfile adds the AI extensions of a managed profile: on its machine when
-// that is enrolled, else on the person it belongs to. An extension the browser
-// list gave for the same person and machine is not added again.
+// the browser list gave that, else on the person it belongs to. An extension
+// the browser list gave for the same person and machine is not added again.
 func (p *pass) addProfile(prof profile) {
 	extensions := prof.Reporting.Extensions
 	p.out.Read += 1 + len(extensions)
@@ -155,22 +174,17 @@ func (p *pass) addProfile(prof profile) {
 		}
 		return
 	}
-	switch {
-	case len(extensions) == 0 && !at.listed[person] && at.silent[person] == 0:
-		at.silent[person]++
-	case len(extensions) > 0 && !at.listed[person] && at.silent[person] > 0:
-		// The browser list had this profile and no extensions for it.
-		at.silent[person]--
+	if len(extensions) == 0 {
+		at.of(person).quiet++
+		return
 	}
+	at.of(person).told++
 	seenAt := devicekit.ObservedAt(p.in.Now, prof.ReportedAt)
-	var agents []schema.Observation
 	for _, e := range extensions {
-		if at.given[person+" "+e.ID] {
-			continue
+		if !at.given[person+" "+e.ID] {
+			p.onMachine(at, person, browser(prof.Channel), seenAt, e)
 		}
-		agents = append(agents, p.onMachine(at, person, browser(prof.Channel), seenAt, e)...)
 	}
-	p.out.Observations = append(p.out.Observations, devicekit.Dedupe(agents)...)
 }
 
 // product is the agent an extension is, or nil. An extension that is a known
@@ -187,28 +201,26 @@ func (p *pass) product(e extension) *signatures.Product {
 	return m.Product
 }
 
-// onMachine is one extension in one profile on a machine: what the machine scan
-// also writes, then what only Chrome says.
-func (p *pass) onMachine(at *machineSeen, person, browser, seenAt string, e extension) []schema.Observation {
+// onMachine adds one extension in one profile on a machine: what the machine
+// scan also writes, then what only Chrome says.
+func (p *pass) onMachine(at *machineSeen, person, browser, seenAt string, e extension) {
 	prod := p.product(e)
 	if prod == nil {
-		return nil
+		return
 	}
 	found := schema.Evidence{"kind": "browser_extension", "extension": e.ID, "browser": browser}
 	if schema.KeepEvidenceValue("browser_extension", "version", e.Version) {
 		found["version"] = e.Version
 	}
-	var out []schema.Observation
 	for _, evidence := range []schema.Evidence{found, p.record(e)} {
 		o := agent(prod, "process:"+prod.ID, at.source, seenAt, evidence)
 		o.Person, o.Keys = person, slices.Clone(at.keys)
-		out = append(out, o)
+		p.out.Observations = append(p.out.Observations, o)
 	}
-	return out
 }
 
-// onPerson adds one extension in a managed profile that is on no enrolled
-// machine. It is that person's agent, wherever they sign in.
+// onPerson adds one extension in a managed profile on no machine the browser
+// list gave. It is that person's agent, wherever they sign in.
 func (p *pass) onPerson(prof profile, person string, e extension) {
 	prod := p.product(e)
 	if prod == nil {
@@ -217,6 +229,7 @@ func (p *pass) onPerson(prof profile, person string, e extension) {
 	id := "platform:" + ID + ":" + cmp.Or(prof.UserID, prof.PermanentID) + "/" + e.ID
 	if _, ok := schema.ParseFingerprint(id); !ok || person == "" {
 		p.out.Unattributed++
+		p.unnamed++
 		return
 	}
 	evidence := p.record(e)

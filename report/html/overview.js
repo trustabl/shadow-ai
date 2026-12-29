@@ -70,11 +70,12 @@ const OV_GAPS = {
   'google-workspace-reports': 'The token audit log could not be read.',
   'google-workspace-reports-backlog': 'The token audit log holds more grants than one run reads.',
   // Chrome Enterprise
-  'chrome-browsers': 'The managed browsers could not be read in full.',
+  'chrome-browsers': 'The managed browsers could not be read in full. An extension on one that was not read is missing, or listed by person only, so it may show twice.',
   'chrome-profiles': 'The managed profiles could not be read in full.',
   'chrome-extensions-unreported': 'Some Chrome profiles or machines list no extensions. They may have none, or Chrome reporting may be off.',
   'chrome-extensions-not-listed': 'Google counts extensions on some machines and does not list them, so they were not read.',
   'chrome-serials': 'Chrome gave no serial number for some machines (it sends none from Linux), so one that another source lists too shows twice.',
+  'chrome-unnamed': 'Some Chrome machines have no name, or a managed profile names no person, so their extensions are left out.',
   'chrome-shared-machines': 'Google marks some machine records as shared, so one record may stand for several machines.',
   'chrome-unmanaged': 'Other browsers, and Chrome that the company does not manage, are not seen.',
   // Microsoft 365

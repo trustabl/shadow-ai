@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
 	"github.com/trustabl/shadow-ai/connectors/internal/googleauth"
 	"github.com/trustabl/shadow-ai/connectors/internal/idkit"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -38,6 +39,10 @@ const (
 	// GapSerials is a machine with no serial number, which nothing joins to the
 	// same machine in another source.
 	GapSerials = "chrome-serials"
+	// GapUnnamed is a machine with no name, or an AI extension in a managed
+	// profile with no address. The report needs one or the other, so they are
+	// left out.
+	GapUnnamed = "chrome-unnamed"
 	// GapShared is a record that may stand for several machines.
 	GapShared = "chrome-shared-machines"
 	// GapUnmanaged is what the API does not cover: other browsers, and Chrome
@@ -99,9 +104,9 @@ type pass struct {
 	// Chrome's id for it, and byPerson by its name and a person signed in there.
 	machines, byID, byPerson map[string]*machineSeen
 
-	// silent counts the managed profiles on no enrolled machine that list no
+	// silent counts the managed profiles on none of these machines that list no
 	// extensions.
-	silent, notListed, noSerial, shared, leftOut int
+	silent, noSerial, unnamed, shared, leftOut int
 }
 
 // Sync does one pass over both lists. A list that cannot be read this time is a
@@ -140,16 +145,24 @@ func (*Connector) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 		}
 	}
 	p.addGaps()
+	// One extension in two profiles, or on a machine enrolled twice, can give
+	// the same record twice.
+	p.out.Observations = devicekit.Dedupe(p.out.Observations)
 	return p.out, nil
 }
 
 // addGaps names what the records themselves say is missing. The counts go to
 // the log only: a gap in the report is a name and a reason.
 func (p *pass) addGaps() {
-	silent := p.silent
+	silent, notListed := p.silent, 0
 	for _, m := range p.machines {
-		for _, n := range m.silent {
-			silent += n
+		listed := 0
+		for _, s := range m.people {
+			silent += s.unreported()
+			listed += s.listed
+		}
+		if m.counted && listed == 0 {
+			notListed++
 		}
 	}
 	gap := func(name, code string, n int, sentence string) {
@@ -159,10 +172,12 @@ func (p *pass) addGaps() {
 	}
 	gap(GapUnreported, connector.CodeNotVisible, silent,
 		"Chrome profiles or machines list no extensions. Chrome sends them only where browser or profile reporting is on, and only for a profile in use, so this is not the same as having none.")
-	gap(GapNotListed, connector.CodePartial, p.notListed,
+	gap(GapNotListed, connector.CodePartial, notListed,
 		"machines have extensions that Google counts and does not list.")
 	gap(GapSerials, connector.CodeNotVisible, p.noSerial,
 		"machines have no serial number. Chrome sends none from Linux. One that another source lists too shows twice.")
+	gap(GapUnnamed, connector.CodePartial, p.unnamed,
+		"machines with no name, or AI extensions in a profile with no address, were left out.")
 	gap(GapShared, connector.CodePartial, p.shared,
 		"machine records may stand for several machines each, as Google marks them. Machines copied from one image look like this.")
 	gap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut, p.leftOut,

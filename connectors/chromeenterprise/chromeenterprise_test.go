@@ -178,18 +178,22 @@ func TestSync_ProfileInBothLists(t *testing.T) {
 	}
 	withPersonal := append(slices.Clone(onMachine),
 		"device:win-0077 process:demo-browser-agent browser_extension", "device:win-0077 process:demo-browser-agent platform_record")
+	dana := func(profileID, machineID, machine string, extensions ...map[string]any) map[string]any {
+		return chrometest.On(chrometest.Profile(profileID, chrometest.Dana, chrometest.DanaID, at, extensions...), machineID, machine)
+	}
 	for _, tc := range []struct {
-		name    string
-		profile map[string]any
-		want    []string
+		name     string
+		profiles []map[string]any
+		want     []string
 	}{
-		{"joined by the machine's id", chrometest.On(chrometest.Profile("p1", chrometest.Dana, chrometest.DanaID, at, claude), id, "other"), onMachine},
-		{"joined by its name and the person", chrometest.On(chrometest.Profile("p1", chrometest.Dana, chrometest.DanaID, at, claude), "no-such-id", "win-0077"), onMachine},
-		{"adds what the browser list did not give", chrometest.On(chrometest.Profile("p1", chrometest.Dana, chrometest.DanaID, at, claude, personal), id, "WIN-0077"), withPersonal},
-		{"on a machine that is not enrolled", chrometest.On(chrometest.Profile("p1", chrometest.Dana, chrometest.DanaID, at, claude), "no-such-id", "WIN-0099"),
+		{"joined by the machine's id", []map[string]any{dana("p1", id, "other", claude)}, onMachine},
+		{"joined by its name and the person", []map[string]any{dana("p1", "no-such-id", "win-0077", claude)}, onMachine},
+		{"adds what the browser list did not give", []map[string]any{dana("p1", id, "WIN-0077", claude, personal)}, withPersonal},
+		{"two profiles there say the same", []map[string]any{dana("p1", id, "WIN-0077", personal), dana("p2", id, "WIN-0077", personal)}, withPersonal},
+		{"on a machine that is not enrolled", []map[string]any{dana("p1", "no-such-id", "WIN-0099", claude)},
 			append(slices.Clone(onMachine), "saas:chrome-enterprise platform:chrome-enterprise:"+chrometest.DanaID+"/"+chrometest.ClaudeID+" platform_record")},
 	} {
-		wantLines(t, agents(tc.profile), tc.want)
+		t.Run(tc.name, func(t *testing.T) { wantLines(t, agents(tc.profiles...), tc.want) })
 	}
 }
 
@@ -216,11 +220,10 @@ func TestSync_ProfileWithoutMachine(t *testing.T) {
 	}
 	wantLines(t, ids, []string{
 		"platform:chrome-enterprise:" + chrometest.LeeID + "/" + chrometest.ClaudeID + " lee@corp.test",
-		"platform:chrome-enterprise:" + chrometest.LeeID + "/" + chrometest.ClaudeID + " lee@corp.test",
 		"platform:chrome-enterprise:p3/" + chrometest.ClaudeID + " kim@corp.test",
 	})
-	// The profile with no address, and the tool server.
-	if out.Unattributed != 2 || gaps(out) != "" {
+	// The profile with no address, which is a gap too, and the tool server.
+	if out.Unattributed != 2 || gaps(out) != "chrome-unnamed=partial" {
 		t.Errorf("unattributed %d, gaps %s", out.Unattributed, gaps(out))
 	}
 }
@@ -244,7 +247,8 @@ func TestSync_NothingReported(t *testing.T) {
 }
 
 // A machine that reports no browser is covered for a managed profile on it that
-// reports itself, and for no other profile there.
+// reports itself, and for no other profile there. The order of the profiles
+// changes nothing.
 func TestSync_Unreported(t *testing.T) {
 	const id = "b1f0a0e2-0001-4c11-9a01-000000000001"
 	at := connectortest.Now
@@ -256,22 +260,27 @@ func TestSync_Unreported(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		browsers []map[string]any
-		profile  map[string]any
+		profiles []map[string]any
 		missing  bool
 	}{
-		{"the browser list has them", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at, listed)}, dana(), false},
-		{"the profile list has them", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at)}, dana(claude), false},
-		{"neither has them", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at)}, dana(), true},
-		{"another profile there reports none", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at), chrometest.BrowserProfile("", at)}, dana(claude), true},
-		{"the machine lists no profile", nil, dana(claude), true},
+		{"the browser list has them", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at, listed)}, []map[string]any{dana()}, false},
+		{"the profile list has them", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at)}, []map[string]any{dana(claude)}, false},
+		{"neither has them", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at)}, []map[string]any{dana()}, true},
+		{"another profile there reports none", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at), chrometest.BrowserProfile("", at)}, []map[string]any{dana(claude)}, true},
+		{"the machine lists no profile", nil, []map[string]any{dana(claude)}, true},
+		{"one of two that only the profile list has", []map[string]any{chrometest.BrowserProfile(chrometest.Lee, at, listed)}, []map[string]any{dana(), dana(claude)}, true},
+		{"one of two that the browser list has as one", []map[string]any{chrometest.BrowserProfile(chrometest.Dana, at)}, []map[string]any{dana(), dana(claude)}, true},
 	} {
-		in, _, _ := setup(t, func(f *chrometest.Fake) {
-			m := chrometest.Machine(id, "WIN-0077", "Windows", "10.0.26100", at, tc.browsers...)
-			m["serialNumber"] = "PF3KX0AB"
-			f.Records = map[string][]map[string]any{chrometest.Browsers: {m}, chrometest.Profiles: {tc.profile}}
-		})
-		if got := strings.Contains(gaps(sync(t, in)), chromeenterprise.GapUnreported); got != tc.missing {
-			t.Errorf("%s: gap %v, want %v", tc.name, got, tc.missing)
+		for range 2 {
+			in, _, _ := setup(t, func(f *chrometest.Fake) {
+				m := chrometest.Machine(id, "WIN-0077", "Windows", "10.0.26100", at, tc.browsers...)
+				m["serialNumber"] = "PF3KX0AB"
+				f.Records = map[string][]map[string]any{chrometest.Browsers: {m}, chrometest.Profiles: tc.profiles}
+			})
+			if got := strings.Contains(gaps(sync(t, in)), chromeenterprise.GapUnreported); got != tc.missing {
+				t.Errorf("%s: gap %v, want %v", tc.name, got, tc.missing)
+			}
+			slices.Reverse(tc.profiles)
 		}
 	}
 }
@@ -359,7 +368,7 @@ func TestSync_Machines(t *testing.T) {
 	if fmt.Sprint(forms) != fmt.Sprint(want) {
 		t.Errorf("keys %v, want %v", forms, want)
 	}
-	if out.Unattributed != 1 || !strings.Contains(gaps(out), "chrome-shared-machines=partial") {
+	if out.Unattributed != 1 || !strings.Contains(gaps(out), "chrome-shared-machines=partial chrome-unnamed=partial") {
 		t.Errorf("unattributed %d, gaps %s", out.Unattributed, gaps(out))
 	}
 }

@@ -142,8 +142,8 @@ func ObservedAt(now time.Time, raws ...string) string {
 	return now.UTC().Format(layout)
 }
 
-// Dedupe keeps one of each identical observation of a machine and sorts them
-// by fingerprint, then by evidence.
+// Dedupe keeps one of each identical observation and sorts them by
+// fingerprint, then by evidence.
 func Dedupe(in []schema.Observation) []schema.Observation {
 	type entry struct {
 		obs      schema.Observation
