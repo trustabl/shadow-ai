@@ -562,6 +562,7 @@ function adControlWords(m) {
   }
   if (a.control && a.control.mechanism === 'mcp-gateway') return 'Its gateway enforces limits on it';
   if (a.control) return 'A control enforces a policy: ' + a.control.mechanism;
+  if (throughGateway(a)) return 'No limit read from its gateway';
   return 'Nothing constrains it';
 }
 
