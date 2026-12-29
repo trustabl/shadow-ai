@@ -90,7 +90,7 @@ An agent's touches read "not checked" when 1Password names no MCP server for it,
 
 ## What to check first
 
-These come from the vendor's documentation and were not seen in a real answer (not verified):
+The address and every path above were asked for on 2026-12-30 with no key. Each one exists and wants a key, also for an MCP server whose name holds a slash, a dot or a space. Nothing past that was seen in a real answer, so these are not verified:
 
 - the names and ids of apps, such as whether Claude Code is an app of its own or a tool of Claude;
 - the words that name the tool of an MCP connection;
