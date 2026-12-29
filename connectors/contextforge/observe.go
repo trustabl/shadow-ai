@@ -39,18 +39,6 @@ type reach struct {
 	tools, connectors []string
 }
 
-// add adds a tool that is turned on, and the MCP server it comes from. The agent, if
-// any, is the one that ContextForge made the tool of.
-func (r *reach) add(t tool, a *agent) {
-	r.tools = append(r.tools, t.Name)
-	if from := cmp.Or(t.UpstreamSlug, t.UpstreamID); from != "" {
-		r.connectors = append(r.connectors, "mcp:"+from)
-	}
-	if a != nil {
-		r.connectors = append(r.connectors, a.entry())
-	}
-}
-
 func (u upstream) entry() string { return "mcp:" + cmp.Or(u.Slug, u.ID) }
 
 func (a agent) entry() string { return "a2a-agent:" + cmp.Or(a.Slug, a.ID) }
@@ -58,14 +46,9 @@ func (a agent) entry() string { return "a2a-agent:" + cmp.Or(a.Slug, a.ID) }
 // write makes the observations of the agents, the virtual servers, the gateway and
 // the teams.
 func (p *pass) write() {
-	// byTool has the agents that are turned on, by the tool ContextForge made of each.
-	byID, byTool := map[string]*agent{}, map[string]*agent{}
+	agents := map[string]*agent{}
 	for i := range p.agents {
-		a := &p.agents[i]
-		byID[a.ID] = a
-		if a.ToolID != "" && a.on() {
-			byTool[a.ToolID] = a
-		}
+		agents[p.agents[i].ID] = &p.agents[i]
 	}
 	tools := map[string]tool{}
 	// everything is what the gateway itself serves, at its own MCP address.
@@ -75,7 +58,7 @@ func (p *pass) write() {
 		tools[t.ID] = t
 		team := owners.of(t.item)
 		if t.on() {
-			everything.add(t, byTool[t.ID])
+			p.addTool(&everything, t, agents)
 			team.tools = append(team.tools, t.Name)
 		}
 	}
@@ -101,7 +84,7 @@ func (p *pass) write() {
 	for _, s := range sortedBy(p.servers) {
 		owners.of(s.item)
 		p.agent("server/"+s.ID, s.item, 3, "mcp_server", schema.NameOr("ContextForge server", s.Name, "ContextForge server "+s.ID),
-			p.serverReach(s, tools, byTool, byID))
+			p.serverReach(s, tools, agents))
 	}
 	if len(everything.tools)+len(everything.connectors) > 0 {
 		if key, ok := p.agent("mcp", item{}, 3, "mcp_server", schema.NameOr("ContextForge", "ContextForge at "+p.instance), everything); ok {
@@ -117,10 +100,35 @@ func (p *pass) write() {
 	}
 }
 
+// addTool adds a tool that is turned on to what a record leads to, and where its calls
+// go: the MCP server it comes from, or the agent that ContextForge made it of.
+func (p *pass) addTool(r *reach, t tool, agents map[string]*agent) {
+	r.tools = append(r.tools, t.Name)
+	if from := cmp.Or(t.UpstreamSlug, t.UpstreamID); from != "" {
+		r.connectors = append(r.connectors, "mcp:"+from)
+	}
+	if id := t.agentID(); id != "" {
+		p.addAgent(r, agents[id])
+	}
+}
+
+// addAgent adds an agent that is turned on. One the token does not show is nil. A
+// gateway that serves no agent leads to none.
+func (p *pass) addAgent(r *reach, a *agent) {
+	switch {
+	case p.agentsOff:
+	case a == nil:
+		p.out.AddGap(GapAgents, connector.CodeNotVisible)
+	case a.on():
+		r.connectors = append(r.connectors, a.entry())
+	}
+}
+
 // serverReach is what a virtual server offers. Its list has tools that are turned
 // off too, and tools of other teams, which the token does not show: those keep their
-// name, and whether they are on and where they lead is not known.
-func (p *pass) serverReach(s server, tools map[string]tool, byTool, byID map[string]*agent) reach {
+// name, and whether they are on and where they lead is not known. Older versions
+// list the agents of other teams as well.
+func (p *pass) serverReach(s server, tools map[string]tool, agents map[string]*agent) reach {
 	var r reach
 	for i, name := range s.Tools {
 		var t tool
@@ -133,19 +141,11 @@ func (p *pass) serverReach(s server, tools map[string]tool, byTool, byID map[str
 			r.tools = append(r.tools, name)
 			p.out.AddGap(GapTools, connector.CodeNotVisible)
 		case t.on():
-			r.add(t, byTool[t.ID])
+			p.addTool(&r, t, agents)
 		}
-	}
-	if p.agentsOff {
-		return r
 	}
 	for _, id := range s.Agents {
-		switch a := byID[id]; {
-		case a == nil:
-			p.out.AddGap(GapAgents, connector.CodeNotVisible)
-		case a.on():
-			r.connectors = append(r.connectors, a.entry())
-		}
+		p.addAgent(&r, agents[id])
 	}
 	return r
 }

@@ -167,8 +167,34 @@ func (g *gateway) servers(ctx context.Context) result[server] {
 // from, if any. Its address, headers, schemas and description are not decoded.
 type tool struct {
 	item
+	Kind         string `json:"integrationType"`
 	UpstreamID   string `json:"gatewayId"`
 	UpstreamSlug string `json:"gatewaySlug"`
+	Made         madeOf `json:"annotations"`
+}
+
+// agentID is the id of the agent that a call of the tool goes to, or "" for a tool
+// that ContextForge did not make of an agent.
+func (t tool) agentID() string {
+	if t.Kind != "A2A" {
+		return ""
+	}
+	return string(t.Made)
+}
+
+// madeOf is the one annotation of a tool that is decoded: the id of the agent it was
+// made of. An MCP server writes the annotations of its own tools, so an odd one is
+// nothing said, not an odd tool.
+type madeOf string
+
+func (m *madeOf) UnmarshalJSON(raw []byte) error {
+	var annotations struct {
+		AgentID string `json:"a2a_agent_id"`
+	}
+	if json.Unmarshal(raw, &annotations) == nil {
+		*m = madeOf(annotations.AgentID)
+	}
+	return nil
 }
 
 func (g *gateway) tools(ctx context.Context) result[tool] {
@@ -187,12 +213,11 @@ func (g *gateway) upstreams(ctx context.Context) result[upstream] {
 	return list[upstream](ctx, g, pathUpstreams, "gateways")
 }
 
-// agent is an A2A agent registered in the gateway. ToolID is the tool ContextForge
-// makes of it, so that a virtual server can offer it.
+// agent is an A2A agent registered in the gateway. Its address, its card and its
+// credentials are not decoded.
 type agent struct {
 	item
-	Slug   string `json:"slug"`
-	ToolID string `json:"toolId"`
+	Slug string `json:"slug"`
 }
 
 func (g *gateway) agents(ctx context.Context) result[agent] {

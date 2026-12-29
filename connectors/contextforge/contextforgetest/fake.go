@@ -52,6 +52,9 @@ type Fixture struct {
 	// Servers are the virtual servers, and Upstreams the MCP servers behind the
 	// gateway.
 	Servers, Tools, Upstreams, Agents []Row
+	// Old answers as version 1.0.5 does: an agent does not name its tool, and a virtual
+	// server lists the agents that are turned on, also those the token does not show.
+	Old bool
 	// PageSize is the rows per page; 0 means 2, so that tests page.
 	PageSize int
 	// Status answers a path with a status and an error instead of its rows.
@@ -150,6 +153,13 @@ func Tool(id, name string, upstream Row, fields ...Row) Row {
 	}}, fields...)...)
 }
 
+// AgentTool is the tool ContextForge makes of an agent, for the same owner and team.
+func AgentTool(id, name string, agent Row, fields ...Row) Row {
+	agent["toolId"] = id
+	return Tool(id, name, nil, append([]Row{{"integrationType": "A2A", "ownerEmail": agent["ownerEmail"], "teamId": agent["teamId"], "team": agent["team"],
+		"annotations": Row{"title": Planted, "a2a_agent_id": agent["id"], "a2a_agent_type": Planted}}}, fields...)...)
+}
+
 // Server is a virtual server that offers tools and agents.
 func Server(id, name string, tools, agents []Row, fields ...Row) Row {
 	names, ids, agentIDs := []string{}, []string{}, []string{}
@@ -184,8 +194,8 @@ func Sample() Fixture {
 	findTicket := Tool("tool-find-ticket", "tickets-find-ticket", tickets)
 	searchWiki := Tool("tool-search-wiki", "old-wiki-search", wiki, off)
 	sendInvoice := Tool("tool-send-invoice", "send-invoice", nil, support)
-	askTriage := Tool("tool-ask-triage", "a2a-ticket-triage", nil, support, Row{"integrationType": "A2A"})
-	triage := Agent(SampleTriageAgent, "Ticket triage", "ticket-triage", support, Row{"toolId": "tool-ask-triage"})
+	triage := Agent(SampleTriageAgent, "Ticket triage", "ticket-triage", support)
+	askTriage := AgentTool("tool-ask-triage", "a2a-ticket-triage", triage)
 	reports := Agent(SampleReportsAgent, "Weekly reports", "weekly-reports", platform)
 	old := Agent(SampleOldAgent, "Old helper", "old-helper", off)
 	return Fixture{
@@ -263,7 +273,7 @@ func (s *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/v1/auth/email/me":
 		answer(w, http.StatusOK, s.fixture.Self)
 	case path == "/v1/servers":
-		s.page(w, r, n, "servers", s.fixture.Servers)
+		s.page(w, r, n, "servers", s.servers())
 	case path == "/v1/tools":
 		s.page(w, r, n, "tools", s.fixture.Tools)
 	case path == "/v1/gateways":
@@ -273,10 +283,40 @@ func (s *Fake) serve(w http.ResponseWriter, r *http.Request) {
 			answer(w, http.StatusNotFound, Row{"detail": Row{"error": "a2a_disabled"}})
 			return
 		}
-		s.page(w, r, n, "agents", s.fixture.Agents)
+		s.page(w, r, n, "agents", s.agents())
 	default:
 		refuse(w, http.StatusNotFound)
 	}
+}
+
+// servers are the virtual servers, each with the agents that this version lists.
+func (s *Fake) servers() []Row {
+	if s.fixture.Old {
+		return s.fixture.Servers
+	}
+	var rows []Row
+	for _, one := range s.fixture.Servers {
+		if ids, ok := one["associatedA2aAgents"].([]string); ok {
+			one = row(one, Row{"associatedA2aAgents": slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+				return !slices.ContainsFunc(s.fixture.Agents, func(a Row) bool { return a["id"] == id && a["enabled"] != false })
+			})})
+		}
+		rows = append(rows, one)
+	}
+	return rows
+}
+
+func (s *Fake) agents() []Row {
+	if !s.fixture.Old {
+		return s.fixture.Agents
+	}
+	var rows []Row
+	for _, one := range s.fixture.Agents {
+		one = maps.Clone(one)
+		delete(one, "toolId")
+		rows = append(rows, one)
+	}
+	return rows
 }
 
 // page answers one page of a listing. It gives at most PageSize rows, however many

@@ -140,7 +140,15 @@ func TestInfo_IsValid(t *testing.T) {
 // The sample in full: each agent and virtual server with its owner and its team,
 // what it reaches of what is turned on, the gateway itself, and the teams.
 func TestSync_ReadsAGateway(t *testing.T) {
-	r, s := run(t, fake.Sample())
+	for _, old := range []bool{false, true} {
+		t.Run(fmt.Sprintf("1.0.5 %t", old), func(t *testing.T) { readsAGateway(t, old) })
+	}
+}
+
+func readsAGateway(t *testing.T, old bool) {
+	f := fake.Sample()
+	f.Old = old
+	r, s := run(t, f)
 	if r.Status != connector.StatusUsed || len(r.Output.Gaps) != 0 {
 		t.Fatalf("status %q, problem %v, gaps %v", r.Status, r.Problem, r.Output.Gaps)
 	}
@@ -361,10 +369,18 @@ func TestSync_WhatTheTokenDoesNotShow(t *testing.T) {
 		t.Errorf("a hidden tool: %+v", got)
 	}
 
-	f = fake.Sample()
-	f.Agents = f.Agents[1:]
-	if r, _ = run(t, f); gapsOf(r)[contextforge.GapAgents] != connector.CodeNotVisible {
-		t.Errorf("a hidden agent: gaps %v", gapsOf(r))
+	// The tool made of a hidden agent names it on every version. The list of a virtual
+	// server names it on an old one only.
+	for _, c := range []struct {
+		agent     string
+		old, want bool
+	}{{fake.SampleTriageAgent, false, true}, {fake.SampleTriageAgent, true, true}, {fake.SampleReportsAgent, false, false}, {fake.SampleReportsAgent, true, true}} {
+		f = fake.Sample()
+		f.Old = c.old
+		f.Agents = slices.DeleteFunc(f.Agents, func(row fake.Row) bool { return row["id"] == c.agent })
+		if r, _ = run(t, f); (gapsOf(r)[contextforge.GapAgents] == connector.CodeNotVisible) != c.want {
+			t.Errorf("%s hidden, 1.0.5 %t: gaps %v", c.agent, c.old, gapsOf(r))
+		}
 	}
 
 	for _, on := range []bool{true, false} {
@@ -437,6 +453,33 @@ func TestSync_AnOddRowCostsItself(t *testing.T) {
 	r, s = run(t, f)
 	if got := recordsOf(t, r, hostOf(s))["server/"+fake.SampleEngineering]; len(gapsOf(r)) != 0 || got.Kind == "" || got.Status != "" || got.Tools != nil {
 		t.Errorf("a virtual server with nulls = %+v, gaps %v", got, gapsOf(r))
+	}
+}
+
+// Only a tool that ContextForge made of an agent leads to it. What an MCP server writes
+// in its own tools' annotations is not believed, and an odd annotation costs nothing.
+func TestSync_ToolsMadeOfAgents(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		tool fake.Row
+		want bool
+	}{
+		{"made of the agent", fake.Row{"integrationType": "A2A", "annotations": fake.Row{"a2a_agent_id": fake.SampleReportsAgent}}, true},
+		{"an MCP server's own word", fake.Row{"integrationType": "MCP", "annotations": fake.Row{"a2a_agent_id": fake.SampleReportsAgent}}, false},
+		{"made of an agent that is off", fake.Row{"integrationType": "A2A", "annotations": fake.Row{"a2a_agent_id": fake.SampleOldAgent}}, false},
+		{"an odd id", fake.Row{"integrationType": "A2A", "annotations": fake.Row{"a2a_agent_id": 7}}, false},
+		{"odd annotations", fake.Row{"integrationType": "A2A", "annotations": "none"}, false},
+		{"no annotations", fake.Row{"integrationType": "A2A", "annotations": nil}, false},
+	} {
+		f := fake.Sample()
+		tool := fake.Tool("tool-x", "x", nil, c.tool)
+		f.Tools = append(f.Tools, tool)
+		f.Servers = append(f.Servers, fake.Server("srv-x", "X", []fake.Row{tool}, nil))
+		r, s := run(t, f)
+		got := recordsOf(t, r, hostOf(s))["server/srv-x"]
+		if slices.Contains(got.Uses, "a2a-agent:weekly-reports") != c.want || !c.want && got.Uses != nil || !slices.Equal(got.Tools, []string{"x"}) || len(gapsOf(r)) != 0 {
+			t.Errorf("%s: %+v, gaps %v", c.name, got, gapsOf(r))
+		}
 	}
 }
 

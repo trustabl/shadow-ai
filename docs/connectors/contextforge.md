@@ -23,9 +23,9 @@ Every request is a `GET`, with the token as a bearer token.
 
 - `/v1/auth/email/me`: whether the token's user is an admin, and whether the gateway has A2A turned on.
 - `/v1/servers`: for each virtual server its id, name, owner and team, whether it is on, and the tools and agents it offers.
-- `/v1/tools`: for each tool its id, name and team, whether it is on, and the MCP server it comes from.
+- `/v1/tools`: for each tool its id, name and team, whether it is on, and the MCP server it comes from or the agent ContextForge made it of.
 - `/v1/gateways`: for each MCP server its id, name and team, whether it is on, and whether ContextForge only passes its calls on.
-- `/v1/a2a`: for each agent its id, name, owner and team, whether it is on, and the tool ContextForge made of it.
+- `/v1/a2a`: for each agent its id, name, owner and team, and whether it is on.
 
 These read the gateway's own registry. None of them calls an agent or an MCP server.
 
@@ -43,7 +43,7 @@ You need ContextForge 1.0.5 or later, the first version with the `/v1` API, and 
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| url | `TRUSTABL_CONTEXTFORGE_URL` | yes | The address of your gateway, for example `https://gateway.corp.test`. A path prefix is allowed and makes a different gateway. |
+| url | `TRUSTABL_CONTEXTFORGE_URL` | yes | The address of your gateway, for example `https://gateway.corp.test`. It must start with `https://`, since the token is never sent over plain http. A path prefix is allowed and makes a different gateway. |
 | token | `TRUSTABL_CONTEXTFORGE_TOKEN` | yes | The API token, on one line with no spaces. |
 
 Make a user that is not an admin, put it in the team you want to see, and make a token for that user and that team. ContextForge gives every such user the role `platform_viewer`, unless your gateway's settings name another. An admin can do all three from a shell. `ADMIN_SESSION` is the `access_token` of a sign-in, since ContextForge does not let an API token make another one:
@@ -100,7 +100,7 @@ Named when a run meets them:
 - `contextforge-servers`: the virtual servers could not be read in full.
 - `contextforge-tools`: the tools could not be read in full, a virtual server offers a tool that this token does not show, or an MCP server is in direct proxy mode, where ContextForge passes calls on for tools it need not list. A tool that is not shown keeps its name, and whether it is on and where it comes from is not known.
 - `contextforge-mcp-servers`: the MCP servers could not be read in full.
-- `contextforge-agents`: the agents could not be read in full, or a virtual server offers one that this token does not show.
+- `contextforge-agents`: the agents could not be read in full, or a tool or a virtual server leads to one that this token does not show. Version 1.0.5 lists such an agent on a virtual server. Version 1.1.4 leaves it out, so only a tool made of it can show that it is there.
 - `values-left-out`: a name or id did not fit the report format, or a record had more than 200 tools or servers.
 
 ## The live check it still needs
