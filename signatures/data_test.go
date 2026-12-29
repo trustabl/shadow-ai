@@ -453,8 +453,12 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 	// allowed names a bundle term one package must hold as a literal, and
 	// that package's directory; the term anywhere else still fails.
 	// "bedrock-agentcore" is the AgentCore connector's id and the name AWS
-	// signs AgentCore requests for (SigV4).
-	allowed := map[string]string{"bedrock-agentcore": "connectors/agentcore"}
+	// signs AgentCore requests for (SigV4). "continue" is the name of an
+	// editor plugin, and also the Kubernetes API's paging field.
+	allowed := map[string]string{
+		"bedrock-agentcore": "connectors/agentcore",
+		"continue":          "connectors/kubernetes",
+	}
 	for lit := range allowed {
 		if !terms[lit] {
 			t.Errorf("%q is allowed but is no longer a bundle term; remove it from allowed", lit)
@@ -490,7 +494,7 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 			if err != nil || !terms[strings.ToLower(s)] {
 				return true
 			}
-			if dir, ok := allowed[s]; ok && filepath.ToSlash(filepath.Dir(path)) == "../"+dir {
+			if dir, ok := allowed[s]; ok && strings.HasPrefix(filepath.ToSlash(path), "../"+dir+"/") {
 				return true
 			}
 			t.Errorf("%s: %q is detection data; it belongs in signatures.json", fset.Position(lit.Pos()), s)

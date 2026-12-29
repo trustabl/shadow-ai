@@ -266,7 +266,9 @@ func evidenceOf(s software, m signatures.Match) (schema.Evidence, int) {
 	case "vscode_extensions":
 		kind, field, subject = "ide_extension", "extension", s.Name
 	case "chrome_extensions", "firefox_addons":
-		kind, field, subject = "browser_extension", "extension", s.ExtensionID
+		// Some Firefox ids are a GUID in braces. The report writes it without
+		// them, as the machine scan does.
+		kind, field, subject = "browser_extension", "extension", strings.Trim(s.ExtensionID, "{}")
 	default:
 		kind, field, subject = "installed_app", "app", s.Name
 	}

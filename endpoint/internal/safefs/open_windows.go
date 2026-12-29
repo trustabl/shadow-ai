@@ -7,12 +7,15 @@ import (
 	"syscall"
 )
 
+// 0x40000 is not a placeholder here. Only in a folder listing does it mean that
+// opening the file fetches it. In the attributes of one file, which is what
+// this package reads, it says that the file has extended attributes. Windows
+// sets it on some files and folders of apps it trusts, such as Edge.
 const (
 	attrReparse     = 0x400
 	attrOffline     = 0x1000
-	attrRecallOpen  = 0x40000
 	attrRecallData  = 0x400000
-	attrPlaceholder = attrOffline | attrRecallOpen | attrRecallData
+	attrPlaceholder = attrOffline | attrRecallData
 	flagOpenReparse = 0x00200000
 )
 

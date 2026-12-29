@@ -113,6 +113,13 @@ func Scan(ctx context.Context, o Options) (*Result, error) {
 		res.Parts, res.Controls, res.Setups, uses = s.agentParts()
 		res.MCP = append(res.MCP, uses...)
 	})
+	// Reading who owns each home is a few small reads, so it runs even after
+	// the context is cancelled: every person home gets its claim.
+	s.readOwners()
+	// These two come last, so that a home full of browser profiles or editor
+	// plugins cannot use up what everything above may read.
+	step(func() { res.Findings = append(res.Findings, s.browserExtensions()...) })
+	step(func() { res.Findings = append(res.Findings, s.jetbrainsPlugins()...) })
 	if cancelled && fs.Gaps()[schema.GapScanDeadline] == 0 {
 		fs.Count(schema.GapScanDeadline, 1)
 	}
@@ -124,9 +131,9 @@ func Scan(ctx context.Context, o Options) (*Result, error) {
 		persons = countPersonsWithItems(s.homes, res)
 	}
 	res.PersonAccounts = persons
-	// Claiming owners is a few small reads, so it runs even after the
-	// context is cancelled: every person home gets its claim.
-	s.claimOwners(o, persons)
+	if o.PersonDomain != "" && !(persons <= 1 && o.Person != "") {
+		s.claimByDomain(o.PersonDomain)
+	}
 
 	res.Homes = s.homes
 	res.Gaps = fs.Gaps()
@@ -194,9 +201,8 @@ func countPersonsWithItems(homes []Home, res *Result) int {
 	return n
 }
 
-// claimOwners fills each person home's owner claim.
-func (s *scanner) claimOwners(o Options, persons int) {
-	byDomain := o.PersonDomain != "" && !(persons <= 1 && o.Person != "")
+// readOwners fills each person home's owner claim from the home's own files.
+func (s *scanner) readOwners() {
 	for i := range s.homes {
 		h := &s.homes[i]
 		if !h.Person {
@@ -204,16 +210,21 @@ func (s *scanner) claimOwners(o Options, persons int) {
 		}
 		s.fs.Account(h.Account, h.Path)
 		addr, looked := readOwnerAddress(s, *h)
-		claim := OwnerClaim{Via: "home_account", Account: h.Account, Person: addr, OwnerLooked: looked}
-		if byDomain {
-			p := strings.ToLower(h.Account) + "@" + strings.ToLower(o.PersonDomain)
-			if schema.ValidPerson(p) {
-				claim.Via, claim.Person = "person_domain", p
-			}
-		}
-		h.Owner = claim
+		h.Owner = OwnerClaim{Via: "home_account", Account: h.Account, Person: addr, OwnerLooked: looked}
 	}
 	s.fs.Account("", "")
+}
+
+// claimByDomain names each person home's owner by its account name and a
+// domain instead.
+func (s *scanner) claimByDomain(domain string) {
+	for i := range s.homes {
+		h := &s.homes[i]
+		p := strings.ToLower(h.Account) + "@" + strings.ToLower(domain)
+		if h.Person && schema.ValidPerson(p) {
+			h.Owner.Via, h.Owner.Person = "person_domain", p
+		}
+	}
 }
 
 // readInFull reports whether the machine was read in full: no deadline, no
