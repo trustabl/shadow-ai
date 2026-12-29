@@ -113,6 +113,9 @@ func Scan(ctx context.Context, o Options) (*Result, error) {
 		res.Parts, res.Controls, res.Setups, uses = s.agentParts()
 		res.MCP = append(res.MCP, uses...)
 	})
+	// Last, so that a home full of browser profiles cannot use up what the
+	// readers above may read.
+	step(func() { res.Findings = append(res.Findings, s.browserExtensions()...) })
 	if cancelled && fs.Gaps()[schema.GapScanDeadline] == 0 {
 		fs.Count(schema.GapScanDeadline, 1)
 	}

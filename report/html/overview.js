@@ -149,7 +149,8 @@ const OV_GAPS = {
 // What a later release will read on a machine, named in a gap.
 const OV_LATER = {
   jetbrains: 'JetBrains IDEs',
-  browser_extensions: 'browser extensions',
+  browser_builtin_ai: 'AI features built into a browser',
+  safari_extensions: 'Safari extensions',
   msix: 'MSIX packages',
   wsl: 'Windows Subsystem for Linux',
   rpm: 'RPM packages',
