@@ -40,6 +40,7 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [azure-devops](azure-devops.md) | Azure DevOps organization repos | found, identity, access, risk | untested |
 | [bedrock-agentcore](bedrock-agentcore.md) | Amazon Bedrock AgentCore | found, access | untested |
 | [bitbucket](bitbucket.md) | Bitbucket Cloud workspace repos | found, identity, access, risk | live 2026-12-17, free |
+| [chrome-enterprise](chrome-enterprise.md) | Chrome Enterprise | found, identity | untested |
 | [cloud-ecs](cloud-ecs.md) | Amazon ECS | found | untested |
 | [cluster-kubernetes](cluster-kubernetes.md) | Kubernetes | found | live 2026-12-17, self-hosted |
 | [code](code.md) | Code scan | found, identity, access, risk | live 2026-12-17, own |

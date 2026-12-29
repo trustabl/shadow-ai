@@ -345,9 +345,22 @@ function actionOf(a) {
 }
 
 // installed is true for a personal agent that a machine holds, such as an AI
-// browser. Any other personal agent is known from the grants it was given.
+// browser or an extension. Any other personal agent is known from the grants it
+// was given.
 function installed(a) {
-  return a.agent_type === 'personal_agent' && (a.devices || []).length > 0;
+  return a.agent_type === 'personal_agent' && ((a.devices || []).length > 0 || inProfile(a));
+}
+
+// inProfile is true for an extension in a managed Chrome profile on a machine
+// the company does not manage. Its person tells it apart, not a machine.
+function inProfile(a) {
+  return !(a.devices || []).length && (a.sources || []).join() === 'chrome-enterprise';
+}
+
+// ofExtension is true for evidence of an extension in a browser: that it is
+// there, or what Chrome Enterprise says about it.
+function ofExtension(e) {
+  return e.kind === 'browser_extension' || (e.kind === 'platform_record' && e.platform === 'chrome-enterprise');
 }
 
 // sensitive is true when the score found the agent reaching sensitive data

@@ -422,6 +422,10 @@ func TestErrorCode(t *testing.T) {
 		`{"error":"invalid_token"}`:                                            "invalid_token",
 		`{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}`:                "rateLimitExceeded",
 		`{"error":{"code":"AADSTS700016"}}`:                                    "AADSTS700016",
+
+		`{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"links":[]},{"reason":"SERVICE_DISABLED"}]}}`:           "SERVICE_DISABLED",
+		`{"error":{"errors":[{"reason":"forbidden"}],"status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED"}]}}`: "forbidden",
+		`{"error":{"status":"PERMISSION_DENIED","details":"no list"}}`:                                                         "PERMISSION_DENIED",
 	}
 	for body, want := range cases {
 		if got := errorCode([]byte(body)); got != want {

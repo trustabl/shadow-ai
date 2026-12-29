@@ -9,6 +9,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agent365"
 	"github.com/trustabl/shadow-ai/connectors/agentcore"
 	"github.com/trustabl/shadow-ai/connectors/agentforce"
+	"github.com/trustabl/shadow-ai/connectors/chromeenterprise"
 	"github.com/trustabl/shadow-ai/connectors/contextforge"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
@@ -35,27 +36,28 @@ import (
 func Connectors() []connector.Connector {
 	r := repos.All(nil) // azure-devops, bitbucket, github, gitlab
 	return []connector.Connector{
-		a2acards.New(),       // a2a-cards
-		agent365.New(),       // agent-365
-		agentforce.New(),     // agentforce
-		r[0],                 // azure-devops
-		agentcore.New(),      // bedrock-agentcore
-		r[1],                 // bitbucket
-		ecs.New(),            // cloud-ecs
-		kubernetes.New(),     // cluster-kubernetes
-		contextforge.New(),   // contextforge
-		copilotstudio.New(),  // copilot-studio
-		entra.New(),          // entra
-		fleet.New(),          // fleet
-		r[2],                 // github
-		r[3],                 // gitlab
-		google.New(),         // google-workspace
-		litellm.New(),        // litellm
-		m365.New(),           // m365
-		n8n.New(),            // n8n
-		okta.New(),           // okta
-		openaifrontier.New(), // openai-frontier
-		slack.New(),          // slack
+		a2acards.New(),         // a2a-cards
+		agent365.New(),         // agent-365
+		agentforce.New(),       // agentforce
+		r[0],                   // azure-devops
+		agentcore.New(),        // bedrock-agentcore
+		r[1],                   // bitbucket
+		chromeenterprise.New(), // chrome-enterprise
+		ecs.New(),              // cloud-ecs
+		kubernetes.New(),       // cluster-kubernetes
+		contextforge.New(),     // contextforge
+		copilotstudio.New(),    // copilot-studio
+		entra.New(),            // entra
+		fleet.New(),            // fleet
+		r[2],                   // github
+		r[3],                   // gitlab
+		google.New(),           // google-workspace
+		litellm.New(),          // litellm
+		m365.New(),             // m365
+		n8n.New(),              // n8n
+		okta.New(),             // okta
+		openaifrontier.New(),   // openai-frontier
+		slack.New(),            // slack
 	}
 }
 

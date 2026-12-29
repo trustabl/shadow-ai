@@ -76,7 +76,7 @@ The next step follows the detection data. When it names an enforcement point for
 
 Two more fields say how far a record can be trusted:
 
-- `third_party_only` is true for an agent seen on a machine that the machine scan did not find, also when the scan did not run. In this build that is an agent only Fleet lists.
+- `third_party_only` is true for an agent seen on a machine that the machine scan did not find, also when the scan did not run. In this build that is an agent only Fleet or Chrome Enterprise lists.
 - `parts` lists what a coding agent is made of, such as its settings, skills and hooks. `parts_read` is false when none were read and no scan of the machine laid out its client's parts in full.
 
 The hints at the end of the summary name a source for a blank column only when that source can fill it for one of the agents that are blank in it. Code sources are named for agents in code and the machine scan for agents on a machine. Any other source is named only for the agents it found itself, so it shows up under Fix, when it was partly read or failed.
