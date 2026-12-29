@@ -56,14 +56,29 @@ type Auth struct {
 	// AccessKeyID, SecretAccessKey and SessionToken are a key given by hand.
 	// All empty means the default chain.
 	AccessKeyID, SecretAccessKey, SessionToken string
+	// RolesOnly reads as the role this task, pod or instance has, and as
+	// nothing else (roleConfig). A key or a profile is then refused.
+	RolesOnly bool
 	// STSEndpoint replaces STS's base URL, for a test.
 	STSEndpoint string
 }
 
+// sts is a client for STS that signs as cfg does.
+func (a Auth) sts(cfg aws.Config) *sts.Client {
+	return sts.NewFromConfig(cfg, func(o *sts.Options) {
+		if a.STSEndpoint != "" {
+			o.BaseEndpoint = aws.String(a.STSEndpoint)
+		}
+	})
+}
+
 // AuthFrom reads who to read as from a pass's input. The region is the first
 // of the regions setting. Half a key is refused, naming the field.
-func AuthFrom(in connector.Input) (Auth, error) {
+func AuthFrom(in connector.Input) (Auth, error) { return authFrom(in, false) }
+
+func authFrom(in connector.Input, rolesOnly bool) (Auth, error) {
 	a := Auth{
+		RolesOnly:       rolesOnly,
 		Profile:         strings.TrimSpace(in.Settings[SettingProfile]),
 		RoleARN:         strings.TrimSpace(in.Settings[SettingRoleARN]),
 		ExternalID:      strings.TrimSpace(in.Settings[SettingExternalID]),
@@ -84,6 +99,12 @@ func AuthFrom(in connector.Input) (Auth, error) {
 }
 
 func checkKey(a Auth) error {
+	if a.RolesOnly {
+		if a.AccessKeyID != "" || a.SecretAccessKey != "" || a.SessionToken != "" || a.Profile != "" {
+			return keyGiven()
+		}
+		return nil
+	}
 	switch {
 	case a.AccessKeyID != "" && a.SecretAccessKey == "":
 		return connector.Problemf(connector.CodeNotConnected, "the access key needs its %s too", FieldSecretAccessKey)
@@ -98,10 +119,11 @@ func checkKey(a Auth) error {
 // Credentials gives the identity's credentials.
 //
 // The base identity is the key when one is given, else the default chain of the
-// AWS SDK, with the profile when one is named. With a role, the base identity
-// assumes it. In default-chain mode without a role, the credential is first
-// checked with STS GetCallerIdentity. The credentials are tried before they
-// are given back, so a bad one fails here, not on the first read.
+// AWS SDK, with the profile when one is named. With RolesOnly it is the role
+// this task, pod or instance has. With a role to assume, the base identity
+// assumes it. Without one, a base identity that is not a key is first checked
+// with STS GetCallerIdentity. The credentials are tried before they are given
+// back, so a bad one fails here, not on the first read.
 //
 // Every error is a *connector.Problem that names no value. A credential the
 // chain does not find or STS does not accept is CodeNotConnected. An
@@ -115,7 +137,12 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 	}
 	keyed := a.AccessKeyID != ""
 	var base aws.Config
-	if keyed {
+	if a.RolesOnly {
+		var err error
+		if base, err = roleConfig(ctx, a); err != nil {
+			return nil, err
+		}
+	} else if keyed {
 		base = aws.Config{
 			Region:      a.Region,
 			Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(a.AccessKeyID, a.SecretAccessKey, a.SessionToken)),
@@ -147,18 +174,14 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 		}
 	}
 	base.RetryMaxAttempts = 3
-	stsClient := sts.NewFromConfig(base, func(o *sts.Options) {
-		if a.STSEndpoint != "" {
-			o.BaseEndpoint = aws.String(a.STSEndpoint)
-		}
-	})
+	stsClient := a.sts(base)
 
 	if !keyed {
 		if _, err := base.Credentials.Retrieve(ctx); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, chainFailure(err)
+			return nil, a.chainFailure(err)
 		}
 	}
 	if a.RoleARN != "" {
@@ -181,34 +204,41 @@ func Credentials(ctx context.Context, a Auth) (aws.CredentialsProvider, error) {
 			return nil, ctx.Err()
 		}
 		if stsFailureKind(err) == failRefused {
-			return nil, notAccepted()
+			return nil, a.notAccepted()
 		}
 		return nil, stsOutage(err, "check the credential")
 	}
 	return base.Credentials, nil
 }
 
-// chainFailure is the problem when the default chain gives no credential. The
-// chain may have asked STS for a role's, as for a pod's web identity or a
-// profile that assumes a role, and then what STS did is the problem. STS was
-// not asked when the credential to ask it with was not found: the call then
-// failed on another service's call, or on getting its identity.
-func chainFailure(err error) error {
+// chainFailure is the problem when the default chain, or the role offered with
+// RolesOnly, gives no credential. The chain may have asked STS for a role's, as
+// for a pod's web identity or a profile that assumes a role, and then what STS
+// did is the problem. STS was not asked when the credential to ask it with was
+// not found: the call then failed on another service's call, or on getting its
+// identity.
+func (a Auth) chainFailure(err error) error {
 	var last *smithy.OperationError
 	for op := (*smithy.OperationError)(nil); errors.As(err, &op); err = op.Err {
 		last = op
 	}
 	if last != nil && last.Service() == sts.ServiceID && !strings.Contains(err.Error(), "get identity: ") {
 		if stsFailureKind(err) == failRefused {
-			return notAccepted()
+			return a.notAccepted()
 		}
 		return stsOutage(err, "sign in with the role")
+	}
+	if a.RolesOnly {
+		return connector.Problemf(connector.CodeNotConnected, "no IAM role was found: give this task, pod or instance a role")
 	}
 	return connector.Problemf(connector.CodeNotConnected,
 		"the %s found no credential: give this task, pod or instance a role, sign in to the profile again, or set an access key for this source", Ambient)
 }
 
-func notAccepted() error {
+func (a Auth) notAccepted() error {
+	if a.RolesOnly {
+		return connector.Problemf(connector.CodeNotConnected, "AWS did not accept the %s: check the role and who may use it", AmbientRole)
+	}
 	return connector.Problemf(connector.CodeNotConnected,
 		"AWS did not accept the identity the %s found: check the role or the profile it comes from", Ambient)
 }

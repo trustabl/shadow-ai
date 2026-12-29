@@ -29,12 +29,67 @@ func TestRegistry_Builds(t *testing.T) {
 }
 
 func TestRegistry_VarNamesAreUnique(t *testing.T) {
+	for name, registry := range map[string]func() (*connector.Registry, error){"Registry": all.Registry, "RolesOnlyRegistry": all.RolesOnlyRegistry} {
+		reg, err := registry()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := detect.CheckVarNames(reg); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// plain is an Info without its check functions, which cannot be compared.
+func plain(info connector.Info) connector.Info {
+	info.Spec.Settings = slices.Clone(info.Spec.Settings)
+	for i := range info.Spec.Settings {
+		info.Spec.Settings[i].Check = nil
+	}
+	info.Spec.Credentials = slices.Clone(info.Spec.Credentials)
+	for i, form := range info.Spec.Credentials {
+		fields := slices.Clone(form.Fields)
+		for j := range fields {
+			fields[j].Check = nil
+		}
+		info.Spec.Credentials[i].Fields = fields
+	}
+	return info
+}
+
+// The image's registry has the same sources in the same words, but for each
+// that would read with the AWS default credential chain. That one takes no
+// key there. A source that is added with the chain has to be in both.
+func TestRolesOnlyRegistry(t *testing.T) {
 	reg, err := all.Registry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := detect.CheckVarNames(reg); err != nil {
-		t.Error(err)
+	roles, err := all.RolesOnlyRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(roles.IDs(), reg.IDs()) {
+		t.Fatalf("sources %v, want %v", roles.IDs(), reg.IDs())
+	}
+	var aws []string
+	for _, c := range reg.All() {
+		before := c.Info()
+		other, _ := roles.Get(before.ID)
+		after := other.Info()
+		if before.Spec.Ambient == "" {
+			if !reflect.DeepEqual(plain(before), plain(after)) {
+				t.Errorf("%s differs: %+v", before.ID, after)
+			}
+			continue
+		}
+		aws = append(aws, before.ID)
+		if len(after.Spec.Credentials) != 0 || len(after.Spec.Refuses.Fields) == 0 || after.Spec.Ambient == before.Spec.Ambient {
+			t.Errorf("%s still takes a key: %+v", before.ID, after.Spec)
+		}
+	}
+	if !slices.Equal(aws, []string{"bedrock-agentcore", "cloud-ecs"}) {
+		t.Errorf("sources that read AWS: %v", aws)
 	}
 }
 

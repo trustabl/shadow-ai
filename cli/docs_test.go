@@ -148,6 +148,49 @@ func TestDocs_VariablesAreReal(t *testing.T) {
 	}
 }
 
+// The pages that say how the Docker image is set up name no AWS key and no
+// profile: nothing the image refuses is on them. credentials.md names them in
+// one section, which says that it is not about the image.
+func TestDocs_ImagePagesNameNoKey(t *testing.T) {
+	reg, err := all.RolesOnlyRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages, refused []string
+	for _, c := range reg.All() {
+		info := c.Info()
+		if len(info.Spec.Refuses.Fields) == 0 {
+			continue
+		}
+		pages = append(pages, info.ID+".md")
+		for _, f := range info.Spec.Refuses.Fields {
+			refused = append(refused, detect.VarName(info.ID, f), "| "+f+" |")
+		}
+		for _, p := range info.Spec.Refuses.Signs {
+			refused = append(refused, p.Name)
+		}
+	}
+	if len(pages) != 2 {
+		t.Fatalf("%d sources read AWS with a role only, want 2", len(pages))
+	}
+	for _, name := range append(pages, "../docker.md", "../credentials.md") {
+		page := readPage(t, name)
+		if name == "../credentials.md" {
+			before, rest, found := strings.Cut(page, "\n## AWS outside the Docker image\n\nNone of this works in the Docker image. ")
+			if !found {
+				t.Fatalf("%s has no section on AWS outside the Docker image", name)
+			}
+			_, after, _ := strings.Cut(rest, "\n## ")
+			page = before + after
+		}
+		for _, word := range refused {
+			if strings.Contains(page, word) {
+				t.Errorf("%s names %q, which the image refuses", name, word)
+			}
+		}
+	}
+}
+
 func TestDocs_PlainText(t *testing.T) {
 	entries, err := os.ReadDir(docsDir)
 	if err != nil {

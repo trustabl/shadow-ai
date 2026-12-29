@@ -59,14 +59,21 @@ var (
 )
 
 // Connector is the ECS connector.
-type Connector struct{}
+type Connector struct {
+	// rolesOnly reads AWS with an IAM role only (awsread.RolesOnly).
+	rolesOnly bool
+}
 
 // New returns the connector.
 func New() *Connector { return &Connector{} }
 
+// NewRolesOnly returns the connector as the Docker image has it: it reads with
+// the IAM role of its task, pod or instance, and takes no key and no profile.
+func NewRolesOnly() *Connector { return &Connector{rolesOnly: true} }
+
 // Info describes the connector.
-func (*Connector) Info() connector.Info {
-	return connector.Info{
+func (c *Connector) Info() connector.Info {
+	info := connector.Info{
 		ID:       ID,
 		Name:     "Amazon ECS",
 		Roles:    []connector.Role{connector.RoleFound},
@@ -77,7 +84,7 @@ func (*Connector) Info() connector.Info {
 			Credentials: awsread.CredentialForms(),
 			Ambient:     awsread.Ambient,
 			Requirements: []string{
-				"An AWS account with ECS clusters, and a role, a profile or an access key",
+				"An AWS account with ECS clusters, and an identity there that may read them",
 				"Image labels are read only from the registries named in the registries setting; with none named, none are read",
 			},
 			Permissions: []string{
@@ -88,10 +95,17 @@ func (*Connector) Info() connector.Info {
 		Gaps:   []string{workloads.GapUnsignedAgents},
 		Needs:  []string{connector.NeedRepos},
 	}
+	if c.rolesOnly {
+		return awsread.RolesOnly(info)
+	}
+	return info
 }
 
 // Detect reads local AWS signals only.
-func (*Connector) Detect(_ context.Context, env connector.Env) (connector.Availability, error) {
+func (c *Connector) Detect(_ context.Context, env connector.Env) (connector.Availability, error) {
+	if c.rolesOnly {
+		return awsread.DetectRole(env), nil
+	}
 	return awsread.Detect(env), nil
 }
 
@@ -152,7 +166,11 @@ type pass struct {
 // Sync reads every region once. It fails only when nothing could be read: a
 // region or cluster that fails is a gap and the pass goes on.
 func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
-	auth, err := awsread.AuthFrom(in)
+	authFrom := awsread.AuthFrom
+	if c.rolesOnly {
+		authFrom = awsread.RoleAuthFrom
+	}
+	auth, err := authFrom(in)
 	if err != nil {
 		return nil, err
 	}

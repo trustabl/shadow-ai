@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Check a built image the way people run it: its version, its user, and scans
-# of a mounted repo on a read-only file system, before and after its detection
-# rules expire. Needs Docker and git.
+# Check a built image the way people run it: its version, its user, scans of a
+# mounted repo on a read-only file system, before and after its detection rules
+# expire, and that it reads AWS with a role only. Needs Docker and git.
 # Usage: test-image.sh IMAGE VERSION [PLATFORM]
 set -euo pipefail
 
@@ -125,3 +125,87 @@ grep -q "rules have expired" "$work/log" || fail "no word about the expired rule
 scan 0 "${old[@]}" "$image" --repo /repo --out /out/new
 listed "$work/out/new/report.json"
 echo "ok: it gets the current rules when its own have expired"
+
+# Step 6: AWS is read with an IAM role only. Every key here is an example from
+# AWS's own documentation. With none given, no command says a word of one.
+key=AKIAIOSFODNN7EXAMPLE
+secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+for args in "connect cloud-ecs" "connect bedrock-agentcore" doctor sources; do
+  scan 0 --network none --tmpfs /state "$image" $args
+  ! grep -Eiq 'access.?key|session.?token|profile|\.aws' "$work/log" || fail "\"$args\" names a key: $(cat "$work/log")"
+  [ "${args#connect}" = "$args" ] || grep -q "takes no credential. It reads with the IAM role" "$work/log" ||
+    fail "\"$args\" does not say what the source reads with: $(cat "$work/log")"
+done
+
+# A stand-in for AWS. It keeps what it is asked, gives a task its role and
+# refuses everything else.
+cat > "$work/aws" <<'SH'
+#!/bin/sh
+read -r request || exit 0
+{
+  echo "$request"
+  while read -r header && [ "${#header}" -gt 1 ]; do echo "$header"; done
+} >> /out/asked
+status='403 Forbidden' body=
+case $request in
+  "GET /role "*)
+    status='200 OK'
+    body='{"AccessKeyId":"ASIAIOSFODNN7EXAMPLE","SecretAccessKey":"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY","Token":"example","Expiration":"2099-01-01T00:00:00Z"}'
+    ;;
+esac
+printf 'HTTP/1.1 %s\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "$status" "${#body}" "$body"
+SH
+chmod 755 "$work/aws"
+# ask FIRST DOCKER_RUN...: after the shell command FIRST, run both AWS sources
+# beside the stand-in. The log gets what they print and their report, and
+# out/asked what AWS was asked, when it was asked anything.
+ask() {
+  local first=$1
+  shift
+  rm -f "$work/out/asked"
+  "$@" --network none -v "$work/aws:/aws:ro" -v "$work/out:/out" -e AWS_ENDPOINT_URL=http://127.0.0.1:8080 \
+    -e TRUSTABL_CLOUD_ECS_REGIONS=us-east-1 -e TRUSTABL_BEDROCK_AGENTCORE_REGIONS=us-east-1 \
+    --entrypoint sh "$image" -c "$first
+      nc -ll -p 8080 -e /aws &
+      sleep 1
+      docker-entrypoint.sh --only cloud-ecs,bedrock-agentcore --out /tmp/report
+      cat /tmp/report/report.json" >"$work/log" 2>&1 || true
+}
+in_image=("${locked[@]}" "${me[@]}" -e AWS_CONTAINER_CREDENTIALS_FULL_URI=http://127.0.0.1:8080/role)
+
+# The role signs what AWS is asked.
+ask : "${in_image[@]}" --tmpfs /state
+grep -q "Credential=ASIAIOSFODNN7EXAMPLE/" "$work/out/asked" || fail "the role signed nothing: $(cat "$work/log")"
+
+# refuses NAMES DOCKER_ARGS...: a run that is given a key names each of NAMES
+# once, shows no value, and asks AWS for nothing, though there is a role.
+refuses() {
+  local names=$1 name
+  shift
+  ask : "${in_image[@]}" "$@"
+  for name in $names; do
+    [ "$(grep -oF "$name" "$work/log" | wc -l)" -eq 1 ] || fail "$name is not named once: $(cat "$work/log")"
+  done
+  grep -q "cannot be used: this image reads AWS with an IAM role only" "$work/log" || fail "it does not say why: $(cat "$work/log")"
+  ! grep -qF -e "$key" -e "$secret" "$work/log" || fail "it shows a key it was given"
+  [ ! -e "$work/out/asked" ] || fail "it asked AWS though a key was given: $(cat "$work/out/asked")"
+}
+refuses "AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN" --tmpfs /state \
+  -e "AWS_ACCESS_KEY_ID=$key" -e "AWS_SECRET_ACCESS_KEY=$secret" -e AWS_SESSION_TOKEN=example
+refuses "TRUSTABL_CLOUD_ECS_ACCESS_KEY_ID TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY TRUSTABL_CLOUD_ECS_SESSION_TOKEN
+  TRUSTABL_BEDROCK_AGENTCORE_ACCESS_KEY_ID TRUSTABL_BEDROCK_AGENTCORE_SECRET_ACCESS_KEY TRUSTABL_BEDROCK_AGENTCORE_SESSION_TOKEN" \
+  --tmpfs /state -e "TRUSTABL_CLOUD_ECS_ACCESS_KEY_ID=$key" -e "TRUSTABL_BEDROCK_AGENTCORE_ACCESS_KEY_ID=$key" \
+  -e "TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY=$secret" -e "TRUSTABL_BEDROCK_AGENTCORE_SECRET_ACCESS_KEY=$secret" \
+  -e TRUSTABL_CLOUD_ECS_SESSION_TOKEN=example -e TRUSTABL_BEDROCK_AGENTCORE_SESSION_TOKEN=example
+mkdir -p "$work/home/.aws"
+printf '[default]\naws_access_key_id = %s\naws_secret_access_key = %s\n' "$key" "$secret" > "$work/home/.aws/credentials"
+refuses "~/.aws/credentials" -v "$work/home:/state"
+mounted=(-v "$work/home/.aws/credentials:/keys:ro" -e AWS_SHARED_CREDENTIALS_FILE=/keys)
+refuses AWS_SHARED_CREDENTIALS_FILE --tmpfs /state "${mounted[@]}"
+
+# The same key signs once the image's own file is gone, or this step would show
+# nothing. Only root can take that file away, in a container it can write to.
+ask 'rm /usr/local/bin/trustabl-discover.aws-roles-only || exit 1' \
+  docker run --rm --platform "$platform" --user 0 "${mounted[@]}"
+grep -q "Credential=$key/" "$work/out/asked" || fail "the key signed nothing without the image's file, so this step shows nothing: $(cat "$work/log")"
+echo "ok: it reads AWS with a role, and names and uses no key"

@@ -58,15 +58,21 @@ func CredentialForms() []connector.CredentialForm {
 	}}
 }
 
-// Probes are the local signals that say AWS is in use here. The last three
-// variables offer a role: to an ECS task, to a pod or another container, and to
-// a pod through a web identity.
+// Probes are the local signals that say AWS is in use here: a key, a profile,
+// the shared files, and the variables that offer a role.
 func Probes() []connector.Probe {
-	return []connector.Probe{
+	return append([]connector.Probe{
 		{Kind: connector.ProbeEnv, Name: "AWS_ACCESS_KEY_ID"},
 		{Kind: connector.ProbeEnv, Name: "AWS_PROFILE"},
 		{Kind: connector.ProbeFile, Name: "~/.aws/credentials"},
 		{Kind: connector.ProbeFile, Name: "~/.aws/config"},
+	}, RoleProbes()...)
+}
+
+// RoleProbes are the variables that offer a role: to an ECS task, to a pod or
+// another container, and to a pod through a web identity.
+func RoleProbes() []connector.Probe {
+	return []connector.Probe{
 		{Kind: connector.ProbeEnv, Name: "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"},
 		{Kind: connector.ProbeEnv, Name: "AWS_CONTAINER_CREDENTIALS_FULL_URI"},
 		{Kind: connector.ProbeEnv, Name: "AWS_WEB_IDENTITY_TOKEN_FILE"},
@@ -121,10 +127,7 @@ func Detect(env connector.Env) connector.Availability {
 	if len(key) > 0 {
 		av.Credential, av.Detected = key, true
 	}
-	region := get("AWS_REGION")
-	if region == "" {
-		region = get("AWS_DEFAULT_REGION")
-	}
+	region := envRegion(get)
 	if region == "" {
 		region = profileRegion(env, profile)
 	}
@@ -135,6 +138,14 @@ func Detect(env connector.Env) connector.Availability {
 		av.Settings = settings
 	}
 	return av
+}
+
+// envRegion is the region the AWS variables name, or "".
+func envRegion(get func(string) string) string {
+	if region := get("AWS_REGION"); region != "" {
+		return region
+	}
+	return get("AWS_DEFAULT_REGION")
 }
 
 func expand(env connector.Env, path string) string {

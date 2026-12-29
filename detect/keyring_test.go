@@ -150,6 +150,19 @@ func TestKeyring_MarshalsPlainCredential(t *testing.T) {
 	}
 }
 
+func TestKeyring_SettingsAloneNeedNoForm(t *testing.T) {
+	b, err := encodeItem(Item{Settings: map[string]string{"regions": "us-east-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := decodeItem(b); err != nil || got.Form != "" || got.Settings["regions"] != "us-east-1" || len(got.Credential) != 0 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if _, err := encodeItem(Item{Credential: Secret{"token": "x"}}); !errors.Is(err, ErrItemDamaged) {
+		t.Errorf("a credential with no form: %v", err)
+	}
+}
+
 func TestDecodeItem_Refuses(t *testing.T) {
 	secretish := "zq9x7w5v3u1"
 	cases := map[string]string{
@@ -158,6 +171,7 @@ func TestDecodeItem_Refuses(t *testing.T) {
 		"version":       `{"version":2,"form":"token","settings":{},"credential":{"token":"` + secretish + `"}}`,
 		"unknown field": `{"version":1,"form":"token","settings":{},"credential":{"token":"` + secretish + `"},"extra":"` + secretish + `"}`,
 		"form name":     `{"version":1,"form":"Token","settings":{},"credential":{"token":"` + secretish + `"}}`,
+		"no form":       `{"version":1,"form":"","settings":{},"credential":{"token":"` + secretish + `"}}`,
 		"field name":    `{"version":1,"form":"token","settings":{},"credential":{"Token":"` + secretish + `"}}`,
 		"setting name":  `{"version":1,"form":"token","settings":{"Domain":"` + secretish + `"},"credential":{}}`,
 		"number value":  `{"version":1,"form":"token","settings":{},"credential":{"token":123456789}}`,

@@ -225,7 +225,7 @@ func sourceNotes(s detect.Source) []string {
 			out = append(out, fmt.Sprintf("%s: this credential %s. Discover makes read-only calls only, but a read-only credential is safer: trustabl-discover connect %s", s.ID, verb, s.ID))
 		}
 	}
-	if s.Status == detect.StatusMissing {
+	if s.Status == detect.StatusMissing && len(s.Info.Spec.Credentials) > 0 {
 		out = append(out, fmt.Sprintf(`%s: run "trustabl-discover connect %s" to add a credential`, s.ID, s.ID))
 	}
 	return out

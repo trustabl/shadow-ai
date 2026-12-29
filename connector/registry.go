@@ -191,6 +191,36 @@ func checkSpec(spec Spec) string {
 			return "names the address setting " + n + ", which is not a setting"
 		}
 	}
+	return checkRefusal(spec, settings)
+}
+
+// checkRefusal checks Spec.Refuses: each field has a valid name and is not one
+// the Spec takes, each sign is a variable or a file, and a person is told why.
+func checkRefusal(spec Spec, settings map[string]bool) string {
+	r := spec.Refuses
+	if (len(r.Fields) > 0 || len(r.Signs) > 0) != (strings.TrimSpace(r.Why) != "") {
+		return "refuses something with no reason, or gives a reason and refuses nothing"
+	}
+	for _, n := range r.Fields {
+		if !fieldName.MatchString(n) {
+			return "refuses a field with a name that is not valid"
+		}
+		taken := settings[n]
+		for _, form := range spec.Credentials {
+			taken = taken || slices.ContainsFunc(form.Fields, func(f Field) bool { return f.Name == n })
+		}
+		if taken {
+			return "refuses the field " + n + ", which it takes"
+		}
+	}
+	for _, p := range r.Signs {
+		if p.Kind != ProbeEnv && p.Kind != ProbeFile {
+			return "refuses a sign that is not a variable or a file"
+		}
+		if why := checkProbe(p); why != "" {
+			return why
+		}
+	}
 	return ""
 }
 

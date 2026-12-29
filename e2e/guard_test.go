@@ -266,10 +266,19 @@ func (c traced) Sync(ctx context.Context, in connector.Input) (*connector.Output
 	return c.Connector.Sync(guard.watch(ctx, c.Info().ID), in)
 }
 
-// tracedRegistry is every built-in connector, each under the trace hook.
-func tracedRegistry() (*connector.Registry, error) {
+// tracedRegistry is every built-in connector, each under the trace hook. With
+// image, they are as the Docker image has them.
+func tracedRegistry(image bool) (*connector.Registry, error) {
+	builtIn := all.Registry
+	if image {
+		builtIn = all.RolesOnlyRegistry
+	}
+	reg, err := builtIn()
+	if err != nil {
+		return nil, err
+	}
 	var cs []connector.Connector
-	for _, c := range all.Connectors() {
+	for _, c := range reg.All() {
 		cs = append(cs, traced{c})
 	}
 	return connector.NewRegistry(cs...)

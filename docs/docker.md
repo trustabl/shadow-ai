@@ -27,26 +27,35 @@ The report goes to `trustabl-discover-report` in the repo. `--user` runs the con
 
 ## Scan an organization and connected sources
 
-A container has no OS keychain, so every credential comes from a variable named `TRUSTABL_<ID>_<FIELD>`. `-e` with only the name passes the value from your shell, which keeps it off the command line:
+A container has no OS keychain, so a credential comes from a variable named `TRUSTABL_<ID>_<FIELD>`. `-e` with only the name passes the value from your shell, which keeps it off the command line:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -e TRUSTABL_GITHUB_TOKEN \
   ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2 --org github:acme
 ```
 
-Each source's page in [connectors](connectors/README.md) lists its variables and the least permissions it needs. When a variable names a file, such as a kubeconfig, mount the file too and give its path inside the container.
+Each source's page in [connectors](connectors/README.md) lists its variables and the least permissions it needs. When a variable names a file, such as a kubeconfig, mount the file too and give its path inside the container. The two AWS sources take no credential: they read with an [IAM role](#read-aws-with-an-iam-role).
 
 ## What differs in a container
 
 - **No machine scan.** A container cannot see the machine it runs on, so the image adds `--no-endpoint` to the run. To scan a machine, run the program on it.
 - **No stored credentials.** `connect` needs a terminal and a keychain. Use variables.
-- **AWS needs no key.** The sources `cloud-ecs` and `bedrock-agentcore` can use the role of the task or pod they run in. See below.
+- **AWS with an IAM role only.** The sources `cloud-ecs` and `bedrock-agentcore` use the role of the task, pod or instance the image runs on. See below.
 
-## Use a task or pod role on AWS
+## Read AWS with an IAM role
 
-This needs `1.0.0-alpha.2` or newer.
+The image reads AWS with the IAM role of the ECS task, EKS pod or EC2 instance it runs on. It asks for no AWS credential.
 
-Give the ECS task or EKS pod a role with the permissions on the source's page ([cloud-ecs](connectors/cloud-ecs.md#least-permissions), [bedrock-agentcore](connectors/bedrock-agentcore.md#least-permissions)), and name the regions to read. In an ECS task definition:
+This needs an image newer than `1.0.0-alpha.2`. That one reads with a role too, but it does not refuse a key.
+
+1. Make a role with the permissions on the source's page: [cloud-ecs](connectors/cloud-ecs.md#least-permissions), [bedrock-agentcore](connectors/bedrock-agentcore.md#least-permissions).
+2. Give the role to the place where the image runs:
+   - On ECS, name it in the task definition, as `taskRoleArn`.
+   - On EKS, link it to the pod's service account, with EKS Pod Identity or IAM roles for service accounts.
+   - On EC2, give it to the instance. For containers, AWS suggests a metadata [hop limit](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instancedata-data-retrieval.html) of 2.
+3. Name the regions to read, in `TRUSTABL_CLOUD_ECS_REGIONS` or `TRUSTABL_BEDROCK_AGENTCORE_REGIONS`.
+
+In an ECS task definition:
 
 ```json
 {
@@ -62,7 +71,11 @@ Give the ECS task or EKS pod a role with the permissions on the source's page ([
 }
 ```
 
-These are only the parts that matter for the role. In a pod, set the same variable. The report goes to `/work` in the container, so mount a volume there to keep it. [credentials.md](credentials.md#roles-on-aws) says when a role is used.
+These are only the parts that matter for the role. The report goes to `/work` in the container, so mount a volume there to keep it.
+
+To read another account, name a role there in `TRUSTABL_CLOUD_ECS_ROLE_ARN` or `TRUSTABL_BEDROCK_AGENTCORE_ROLE_ARN`. The image's own role must be allowed to assume it.
+
+An access key or a profile is never used, whether a variable or a mounted file gives it. A source that is given one does not run, and the run and `doctor` say what to take away. No setting changes this.
 
 ## Keep ids between runs
 

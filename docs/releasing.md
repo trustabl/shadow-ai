@@ -54,7 +54,7 @@ For a release with no Docker image, because the `image` job failed or the releas
 gh workflow run image.yml --repo trustabl/shadow-ai -f tag=vX.Y.Z
 ```
 
-It does the same as the `image` job, with the Dockerfile on `main`. It never replaces a version that is already published.
+It does the same as the `image` job, with the Dockerfile on `main`. It never replaces a version that is already published. It publishes no release up to `v1.0.0-alpha.2`: their program takes AWS keys, which the image's test does not allow.
 
 ## Turn on signing
 

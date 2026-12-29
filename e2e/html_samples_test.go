@@ -31,7 +31,8 @@ const plantedHost = "customer_support_escalation_and_refunds_build_host"
 // TestHTMLSamples writes the HTML report of three runs to the folder the
 // variable names: the whole fixture org, pushed to a stand-in Console
 // (full.html); this machine and a repo, with no tool connected (local.html);
-// and a run that read nothing (nothing.html). planted.html is the whole org's
+// and a run in the Docker image that read nothing (nothing.html), where the AWS
+// sources say how they are set up. planted.html is the whole org's
 // report with a script planted in an agent's name, and an owner, a machine
 // and risks as long as a cell of the agent table may have to hold. The check
 // in CI reads them. Without the variable the test is skipped.
@@ -81,7 +82,7 @@ func TestHTMLSamples(t *testing.T) {
 		args:     html,
 	}), "local.html")
 
-	keep(discover(t, org{now: now, bundle: b, args: html}), "nothing.html")
+	keep(discover(t, org{now: now, bundle: b, image: true, args: html}), "nothing.html")
 
 	r := full.report
 	// The agent table opens with the highest scores, a page at a time, so the

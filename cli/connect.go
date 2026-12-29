@@ -35,7 +35,11 @@ func newConnectCommand(d deps) *cobra.Command {
 			info := c.Info()
 			spec := info.Spec
 			if len(spec.Credentials) == 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s takes no credential.\n", info.ID)
+				line := info.ID + " takes no credential."
+				if how := roleSetup(info); how != "" {
+					line += " " + how
+				}
+				fmt.Fprintln(cmd.OutOrStdout(), line)
 				return nil
 			}
 			chosen := spec.Credentials[0]
@@ -216,20 +220,15 @@ func unknownForm(info connector.Info) error {
 // that can do without a key is set up by its settings, and the key's variables
 // are named too: the settings alone would run it as another identity.
 func formVars(info connector.Info, form connector.CredentialForm) string {
-	names := func(fields []connector.Field, keep func(connector.Field) bool) string {
-		var vars []string
-		for _, f := range fields {
-			if keep(f) {
-				vars = append(vars, detect.VarName(info.ID, f.Name))
-			}
-		}
-		return strings.Join(vars, " and ")
+	vars := make([]string, len(form.Fields))
+	for i, f := range form.Fields {
+		vars[i] = detect.VarName(info.ID, f.Name)
 	}
-	key := names(form.Fields, func(connector.Field) bool { return true })
+	key := strings.Join(vars, " and ")
 	if info.Spec.Ambient == "" {
 		return key
 	}
-	return names(info.Spec.Settings, func(f connector.Field) bool { return f.Required }) + ", and to use a key " + key + ","
+	return detect.RequiredVars(info.ID, info.Spec) + ", and to use a key " + key + ","
 }
 
 func askForm(term detect.Terminal, info connector.Info) (connector.CredentialForm, error) {
