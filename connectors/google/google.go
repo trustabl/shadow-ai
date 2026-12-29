@@ -6,12 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/internal/googleauth"
 	"github.com/trustabl/shadow-ai/connectors/internal/idkit"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -33,10 +33,7 @@ const (
 )
 
 const (
-	tokenAudience   = "https://oauth2.googleapis.com/token"
-	defaultOAuthURL = "https://oauth2.googleapis.com"
 	defaultAdminURL = "https://admin.googleapis.com"
-	apiOAuth        = "google-oauth"
 	apiAdmin        = "google-admin"
 	scopeUsers      = "https://www.googleapis.com/auth/admin.directory.user.readonly"
 	scopeTokens     = "https://www.googleapis.com/auth/admin.directory.user.security"
@@ -51,9 +48,8 @@ const (
 	// couple of hours): each pass reads back at least this far.
 	reportLatency  = 6 * time.Hour
 	maxReportPages = 200
-	// clockSkew is how far back an assertion's iat goes, so a Google clock a
-	// little behind ours does not refuse it as from the future.
-	clockSkew = 60
+	// adminSDK is the API both reads need, as Google names it.
+	adminSDK = "Admin SDK API"
 )
 
 // Connector reads a Google Workspace domain.
@@ -61,38 +57,6 @@ type Connector struct{}
 
 // New returns the connector.
 func New() *Connector { return &Connector{} }
-
-var (
-	customerShape = regexp.MustCompile(`^(my_customer|C[0-9a-z]{5,20})$`)
-	saEmail       = regexp.MustCompile(`^[a-z0-9-]{6,30}@[a-z0-9-]{4,30}\.iam\.gserviceaccount\.com$`)
-	keyIDShape    = regexp.MustCompile(`^[0-9a-f]{40}$`)
-)
-
-// serviceAccountKey is the part of a service account's JSON key file the
-// connector reads. It never reads token_uri: the token endpoint is Google's,
-// whatever a file says.
-type serviceAccountKey struct {
-	Type         string `json:"type"`
-	ClientEmail  string `json:"client_email"`
-	PrivateKey   string `json:"private_key"`
-	PrivateKeyID string `json:"private_key_id"`
-}
-
-// parseKey reads a key file. The last result is why it was refused, or "".
-func parseKey(raw string) (*serviceAccountKey, *connector.SigningKey, string) {
-	var k serviceAccountKey
-	if json.Unmarshal([]byte(raw), &k) != nil || k.Type != "service_account" {
-		return nil, nil, "must be the service account's JSON key file"
-	}
-	if !saEmail.MatchString(k.ClientEmail) || !keyIDShape.MatchString(k.PrivateKeyID) {
-		return nil, nil, "must be the service account's JSON key file, as Google downloads it"
-	}
-	signer, err := connector.ParsePrivateKey(k.PrivateKey)
-	if err != nil || signer.Alg != "RS256" {
-		return nil, nil, "must hold the service account's RSA private key"
-	}
-	return &k, signer, ""
-}
 
 var scopesRead = []string{scopeUsers, scopeTokens, scopeReports}
 
@@ -106,26 +70,8 @@ func (*Connector) Info() connector.Info {
 		Free:     true,
 		Mode:     connector.ModeIncremental,
 		Spec: connector.Spec{
-			Settings: []connector.Field{
-				{Name: "admin_email", Required: true, Check: func(v string) string {
-					if !schema.ValidAddress(v) {
-						return "must be the address of the admin the service account acts as, in lowercase"
-					}
-					return ""
-				}},
-				{Name: "customer", Check: func(v string) string {
-					if !customerShape.MatchString(v) {
-						return "must be my_customer or the account's customer ID"
-					}
-					return ""
-				}},
-			},
-			Credentials: []connector.CredentialForm{
-				{Name: "service_account_key", Fields: []connector.Field{{Name: "service_account_key", Required: true, Check: func(v string) string {
-					_, _, why := parseKey(v)
-					return why
-				}}}},
-			},
+			Settings:    googleauth.Settings(),
+			Credentials: googleauth.Credentials(),
 			Requirements: []string{
 				"A service account with a JSON key, in a Google Cloud project with the Admin SDK API enabled, granted domain-wide delegation of admin.directory.user.readonly, admin.directory.user.security and admin.reports.audit.readonly in the Google Admin console, and an admin for it to act as who may read users, their security settings and the audit log.",
 				"People's current grants are read a thousand people a pass, so a larger domain is only partly covered. The token audit log answers 180 days back and runs a couple of hours behind.",
@@ -140,7 +86,7 @@ func (*Connector) Info() connector.Info {
 			{Kind: connector.ProbeEnv, Name: "GOOGLE_APPLICATION_CREDENTIALS"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_GOOGLE_WORKSPACE_ADMIN_EMAIL"},
 		},
-		Budgets: []connector.Budget{{API: apiOAuth, Requests: 10}, {API: apiAdmin, Requests: 1500}},
+		Budgets: []connector.Budget{{API: googleauth.API, Requests: 10}, {API: apiAdmin, Requests: 1500}},
 	}
 }
 
@@ -161,9 +107,7 @@ type found struct {
 type pass struct {
 	in     connector.Input
 	admin  string
-	oauth  string
-	key    *serviceAccountKey
-	signer *connector.SigningKey
+	signIn *googleauth.SignIn
 	bundle *signatures.Bundle
 	out    *connector.Output
 	st     cursor
@@ -173,9 +117,9 @@ type pass struct {
 // Sync does one pass. A source that cannot be read this time is a gap, and the
 // other is still read; only a refused credential fails the pass.
 func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
-	key, signer, why := parseKey(in.Credential["service_account_key"])
-	if why != "" {
-		return nil, connector.Problemf(connector.CodeNotConnected, "the service account key could not be read")
+	signIn, err := googleauth.New(in)
+	if err != nil {
+		return nil, err
 	}
 	bundle, err := idkit.Bundle(in)
 	if err != nil {
@@ -185,11 +129,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	if err != nil {
 		return nil, err
 	}
-	oauth, err := in.Client.BaseURL(in.Endpoint(apiOAuth, defaultOAuthURL))
-	if err != nil {
-		return nil, err
-	}
-	p := &pass{in: in, admin: admin.String(), oauth: oauth.String(), key: key, signer: signer, bundle: bundle, out: &connector.Output{}}
+	p := &pass{in: in, admin: admin.String(), signIn: signIn, bundle: bundle, out: &connector.Output{}}
 	if json.Unmarshal([]byte(in.Cursor), &p.st) != nil {
 		p.st = cursor{}
 	}
@@ -198,14 +138,14 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	if cerr := ctx.Err(); cerr != nil {
 		return nil, cerr
 	}
-	if err := p.sourceFailed(GapTokens, err); err != nil {
+	if err := googleauth.Failed(p.out, in.Log, GapTokens, err); err != nil {
 		return nil, err
 	}
 	grants, err := p.observeReports(ctx)
 	if cerr := ctx.Err(); cerr != nil {
 		return nil, cerr
 	}
-	if err := p.sourceFailed(GapReports, err); err != nil {
+	if err := googleauth.Failed(p.out, in.Log, GapReports, err); err != nil {
 		return nil, err
 	}
 	sink := &idkit.Sink{Provider: Provider, ClientNamespace: Provider, Role: connector.RoleFound, Grants: true, People: true}
@@ -221,79 +161,6 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	return p.out, nil
 }
 
-// sourceFailed turns a source's failure into its gap, so the other source is
-// still read, unless the credential itself was refused, which fails the pass.
-func (p *pass) sourceFailed(gap string, err error) error {
-	if err == nil {
-		return nil
-	}
-	prob := connector.ProblemOf(err)
-	var asProblem *connector.Problem
-	if errors.As(err, &asProblem) && prob.Code == connector.CodeCredentialRefused {
-		return err
-	}
-	idkit.Gap(p.out, p.in.Log, gap, idkit.ReadCode(err), "This source could not be read this pass: "+prob.Message+". The next pass tries again.")
-	return nil
-}
-
-// assertion signs the JWT bearer assertion for scopes. A non-empty sub asks to
-// act as that user, which is what domain-wide delegation allows; empty asks for
-// a token for the service account itself.
-func assertion(k *serviceAccountKey, signer *connector.SigningKey, sub string, scopes []string) (string, error) {
-	iat := time.Now().Unix() - clockSkew
-	claims := map[string]any{
-		"iss": k.ClientEmail, "scope": strings.Join(scopes, " "),
-		"aud": tokenAudience, "iat": iat, "exp": iat + 3600,
-	}
-	if sub != "" {
-		claims["sub"] = sub
-	}
-	return signer.SignJWT(map[string]any{"kid": k.PrivateKeyID}, claims)
-}
-
-// requestToken gets an access token for scopes with the JWT bearer grant. A
-// refusal that says delegation does not cover the scopes is ok=false with no
-// error: the source it is for is a gap.
-func requestToken(ctx context.Context, client *connector.Client, oauthBase string, k *serviceAccountKey, signer *connector.SigningKey, sub string, scopes ...string) (string, bool, error) {
-	resp, err := client.Do(ctx, func() (*connector.Request, error) {
-		a, err := assertion(k, signer, sub, scopes)
-		if err != nil {
-			return nil, err
-		}
-		return &connector.Request{
-			Method: http.MethodPost, URL: oauthBase + "/token", Template: "/token", API: apiOAuth,
-			Form: url.Values{
-				"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
-				"assertion":  {a},
-			},
-		}, nil
-	})
-	if err != nil {
-		switch code := connector.CodeOf(err); {
-		case code == "unauthorized_client" || code == "access_denied":
-			return "", false, nil
-		case connector.IsStatus(err, http.StatusBadRequest, http.StatusUnauthorized):
-			if code == "" {
-				code = "no error code"
-			}
-			return "", false, connector.Problemf(connector.CodeCredentialRefused, "Google refused the service account (%s)", code)
-		}
-		return "", false, err
-	}
-	var body struct {
-		AccessToken string `json:"access_token"`
-	}
-	if resp.JSON(&body) != nil || body.AccessToken == "" {
-		return "", false, connector.Problemf(connector.CodeProviderError, "Google's token answer was not the JSON its API documents")
-	}
-	return body.AccessToken, true, nil
-}
-
-// token gets an access token for scopes, as the admin.
-func (p *pass) token(ctx context.Context, scopes ...string) (string, bool, error) {
-	return requestToken(ctx, p.in.Client, p.oauth, p.key, p.signer, p.in.Settings["admin_email"], scopes...)
-}
-
 func (p *pass) get(ctx context.Context, token, path, template string, q url.Values, out any) error {
 	u := p.admin + path
 	if len(q) > 0 {
@@ -306,24 +173,10 @@ func (p *pass) get(ctx context.Context, token, path, template string, q url.Valu
 	return err
 }
 
-// refusal says why Google refused a source: a sentence when a setting explains
-// it, "" when it was a plain permission refusal, and "-" when it was something
-// else.
-func refusal(err error, what string) string {
-	switch connector.CodeOf(err) {
-	case "accessNotConfigured", "SERVICE_DISABLED":
-		return "The Admin SDK API is not enabled in the service account's Google Cloud project, so " + what + " cannot be read."
-	}
-	if connector.IsStatus(err, http.StatusUnauthorized, http.StatusForbidden) {
-		return ""
-	}
-	return "-"
-}
-
 // observeTokens reads a budget of people's current grants.
 func (p *pass) observeTokens(ctx context.Context) ([]found, error) {
 	const reason = "The service account cannot read people's tokens: grant it domain-wide delegation of admin.directory.user.readonly and admin.directory.user.security, and act as an admin who may read users' security settings."
-	token, ok, err := p.token(ctx, scopeUsers, scopeTokens)
+	token, ok, err := p.signIn.Token(ctx, scopeUsers, scopeTokens)
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +218,7 @@ sweep:
 				pageToken, reset = "", true
 				continue
 			}
-			switch why := refusal(err, "people's tokens"); why {
+			switch why := googleauth.Refusal(err, adminSDK, "people's tokens"); why {
 			case "":
 				idkit.Gap(p.out, p.in.Log, GapTokens, connector.CodeMissingPermission, reason)
 				return nil, nil
@@ -400,7 +253,7 @@ sweep:
 					budgetSpent = true
 					break sweep
 				}
-				if refusal(err, "") == "-" {
+				if googleauth.Refusal(err, adminSDK, "") == "-" {
 					// A failure for one person costs that person, not the rest.
 					failed = err
 					continue
@@ -514,7 +367,7 @@ type activity struct {
 // leaves out the oldest weeks, never the newest.
 func (p *pass) observeReports(ctx context.Context) ([]found, error) {
 	const reason = "The service account cannot read the token audit log: grant it domain-wide delegation of admin.reports.audit.readonly, and act as an admin who may read reports."
-	token, ok, err := p.token(ctx, scopeReports)
+	token, ok, err := p.signIn.Token(ctx, scopeReports)
 	if err != nil {
 		return nil, err
 	}
@@ -540,7 +393,7 @@ func (p *pass) observeReports(ctx context.Context) ([]found, error) {
 			if resumed && w.start.After(since) {
 				p.next.ReportsSince = w.start.Format(time.RFC3339)
 			}
-			switch why := refusal(err, "the token audit log"); why {
+			switch why := googleauth.Refusal(err, adminSDK, "the token audit log"); why {
 			case "":
 				idkit.Gap(p.out, p.in.Log, GapReports, connector.CodeMissingPermission, reason)
 				return out, nil

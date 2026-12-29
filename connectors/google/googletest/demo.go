@@ -3,13 +3,15 @@ package googletest
 import (
 	"crypto"
 	"time"
+
+	"github.com/trustabl/shadow-ai/connectors/internal/googleauth/googleauthtest"
 )
 
 // Values the demo domain uses. Every one is made up, in the made-up domain
 // corp.test.
 const (
-	ServiceAccount = "discover-reader@corp-test-123456.iam.gserviceaccount.com"
-	Admin          = "admin@corp.test"
+	ServiceAccount = googleauthtest.ServiceAccount
+	Admin          = googleauthtest.Admin
 	ChatGPTClient  = "123456789012-chatgptdemo0abcdef.apps.googleusercontent.com"
 	GrokClient     = "210987654321-grokdemo0fedcba987.apps.googleusercontent.com"
 	zoomClient     = "555555555555-zoomdemo.apps.googleusercontent.com"
@@ -26,12 +28,7 @@ var Scopes = []string{
 // Empty is a domain with no people and an empty audit log, delegation granted.
 // A nil publicKey checks no signature.
 func Empty(publicKey crypto.PublicKey) *Fake {
-	return &Fake{
-		ClientEmail: ServiceAccount,
-		PublicKey:   publicKey,
-		AdminEmail:  Admin,
-		Delegated:   append([]string(nil), Scopes...),
-	}
+	return &Fake{Issuer: googleauthtest.NewIssuer(publicKey, Scopes...)}
 }
 
 // Demo is the demo domain at now: Dana granted ChatGPT read access to Drive,
