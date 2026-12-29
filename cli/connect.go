@@ -113,7 +113,11 @@ func newConnectCommand(d deps) *cobra.Command {
 
 			one := spec
 			one.Credentials = []connector.CredentialForm{chosen}
-			if field, why := connector.CheckSettings(one, settings, cred); why != "" {
+			field, why := connector.CheckSettings(one, settings, cred)
+			if why == "" {
+				field, why = (*connector.Client)(nil).CheckAddresses(one, settings)
+			}
+			if why != "" {
 				return fmt.Errorf("%s %s, so nothing was stored", field, why)
 			}
 			keyless := len(cred) == 0

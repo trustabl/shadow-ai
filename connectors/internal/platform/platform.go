@@ -37,7 +37,8 @@ func PlainAllowed(c *connector.Client) bool {
 }
 
 // CheckURL says what is wrong with the address of a server the user runs, or "".
-// It never repeats the address.
+// It never repeats the address. It lets plain http pass, for the stand-in
+// servers of tests: connector.Client.CheckAddresses refuses that for everyone else.
 func CheckURL(v string) string {
 	if v == "" {
 		return "must not be empty"
@@ -55,7 +56,7 @@ func CheckURL(v string) string {
 		return "is not a valid address"
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return "must start with https:// or http://"
+		return "must start with https://"
 	}
 	if u.Host == "" || u.Hostname() == "" {
 		return "must name a host"

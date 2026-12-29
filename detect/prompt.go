@@ -252,7 +252,11 @@ func (p *prompter) keep(src *Source, form connector.CredentialForm, settings, ty
 	if form.Name != "" {
 		one.Credentials = []connector.CredentialForm{form}
 	}
-	if field, why := connector.CheckSettings(one, settings, cred); why != "" {
+	field, why := connector.CheckSettings(one, settings, cred)
+	if why == "" {
+		field, why = p.o.Client.CheckAddresses(one, settings)
+	}
+	if why != "" {
 		p.term.Say("Not stored: " + field + " " + why + ".")
 		return
 	}

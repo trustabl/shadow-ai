@@ -99,7 +99,7 @@ func (*Connector) Info() connector.Info {
 		Mode:     connector.ModeSnapshot,
 		Tested:   connector.Tested{Date: "2026-12-18", Tenant: connector.TenantSelfHosted},
 		Spec: connector.Spec{
-			Settings:        []connector.Field{{Name: "url", Required: true}},
+			Settings:        []connector.Field{{Name: "url", Required: true, Check: platform.CheckURL}},
 			Credentials:     []connector.CredentialForm{{Name: "api_key", Fields: []connector.Field{{Name: "api_key", Required: true}}}},
 			AddressSettings: []string{"url"},
 			Requirements:    []string{"An n8n instance with its public API enabled"},

@@ -181,6 +181,18 @@ func TestConnect_BadValueNotStored(t *testing.T) {
 	}
 }
 
+func TestConnect_PlainHTTPAddressNotStored(t *testing.T) {
+	d, term := connectDeps(t, registryOf(t, oktaConnectFake()))
+	term.Line("http://okta.corp.test").Secret(planted())
+	code, _, errOut := runDeps(d, "connect", "okta", "--form", "token")
+	if code != 2 || !strings.Contains(errOut, "settings.domain must start with https://, because a credential is never sent over plain http, so nothing was stored") {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+	if _, err := d.keyring(true).Get("okta"); !errors.Is(err, detect.ErrNotStored) {
+		t.Errorf("Get: %v", err)
+	}
+}
+
 func TestConnect_EndOfInput(t *testing.T) {
 	d, term := connectDeps(t, registryOf(t, oktaConnectFake()))
 	term.Line("acme.okta.com").EOF()

@@ -719,6 +719,22 @@ func (c *Client) BaseURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// CheckAddresses says which address setting holds a plain http URL and why c
+// would refuse it, or "" for both. Setup asks this before it keeps or uses a
+// setting, so it never takes an address the run refuses. A nil c stands for a
+// real one.
+func (c *Client) CheckAddresses(spec Spec, settings map[string]string) (field, reason string) {
+	if c != nil && c.allowPlainHTTP {
+		return "", ""
+	}
+	for _, name := range spec.AddressSettings {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(settings[name])), "http://") {
+			return "settings." + name, "must start with https://, because a credential is never sent over plain http"
+		}
+	}
+	return "", ""
+}
+
 // SameOrigin reports whether next is on base's scheme and host, with no user
 // information. A paging link is followed only there, so the credential never
 // goes anywhere else.

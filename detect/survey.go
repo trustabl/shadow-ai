@@ -430,6 +430,10 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			continue
 		}
 		r := resolve(info, getenv, item, itemErr, found)
+		if field, why := client.CheckAddresses(info.Spec, r.settings); why != "" && r.status == StatusReady {
+			r.status, r.why = StatusIncomplete, field+" "+why
+			r.form, r.credential = "", nil
+		}
 
 		src.Status, src.Why = r.status, r.why
 		src.Origin, src.From, src.Form = r.origin, r.from, r.form
