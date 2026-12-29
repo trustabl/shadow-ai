@@ -387,6 +387,15 @@ func TestDoctor_AccessLines(t *testing.T) {
 			}
 		}
 	}
+
+	// With no keychain there is nothing for connect to do.
+	d := testDeps(t, scopedSource(connector.AccessWrite, "repo"), machine())
+	kr := detecttest.BrokenKeyring(t, errors.New("no keychain"))
+	d.keyring = func(bool) detect.Keyring { return kr }
+	_, out, _ := runDeps(d, "doctor")
+	if !strings.Contains(out, "a read-only credential is safer: set TRUSTABL_GITHUB_") || strings.Contains(out, "discover connect") {
+		t.Errorf("no keychain:\n%s", out)
+	}
 }
 
 func TestDoctor_ElevatedLine(t *testing.T) {

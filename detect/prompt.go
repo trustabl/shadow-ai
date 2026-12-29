@@ -131,7 +131,14 @@ func settingsToAsk(spec connector.Spec, form connector.CredentialForm) []connect
 
 // skip records that the person does not want this source.
 func (p *prompter) skip(src *Source) {
-	p.term.Say("Skipped. To add it later: trustabl-discover connect " + src.ID)
+	later := ": trustabl-discover connect " + src.ID
+	if spec := src.Info.Spec; !p.plan.Keychain || p.o.Keyring == nil {
+		later = ", set " + RequiredVars(src.ID, spec)
+		if spec.Ambient == "" {
+			later = ", set " + FormVars(src.ID, spec, spec.Credentials[0])
+		}
+	}
+	p.term.Say("Skipped. To add it later" + later)
 	if p.o.Store != nil {
 		_ = p.o.Store.MarkSkipped(src.ID)
 	}
@@ -205,7 +212,7 @@ func (p *prompter) ask(src *Source) {
 			cred[f.Name] = a
 		}
 	}
-	p.keep(src, form, settings, typed, cred, VarName(src.ID, first))
+	p.keep(src, form, settings, typed, cred, FormVars(src.ID, spec, form))
 }
 
 // askSettings asks for the settings a form needs. It returns them merged with

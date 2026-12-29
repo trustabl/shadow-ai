@@ -3,6 +3,7 @@ package detect
 import (
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -119,6 +120,23 @@ func RequiredVars(id string, spec connector.Spec) string {
 		}
 	}
 	return strings.Join(names, " and ")
+}
+
+// FormVars names the variables that give a source its credential in one form:
+// the settings the form needs, then its fields. Optional ones are left out.
+func FormVars(id string, spec connector.Spec, form connector.CredentialForm) string {
+	var names []string
+	for _, f := range spec.Settings {
+		if f.Required || slices.Contains(spec.FormSettings[form.Name], f.Name) {
+			names = append(names, VarName(id, f.Name))
+		}
+	}
+	for _, f := range form.Fields {
+		if f.Required {
+			names = append(names, VarName(id, f.Name))
+		}
+	}
+	return andList(names)
 }
 
 // hasRequired is true when every setting the Spec requires has a value.

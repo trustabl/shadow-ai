@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -88,6 +89,13 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 	} {
 		if got := without(id); got != want {
 			t.Errorf("%s: setup %v, want %v", id, got, want)
+		}
+	}
+	for _, info := range catalog(reg) {
+		setup, _ := without(info.ID).(string)
+		needs := len(info.Spec.Credentials) > 0 && info.Category != connector.CategoryCode
+		if names := strings.Contains(setup, "set "+detect.VarPrefix(info.ID)); names != needs {
+			t.Errorf("%s: takes a credential %v, setup %q", info.ID, needs, setup)
 		}
 	}
 

@@ -223,13 +223,17 @@ func sourceNotes(s detect.Source, keychain bool) []string {
 			verb = "has admin rights"
 		}
 		if verb != "" {
-			out = append(out, fmt.Sprintf("%s: this credential %s. Discover makes read-only calls only, but a read-only credential is safer: trustabl-discover connect %s", s.ID, verb, s.ID))
+			how := "trustabl-discover connect " + s.ID
+			if forms := s.Info.Spec.Credentials; !keychain && len(forms) > 0 {
+				how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0])
+			}
+			out = append(out, fmt.Sprintf("%s: this credential %s. Discover makes read-only calls only, but a read-only credential is safer: %s", s.ID, verb, how))
 		}
 	}
-	if s.Status == detect.StatusMissing && len(s.Info.Spec.Credentials) > 0 {
+	if forms := s.Info.Spec.Credentials; s.Status == detect.StatusMissing && len(forms) > 0 {
 		how := fmt.Sprintf(`run "trustabl-discover connect %s"`, s.ID)
 		if !keychain {
-			how = "set " + credentialVars(s.Info)
+			how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0])
 		}
 		out = append(out, fmt.Sprintf("%s: %s to add a credential", s.ID, how))
 	}

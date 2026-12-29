@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/agentcore"
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
@@ -265,6 +266,26 @@ func TestPrepare_AWSAsksBeforeUsingTheChain(t *testing.T) {
 	again := detecttest.NewTerminal(t)
 	if p = prep(t, o, again); again.Transcript() != "" || find(t, p, ecs.ID).Status != detect.StatusReady {
 		t.Errorf("second run: %q, said %q", find(t, p, ecs.ID).Status, again.Transcript())
+	}
+}
+
+// Where no keychain can keep a credential, connect is no help later.
+func TestPrepare_SkipWithNoKeychainNamesTheVariables(t *testing.T) {
+	for _, c := range []struct {
+		reg     *connector.Registry
+		machine detecttest.Machine
+		term    *detecttest.Terminal
+		want    string
+	}{
+		{registry(t, oktaFake()), oktaMachine(nil), detecttest.NewTerminal(t).Secret(""), "TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN"},
+		{registry(t, ecs.New()), awsMachine(nil, "[default]\nregion = us-east-1\n"), detecttest.NewTerminal(t).Line("n"), ecsRegions},
+	} {
+		o := opts(t, c.reg, c.machine)
+		o.Keyring = detecttest.BrokenKeyring(t, errors.New("down"))
+		prep(t, o, c.term)
+		if want := "\nSkipped. To add it later, set " + c.want + "\n"; !strings.HasSuffix(c.term.Transcript(), want) {
+			t.Errorf("want %q at the end of:\n%s", want, c.term.Transcript())
+		}
 	}
 }
 

@@ -113,29 +113,7 @@ func variableSetup(info connector.Info) string {
 	case info.Spec.Ambient != "":
 		return ambientSetup(info)
 	}
-	return "The OS keychain cannot be used here, so set " + credentialVars(info) + "."
-}
-
-// credentialVars names the variables that give a source its credential in the
-// first form it takes, the one connect names too: the settings that form
-// needs, then its fields.
-func credentialVars(info connector.Info) string {
-	spec, form := info.Spec, info.Spec.Credentials[0]
-	var names []string
-	for _, f := range spec.Settings {
-		if f.Required || slices.Contains(spec.FormSettings[form.Name], f.Name) {
-			names = append(names, detect.VarName(info.ID, f.Name))
-		}
-	}
-	for _, f := range form.Fields {
-		if f.Required {
-			names = append(names, detect.VarName(info.ID, f.Name))
-		}
-	}
-	if last := len(names) - 1; last > 0 {
-		return strings.Join(names[:last], ", ") + " and " + names[last]
-	}
-	return names[0]
+	return "The OS keychain cannot be used here, so set " + detect.FormVars(info.ID, info.Spec, info.Spec.Credentials[0]) + "."
 }
 
 func infoFor(catalog []connector.Info, id string) connector.Info {
