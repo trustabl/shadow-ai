@@ -319,7 +319,7 @@ function agRowShell(child, id) {
 }
 
 function agOneRow(r, child, id) {
-  const hosted = r.type === 'personal_agent' && !installed(r.a);
+  const hosted = (r.type === 'personal_agent' && !installed(r.a)) || inProfile(r.a);
   const row = agRowShell(child, id);
   const nameText = child ? (hosted && r.owner.kind !== 'none' && r.owner.kind !== 'nc' ? r.owner.text : r.w) : r.n;
   const kw = child && !hosted ? r.k + ' · ' + r.n : r.k + ' · ' + r.w;

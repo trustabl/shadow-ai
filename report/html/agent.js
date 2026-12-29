@@ -31,6 +31,7 @@ const AD_VIA = {
   registry: 'the agent registry',
   oauth_consent: 'the person\u2019s own consent',
   delegated_grant: 'the person\u2019s own grant',
+  device_owner: 'the person set for its machine',
 };
 
 const AD_FLAGS = {
@@ -84,9 +85,23 @@ function adEditor(path) {
 function adHost(m) {
   const hosts = m.obs.filter((o) => o.kind === 'agent').map((o) => {
     const e = o.evidence || {};
-    return e.kind === 'browser_extension' ? 'browser' : adEditor(e.path) ? 'editor' : '';
+    return ofExtension(e) ? 'browser' : adEditor(e.path) ? 'editor' : '';
   });
   return hosts.includes('') ? '' : list(hosts.filter((v, i) => hosts.indexOf(v) === i));
+}
+
+// adVia says how an agent's owner is known. Chrome names the person who is
+// signed in to the profile an extension is in.
+function adVia(a) {
+  const via = a.owner.via;
+  if ((via === 'home_account' || via === 'registry') && (a.sources || []).indexOf('chrome-enterprise') >= 0) return 'its Chrome profile';
+  return AD_VIA[via] || (via ? via.replace(/_/g, ' ') : 'a source');
+}
+
+// adChrome words what Chrome says of an extension: how it was installed, what
+// the policy says, and that it is off.
+function adChrome(status) {
+  return String(status).replace(/-(policy-says|turned-off)/g, ', $1').replace(/-/g, ' ');
 }
 
 function adMono(t) {
@@ -325,11 +340,12 @@ function adDescription(m) {
       const e = o.evidence || {};
       if (e.kind === 'ide_extension') sig.push('the ' + (AD_IDE[e.ide] || e.ide) + ' extension');
       if (e.kind === 'browser_extension') sig.push('the ' + adBrowser(e.browser) + ' extension');
+      if (ofExtension(e) && inProfile(a)) sig.push('the Chrome extension');
       if (e.kind === 'installed_app') sig.push(adEditor(e.path) ? 'the ' + adEditor(e.path) + ' plugin' : 'the ' + e.app + ' app');
       if (e.kind === 'python_package') sig.push('the ' + e.package + ' package');
     });
     if (!sig.length && m.obs.some((o) => (o.evidence || {}).kind === 'file')) sig.push('its settings files');
-    const where = m.devices.length ? ', on ' + list(m.devices) : '';
+    const where = m.devices.length ? ', on ' + list(m.devices) : inProfile(a) ? ', in a managed profile' : '';
     // Two sources that saw the same install say it once.
     const once = sig.filter((v, i) => sig.indexOf(v) === i);
     return h('p', { class: 'ad-desc' }, (once.length ? capital(list(once)) : 'Found by ' + names) + where + '.');
@@ -382,7 +398,7 @@ function adOwnerCard(m) {
   const a = m.a;
   const o = a.owner;
   if (o && (o.person || o.account)) {
-    const word = AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
+    const word = adVia(a);
     return [ownerWord(a), o.strength === 'weak' ? 'Suggested by ' + word : 'From ' + word + ', not confirmed'];
   }
   if (a.unowned) return ['No owner', m.admin ? 'A consent for everyone names no person' : 'No source names a person as its owner'];
@@ -506,7 +522,7 @@ function adFactorText(m, f) {
     case 'no_owner': {
       const o = a.owner;
       if (o && (o.person || o.account)) {
-        const word = AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
+        const word = adVia(a);
         return o.strength === 'weak'
           ? ownerWord(a) + ', suggested by ' + word + ': a weak source'
           : ownerWord(a) + ' from ' + word + ': a strong source, not confirmed';
@@ -677,12 +693,17 @@ function adPlatformCard(m) {
   const rows = [];
   AD_PLATFORM_KEYS.forEach((k) => {
     const set = [];
+    let label = k[1];
     m.obs.forEach((o) => {
-      const v = (o.evidence || {})[k[0]];
+      const e = o.evidence || {};
+      const v = e[k[0]];
       if (v == null || v === '') return;
-      (Array.isArray(v) ? v : [v]).forEach((x) => { if (set.indexOf(String(x)) < 0) set.push(String(x)); });
+      const chrome = ofExtension(e);
+      if (chrome && k[0] === 'tools') label = 'Permissions';
+      (Array.isArray(v) ? v : [v]).map((x) => (chrome && k[0] === 'status' ? capital(adChrome(x)) : String(x)))
+        .forEach((x) => { if (set.indexOf(x) < 0) set.push(x); });
     });
-    if (set.length) rows.push([k[1], h('span', { class: 'fills' }, set.map((v) => h('span', { class: 'badge badge-neutral tok' }, v)))]);
+    if (set.length) rows.push([label, h('span', { class: 'fills' }, set.map((v) => h('span', { class: 'badge badge-neutral tok' }, v)))]);
   });
   if (!rows.length) return null;
   return adSection('What the platform lists', 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
@@ -885,7 +906,7 @@ function adLevelRows(m) {
   if (level >= 2) {
     const coding = a.agent_type === 'coding_agent';
     // An app, an extension or a plugin is installed; anything else is a command.
-    const added = m.obs.every((o) => o.kind !== 'agent' || /^(installed_app|ide_extension|browser_extension)$/.test((o.evidence || {}).kind));
+    const added = m.obs.every((o) => o.kind !== 'agent' || ofExtension(o.evidence || {}) || /^(installed_app|ide_extension)$/.test((o.evidence || {}).kind));
     if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
     else if (coding || installed(a)) h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + (coding ? ' and its settings' : '');
     else if (a.agent_type === 'code_agent') h2 = 'A runtime is linked to this code';
@@ -949,7 +970,10 @@ function adEvidence(o) {
       items.push('Python package', adMono([e.package, e.version].filter(Boolean).join(' ')));
       break;
     case 'platform_record':
-      items.push(e.platform ? 'Record in ' + e.platform : 'Platform record', e.agent_id ? adMono(e.agent_id) : '', e.environment ? 'environment ' + e.environment : '');
+      // On a machine the extension has a record of its own beside this one.
+      if (ofExtension(e) && /^device:/.test(o.source)) items.push(capital(adChrome(e.status)));
+      else if (ofExtension(e)) items.push('Chrome extension', adMono([e.agent_id].concat(e.versions || []).join(' ')), adChrome(e.status));
+      else items.push(e.platform ? 'Record in ' + e.platform : 'Platform record', e.agent_id ? adMono(e.agent_id) : '', e.environment ? 'environment ' + e.environment : '');
       break;
     case 'oauth_grant':
       items.push('Grant with ' + plural((e.scopes || []).length, 'permission', 'permissions'), e.client_id ? adMono(e.client_id) : '', e.granted_at ? 'on ' + day(e.granted_at) : '');

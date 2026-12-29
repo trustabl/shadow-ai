@@ -889,6 +889,8 @@ function ovRead(src) {
   const obs = OBS.filter((o) => o.connector === src.id);
   const n = { agent: {}, lead: 0, part: 0, control: 0, grant: 0, principal: 0, device: 0 };
   obs.forEach((o) => {
+    // Chrome writes a second record for each extension on a machine.
+    if (src.id === 'chrome-enterprise' && /^device:/.test(o.source) && (o.evidence || {}).kind === 'platform_record') return;
     if (o.kind === 'agent') n.agent[o.agent_type] = (n.agent[o.agent_type] || 0) + 1;
     else if (n[o.kind] != null) n[o.kind]++;
   });
