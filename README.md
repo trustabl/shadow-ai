@@ -14,7 +14,7 @@ Learn more at [trustabl.ai/shadow-ai-agents](https://www.trustabl.ai/shadow-ai-a
 
 ## Shadow AI agents it finds
 
-- **On a machine:** AI agents and assistants that are installed as apps, packages or editor extensions, or running. Also the MCP servers they are set up to use, Claude Code's settings, hooks, skills, subagents and plugins, and Codex settings.
+- **On a machine:** AI agents and assistants that are running, or installed as apps (AI browsers too), packages, browser extensions, or editor extensions and plugins. Also the MCP servers they are set up to use, Claude Code's settings, hooks, skills, subagents and plugins, and Codex settings.
 - **In code:** agent frameworks in manifests and imports, MCP client configs, coding-agent setup files and A2A agent cards in local repositories. With the Trustabl Analyzer installed, each repo where something was seen gets a list of its agents.
 
 What to look for comes from a dated detection bundle built into the program: products, agent frameworks and MCP SDKs, the MCP config locations of nine clients (Claude Code, Claude Desktop, Cline, Codex, Continue, Cursor, Gemini CLI, GitHub Copilot and Roo Code) and programs that enforce policy on agents. Each scan warns when the bundle is more than 120 days old, and `--signatures FILE` runs with a newer one. See [docs/signatures.md](docs/signatures.md).
@@ -25,7 +25,7 @@ The run reads all of the sources below. The machine and the local repos also hav
 
 | Source | Command | What it reads |
 |---|---|---|
-| This machine | `endpoint` | Apps, packages and editor extensions, whether config files exist, process names and paths, MCP server lists, Claude Code and Codex settings, and the git email of each account |
+| This machine | `endpoint` | Apps, packages, editor extensions and plugins, browser extensions, whether config files exist, process names and paths, MCP server lists, Claude Code and Codex settings, and the git email of each account |
 | Local repositories | `code` | Manifests, imports, MCP client configs, coding-agent setup files, A2A agent cards, deploy files for image digests and ARNs, CODEOWNERS, and the address with the most commits in the last 90 days to each file where it found something |
 
 Both scans have had a live check, on the project's own machines and repos: the code scan over real repos (live 2026-12-17, own) and the machine scan on Windows 11 and on Ubuntu 22.04 under WSL2 (live 2026-12-16, own). The machine scan has not run on a real Mac, so on macOS it is marked Untested.

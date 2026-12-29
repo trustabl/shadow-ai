@@ -40,13 +40,13 @@ func TestValidLabel(t *testing.T) {
 }
 
 func TestLaterGaps(t *testing.T) {
-	want := []string{"jetbrains", "browser_extensions", "parts.gemini-cli", "parts.vscode",
+	want := []string{"browser_builtin_ai", "jetbrains_bundled", "other_browsers", "parts.gemini-cli", "parts.vscode",
 		"parts.cursor", "parts.codex-hooks", "rpm", "snap", "flatpak"}
 	sort.Strings(want)
 	if got := LaterGaps("linux"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
-	if len(LaterGaps("windows")) != 8 || len(LaterGaps("darwin")) != 6 {
+	if len(LaterGaps("windows")) != 9 || len(LaterGaps("darwin")) != 8 {
 		t.Error("counts")
 	}
 }
@@ -74,8 +74,8 @@ func TestCollectorGaps(t *testing.T) {
 			}
 		}
 	}
-	if len(got) != 11 {
-		t.Errorf("got %d gaps, want 11: %v", len(got), got)
+	if len(got) != 13 {
+		t.Errorf("got %d gaps, want 13: %v", len(got), got)
 	}
 }
 
