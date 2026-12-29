@@ -19,6 +19,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/n8n"
 	"github.com/trustabl/shadow-ai/connectors/okta"
 	"github.com/trustabl/shadow-ai/connectors/openaifrontier"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
 	"github.com/trustabl/shadow-ai/connectors/slack"
 	"github.com/trustabl/shadow-ai/repos"
 )
@@ -51,6 +52,7 @@ func Connectors() []connector.Connector {
 		n8n.New(),            // n8n
 		okta.New(),           // okta
 		openaifrontier.New(), // openai-frontier
+		opentelemetry.New(),  // opentelemetry
 		slack.New(),          // slack
 	}
 }

@@ -60,7 +60,7 @@ func TestRun_FixtureOrg(t *testing.T) {
 		t.Errorf("the summary lists agents with no id:\n%s", out.summary)
 	}
 	checkScoreFacts(t, out.report)
-	if !strings.Contains(out.summary, "Owner is blank for 27 of 39 agents. Fix: agent-365 (partly read).") {
+	if !strings.Contains(out.summary, "Owner is blank for 29 of 41 agents. Fix: agent-365 (partly read).") {
 		t.Errorf("the summary hint does not name the one source that can fill the owner:\n%s", out.summary)
 	}
 	checkJSON(t, out)
@@ -162,7 +162,8 @@ func checkAgents(t *testing.T, r *schema.Report) {
 // command; Codex has approvals and the sandbox off; the agents only Fleet
 // lists were not read on a machine; a personal agent read by Okta touches its
 // grant scopes. An agent built on n8n, Agentforce, Copilot Studio or an AgentCore
-// gateway touches what its platform lists, and its score counts it.
+// gateway touches what its platform lists, and its score counts it. An agent in the
+// traces touches what it was seen using.
 func checkScoreFacts(t *testing.T, r *schema.Report) {
 	t.Helper()
 	touches := func(a schema.Agent, kind string) []string {
@@ -259,6 +260,8 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 			{Kind: "cloud_resource", Value: "agentcore-runtime:ticket_mcp-Kx9Lm2Np4q"}, {Kind: "cloud_resource", Value: "lambda:refund-handler"},
 			{Kind: "mcp_server", Value: "mcp.tickets.example.com"}, {Kind: "tool", Value: "orders-api"}, {Kind: "tool", Value: "refunds"},
 			{Kind: "tool", Value: "ticket-runtime"}, {Kind: "tool", Value: "tickets"}}},
+		{"opentelemetry", "Support", []schema.Touch{
+			{Kind: "mcp_server", Value: "mcp.corp.test"}, {Kind: "tool", Value: "create_ticket"}, {Kind: "tool", Value: "lookup_order"}}},
 	} {
 		a := agentNamed(t, r, tc.name)
 		if !has(a.Sources, tc.source) || !slices.Equal(a.Touches, tc.want) {
@@ -266,6 +269,19 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 		}
 		if p, _ := points(a, risk.FactorSensitiveReach); p != 20 || has(a.NotChecked, "touches") || has(a.NotChecked, risk.FactorSensitiveReach) {
 			t.Errorf("%s: sensitive_reach scores %d, not_checked %v; want 20 and both checked", tc.name, p, a.NotChecked)
+		}
+	}
+	// The agent the traces and the cluster both know is one agent. The two that
+	// only the traces know touch what they were seen using, and whether they
+	// reach anything else is not checked.
+	if a := agentNamed(t, r, "Support"); !slices.Equal(a.Sources, []string{"cluster-kubernetes", "opentelemetry"}) {
+		t.Errorf("Support is from %v, want the cluster and the traces", a.Sources)
+	}
+	for name, tool := range map[string]string{"Refunds": "issue_refund", "concierge": "find_flights"} {
+		a := agentNamed(t, r, name)
+		if !slices.Equal(a.Sources, []string{"opentelemetry"}) || !slices.Equal(a.Touches, []schema.Touch{{Kind: "tool", Value: tool}}) ||
+			!has(a.NotChecked, risk.FactorSensitiveReach) {
+			t.Errorf("%s from %v touches %+v, not_checked %v; want %s, and the reach not checked", name, a.Sources, a.Touches, a.NotChecked, tool)
 		}
 	}
 	// The classic chatbot's topics and what a runtime's code calls are not read:
