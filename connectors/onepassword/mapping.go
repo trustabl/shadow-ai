@@ -26,6 +26,10 @@ const (
 	machineConfidence = 90
 )
 
+// marks are the marks a company gives an app, the one that asks for the most
+// attention last.
+var marks = []string{statusIgnored, "accepted", "discovered", "rejected"}
+
 // place is a machine that MCP connections name.
 type place struct {
 	record machine
@@ -169,19 +173,12 @@ func (w *writer) usage(a app, u usage) {
 }
 
 // unplaced adds an app in use that no person and no machine is known for, so it
-// is still listed.
+// is still listed: as the use of no one named, from the app's own counts.
 func (w *writer) unplaced(a app) {
 	if w.placed[a.Slug] || none(a.People) && none(a.Uses) {
 		return
 	}
-	t, way := w.match.visited(a.Name), ""
-	switch {
-	case some(a.Visits):
-		way = byBrowser
-	case some(a.Outside):
-		t = w.match.installed(a.Name, "", "")
-	}
-	w.sight(a, t, nil, "").saw(way, a.LastUsed)
+	w.usage(a, usage{Visits: a.Visits, Outside: a.Outside, LastUsed: a.LastUsed})
 }
 
 // stem names an app, or a tool found inside one. A tool the bundle knows is
@@ -209,6 +206,11 @@ func (w *writer) sight(a app, t target, on *place, by ident) *sighting {
 	if s == nil {
 		s = &sighting{id: id, status: a.Status, on: on, by: by, servers: map[string]bool{}, ways: map[string]bool{}}
 		w.found[id] = s
+	}
+	// Two apps can hold one tool, such as Claude and Claude Code. The mark that
+	// asks for the most attention is the one to show.
+	if slices.Index(marks, a.Status) > slices.Index(marks, s.status) {
+		s.status = a.Status
 	}
 	// The desktop app of an agent says more than the agent alone.
 	if s.is.name == "" || s.is.signature == "" && t.signature != "" {
@@ -394,8 +396,10 @@ func osOf(deviceType string) string {
 }
 
 // onDisk finds a path on a machine: a slash that no name comes before, as in a
-// path from the root, a drive, a home folder or the current folder.
-var onDisk = regexp.MustCompile(`(?:^|[^\pL\pN_-])/`)
+// path from the root, a drive, a home folder or the current folder; the folder
+// that holds the home folders; or a program file two folders down. A name of two
+// parts that ends the same way, such as acme/next.js, is a repository.
+var onDisk = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_-])/|(?:^|/)(?:users|home)/|/.*/[^/]*\.(?:[cm]?[jt]s|py|rb|jar|sh|ps1|bat|cmd|exe|json)$`)
 
 // serverToken is an MCP server's name as a touch holds it, or blank when none
 // fits. People name servers, so a name can be an address, of which only the host

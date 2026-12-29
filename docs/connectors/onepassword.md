@@ -24,7 +24,7 @@ A machine and a person that another source also found stay one machine and one p
 
 **How an app is named.** An app is matched by its whole name to the products in the detection data, together with how it was used: Claude on the command line is Claude Code. An app the detection data does not know is still an AI app to 1Password, so it is listed under the name 1Password gives it, with a confidence of 60. A match has at most 85.
 
-**The company's mark.** Each app is marked discovered, accepted, rejected or ignored in 1Password. The report keeps the mark as the status of the record. It says what was decided, not what is blocked: a rejected app is held back only by a separate check that an admin turns on and sets to block. So the mark is never reported as a control.
+**The company's mark.** Each app is marked discovered, accepted, rejected or ignored in 1Password. The report keeps the mark as the status of the record. It says what was decided, not what is blocked: a rejected app is held back only by a separate check that an admin turns on and sets to block. So the mark is never reported as a control. When two apps hold one tool, as Claude and Claude Code can, the tool shows the mark that asks for the most attention: rejected, then discovered, then accepted.
 
 **What is never kept.** The path and the repository of a project, the notes and the picture of a machine, the names and usernames of people, and how many secrets lie on a disk are not read into the report. The serial and the hardware UUID are kept only as hashes. An MCP server whose name is an address is kept by its host alone, and one whose name is a path on a machine is left out.
 

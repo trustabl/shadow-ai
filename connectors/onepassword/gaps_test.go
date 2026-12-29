@@ -173,18 +173,63 @@ func TestSync_UseOnlyInCounts(t *testing.T) {
 		sam["top_interaction_surfaces"], sam["desktop_usage_count"] = nil, nil
 		f.Connections["acme/tickets"], f.Connections["github"] = nil, f.Connections["github"][1:]
 		// Counted, and tied to no person.
-		f.Apps = append(f.Apps, row{"slug": "poe", "app_name": "Poe", "app_status": "discovered", "people_count": 0, "total_usage_count": 3, "browser_visits_count": 3})
-		f.Usages["poe"] = nil
+		f.Apps = append(f.Apps,
+			row{"slug": "poe", "app_name": "Poe", "app_status": "discovered", "people_count": 0, "total_usage_count": 3, "browser_visits_count": 3},
+			row{"slug": "windsurf", "app_name": "Windsurf", "app_status": "discovered", "people_count": 0, "total_usage_count": 501, "browser_visits_count": 1, "desktop_usage_count": 500})
 	}))
 	for id, ways := range map[string][]string{
 		"app/chatgpt/person/33": {"browser"}, "app/granola/person/32": {"browser"}, "tool/cursor/person/31": nil, "app/poe": {"browser"},
+		// One visit to the website does not hide the program.
+		"app/windsurf": {"browser"}, "tool/windsurf": nil,
 	} {
 		if got, _ := find(t, out, id).Evidence["channels"].([]string); !slices.Equal(got, ways) {
 			t.Errorf("%s: used through %v, want %v", id, got, ways)
 		}
 	}
-	if o := find(t, out, "app/poe"); o.Person != "" || !slices.Equal(out.OwnerNotRead, []string{o.Fingerprint}) {
-		t.Errorf("Poe names %q, owners not read %v", o.Person, out.OwnerNotRead)
+	if o := find(t, out, "tool/windsurf"); o.AgentType != "coding_agent" {
+		t.Errorf("Windsurf is a %s", o.AgentType)
+	}
+	var unnamed []string
+	for _, id := range []string{"app/poe", "app/windsurf", "tool/windsurf"} {
+		o := find(t, out, id)
+		if unnamed = append(unnamed, o.Fingerprint); o.Person != "" {
+			t.Errorf("%s names %q", id, o.Person)
+		}
+	}
+	if !slices.Equal(out.OwnerNotRead, unnamed) {
+		t.Errorf("owners not read %v, want %v", out.OwnerNotRead, unnamed)
+	}
+}
+
+// Claude and Claude Code are two apps and one tool on the command line. The
+// mark that asks for the most attention is the tool's, whichever app is listed
+// first and whether the tool is on a machine or known from use alone.
+func TestSync_TwoAppsOneTool(t *testing.T) {
+	for _, tc := range []struct{ claude, code, want string }{
+		{"accepted", "rejected", "rejected"},
+		{"rejected", "accepted", "rejected"},
+		{"accepted", "discovered", "discovered"},
+		{"ignored", "accepted", "accepted"},
+	} {
+		for _, id := range []string{"tool/claude/device/502", "tool/claude/person/32"} {
+			out := sync(t, newSetup(t, func(f *onepasswordtest.Fake) {
+				f.Apps[0]["app_status"] = tc.claude
+				f.Apps = append(f.Apps, row{"slug": "claude-code", "app_name": "Claude Code", "app_status": tc.code, "people_count": 1, "total_usage_count": 7})
+				f.Usages["claude-code"] = []map[string]any{f.Usages["claude"][1]}
+				rows := f.Connections["github"]
+				if id == "tool/claude/person/32" {
+					f.Connections["github"] = rows[:1]
+					return
+				}
+				second := maps.Clone(rows[1])
+				rows[1]["host_app_status"] = tc.claude
+				second["host_app_slug"], second["host_app_name"], second["host_app_status"] = "claude-code", "Claude Code", tc.code
+				f.Connections["github"] = append(rows, second)
+			}))
+			if got := find(t, out, id).Evidence["status"]; got != tc.want {
+				t.Errorf("Claude %s, Claude Code %s: %s is %v, want %s", tc.claude, tc.code, id, got, tc.want)
+			}
+		}
 	}
 }
 
