@@ -184,10 +184,7 @@ func (p *pass) observeTokens(ctx context.Context) ([]found, error) {
 		idkit.Gap(p.out, p.in.Log, GapTokens, connector.CodeMissingPermission, reason)
 		return nil, nil
 	}
-	customer := p.in.Settings["customer"]
-	if customer == "" {
-		customer = "my_customer"
-	}
+	customer := googleauth.Customer(p.in)
 	type user struct {
 		ID           string `json:"id"`
 		PrimaryEmail string `json:"primaryEmail"`
