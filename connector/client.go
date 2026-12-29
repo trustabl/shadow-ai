@@ -621,9 +621,9 @@ func SafeCode(code string) string {
 }
 
 // errorCode finds the provider's error code in a body: an errorCode field, an
-// OAuth error, a nested error.code, error.errors[0].reason or error.status, a
-// top-level code, or the first errorCode of a list. It is kept only if it looks
-// like a code.
+// OAuth error, a nested error.code, error.errors[0].reason, the reason in
+// error.details or error.status, a top-level code, or the first errorCode of a
+// list. It is kept only if it looks like a code.
 func errorCode(body []byte) string {
 	body = bytes.TrimSpace(body)
 	var top struct {
@@ -651,6 +651,9 @@ func errorCode(body []byte) string {
 		Errors []struct {
 			Reason string `json:"reason"`
 		} `json:"errors"`
+		// Google's newer APIs say more than the status only here, in a
+		// google.rpc.ErrorInfo.
+		Details json.RawMessage `json:"details"`
 	}
 	if json.Unmarshal(top.Error, &nested) == nil {
 		var code string
@@ -659,6 +662,14 @@ func errorCode(body []byte) string {
 		}
 		if len(nested.Errors) > 0 {
 			candidates = append(candidates, nested.Errors[0].Reason)
+		}
+		var details []struct {
+			Reason string `json:"reason"`
+		}
+		if json.Unmarshal(nested.Details, &details) == nil {
+			for _, d := range details {
+				candidates = append(candidates, d.Reason)
+			}
 		}
 		candidates = append(candidates, nested.Status)
 	}
