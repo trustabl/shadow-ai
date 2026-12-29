@@ -59,6 +59,8 @@ func githubProvider() provider {
 			AddressSettings: []string{"url"},
 			Permissions: []string{
 				"Read access to Contents and Metadata on the organization's repositories, through a fine-grained token or a GitHub App. A classic token needs repo, which can also write.",
+				"Optional, to list the AI apps installed on the organization: read access to the organization's Administration, for an organization owner or a GitHub App. A classic token needs read:org.",
+				"Optional, to check for leaked keys of AI providers: read access to Secret scanning alerts, for an organization owner, a security manager or a GitHub App. A classic token needs repo or security_events.",
 			},
 		},
 		probes: []connector.Probe{
@@ -66,10 +68,11 @@ func githubProvider() provider {
 			{Kind: connector.ProbeEnv, Name: "GH_TOKEN"},
 			{Kind: connector.ProbeEnv, Name: "GITHUB_TOKEN"},
 		},
-		gaps:   []string{GapDefaultBranchOnly, GapReposPrefiltered, GapCommittersNotRead, GapArchivedRepos},
-		tested: connector.Tested{Date: "2026-12-17", Tenant: connector.TenantFree},
-		open:   githubOpen,
-		detect: githubDetect,
+		gaps:     []string{GapDefaultBranchOnly, GapReposPrefiltered, GapCommittersNotRead, GapArchivedRepos},
+		sideGaps: []string{GapInstalledApps, GapLeakedKeys},
+		tested:   connector.Tested{Date: "2026-12-17", Tenant: connector.TenantFree},
+		open:     githubOpen,
+		detect:   githubDetect,
 	}
 }
 
@@ -200,6 +203,12 @@ func (h *githubHost) repos(ctx context.Context, org string) (listing, error) {
 			Archived      bool   `json:"archived"`
 			Disabled      bool   `json:"disabled"`
 			Size          int64  `json:"size"`
+			// Only an admin of the repo is shown this.
+			Security struct {
+				SecretScanning struct {
+					Status string `json:"status"`
+				} `json:"secret_scanning"`
+			} `json:"security_and_analysis"`
 		}
 		if err := resp.JSON(&recs); err != nil {
 			l.Repos, _ = sortRepos(kept)
@@ -216,12 +225,13 @@ func (h *githubHost) repos(ctx context.Context, org string) (listing, error) {
 				continue
 			}
 			kept = append(kept, orgRepo{
-				Name:   name,
-				Org:    org,
-				Branch: rec.DefaultBranch,
-				Clone:  h.git + "/" + rec.FullName + ".git",
-				Bytes:  max(rec.Size, 0) * 1024,
-				ref:    rec.FullName,
+				Name:            name,
+				Org:             org,
+				Branch:          rec.DefaultBranch,
+				Clone:           h.git + "/" + rec.FullName + ".git",
+				Bytes:           max(rec.Size, 0) * 1024,
+				LooksForSecrets: rec.Security.SecretScanning.Status == "enabled",
+				ref:             rec.FullName,
 			})
 		}
 		next = connector.NextLink(resp.Header)

@@ -140,6 +140,11 @@ func fillsAny(info connector.Info, column string, agents []schema.Agent) bool {
 func fills(info connector.Info, column string, a schema.Agent) bool {
 	switch info.Category {
 	case connector.CategoryCode:
+		// Reading a workflow file again says no more of what its agent touches,
+		// and only GitHub says whether a key was leaked in its repo.
+		if inWorkflow(a) && (column == "touches" || column == "risks") {
+			return column == "risks" && info.ID == "github"
+		}
 		return column != "found" && inCode(a)
 	case connector.CategoryEndpoint:
 		switch column {
@@ -179,4 +184,12 @@ func inCode(a schema.Agent) bool {
 		}
 	}
 	return false
+}
+
+// inWorkflow reports whether the agent is a step of a GitHub workflow.
+func inWorkflow(a schema.Agent) bool {
+	return slices.ContainsFunc(a.Keys, func(k string) bool {
+		form, ok := schema.ParseKey(k)
+		return ok && form == schema.KeyRepo && strings.Contains(k, ":.github/workflows/")
+	})
 }

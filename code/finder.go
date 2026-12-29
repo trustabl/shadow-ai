@@ -28,6 +28,10 @@ type Finding struct {
 	Files          int
 	SkippedDirs    int
 	Gaps           []string
+
+	// WorkflowAgents are the agents the repo's workflow files start. They are
+	// read here in full, so they do not make the repo a candidate.
+	WorkflowAgents []Agent
 }
 
 // FrameworkHit is an agent framework and the first file that showed it.
@@ -173,6 +177,7 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 	setups := map[string]map[string]bool{}
 	keys := map[string]bool{}
 	owners := map[string]bool{}
+	workflows := 0
 	addSetup := func(client, rel string) {
 		if setups[client] == nil {
 			setups[client] = map[string]bool{}
@@ -235,6 +240,19 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 			}
 			f.MCPConfigs = append(f.MCPConfigs, mc)
 		}
+		if isWorkflow(rel) && b != nil {
+			g.add(GapWorkflowScriptsNotRead)
+			workflows++
+			read := false
+			if ok && workflows <= maxWorkflowFiles {
+				var agents []Agent
+				agents, read = workflowAgents(rel, data, b)
+				f.WorkflowAgents = append(f.WorkflowAgents, agents...)
+			}
+			if !read {
+				g.add(GapWorkflowFilesNotRead)
+			}
+		}
 		if ok && isDeployFile(rel) && !isDiscoverReport(rel, data) {
 			// A digest in a Dockerfile names a base or build image, never the
 			// image the repo deploys, so only deploy files give image keys.
@@ -268,6 +286,7 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 	}
 	sort.Slice(f.Setups, func(i, j int) bool { return f.Setups[i].Client < f.Setups[j].Client })
 	sort.Strings(f.A2ACards)
+	assignIDs(f.WorkflowAgents)
 	// Images and ARNs are capped apart, so ARNs (never reported) cannot push
 	// image keys out.
 	var images, arns []string

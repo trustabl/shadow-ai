@@ -12,7 +12,7 @@ It lists the git repos of every project in an Azure DevOps organization on `dev.
 
 - `GET /{org}/_apis/git/repositories`: `id`, `name`, `project.id`, `project.name`, `defaultBranch`, `size`, `isDisabled`. One call lists every project's repos. Disabled repos and repos with no default branch are skipped.
 - `GET /{org}/{project}/_apis/git/repositories/{id}/items` with a recursive scope: the `path` of each file in the repo.
-- The same `items` path with a single file path: up to 10 manifest files per repo, such as `package.json` or `requirements.txt`. Each is read only to look for package names of known agent frameworks. A manifest is not kept.
+- The same `items` path with a single file path: up to 10 manifest files per repo, such as `package.json` or `requirements.txt`, and up to 10 GitHub Actions workflow files, which a repo moved from GitHub may still hold. A manifest is read only to look for package names of known agent frameworks, and a workflow file only to look for known AI actions. Neither is kept.
 - `git clone --depth 1` of each candidate repo from `dev.azure.com`, then the code scan reads the clone. See [Code scan](../code-scan.md).
 
 It sends no request to check a borrowed credential. It only works on `dev.azure.com`; there is no `url` setting.
@@ -43,10 +43,10 @@ Detect looks for `AZURE_DEVOPS_EXT_PAT`, then asks `az account get-access-token`
 |---|---|---|
 | `GET /{org}/_apis/git/repositories` | 1 per org | No paging in the code. |
 | `GET /{org}/{project}/_apis/git/repositories/{id}/items` (tree) | 1 per listed repo | The whole tree in one call, up to 16 MiB. |
-| `GET /{org}/{project}/_apis/git/repositories/{id}/items` (file) | 0 to 10 per repo | None when a marker path is seen. More than 10 manifests means no reads and a clone. |
+| `GET /{org}/{project}/_apis/git/repositories/{id}/items` (file) | 0 to 20 per repo | Up to 10 manifests and 10 GitHub Actions workflow files. None when a marker path is seen. More than 10 of either means no reads and a clone. |
 | `git clone` (not an API call) | 1 per candidate repo | At most `max_repos` (default 1000), 5 minutes each. |
 
-API requests per run: orgs + R + M (one list call for each org, one tree call for each listed repo, and the manifest reads), where R is the repos listed and M is at most 10 x R. The request budget for `azure-devops` is 200,000 per pass; a pass that runs out stops and the report names a gap. Repos over 1 GiB (by the size Azure DevOps reports) are not cloned. A pass in the discovery run may run for up to 6 hours, so a large organization can be read in full. A pass that runs out of time keeps what it read and the report carries a `pass-timeout` gap.
+API requests per run: orgs + R + M (one list call for each org, one tree call for each listed repo, and the manifest and workflow file reads), where R is the repos listed and M is at most 20 x R. The request budget for `azure-devops` is 200,000 per pass; a pass that runs out stops and the report names a gap. Repos over 1 GiB (by the size Azure DevOps reports) are not cloned. A pass in the discovery run may run for up to 6 hours, so a large organization can be read in full. A pass that runs out of time keeps what it read and the report carries a `pass-timeout` gap.
 
 ## Audit events
 
@@ -54,19 +54,21 @@ It signs in with a personal access token or an Entra token on every call, lists 
 
 ## What it cannot see
 
-The first five are always listed. The rest appear when a pass meets them.
+The first six are always listed. The rest appear when a pass meets them.
 
 - `default-branch-only`: only the default branch was read.
-- `repos-prefiltered`: some repos were skipped on manifests and paths alone.
+- `repos-prefiltered`: some repos were skipped on manifests, workflow files and paths alone.
 - `committers-not-read`: clones are shallow, so who committed is not known.
 - `archived-repos`: disabled repos were skipped. The code reads only the `isDisabled` flag, so it does not look for archived repos.
-- `setup_parts_not_read`: the code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read. It is a standing limit, not a failed read, so it does not make the pass partial.
+- `setup_parts_not_read`: the code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read.
+- `workflow_scripts_not_read`: of a GitHub Actions workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found.
+- `workflow_files_not_read`: some GitHub Actions workflow files could not be read in full, so an agent that one of them starts may be missing.
 - `repos-not-listed`: the repo list was cut short by an error.
 - `repos-not-scanned`: a clone or scan failed, a repo had no usable name, or time ran out. The reason is one of `missing_permission`, `unreachable`, `timeout`, `provider_error`, `credential_refused`, `rate_limited`, `budget_spent` or `limit_reached`, and `partial` for a repo with no usable name.
 - `repos-over-limit`: more candidates than `max_repos`.
 - `repos-too-large`: repos over 1 GiB were not cloned.
 
-Gaps from the code scan on a repo are added with the reason `partial`. Each one makes the pass partial, except `setup_parts_not_read`.
+Gaps from the code scan on a repo are added with the reason `partial`. Each gap that is not always listed makes the pass partial, except `workflow_files_not_read`: it leaves what is known of every other agent as it is.
 
 ## Feedback
 

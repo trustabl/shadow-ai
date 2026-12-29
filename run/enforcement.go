@@ -38,7 +38,8 @@ func ofExtension(e schema.Evidence) bool {
 
 // enforcementPoint reports whether the bundle names something that can
 // enforce policy on this agent: its client product, its personal agent (only
-// for an agent of that type), or the framework its code uses.
+// for an agent of that type), the framework its code uses, or the action that
+// starts it from a workflow.
 func enforcementPoint(b *signatures.Bundle, rec correlate.Record, codeAgents []code.Agent) bool {
 	if b == nil {
 		return false
@@ -69,6 +70,12 @@ func enforcementPoint(b *signatures.Bundle, rec correlate.Record, codeAgents []c
 		}
 	}
 	for _, a := range codeAgents {
+		if a.Workflow != nil {
+			if m, ok := b.MatchAction(a.Workflow.Action); ok && len(m.Agent.Enforcement) > 0 {
+				return true
+			}
+			continue
+		}
 		if f, ok := b.FrameworkByID(strings.ReplaceAll(a.SDK, "_", "-")); ok && len(f.Enforcement) > 0 {
 			return true
 		}

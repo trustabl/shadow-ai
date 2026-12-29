@@ -196,6 +196,14 @@ func TestPrefilter(t *testing.T) {
 	for i := 0; i < 11; i++ {
 		many = append(many, fmt.Sprintf("m%d/package.json", i))
 	}
+	manyWorkflows := []string{}
+	for i := 0; i < 11; i++ {
+		manyWorkflows = append(manyWorkflows, fmt.Sprintf(".github/workflows/w%d.yml", i))
+	}
+	const wf = ".github/workflows/review.yml"
+	uses := func(action string) map[string]string {
+		return map[string]string{wf: "jobs:\n  a:\n    steps:\n      - uses: " + action + "\n", "requirements.txt": "requests\n"}
+	}
 	cases := []struct {
 		name     string
 		paths    []string
@@ -219,6 +227,16 @@ func TestPrefilter(t *testing.T) {
 		{"nobundle cut", []string{"README.md"}, false, nil, nil, verdict{true, "nobundle"}, 0},
 		{"nobundle fixed marker", []string{".claude/agents/a.md"}, true, nil, nil, verdict{true, "marker:.claude"}, 0},
 		{"nothing", []string{"README.md"}, true, nil, b, verdict{false, "none"}, 0},
+		{"workflow", []string{"README.md", wf}, true, uses("anthropics/claude-code-action@v1"), b, verdict{true, "workflow:claude-code-action"}, 1},
+		{"workflow with quotes", []string{wf}, true, uses("'OpenAI/Codex-Action@v1'"), b, verdict{true, "workflow:codex-action"}, 1},
+		{"workflow with a path", []string{wf}, true, uses("sst/opencode/github@latest"), b, verdict{true, "workflow:opencode-action"}, 1},
+		{"workflow with empty parts", []string{wf}, true, uses("anthropics//claude-code-action/@v1"), b, verdict{true, "workflow:claude-code-action"}, 1},
+		{"workflow with an escape", []string{wf}, true, uses(`"openai\/codex-action@v1"`), b, verdict{true, "workflow:codex-action"}, 1},
+		{"workflow after a manifest", []string{wf, "requirements.txt"}, true, uses("openai/codex-action@v1"), b, verdict{true, "workflow:codex-action"}, 2},
+		{"workflow with no agent", []string{wf}, true, uses("actions/checkout@v6"), b, verdict{false, "none"}, 1},
+		{"workflow unread", []string{wf}, true, nil, b, verdict{true, "unread"}, 1},
+		{"workflow in another folder", []string{"docs/" + wf, ".github/workflows/old/a.yml", ".github/workflows/a.md"}, true, nil, b, verdict{false, "none"}, 0},
+		{"many workflows", manyWorkflows, true, nil, b, verdict{true, "many"}, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

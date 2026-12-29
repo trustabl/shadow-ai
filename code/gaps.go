@@ -36,6 +36,13 @@ const (
 	GapGitFailed = "git_failed"
 	// GapSetupPartsNotRead: a coding-agent setup was found but its parts were not read.
 	GapSetupPartsNotRead = "setup_parts_not_read"
+	// GapWorkflowScriptsNotRead: the repo has workflow files, and the scan reads
+	// only the actions their steps name. An agent started by a script, inside
+	// another action or by a workflow of another repo is not read.
+	GapWorkflowScriptsNotRead = "workflow_scripts_not_read"
+	// GapWorkflowFilesNotRead: a workflow file, or a part of one, was not read,
+	// or an agent of one is not in the report.
+	GapWorkflowFilesNotRead = "workflow_files_not_read"
 	// GapValuesLeftOut: values the schema refuses were left out of the report.
 	GapValuesLeftOut = "values_left_out"
 )
@@ -46,25 +53,29 @@ const (
 // reads the parts of a Claude Code setup only, so any other client's setup
 // (a .mcp.json is GitHub Copilot's too) lists none. No agent's risks or touches
 // come from setup parts, so the limit leaves every agent's columns checkable.
-var standingLimits = map[string]bool{GapSetupPartsNotRead: true}
+// workflow_scripts_not_read is the other: an agent it hides is not in the report.
+var standingLimits = map[string]bool{GapSetupPartsNotRead: true, GapWorkflowScriptsNotRead: true}
+
+// sideGaps say that a read failed, and leave the agents in the report as they
+// are. An agent in a workflow file that was not read is missing, which the gap
+// says. Anyone who can open a pull request can write such a file, so one odd
+// file must not turn what is known about every other agent to not checked.
+var sideGaps = map[string]bool{GapWorkflowFilesNotRead: true}
 
 // StandingLimits lists the standing limits, sorted. The repo connectors keep a
 // list of the same names, since repos does not import code, and a test in run
 // holds the two together.
-func StandingLimits() []string {
-	names := make([]string, 0, len(standingLimits))
-	for n := range standingLimits {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
-}
+func StandingLimits() []string { return sortedKeys(standingLimits) }
+
+// SideGaps lists the gaps that do not make a source partial, sorted. The repo
+// connectors keep the same list too.
+func SideGaps() []string { return sortedKeys(sideGaps) }
 
 // degrades reports whether the gap names make a source partial: any name that
-// is not a standing limit does.
+// is not a standing limit or a side gap does.
 func degrades(names []string) bool {
 	for _, n := range names {
-		if !standingLimits[n] {
+		if !standingLimits[n] && !sideGaps[n] {
 			return true
 		}
 	}

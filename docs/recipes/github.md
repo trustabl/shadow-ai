@@ -45,7 +45,7 @@ Copy [github/trustabl-discover-nightly.yml](github/trustabl-discover-nightly.yml
 
 A workflow's own token reads only its own repository, so the scan signs in as a GitHub App:
 
-1. Create a GitHub App with read access to Contents and Metadata, and install it on the organization. [connectors/github.md](../connectors/github.md) lists what the scan calls.
+1. Create a GitHub App with read access to Contents and Metadata, and install it on the organization. [connectors/github.md](../connectors/github.md) lists what the scan calls, and [two optional permissions](../connectors/github.md#least-permissions) that let it list installed AI apps and check for leaked AI keys. The run above did not have those two.
 2. In the repository's settings, add the App's ID as the variable `DISCOVER_APP_ID` and its private key as the secret `DISCOVER_APP_PRIVATE_KEY`.
 3. Add the Console's token for the `discover` collector as the secret `TRUSTABL_COLLECTOR_TOKEN`. See [push.md](../push.md).
 4. In the scan step, replace `corp` with your organization and `https://console.corp.test` with your Console's address.

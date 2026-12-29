@@ -315,6 +315,43 @@ func (b *Bundle) FrameworkByImport(language, line string) (*Framework, bool) {
 	return nil, false
 }
 
+// actionName is the name an action has in a step's uses value: owner/repo, or
+// owner/repo/path for an action in a folder of its repo, in lowercase and
+// without the ref. It is empty for an action of the repo itself (./x), a
+// container image (docker://x) and anything else that is not such a name.
+func actionName(uses string) string {
+	name, _, _ := strings.Cut(strings.TrimSpace(uses), "@")
+	if strings.HasPrefix(name, ".") || strings.Contains(name, ":") {
+		return ""
+	}
+	// GitHub reads either slash and skips empty parts.
+	parts := strings.FieldsFunc(name, func(r rune) bool { return r == '/' || r == '\\' })
+	if len(parts) < 2 {
+		return ""
+	}
+	return strings.ToLower(strings.Join(parts, "/"))
+}
+
+// ActionMatch is the agent that the action of a workflow step starts.
+type ActionMatch struct {
+	Agent *WorkflowAction
+	// Action is the action as the bundle writes it, such as owner/repo.
+	Action string
+	// Ref is the tag, branch or commit the step names, or empty.
+	Ref string
+}
+
+// MatchAction finds the agent that a workflow step starts. uses is the step's
+// uses value; its ref does not count. The caller checks the entry's Job.
+func (b *Bundle) MatchAction(uses string) (ActionMatch, bool) {
+	m, ok := b.actions[actionName(uses)]
+	if !ok {
+		return ActionMatch{}, false
+	}
+	_, m.Ref, _ = strings.Cut(strings.TrimSpace(uses), "@")
+	return m, true
+}
+
 // AIHostFor finds the AI provider host entry for a host name.
 func (b *Bundle) AIHostFor(host string) (*AIHost, bool) {
 	h := strings.TrimRight(strings.ToLower(strings.TrimSpace(host)), ".")

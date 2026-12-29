@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -532,6 +533,34 @@ func TestRun_AStoppedRunClearsCredentials(t *testing.T) {
 	}
 	if len(job.Credential) != 0 {
 		t.Error("a job that never started kept its credential")
+	}
+}
+
+// A side gap is listed with its reason, and only when the pass names it. It does
+// not make the pass partial. Any other gap beside it still does.
+func TestRun_SideGaps(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		own    []string
+		status string
+		want   []Gap
+	}{
+		{"none", nil, StatusUsed, []Gap{{"known", CodeNotVisible}}},
+		{"side", []string{"beside"}, StatusUsed, []Gap{{"beside", CodeMissingPermission}, {"known", CodeNotVisible}}},
+		{"side and own", []string{"beside", "own"}, StatusPartial,
+			[]Gap{{"beside", CodeMissingPermission}, {"known", CodeNotVisible}, {"own", CodeMissingPermission}}},
+	} {
+		job := jobOf("acme", func(context.Context, Input) (*Output, error) {
+			out := &Output{Read: 1}
+			for _, g := range tc.own {
+				out.AddGap(g, CodeMissingPermission)
+			}
+			return out, nil
+		}, func(i *Info) { i.Gaps, i.SideGaps = []string{"known"}, []string{"beside"} })
+		r := runOne(t, &Runner{}, job)[0]
+		if r.Status != tc.status || !slices.Equal(r.Gaps, tc.want) {
+			t.Errorf("%s: status %s, gaps %v, want %s, %v", tc.name, r.Status, r.Gaps, tc.status, tc.want)
+		}
 	}
 }
 

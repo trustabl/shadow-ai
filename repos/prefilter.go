@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -60,6 +61,7 @@ var (
 	pfGradle     = regexp.MustCompile(`["']([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)(?::[^"'\s]*)?["']`)
 	pfNuGetRef   = regexp.MustCompile(`(?i)<(?:PackageReference|PackageVersion)\b[^>]*\bInclude\s*=\s*"([^"]+)"`)
 	pfNuGetCfg   = regexp.MustCompile(`(?i)<package\b[^>]*\bid\s*=\s*"([^"]+)"`)
+	pfUses       = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9-]*(?:[/\\]+[A-Za-z0-9_.-]+)+[/\\]*@`)
 	pfVendorDirs = map[string]bool{
 		"node_modules": true, "vendor": true, "third_party": true, "site-packages": true,
 		"bower_components": true, ".venv": true, "venv": true,
@@ -291,17 +293,53 @@ func pickManifests(paths []string) []string {
 	return out
 }
 
+// pickWorkflows returns the paths of the repo's GitHub Actions workflow files.
+// GitHub reads no folder below .github/workflows.
+func pickWorkflows(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		dir, base := path.Split(p)
+		if dir == ".github/workflows/" && (strings.HasSuffix(base, ".yml") || strings.HasSuffix(base, ".yaml")) {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// agentIn returns why a manifest or a workflow file says that its repo holds an
+// agent: framework:<id> or workflow:<id>. It is generous. Of a workflow it does
+// not read the YAML, so an action named in a comment counts too: that only costs
+// a clone.
+func agentIn(p string, data []byte, b *signatures.Bundle) (why string, ok bool) {
+	eco := manifestKind(p)
+	if eco == "" {
+		for _, uses := range pfUses.FindAll(data, -1) {
+			if m, ok := b.MatchAction(string(uses)); ok {
+				return "workflow:" + m.Agent.ID, true
+			}
+		}
+		return "", false
+	}
+	for _, n := range manifestNames(p, data) {
+		if f, ok := b.FrameworkByPackage(eco, n); ok {
+			return "framework:" + f.ID, true
+		}
+	}
+	return "", false
+}
+
 // verdict is the pre-filter's answer for one repo.
 type verdict struct {
 	// Candidate says the repo should be cloned and scanned.
 	Candidate bool
-	// Why is framework:<id>, marker:<pattern>, cut, many, unread, nobundle or
-	// none.
+	// Why is framework:<id>, workflow:<id>, marker:<pattern>, cut, many, unread,
+	// nobundle or none.
 	Why string
 }
 
-// prefilter decides from a repo's file paths and manifests whether it is worth
-// cloning. Missing data never drops a repo: it makes it a candidate. It
+// prefilter decides from a repo's file paths, manifests and workflow files
+// whether it is worth cloning. Missing data never drops a repo: it makes it a candidate. It
 // returns an error only for a failure that stops the whole pass.
 func prefilter(ctx context.Context, paths []string, complete bool, read func(ctx context.Context, p string) ([]byte, error), b *signatures.Bundle) (verdict, error) {
 	if m, ok := hasMarker(paths, markers(b)); ok {
@@ -314,15 +352,12 @@ func prefilter(ctx context.Context, paths []string, complete bool, read func(ctx
 	if !complete {
 		return verdict{true, "cut"}, nil
 	}
-	manifests := pickManifests(paths)
-	if len(manifests) == 0 {
-		return verdict{false, "none"}, nil
-	}
-	if len(manifests) > maxManifests {
+	manifests, workflows := pickManifests(paths), pickWorkflows(paths)
+	if len(manifests) > maxManifests || len(workflows) > maxWorkflows {
 		return verdict{true, "many"}, nil
 	}
 	unread := false
-	for _, p := range manifests {
+	for _, p := range slices.Concat(manifests, workflows) {
 		data, err := read(ctx, p)
 		if err != nil {
 			if fatal(err) {
@@ -331,11 +366,8 @@ func prefilter(ctx context.Context, paths []string, complete bool, read func(ctx
 			unread = true
 			continue
 		}
-		eco := manifestKind(p)
-		for _, n := range manifestNames(p, data) {
-			if f, ok := b.FrameworkByPackage(eco, n); ok {
-				return verdict{true, "framework:" + f.ID}, nil
-			}
+		if why, ok := agentIn(p, data, b); ok {
+			return verdict{true, why}, nil
 		}
 	}
 	if unread {

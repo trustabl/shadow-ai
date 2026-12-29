@@ -298,13 +298,15 @@ func syncOK(rec *syncRecorder) ScanFunc { return rec.scan() }
 func TestSync_EmptyOrgReadsAsUsed(t *testing.T) {
 	r := syncNewRig(t, GitHubID)
 	r.k.github.Orgs["acme"] = []fakeRepo{}
+	r.k.github.Installed, r.k.github.Alerts = map[string][]string{"acme": {}}, map[string][]fakeAlert{"acme": {}}
 	rec := &syncRecorder{}
 	c := r.connector(rec.scan())
 	out, err := c.Sync(context.Background(), r.input(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Read != 1 || len(out.Gaps) != 0 || len(out.Observations) != 0 {
+	// The lists of repos, of installed apps and of alerts, all empty.
+	if out.Read != 3 || len(out.Gaps) != 0 || len(out.Observations) != 0 {
 		t.Fatalf("output = %+v", out)
 	}
 	if problems := connectortest.CheckOutput(c.Info(), out); len(problems) > 0 {
@@ -738,6 +740,7 @@ func TestSync_SetupPartsGapIsAStandingLimit(t *testing.T) {
 	}{
 		{"no scan gap", nil, connector.StatusUsed},
 		{"the limit alone", []string{GapSetupPartsNotRead}, connector.StatusUsed},
+		{"a workflow file not read", []string{GapWorkflowFilesNotRead}, connector.StatusUsed},
 		{"a failed read alone", []string{"analyzer_not_installed"}, connector.StatusPartial},
 		{"a failed read beside it", []string{GapSetupPartsNotRead, "analyzer_not_installed"}, connector.StatusPartial},
 	} {
@@ -811,6 +814,10 @@ func TestPrivacy_NothingLeaks(t *testing.T) {
 	r.add("acme", fakeRepo{Name: "bad-bot", Files: syncAgentFiles})
 	r.add("acme", fakeRepo{Name: "boom-bot", Files: syncAgentFiles})
 	r.k.put("acme", fakeRepo{Name: "gone-bot", Files: syncAgentFiles}) // listed, but git has no copy
+	f.Holds = map[string]string{permApps: "read", permAlerts: "read"}
+	f.Installed = map[string][]string{"acme": {installRecord(claudeApp, "claude", "all", `{"contents": "write"}`, "null"),
+		installRecord(434343, "payroll-export", "all", `{}`, "null")}}
+	f.Alerts = map[string][]fakeAlert{"acme": {{"good-bot", "open", "openai_api_key", "active"}}}
 
 	scan := func(_ context.Context, tg Target) (*Found, error) {
 		switch {
@@ -849,7 +856,7 @@ func TestPrivacy_NothingLeaks(t *testing.T) {
 		base64.StdEncoding.EncodeToString([]byte(token)),
 		base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token)),
 		base64.RawURLEncoding.EncodeToString([]byte(token)),
-		"PRIVATE KEY",
+		"PRIVATE KEY", fakeLeakedSecret, "payroll",
 	}
 	forbidden = append(forbidden, keyLines...)
 	jwt := regexp.MustCompile(`eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.`)

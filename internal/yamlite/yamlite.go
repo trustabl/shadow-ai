@@ -1,16 +1,16 @@
-// Package yamlite reads the small subset of YAML that connector inputs use:
-// bot component definitions and kubeconfig files. It is strict on purpose.
-// Anything outside the subset is an error, never a guess, so a document is
-// either read exactly or refused.
+// Package yamlite reads the small subset of YAML that the tool's inputs use:
+// bot component definitions, kubeconfig files and GitHub workflow files. It is
+// strict on purpose. Anything outside the subset is an error, never a guess, so
+// a document is either read exactly or refused.
 //
 // A document comes back as map[string]any, []any, string or nil. Scalars stay
 // strings as written ("true", "5"); null, ~ and an empty value are nil.
 //
-// Refused: anchors, aliases, tags, directives, a second document, tabs in
-// indentation, duplicate keys, keys that are not scalars, and nesting deeper
-// than MaxDepth. Plain and quoted scalars may wrap over several lines and are
-// folded as YAML 1.2 says (one break becomes a space, an empty line a newline);
-// inside flow collections they must stay on one line.
+// Refused: anchors and aliases (ParseDoc takes them), tags, directives, a second
+// document, tabs in indentation, duplicate keys, keys that are not scalars, and
+// nesting deeper than MaxDepth. Plain and quoted scalars may wrap over several
+// lines and are folded as YAML 1.2 says (one break becomes a space, an empty
+// line a newline); inside flow collections they must stay on one line.
 //
 // Escapes in double-quoted values: \\ \" \/ \n \t \r \u and a line
 // continuation are read. The other YAML escapes (\0 \a \b \e \f \v \N \_
@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -45,6 +46,46 @@ const MaxInput = 8 << 20
 // Parse reads one document. Input that starts with { or [ (after spaces) is
 // read as JSON, with numbers and booleans kept as their text.
 func Parse(data []byte) (any, error) {
+	return parse(data, &parser{})
+}
+
+// Doc is a document read by ParseDoc.
+type Doc struct {
+	// Root is the document, in the shape Parse gives.
+	Root any
+
+	mapLines map[uintptr]int
+}
+
+// Line returns the line, counted from 1, that a mapping of this document starts
+// on. It returns 0 for a mapping it does not know, such as one read from JSON.
+func (d *Doc) Line(m map[string]any) int {
+	return d.mapLines[mapID(m)]
+}
+
+// mapID tells one mapping from another while both are in use.
+func mapID(m map[string]any) uintptr { return reflect.ValueOf(m).Pointer() }
+
+// ParseDoc reads one document as Parse does, with two additions for files that
+// people write by hand: it takes anchors and aliases, and it keeps the line
+// each mapping starts on.
+//
+// An alias stands for the value its anchor was put on, which must be written
+// above it. The value is shared, not copied, so a small file can describe a very
+// large tree: a caller that walks the document must limit how much it visits.
+//
+// Still refused: an anchor or alias on a key, inside a flow collection or alone
+// on its own line, and the merge key <<.
+func ParseDoc(data []byte) (*Doc, error) {
+	p := &parser{anchors: map[string]any{}, mapLines: map[uintptr]int{}}
+	root, err := parse(data, p)
+	if err != nil {
+		return nil, err
+	}
+	return &Doc{Root: root, mapLines: p.mapLines}, nil
+}
+
+func parse(data []byte, p *parser) (any, error) {
 	if len(data) > MaxInput {
 		return nil, fmt.Errorf("yamlite: input is larger than the %d byte limit", MaxInput)
 	}
@@ -58,7 +99,7 @@ func Parse(data []byte) (any, error) {
 	if t := strings.TrimLeft(s, " \t\r\n"); t != "" && (t[0] == '{' || t[0] == '[') {
 		return parseJSON(t)
 	}
-	return parseYAML(s)
+	return p.document(s)
 }
 
 // ---------------------------------------------------------------- JSON
@@ -144,6 +185,20 @@ type parser struct {
 	lines []string
 	pos   int // next line to read
 	cur   int // line being parsed, for error messages
+
+	// anchors holds the values read so far that have an anchor. It is nil when
+	// anchors and aliases are refused.
+	anchors map[string]any
+	// mapLines holds the line each mapping starts on. It is nil when the caller
+	// does not need them.
+	mapLines map[uintptr]int
+}
+
+// mark notes that a mapping starts on a line, counted from 1.
+func (p *parser) mark(m map[string]any, line int) {
+	if p.mapLines != nil {
+		p.mapLines[mapID(m)] = line
+	}
 }
 
 type line struct {
@@ -151,8 +206,9 @@ type line struct {
 	text   string // without indentation or trailing blanks
 }
 
-func parseYAML(s string) (any, error) {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
+func (p *parser) document(s string) (any, error) {
+	// YAML ends a line at \r\n, at \n and at a \r alone.
+	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
 	lines := strings.Split(s, "\n")
 	first := true
 	for i, l := range lines {
@@ -189,7 +245,7 @@ func parseYAML(s string) (any, error) {
 			break
 		}
 	}
-	p := &parser{lines: lines}
+	p.lines = lines
 	_, ok, err := p.peek()
 	if err != nil {
 		return nil, err
@@ -270,9 +326,6 @@ func (p *parser) parseNode(parent, depth int) (any, error) {
 	if !ok {
 		return nil, nil
 	}
-	if ln.text[0] == '-' && len(ln.text) > 1 && ln.text[1] == '\t' {
-		return nil, p.errf("a tab follows the sequence dash")
-	}
 	if isSeqLine(ln.text) {
 		if depth > MaxDepth {
 			return nil, p.errf("nesting is too deep")
@@ -293,6 +346,7 @@ func (p *parser) parseNode(parent, depth int) (any, error) {
 
 func (p *parser) parseMap(n, depth int) (any, error) {
 	m := map[string]any{}
+	p.mark(m, p.pos+1)
 	for {
 		ln, ok, err := p.peek()
 		if err != nil {
@@ -316,6 +370,9 @@ func (p *parser) parseMap(n, depth int) (any, error) {
 		}
 		if _, dup := m[key]; dup {
 			return nil, p.errf("duplicate key")
+		}
+		if p.anchors != nil && key == "<<" {
+			return nil, p.errf("merge keys are not supported")
 		}
 		p.pos++
 		v, err := p.parseValue(rest, n, depth+1, true)
@@ -350,6 +407,9 @@ func (p *parser) parseSeq(n, depth int) (any, error) {
 		if rest == "" || rest[0] == '#' {
 			p.pos++
 			v, err = p.parseValue("", n, depth+1, false)
+		} else if p.anchors != nil && (rest[0] == '&' || rest[0] == '*') {
+			p.pos++
+			v, err = p.parseValue(rest, n, depth+1, false)
 		} else {
 			// Re-read the item as a line of its own at the item's column.
 			p.lines[p.pos] = strings.Repeat(" ", col) + rest
@@ -367,6 +427,9 @@ func (p *parser) parseSeq(n, depth int) (any, error) {
 // line. parent is the indent of the owning map or sequence.
 func (p *parser) parseValue(rest string, parent, depth int, seqAtParent bool) (any, error) {
 	rest = strings.TrimLeft(rest, " \t")
+	if p.anchors != nil && rest != "" && rest[0] == '&' {
+		return p.anchored(rest, parent, depth, seqAtParent)
+	}
 	if rest != "" && rest[0] != '#' {
 		return p.parseInline(rest, parent, depth)
 	}
@@ -386,6 +449,51 @@ func (p *parser) parseValue(rest string, parent, depth int, seqAtParent bool) (a
 	return nil, nil
 }
 
+// anchored reads a value that starts with an anchor, and keeps it for the
+// aliases below it. The value is kept only once it is complete, so it cannot
+// hold itself.
+func (p *parser) anchored(text string, parent, depth int, seqAtParent bool) (any, error) {
+	name, rest, ok := cutAnchorName(text[1:])
+	if !ok {
+		return nil, p.errf("a bad anchor name")
+	}
+	rest = strings.TrimLeft(rest, " \t")
+	if rest != "" && (rest[0] == '&' || rest[0] == '*') {
+		return nil, p.errf("an anchor on another anchor or on an alias")
+	}
+	v, err := p.parseValue(rest, parent, depth, seqAtParent)
+	if err != nil {
+		return nil, err
+	}
+	p.anchors[name] = v
+	return v, nil
+}
+
+// alias returns the value an alias stands for.
+func (p *parser) alias(text string) (any, error) {
+	name, rest, ok := cutAnchorName(text[1:])
+	if !ok {
+		return nil, p.errf("a bad alias name")
+	}
+	if !endOfValue(rest) {
+		return nil, p.errf("unexpected content after an alias")
+	}
+	v, ok := p.anchors[name]
+	if !ok {
+		return nil, p.errf("an alias with no anchor above it")
+	}
+	return v, nil
+}
+
+// cutAnchorName splits the name of an anchor or alias from what follows it.
+func cutAnchorName(s string) (name, rest string, ok bool) {
+	name = s
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		name, rest = s[:i], s[i:]
+	}
+	return name, rest, name != "" && !strings.ContainsAny(name, "[]{},")
+}
+
 // splitKey reports whether t is a "key: value" line.
 func (p *parser) splitKey(t string) (key, rest string, ok bool, err error) {
 	switch t[0] {
@@ -393,6 +501,10 @@ func (p *parser) splitKey(t string) (key, rest string, ok bool, err error) {
 		return "", "", false, p.unsupported(t[0])
 	case '[', '{', '|', '>':
 		return "", "", false, nil
+	case '-':
+		if len(t) > 1 && t[1] == '\t' {
+			return "", "", false, p.errf("a tab follows the sequence dash")
+		}
 	case '?':
 		if len(t) == 1 || t[1] == ' ' {
 			return "", "", false, p.errf("a key that is not a scalar")
@@ -454,17 +566,21 @@ func endOfValue(s string) bool {
 // parseInline reads a value written on a single line (already consumed).
 func (p *parser) parseInline(text string, parent, depth int) (any, error) {
 	text = strings.TrimLeft(text, " \t")
+	if p.anchors != nil && text[0] == '*' {
+		return p.alias(text)
+	}
 	switch text[0] {
 	case '&', '*', '!', '%', '@', '`':
 		return nil, p.unsupported(text[0])
 	case '|', '>':
 		return p.blockScalar(text, parent)
 	case '[', '{':
+		start := p.cur + 1
 		joined, err := p.collectFlow(text)
 		if err != nil {
 			return nil, err
 		}
-		f := &flowParser{s: joined}
+		f := &flowParser{s: joined, line: start, mark: p.mark}
 		v, err := f.value(depth)
 		if err != nil {
 			return nil, p.errf("%v", err)
@@ -979,8 +1095,10 @@ func (p *parser) collectFlow(first string) (string, error) {
 }
 
 type flowParser struct {
-	s string
-	i int
+	s    string
+	i    int
+	line int                       // line of s[i], counted from 1
+	mark func(map[string]any, int) // told where each mapping starts
 }
 
 func isWS(c byte) bool { return c == ' ' || c == '\t' || c == '\n' }
@@ -989,6 +1107,9 @@ func (f *flowParser) skipWS() {
 	for f.i < len(f.s) {
 		c := f.s[f.i]
 		if isWS(c) {
+			if c == '\n' {
+				f.line++
+			}
 			f.i++
 			continue
 		}
@@ -1048,6 +1169,7 @@ func (f *flowParser) value(depth int) (any, error) {
 		}
 		f.i++
 		m := map[string]any{}
+		f.mark(m, f.line)
 		for {
 			f.skipWS()
 			if f.i >= len(f.s) {
@@ -1133,6 +1255,10 @@ func (f *flowParser) scalar() (string, bool, error) {
 		return "", false, errors.New("aliases are not supported")
 	case '!':
 		return "", false, errors.New("tags are not supported")
+	case '?':
+		// Some readers take any ? here for the start of a key, others only one
+		// with a blank after it.
+		return "", false, errors.New("a key that is not a scalar")
 	case '%', '@', '`', '|', '>':
 		return "", false, errors.New("a reserved indicator starts this value")
 	}
