@@ -683,31 +683,41 @@ func TestGate_NoBaseNoteWhenCodeNotRead(t *testing.T) {
 	}
 }
 
-// A source that looked for an identity by itself and found none says what to
-// set. Another source's output is as it was.
-func TestDiscover_SaysWhyAnIdentityWasNotFound(t *testing.T) {
-	for _, ambient := range []string{"", "acme identity chain"} {
+// A source that was tried and could not be read says why in its own words, since
+// the summary and the report hold only a code. One with no host to read was not
+// tried, and says nothing.
+func TestDiscover_SaysWhyASourceWasNotRead(t *testing.T) {
+	for _, c := range []struct {
+		name, ambient, code string
+		needs               []string
+		summary, note       string
+	}{
+		{"no identity", "acme identity chain", connector.CodeNotConnected, nil, "Sources not connected: acme", "note: acme is not connected: use a viewer role\n"},
+		{"a setting it cannot use", "", connector.CodeNotConnected, nil, "Sources not connected: acme", "note: acme is not connected: use a viewer role\n"},
+		{"a credential it refuses", "", connector.CodeCredentialRefused, nil, "Sources failed: acme (credential_refused)", "note: acme failed: use a viewer role\n"},
+		{"no host to read", "", connector.CodeNotConnected, []string{connector.NeedHosts}, "Sources skipped: ", ""},
+	} {
 		f := connectortest.NewFake("acme")
+		f.Meta.Needs = c.needs
 		f.Meta.Spec = connector.Spec{
 			Settings:    []connector.Field{{Name: "regions", Required: true}},
 			Credentials: []connector.CredentialForm{{Name: "key", Fields: []connector.Field{{Name: "key"}}}},
-			Ambient:     ambient,
+			Ambient:     c.ambient,
 		}
 		f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
-			return nil, connector.Problemf(connector.CodeNotConnected, "no identity was found: give this machine a role")
+			return nil, connector.Problemf(c.code, "use a viewer role")
 		}
 		m := machine()
 		m.Vars = map[string]string{"TRUSTABL_ACME_REGIONS": "here"}
-		if ambient == "" {
+		if c.ambient == "" {
 			m.Vars["TRUSTABL_ACME_KEY"] = planted()
 		}
 		code, stdout, stderr := runDeps(testDeps(t, registryOf(t, f), m), "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))
-		if !strings.Contains(stdout, "Sources not connected: acme") {
-			t.Fatalf("exit %d\n%s%s", code, stdout, stderr)
+		if !strings.Contains(stdout, c.summary) {
+			t.Fatalf("%s: exit %d\n%s%s", c.name, code, stdout, stderr)
 		}
-		want := "note: acme is not connected: no identity was found: give this machine a role\n"
-		if strings.Contains(stderr, want) != (ambient != "") {
-			t.Errorf("ambient %q: stderr %q", ambient, stderr)
+		if !strings.Contains(stderr, c.note) || strings.Contains(stderr, "note: acme") != (c.note != "") {
+			t.Errorf("%s: stderr %q", c.name, stderr)
 		}
 	}
 }

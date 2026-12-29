@@ -250,7 +250,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	for _, line := range plan.NotAllowed() {
 		fmt.Fprintln(stderr, "note: "+line)
 	}
-	for _, note := range identityNotes(reg, res.Passes) {
+	for _, note := range passNotes(res.Passes) {
 		fmt.Fprintln(stderr, note)
 	}
 	if res.Code != nil {
@@ -434,17 +434,20 @@ func withOrgs(m detect.Machine, orgs map[string][]string) detect.Machine {
 	return m
 }
 
-// identityNotes says what to set for each source that looked for an identity by
-// itself (connector.Spec.Ambient) and found none it could use. A Problem's
-// message is safe to show.
-func identityNotes(reg *connector.Registry, passes []connector.Result) []string {
+// passNotes says why each source that was tried could not be read, in its own
+// words: the report holds only a code, and the words say what to do, such as which
+// role to use. A Problem's message is safe to show. A source with no host to read
+// was not tried, and its pass has no Interactions.
+func passNotes(passes []connector.Result) []string {
 	var out []string
 	for _, pass := range passes {
-		c, ok := reg.Get(pass.ID)
-		if !ok || c.Info().Spec.Ambient == "" || pass.Problem == nil || pass.Problem.Code != connector.CodeNotConnected {
-			continue
+		switch {
+		case pass.Problem == nil || pass.Interactions == nil:
+		case pass.Status == connector.StatusNotConnected:
+			out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
+		case pass.Status == connector.StatusFailed:
+			out = append(out, "note: "+pass.ID+" failed: "+pass.Problem.Message)
 		}
-		out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
 	}
 	return out
 }
