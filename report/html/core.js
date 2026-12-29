@@ -320,6 +320,12 @@ function actionOf(a) {
   return ACTION[a.action] || null;
 }
 
+// installed is true for a personal agent that a machine holds, such as an AI
+// browser. Any other personal agent is known from the grants it was given.
+function installed(a) {
+  return a.agent_type === 'personal_agent' && (a.devices || []).length > 0;
+}
+
 // sensitive is true when the score found the agent reaching sensitive data
 // (mail, files, chat messages, MCP servers or cloud services): its
 // sensitive_reach factor.

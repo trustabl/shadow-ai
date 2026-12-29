@@ -74,6 +74,23 @@ An observed row (a package, an app, a process, a file path) is matched against t
 
 The version is the row's own version where its source has one. For a file found by path it is the pattern's capture group, then the binary's Windows product version unless `no_product_version` is set. Otherwise the version is left out, never guessed.
 
+## Which extensions and plugins go in
+
+Stores list thousands of browser extensions and editor plugins with AI in the name, and most only work on the text they are given. One goes in when its maker says it does at least one of these:
+
+- It acts: it clicks, types or opens pages, runs commands, or changes files.
+- It hands the signed-in browser or the editor to another agent.
+- It answers from the company's own apps, files or code.
+
+One that only writes, translates, sums up or explains what it is given stays out.
+
+Its id is confirmed on the store's own page or in the maker's docs, and that page is its source. An id that cannot be confirmed stays out.
+
+- `browser` holds the id in the Chrome Web Store or the Microsoft Edge store, or a Firefox add-on's id as Firefox writes it. Some of those are a GUID in braces, and the braces stay.
+- `jetbrains` holds the plugin's id in the JetBrains Marketplace and the name it is listed under. The machine scan goes by the id, and by the name only when the plugin gives no id. Fleet gives only the name.
+
+An AI browser is a `personal_agent` whose only capability is `browser`, and so is an extension that works for the person. An extension that hands the browser to another agent is an `mcp_server`. The run never proposes to isolate an AI browser or an agent found only as an extension (see [run.md](run.md)).
+
 ## Check and use a newer bundle
 
 A newer bundle is published with the release, with a `checksums.txt` list in the same folder as the file. Download both into one folder, then run:
@@ -110,7 +127,7 @@ A file that is not newer than the built-in bundle is not an error. A recipe that
 
 ## Freshness
 
-The `version` is the bundle's date. `trustabl-discover version` prints it with its age, for example `signatures: 2026-12-15 (3 days old)`. When the data is more than 120 days old the tool warns on stderr that the detection data is stale, and a report records the gap as `signatures_stale`. Update the binary, or pass a newer bundle.
+The `version` is the bundle's date. `trustabl-discover version` prints it with its age, for example `signatures: 2026-12-30 (3 days old)`. When the data is more than 120 days old the tool warns on stderr that the detection data is stale, and a report records the gap as `signatures_stale`. Update the binary, or pass a newer bundle.
 
 ## Add an entry
 

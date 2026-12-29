@@ -3,6 +3,8 @@ package endpoint
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,6 +156,31 @@ func TestScan_OwnerClaims(t *testing.T) {
 	c = claimsByAccount(run(o))
 	if c["dana"].Via != "home_account" || c["dana"].Person != "dana@corp.test" {
 		t.Errorf("single account %+v", c)
+	}
+}
+
+// The files that say who owns a home are read before the browser and JetBrains
+// readers run, so a home full of plugins cannot leave them unread.
+func TestScan_OwnerBeforePlugins(t *testing.T) {
+	env, root := testEnv(t, "linux")
+	files := map[string]string{
+		"home/dana/.gitconfig": "[user]\n\temail = dana@corp.test\n" + strings.Repeat("# note\n", 400),
+	}
+	for i := range 40 {
+		files[fmt.Sprintf("home/dana/.local/share/JetBrains/GoLand2026.2/p%02d/lib/p.jar", i)] = pluginJar(t, "test.corp.acme", "Acme", "1")
+	}
+	writeTree(t, root, files)
+	o := scanOpts(t, env)
+	o.Limits.MaxAccountBytes = 16 << 10
+	res, err := Scan(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Gaps[schema.GapSkippedCap] == 0 {
+		t.Fatalf("the plugins did not use up the account's budget: %v", res.Gaps)
+	}
+	if c := claimsByAccount(res)["dana"]; c.Person != "dana@corp.test" || !c.OwnerLooked {
+		t.Errorf("claim %+v", c)
 	}
 }
 

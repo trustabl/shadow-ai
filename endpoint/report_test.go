@@ -269,7 +269,7 @@ func TestReport_ValidAgainstSchema(t *testing.T) {
 		t.Errorf("roles %s", got)
 	}
 	nc := strings.Join(*rep.NotCovered, ",")
-	if !strings.Contains(nc, "jetbrains") || !strings.Contains(nc, "parts.cursor") || !strings.Contains(nc, "flatpak") {
+	if !strings.Contains(nc, "jetbrains_bundled") || !strings.Contains(nc, "parts.cursor") || !strings.Contains(nc, "flatpak") {
 		t.Errorf("not_covered %s", nc)
 	}
 	// A clean build names no count it never made.
@@ -361,8 +361,8 @@ func TestReport_DuplicatesOnce(t *testing.T) {
 func TestSummaryLine(t *testing.T) {
 	s := Summary{Observations: 12, Homes: 2, OtherAccounts: 1,
 		Gaps:   map[string]int{"read_denied.config": 2, "skipped_link": 1},
-		Static: []string{"jetbrains", "wsl"}}
-	want := "endpoint: 12 observations, 2 homes read, 1 other account not read; not covered: jetbrains, read_denied.config=2, skipped_link=1, wsl"
+		Static: []string{"jetbrains_bundled", "wsl"}}
+	want := "endpoint: 12 observations, 2 homes read, 1 other account not read; not covered: jetbrains_bundled, read_denied.config=2, skipped_link=1, wsl"
 	if got := s.Line(); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

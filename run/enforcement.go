@@ -1,6 +1,7 @@
 package run
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/code"
@@ -8,6 +9,25 @@ import (
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
+
+// inBrowser reports whether an agent works inside a browser: every source found
+// it as a browser extension, or it is a personal agent whose product can do
+// nothing but work in a browser, as an AI browser is.
+func inBrowser(b *signatures.Bundle, rec correlate.Record, observations []schema.Observation) bool {
+	elsewhere := func(m int) bool { return observations[m].Evidence["kind"] != "browser_extension" }
+	if len(rec.Members) > 0 && !slices.ContainsFunc(rec.Members, elsewhere) {
+		return true
+	}
+	if b == nil || rec.AgentType != "personal_agent" {
+		return false
+	}
+	for _, id := range clientsOf(rec.Keys) {
+		if p, ok := b.ProductByID(id); ok && slices.Equal(p.Capabilities, []string{"browser"}) {
+			return true
+		}
+	}
+	return false
+}
 
 // enforcementPoint reports whether the bundle names something that can
 // enforce policy on this agent: its client product, its personal agent (only

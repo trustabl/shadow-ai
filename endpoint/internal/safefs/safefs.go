@@ -299,19 +299,21 @@ func (r *Reader) ReadHead(p, class string, n int64) ([]byte, error) {
 	return r.read(p, class, n)
 }
 
-func (r *Reader) read(p, class string, head int64) ([]byte, error) {
+// open opens a regular file under the rules of prepare. remaining is what the
+// account may still read, which is more than zero.
+func (r *Reader) open(p, class string) (op opened, m mpath, remaining int64, err error) {
 	real, m, err := r.prepare(p, class)
 	if err != nil {
-		return nil, err
+		return opened{}, m, 0, err
 	}
 	r.mu.Lock()
-	remaining := r.lim.MaxAccountBytes - r.cur.used
+	remaining = r.lim.MaxAccountBytes - r.cur.used
 	r.mu.Unlock()
 	if remaining <= 0 {
-		return nil, r.skipCap()
+		return opened{}, m, 0, r.skipCap()
 	}
 	hook := openFileHook
-	op, err := run(r, m, func() (opened, error) {
+	op, err = run(r, m, func() (opened, error) {
 		f, size, err := hook(real)
 		return opened{f, size}, err
 	}, func(o opened) {
@@ -320,7 +322,15 @@ func (r *Reader) read(p, class string, head int64) ([]byte, error) {
 		}
 	})
 	if err != nil {
-		return nil, r.fail(err, class)
+		return opened{}, m, 0, r.fail(err, class)
+	}
+	return op, m, remaining, nil
+}
+
+func (r *Reader) read(p, class string, head int64) ([]byte, error) {
+	op, m, remaining, err := r.open(p, class)
+	if err != nil {
+		return nil, err
 	}
 	f, size := op.f, op.size
 	var limit int64
@@ -341,44 +351,64 @@ func (r *Reader) read(p, class string, head int64) ([]byte, error) {
 	}
 	data, err := readWithTimeout(f, limit, d)
 	if err != nil {
-		if errors.Is(err, errTimeout) {
-			if byDeadline {
-				r.expire()
-				return nil, ErrDeadline
-			}
-			r.markStuck(m)
-		}
-		return nil, r.fail(err, class)
+		return nil, r.readFailed(err, byDeadline, m, class)
 	}
 	if head < 0 && int64(len(data)) >= limit {
 		return nil, r.skipCap()
 	}
-	r.mu.Lock()
-	r.cur.used += int64(len(data))
-	r.mu.Unlock()
+	r.spend(int64(len(data)))
 	return data, nil
+}
+
+// readFailed maps a failed read to a gap and a sentinel error. A read that ran
+// out of time is the scan's fault when the deadline cut it short, and the
+// path's own otherwise.
+func (r *Reader) readFailed(err error, byDeadline bool, m mpath, class string) error {
+	if errors.Is(err, errTimeout) {
+		if byDeadline {
+			r.expire()
+			return ErrDeadline
+		}
+		r.markStuck(m)
+	}
+	return r.fail(err, class)
+}
+
+// spend takes n bytes from the current account's budget.
+func (r *Reader) spend(n int64) {
+	r.mu.Lock()
+	r.cur.used += n
+	r.mu.Unlock()
 }
 
 // readWithTimeout reads up to limit bytes from rc and closes it. Past d it
 // closes rc, to free a blocked read, and returns errTimeout.
 func readWithTimeout(rc io.ReadCloser, limit int64, d time.Duration) ([]byte, error) {
+	return closeAfter(rc, d, func() ([]byte, error) {
+		return io.ReadAll(io.LimitReader(rc, limit))
+	})
+}
+
+// closeAfter runs read, which reads from c, and closes c. Past d it closes c,
+// to free a blocked read, and returns errTimeout; read is left to end alone.
+func closeAfter(c io.Closer, d time.Duration, read func() ([]byte, error)) ([]byte, error) {
 	type result struct {
 		b   []byte
 		err error
 	}
 	ch := make(chan result, 1)
 	go func() {
-		b, err := io.ReadAll(io.LimitReader(rc, limit))
+		b, err := read()
 		ch <- result{b, err}
 	}()
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case res := <-ch:
-		rc.Close()
+		c.Close()
 		return res.b, res.err
 	case <-t.C:
-		rc.Close()
+		c.Close()
 		return nil, errTimeout
 	}
 }

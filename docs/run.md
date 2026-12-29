@@ -54,7 +54,7 @@ n8n, Agentforce, Copilot Studio and AgentCore gateways list what an agent is bui
 - **What was found counts even when the source was read in part.** An agent with nothing found reads "none found" for its touches only when the source was read in full and nothing was left out as above, the model aside. Reach needs more: an agent with a tool, host or credential and no reach found stays "not checked", because a platform names a tool, not everything the tool calls.
 - **A Copilot Studio agent never reads "none found",** because its topics are not read and a topic can call a connector.
 
-The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. An agent with none keeps "Propose isolation". A coding agent on a machine is never sent to isolation: it is controlled where it runs.
+The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. An agent with none keeps "Propose isolation". A coding agent on a machine is never sent to isolation, and neither is an AI browser or an agent found only as a browser extension: each is controlled where it runs.
 
 Two more fields say how far a record can be trusted:
 

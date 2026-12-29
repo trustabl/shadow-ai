@@ -326,6 +326,9 @@ var readMarks = []readMark{
 	{"the subagent in ~/.claude/agents", partWith("endpoint", "part_type", "subagent", "scope", "user", "name", "triage")},
 	{"the plugin's skill", partWith("endpoint", "part_type", "skill", "plugin", "lint", "name", "fmt")},
 	{"the plugin's hooks.json", partWith("endpoint", "part_type", "hook", "plugin", "lint", "event", "PostToolUse")},
+	{"the extension folders in Chrome", agentAt("Claude for Chrome", "1.0.40")},
+	{"Firefox's extensions.json", agentAt("Glean browser extension", "2.5.0")},
+	{"the descriptor in a JetBrains plugin's jar", agentAt("Junie", "262.1.2")},
 	{"the repo's settings, as the Analyzer reports them", partWith("code", "part_type", "settings", "default_mode", "acceptedits")},
 	{"the repo's skill, as the Analyzer reports it", partWith("code", "part_type", "skill", "name", "deploy")},
 	{"the repo's subagent, as the Analyzer reports it", partWith("code", "part_type", "subagent", "name", "helper")},
@@ -338,6 +341,13 @@ var readMarks = []readMark{
 func agentIn(name, path string) func(schema.Observation) bool {
 	return func(o schema.Observation) bool {
 		return o.Kind == schema.KindAgent && o.Name == name && o.Evidence["path"] == path
+	}
+}
+
+// agentAt matches the agent called name that was found with that version.
+func agentAt(name, version string) func(schema.Observation) bool {
+	return func(o schema.Observation) bool {
+		return o.Kind == schema.KindAgent && o.Name == name && o.Evidence["version"] == version
 	}
 }
 
@@ -388,8 +398,8 @@ const githubShaped = "gh" + "p_" + planted + "00000000000000000000000"
 
 // plantedMachine is the macOS fixture machine with secrets planted where the
 // machine scan reads: MCP server settings, Claude Code's settings and hooks,
-// skills, subagents and a plugin, other tools' config files, and a second
-// account's. Each MCP config also names a server the signatures know, so the
+// skills, subagents and a plugin, other tools' config files, a browser's and
+// an editor's folders, and a second account's. Each MCP config also names a server the signatures know, so the
 // report shows the file was read (readMarks). One MCP server's address names
 // a host only a fork wrote.
 func plantedMachine(t *testing.T) *endpoint.Env {
@@ -430,6 +440,18 @@ func plantedMachine(t *testing.T) *endpoint.Env {
 		"Users/dana/.gemini/settings.json": `{"mcpServers":{"notes":{"httpUrl":"https://mcp.acme.test/notes",` +
 			`"headers":{"Authorization":"Bearer PLANTEDSECRET-gemini-header"}},` +
 			`"errors":{"command":"npx","args":["-y","@sentry/mcp-server"],"env":{"SENTRY_ACCESS_TOKEN":"PLANTEDSECRET-gemini-env"}}}}`,
+		"Users/dana/Library/Application Support/Google/Chrome/Default/Extensions/" + claudeChrome + "/1.0.40_0/manifest.json": `{"name":"Claude",` +
+			`"oauth2":{"client_id":"PLANTEDSECRET-extension-manifest"}}`,
+		"Users/dana/Library/Application Support/Google/Chrome/Default/Preferences": `{"account_info":[{"email":"PLANTEDSECRET-chrome-account"}]}`,
+		"Users/dana/Library/Application Support/Google/Chrome/Local State":         `{"os_crypt":{"encrypted_key":"PLANTEDSECRET-chrome-key"}}`,
+		"Users/dana/Library/Application Support/Firefox/Profiles/x1y2.default-release/extensions.json": `{"schemaVersion":37,"addons":[` +
+			`{"id":"{` + gleanFirefox + `}","version":"2.5.0","type":"extension","active":true,` +
+			`"sourceURI":"https://addons.corp.test/glean.xpi?token=PLANTEDSECRET-firefox-source",` +
+			`"defaultLocale":{"name":"Glean","description":"Signed in with PLANTEDSECRET-firefox-description"}}]}`,
+		"Users/dana/Library/Application Support/JetBrains/IntelliJIdea2026.3/plugins/junie/lib/junie.jar": jar(t,
+			`<idea-plugin><id>org.jetbrains.junie</id><name>Junie</name><version>262.1.2</version><vendor>JetBrains</vendor>`+
+				`<description>The licence is PLANTEDSECRET-plugin-description</description>`+
+				`<change-notes>PLANTEDSECRET-plugin-notes</change-notes></idea-plugin>`),
 		"Users/dana/.gitconfig": "[user]\n\temail = dana@corp.test\n" +
 			"[http \"https://github.com/\"]\n\textraHeader = AUTHORIZATION: bearer PLANTEDSECRET-gitconfig\n",
 		"Library/Application Support/ClaudeCode/managed-mcp.json": `{"mcpServers":{"corp":{"command":"npx",` +

@@ -32,7 +32,8 @@
       ],
       "jetbrains": [
         "claude code",
-        "claude code [beta]"
+        "claude code [beta]",
+        "com.anthropic.code.plugin"
       ],
       "process": [
         "claude"
@@ -298,7 +299,8 @@
       "sources": [
         "https://code.claude.com/docs/en/overview",
         "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
-        "https://code.claude.com/docs/en/hooks"
+        "https://code.claude.com/docs/en/hooks",
+        "https://plugins.jetbrains.com/plugin/27310-claude-code-beta-"
       ],
       "note": "The JetBrains name 'claude code' is kept from real installs; the marketplace lists the plugin as 'Claude Code [Beta]'."
     },
@@ -717,7 +719,9 @@
         "github.copilot-chat"
       ],
       "jetbrains": [
-        "github copilot"
+        "github copilot",
+        "com.github.copilot",
+        "github copilot - your ai pair programmer"
       ],
       "paths": [
         "/node_modules/@github/copilot/",
@@ -750,12 +754,17 @@
       "extensions": [
         "saoudrizwan.claude-dev"
       ],
+      "jetbrains": [
+        "bot.cline",
+        "cline"
+      ],
       "process": [
         "cline"
       ],
       "sources": [
         "https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev",
-        "https://github.com/cline/cline"
+        "https://github.com/cline/cline",
+        "https://plugins.jetbrains.com/plugin/28247-cline"
       ]
     },
     {
@@ -801,13 +810,18 @@
       "extensions": [
         "continue.continue"
       ],
+      "jetbrains": [
+        "com.github.continuedev.continueintellijextension",
+        "continue"
+      ],
       "process": [
         "continue"
       ],
       "sources": [
         "https://marketplace.visualstudio.com/items?itemName=Continue.continue",
         "https://github.com/continuedev/continue",
-        "https://docs.continue.dev/customize/deep-dives/mcp"
+        "https://docs.continue.dev/customize/deep-dives/mcp",
+        "https://plugins.jetbrains.com/plugin/22707-continue"
       ],
       "note": "The repository is read-only and no longer actively maintained."
     },
@@ -866,6 +880,356 @@
       "note": "The PyPI package is the original Python project (0.4.3). The vendor repository now describes a different rewrite, so the package may not match the current official product."
     },
     {
+      "id": "jetbrains-ai-assistant",
+      "name": "JetBrains AI Assistant",
+      "vendor": "JetBrains",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.intellij.ml.llm",
+        "jetbrains ai assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/22282-jetbrains-ai-assistant"
+      ]
+    },
+    {
+      "id": "junie",
+      "name": "Junie",
+      "vendor": "JetBrains",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "org.jetbrains.junie",
+        "junie, the ai coding agent by jetbrains"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/26104-junie-the-ai-coding-agent-by-jetbrains"
+      ],
+      "note": "The marketplace also lists a different plugin whose name is only 'Junie', so that short name is not here."
+    },
+    {
+      "id": "jetbrains-air",
+      "name": "JetBrains Air",
+      "vendor": "JetBrains",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.intellij.air",
+        "air"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/33314-air"
+      ],
+      "note": "The marketplace lists this plugin as 'Air'."
+    },
+    {
+      "id": "augment",
+      "name": "Augment Code",
+      "vendor": "Augment Computing",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.augmentcode",
+        "augment: coding agent built for large, complex codebases"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24072-augment-coding-agent-built-for-large-complex-codebases"
+      ]
+    },
+    {
+      "id": "amazon-q",
+      "name": "Amazon Q",
+      "vendor": "Amazon Web Services",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "amazon.q",
+        "amazon q"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24267-amazon-q"
+      ]
+    },
+    {
+      "id": "gemini-code-assist",
+      "name": "Gemini Code Assist",
+      "vendor": "Google",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.google.tools.ij.aiplugin",
+        "gemini code assist"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24198-gemini-code-assist"
+      ]
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "vendor": "Windsurf",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.codeium.intellij",
+        "windsurf plugin for python, js, java, go..."
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/20540-windsurf-plugin-for-python-js-java-go--"
+      ],
+      "note": "The plugin was called Codeium before, and its id still says so."
+    },
+    {
+      "id": "tabnine",
+      "name": "Tabnine",
+      "vendor": "Tabnine",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.tabnine.tabnine",
+        "(legacy) tabnine",
+        "com.tabnine.tabnine-enterprise",
+        "tabnine for enterprise"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/12798--legacy-tabnine",
+        "https://plugins.jetbrains.com/plugin/21531-tabnine-for-enterprise"
+      ]
+    },
+    {
+      "id": "cody",
+      "name": "Cody",
+      "vendor": "Sourcegraph",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.sourcegraph.jetbrains",
+        "cody: ai code assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/9682-cody-ai-code-assistant"
+      ]
+    },
+    {
+      "id": "kilo-code",
+      "name": "Kilo Code",
+      "vendor": "Kilo Code",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "ai.kilocode.jetbrains",
+        "kilo code"
+      ],
+      "browser": [
+        "fpihhpdjnlhjpefblefklcegfmnmbmib",
+        "browser-agent@kilo.ai"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/28350-kilo-code",
+        "https://chromewebstore.google.com/detail/fpihhpdjnlhjpefblefklcegfmnmbmib",
+        "https://addons.mozilla.org/en-US/firefox/addon/kilo-code/"
+      ]
+    },
+    {
+      "id": "proxyai",
+      "name": "ProxyAI",
+      "vendor": "Proxy",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "ee.carlrobert.chatgpt",
+        "proxyai"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/21056-proxyai"
+      ]
+    },
+    {
+      "id": "zencoder",
+      "name": "Zencoder",
+      "vendor": "For Good AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "ai.zencoder.plugin",
+        "zencoder: your mindful ai coding agent"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24782-zencoder-your-mindful-ai-coding-agent"
+      ]
+    },
+    {
+      "id": "qodo",
+      "name": "Qodo",
+      "vendor": "Qodo",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "codiumai.codiumai",
+        "qodo"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/21206-qodo"
+      ],
+      "note": "The vendor retired this plugin on October 30, 2026. An installed copy may still be there."
+    },
+    {
+      "id": "gitlab-duo",
+      "name": "GitLab Duo",
+      "vendor": "GitLab",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.gitlab.plugin",
+        "gitlab duo"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/22325-gitlab-duo"
+      ]
+    },
+    {
+      "id": "sweep",
+      "name": "Sweep",
+      "vendor": "Sweep AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "dev.sweep.assistant.cloud",
+        "sweep: ai autocomplete & coding agent"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/26860-sweep-ai-autocomplete--coding-agent"
+      ]
+    },
+    {
+      "id": "qoder",
+      "name": "Qoder",
+      "vendor": "Qoder",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.qoder",
+        "qoder - agentic ai coding platform"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/28926-qoder--agentic-ai-coding-platform"
+      ]
+    },
+    {
+      "id": "qoder-cn",
+      "name": "Qoder CN",
+      "vendor": "Alibaba Cloud",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.alibabacloud.intellij.cosy",
+        "qoder cn (formerly lingma) - alibaba cloud ai coding assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/17809-qoder-cn-formerly-lingma--alibaba-cloud-ai-coding-assistant"
+      ],
+      "note": "Called Lingma before."
+    },
+    {
+      "id": "trae",
+      "name": "TRAE",
+      "vendor": "MarsCode",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.marscode",
+        "trae ai: coding assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24326-trae-ai-coding-assistant"
+      ]
+    },
+    {
+      "id": "firebender",
+      "name": "Firebender",
+      "vendor": "Firebender",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.github.firebender.androidstudiocopilot",
+        "firebender"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/25224-firebender"
+      ]
+    },
+    {
+      "id": "refact",
+      "name": "Refact",
+      "vendor": "Small Magellanic Cloud AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.smallcloud.codify",
+        "refact - open-source ai agent, code generator & chat"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/20647-refact--open-source-ai-agent-code-generator--chat"
+      ]
+    },
+    {
+      "id": "devoxxgenie",
+      "name": "DevoxxGenie",
+      "vendor": "Devoxx",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.devoxx.genie",
+        "devoxxgenie"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24169-devoxxgenie"
+      ]
+    },
+    {
       "id": "openclaw",
       "name": "OpenClaw",
       "vendor": "OpenClaw",
@@ -903,6 +1267,400 @@
         "https://registry.npmjs.org/nemoclaw"
       ],
       "note": "The npm package nemoclaw is an empty placeholder version 0.1.0, not published by NVIDIA, whose docs install NemoClaw from its GitHub repository. Treat an npm match as unverified."
+    },
+    {
+      "id": "chatgpt-extension",
+      "name": "ChatGPT browser extension",
+      "vendor": "OpenAI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "hehggadaopoacecdllhhajmbjkdcmajg"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/hehggadaopoacecdllhhajmbjkdcmajg"
+      ],
+      "note": "The Chrome Web Store lists this extension as 'ChatGPT'."
+    },
+    {
+      "id": "perplexity-extension",
+      "name": "Perplexity browser extension",
+      "vendor": "Perplexity",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "pninphncmkphpjgfffammoenglghcjii"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/pninphncmkphpjgfffammoenglghcjii"
+      ],
+      "note": "The Chrome Web Store lists this extension as 'Perplexity'."
+    },
+    {
+      "id": "nanobrowser",
+      "name": "Nanobrowser",
+      "vendor": "Nanobrowser",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "imbddededgmcgfhfpcjmijokokekbkal"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/imbddededgmcgfhfpcjmijokokekbkal"
+      ]
+    },
+    {
+      "id": "harpa-ai",
+      "name": "HARPA AI",
+      "vendor": "HARPA AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "eanggfilgoajaocelnaflolkadkeghjp"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/eanggfilgoajaocelnaflolkadkeghjp"
+      ]
+    },
+    {
+      "id": "sider",
+      "name": "Sider",
+      "vendor": "Vidline",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "difoiogjjojoaoomphldepapgpbgkhkb",
+        "dhoenijjpgpeimemopealfcbiecgceod"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/difoiogjjojoaoomphldepapgpbgkhkb",
+        "https://microsoftedge.microsoft.com/addons/detail/dhoenijjpgpeimemopealfcbiecgceod"
+      ]
+    },
+    {
+      "id": "manus-browser-operator",
+      "name": "Manus Browser Operator",
+      "vendor": "Butterfly Effect",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "cecngibhkljoiafhjfmcgbmikfogdiko"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/cecngibhkljoiafhjfmcgbmikfogdiko"
+      ]
+    },
+    {
+      "id": "monica",
+      "name": "Monica",
+      "vendor": "Butterfly Effect",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "ofpnmcalabcbjgholdjcjblkibolbppb",
+        "fhimbbbmdjiifimnepkibjfjbppnjble"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/ofpnmcalabcbjgholdjcjblkibolbppb",
+        "https://microsoftedge.microsoft.com/addons/detail/fhimbbbmdjiifimnepkibjfjbppnjble"
+      ]
+    },
+    {
+      "id": "merlin-ai",
+      "name": "Merlin AI",
+      "vendor": "Foyer Tech",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "camppjleccjaphfdbohjdohecfnoikec"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/camppjleccjaphfdbohjdohecfnoikec"
+      ]
+    },
+    {
+      "id": "bardeen",
+      "name": "Bardeen",
+      "vendor": "Bardeen",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "ihhkmalpkhkoedlmcnilbbhhbhnicjga"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/ihhkmalpkhkoedlmcnilbbhhbhnicjga"
+      ]
+    },
+    {
+      "id": "retriever-ai",
+      "name": "Retriever AI",
+      "vendor": "rtrvr.ai",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "jldogdgepmcedfdhgnmclgemehfhpomg"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/jldogdgepmcedfdhgnmclgemehfhpomg"
+      ]
+    },
+    {
+      "id": "do-browser",
+      "name": "Do Browser",
+      "vendor": "Do Browser",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "hjcibkpfgnljonndnnanhkholafmgmip"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/hjcibkpfgnljonndnnanhkholafmgmip"
+      ]
+    },
+    {
+      "id": "genspark-extension",
+      "name": "Genspark browser extension",
+      "vendor": "Genspark",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "hmdkfngkncmbgiehonfebecighedjiak"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/hmdkfngkncmbgiehonfebecighedjiak"
+      ]
+    },
+    {
+      "id": "glean-extension",
+      "name": "Glean browser extension",
+      "vendor": "Glean",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "cfpdompphcacgpjfbonkdokgjhgabpij",
+        "{315f61e5-f0ce-4d6e-a521-70e8da512405}"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/cfpdompphcacgpjfbonkdokgjhgabpij",
+        "https://addons.mozilla.org/en-US/firefox/addon/glean/"
+      ],
+      "note": "It answers from the company's own apps."
+    },
+    {
+      "id": "microsoft-browser-operator",
+      "name": "Microsoft Browser Operator",
+      "vendor": "Microsoft",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "bpnckjdaldkgpjlcccdebnhpefccockl"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/bpnckjdaldkgpjlcccdebnhpefccockl"
+      ]
+    },
+    {
+      "id": "comet-browser",
+      "name": "Comet",
+      "vendor": "Perplexity",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "comet"
+      ],
+      "mac_apps": [
+        "Comet.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^comet$",
+          "publisher": "the comet authors"
+        }
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/comet",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/p/Perplexity/Comet",
+        "https://www.perplexity.ai/comet"
+      ]
+    },
+    {
+      "id": "chatgpt-atlas",
+      "name": "ChatGPT Atlas",
+      "vendor": "OpenAI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "chatgpt-atlas"
+      ],
+      "mac_apps": [
+        "ChatGPT Atlas.app"
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/chatgpt-atlas",
+        "https://help.openai.com/articles/20001371"
+      ],
+      "note": "OpenAI has retired this browser. An installed copy gets no more updates."
+    },
+    {
+      "id": "dia-browser",
+      "name": "Dia",
+      "vendor": "The Browser Company",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "thebrowsercompany-dia"
+      ],
+      "mac_apps": [
+        "Dia.app"
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/thebrowsercompany-dia",
+        "https://www.diabrowser.com/"
+      ],
+      "note": "It answers from the company's own apps. A diagram editor is called Dia too, so a match by app name alone is less sure."
+    },
+    {
+      "id": "browseros",
+      "name": "BrowserOS",
+      "vendor": "BrowserOS",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "browseros"
+      ],
+      "packages": [
+        "browseros",
+        "browserclaw"
+      ],
+      "mac_apps": [
+        "BrowserOS.app",
+        "BrowserOS neo.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^browseros( neo)?$",
+          "publisher": "browseros"
+        }
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/browseros",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/b/BrowserOS/BrowserOS",
+        "https://github.com/browseros-ai/BrowserOS/blob/main/tools/build/bos_build/core/products.py",
+        "https://github.com/browseros-ai/BrowserOS/blob/main/tools/build/bos_build/products/browserclaw/product.py"
+      ],
+      "note": "BrowserOS neo is its newer edition. Its Linux package is browserclaw."
+    },
+    {
+      "id": "aside-browser",
+      "name": "Aside",
+      "vendor": "Aside",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "aside"
+      ],
+      "mac_apps": [
+        "Aside.app"
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/aside",
+        "https://aside.com/"
+      ]
     },
     {
       "id": "claude-desktop",
@@ -1059,6 +1817,29 @@
         "https://registry.npmjs.org/@modelcontextprotocol/server-brave-search/latest"
       ],
       "note": "Deprecated on npm: the package is no longer supported."
+    },
+    {
+      "id": "browser-mcp-server",
+      "name": "Browser MCP server",
+      "vendor": "Browser MCP",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "mcp_server",
+      "confidence": 85,
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@browsermcp/mcp"
+      ],
+      "browser": [
+        "bjfgambnhccakkhmkepdoekmckoijdlc"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/bjfgambnhccakkhmkepdoekmckoijdlc",
+        "https://registry.npmjs.org/@browsermcp/mcp/latest"
+      ],
+      "note": "The extension hands the person's own browser to any agent that connects to the server."
     },
     {
       "id": "chrome-devtools-mcp",
@@ -1263,11 +2044,15 @@
       "npm": [
         "@playwright/mcp"
       ],
+      "browser": [
+        "mmlmfjhmonkocbjadbfplnigmagldckm"
+      ],
       "process": [
         "playwright-mcp-server"
       ],
       "sources": [
-        "https://registry.npmjs.org/@playwright/mcp/latest"
+        "https://registry.npmjs.org/@playwright/mcp/latest",
+        "https://chromewebstore.google.com/detail/mmlmfjhmonkocbjadbfplnigmagldckm"
       ]
     },
     {

@@ -1076,6 +1076,785 @@
       },
       "want": "github-copilot",
       "version": "0.0.370"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.anthropic.code.plugin",
+        "version": "1.2.3"
+      },
+      "want": "claude",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.github.copilot",
+        "version": "1.2.3"
+      },
+      "want": "github-copilot",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "GitHub Copilot - Your AI Pair Programmer"
+      },
+      "want": "github-copilot",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "bot.cline",
+        "version": "1.2.3"
+      },
+      "want": "cline",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Cline"
+      },
+      "want": "cline",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.github.continuedev.continueintellijextension",
+        "version": "1.2.3"
+      },
+      "want": "continue",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Continue"
+      },
+      "want": "continue",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "mmlmfjhmonkocbjadbfplnigmagldckm",
+        "version": "0.1.0"
+      },
+      "want": "playwright-mcp-server",
+      "version": "0.1.0"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.intellij.ml.llm",
+        "version": "1.2.3"
+      },
+      "want": "jetbrains-ai-assistant",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "JetBrains AI Assistant"
+      },
+      "want": "jetbrains-ai-assistant",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "org.jetbrains.junie",
+        "version": "1.2.3"
+      },
+      "want": "junie",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Junie, the AI coding agent by JetBrains"
+      },
+      "want": "junie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.intellij.air",
+        "version": "1.2.3"
+      },
+      "want": "jetbrains-air",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Air"
+      },
+      "want": "jetbrains-air",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.augmentcode",
+        "version": "1.2.3"
+      },
+      "want": "augment",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Augment: Coding Agent Built for Large, Complex Codebases"
+      },
+      "want": "augment",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "amazon.q",
+        "version": "1.2.3"
+      },
+      "want": "amazon-q",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Amazon Q"
+      },
+      "want": "amazon-q",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.google.tools.ij.aiplugin",
+        "version": "1.2.3"
+      },
+      "want": "gemini-code-assist",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Gemini Code Assist"
+      },
+      "want": "gemini-code-assist",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.codeium.intellij",
+        "version": "1.2.3"
+      },
+      "want": "windsurf",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Windsurf Plugin for Python, JS, Java, Go..."
+      },
+      "want": "windsurf",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.tabnine.TabNine",
+        "version": "1.2.3"
+      },
+      "want": "tabnine",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "(Legacy) Tabnine"
+      },
+      "want": "tabnine",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.tabnine.TabNine-Enterprise",
+        "version": "1.2.3"
+      },
+      "want": "tabnine",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Tabnine for Enterprise"
+      },
+      "want": "tabnine",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.sourcegraph.jetbrains",
+        "version": "1.2.3"
+      },
+      "want": "cody",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Cody: AI Code Assistant"
+      },
+      "want": "cody",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ai.kilocode.jetbrains",
+        "version": "1.2.3"
+      },
+      "want": "kilo-code",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Kilo Code"
+      },
+      "want": "kilo-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "fpihhpdjnlhjpefblefklcegfmnmbmib",
+        "version": "1.0.0"
+      },
+      "want": "kilo-code",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "browser-agent@kilo.ai",
+        "version": "1.0.0"
+      },
+      "want": "kilo-code",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ee.carlrobert.chatgpt",
+        "version": "1.2.3"
+      },
+      "want": "proxyai",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ProxyAI"
+      },
+      "want": "proxyai",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ai.zencoder.plugin",
+        "version": "1.2.3"
+      },
+      "want": "zencoder",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Zencoder: Your Mindful AI Coding Agent"
+      },
+      "want": "zencoder",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "codiumai.codiumai",
+        "version": "1.2.3"
+      },
+      "want": "qodo",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Qodo"
+      },
+      "want": "qodo",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.gitlab.plugin",
+        "version": "1.2.3"
+      },
+      "want": "gitlab-duo",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "GitLab Duo"
+      },
+      "want": "gitlab-duo",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "dev.sweep.assistant.cloud",
+        "version": "1.2.3"
+      },
+      "want": "sweep",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Sweep: AI Autocomplete & Coding Agent"
+      },
+      "want": "sweep",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.qoder",
+        "version": "1.2.3"
+      },
+      "want": "qoder",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Qoder - Agentic AI Coding Platform"
+      },
+      "want": "qoder",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.alibabacloud.intellij.cosy",
+        "version": "1.2.3"
+      },
+      "want": "qoder-cn",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Qoder CN (Formerly Lingma) - Alibaba Cloud AI Coding Assistant"
+      },
+      "want": "qoder-cn",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.marscode",
+        "version": "1.2.3"
+      },
+      "want": "trae",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "TRAE AI: Coding Assistant"
+      },
+      "want": "trae",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.github.firebender.androidstudiocopilot",
+        "version": "1.2.3"
+      },
+      "want": "firebender",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Firebender"
+      },
+      "want": "firebender",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.smallcloud.codify",
+        "version": "1.2.3"
+      },
+      "want": "refact",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Refact - Open-Source AI Agent, Code Generator & Chat"
+      },
+      "want": "refact",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.devoxx.genie",
+        "version": "1.2.3"
+      },
+      "want": "devoxxgenie",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "DevoxxGenie"
+      },
+      "want": "devoxxgenie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "hehggadaopoacecdllhhajmbjkdcmajg",
+        "version": "1.0.0"
+      },
+      "want": "chatgpt-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "pninphncmkphpjgfffammoenglghcjii",
+        "version": "1.0.0"
+      },
+      "want": "perplexity-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "imbddededgmcgfhfpcjmijokokekbkal",
+        "version": "1.0.0"
+      },
+      "want": "nanobrowser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "eanggfilgoajaocelnaflolkadkeghjp",
+        "version": "1.0.0"
+      },
+      "want": "harpa-ai",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "difoiogjjojoaoomphldepapgpbgkhkb",
+        "version": "1.0.0"
+      },
+      "want": "sider",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "dhoenijjpgpeimemopealfcbiecgceod",
+        "version": "1.0.0"
+      },
+      "want": "sider",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "cecngibhkljoiafhjfmcgbmikfogdiko",
+        "version": "1.0.0"
+      },
+      "want": "manus-browser-operator",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "ofpnmcalabcbjgholdjcjblkibolbppb",
+        "version": "1.0.0"
+      },
+      "want": "monica",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "fhimbbbmdjiifimnepkibjfjbppnjble",
+        "version": "1.0.0"
+      },
+      "want": "monica",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "camppjleccjaphfdbohjdohecfnoikec",
+        "version": "1.0.0"
+      },
+      "want": "merlin-ai",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "ihhkmalpkhkoedlmcnilbbhhbhnicjga",
+        "version": "1.0.0"
+      },
+      "want": "bardeen",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "jldogdgepmcedfdhgnmclgemehfhpomg",
+        "version": "1.0.0"
+      },
+      "want": "retriever-ai",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "hjcibkpfgnljonndnnanhkholafmgmip",
+        "version": "1.0.0"
+      },
+      "want": "do-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "hmdkfngkncmbgiehonfebecighedjiak",
+        "version": "1.0.0"
+      },
+      "want": "genspark-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "cfpdompphcacgpjfbonkdokgjhgabpij",
+        "version": "1.0.0"
+      },
+      "want": "glean-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "{315f61e5-f0ce-4d6e-a521-70e8da512405}",
+        "version": "1.0.0"
+      },
+      "want": "glean-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "bpnckjdaldkgpjlcccdebnhpefccockl",
+        "version": "1.0.0"
+      },
+      "want": "microsoft-browser-operator",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "bjfgambnhccakkhmkepdoekmckoijdlc",
+        "version": "1.0.0"
+      },
+      "want": "browser-mcp-server",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@browsermcp/mcp",
+        "version": "2.5.0"
+      },
+      "want": "browser-mcp-server",
+      "version": "2.5.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "comet",
+        "version": "1.0.0"
+      },
+      "want": "comet-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Comet.app",
+        "version": "1.0.0"
+      },
+      "want": "comet-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Comet",
+        "publisher": "The Comet Authors",
+        "version": "1.0.0"
+      },
+      "want": "comet-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "chatgpt-atlas",
+        "version": "1.0.0"
+      },
+      "want": "chatgpt-atlas",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "ChatGPT Atlas.app",
+        "version": "1.0.0"
+      },
+      "want": "chatgpt-atlas",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "thebrowsercompany-dia",
+        "version": "1.0.0"
+      },
+      "want": "dia-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Dia.app",
+        "version": "1.0.0"
+      },
+      "want": "dia-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "browseros",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "BrowserOS.app",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "BrowserOS neo.app",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "browseros",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "browserclaw",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "BrowserOS",
+        "publisher": "BrowserOS Software Inc",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "BrowserOS neo",
+        "publisher": "BrowserOS neo Software Inc",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "aside",
+        "version": "1.0.0"
+      },
+      "want": "aside-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Aside.app",
+        "version": "1.0.0"
+      },
+      "want": "aside-browser",
+      "version": "1.0.0"
     }
   ],
   "negative": [
@@ -1137,6 +1916,36 @@
       "kind": "process",
       "name": "Copilot",
       "path": "/Applications/Copilot.app/Contents/MacOS/Copilot"
+    },
+    {
+      "kind": "mac_app",
+      "name": "Strawberry.app"
+    },
+    {
+      "kind": "win_app",
+      "name": "Comet",
+      "publisher": "Acme"
+    },
+    {
+      "kind": "win_app",
+      "name": "Comet Backup",
+      "publisher": "The Comet Authors"
+    },
+    {
+      "kind": "jetbrains",
+      "name": "Junie"
+    },
+    {
+      "kind": "jetbrains",
+      "name": "com.acme.plugin"
+    },
+    {
+      "kind": "browser",
+      "name": "abcdefghijklmnopabcdefghijklmnop"
+    },
+    {
+      "kind": "browser",
+      "name": "315f61e5-f0ce-4d6e-a521-70e8da512405"
     }
   ],
   "grants": [

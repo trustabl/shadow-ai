@@ -58,7 +58,7 @@ Each observation has:
 
 - `name`: what it is called.
 - `agent_type`, on agents and leads: what kind of agent it is, such as `coding_agent` on a machine or `code_agent` in code.
-- `evidence`: how it was found. Its `kind`, such as `installed_app`, `process`, `ide_extension`, `file` or `repo_file`, and the fields of that kind, such as `path` or `version`.
+- `evidence`: how it was found. Its `kind`, such as `installed_app`, `process`, `ide_extension`, `browser_extension`, `file` or `repo_file`, and the fields of that kind, such as `path` or `version`.
 - `person`: the person it is tied to, when one is known. [deploying-to-employees.md](deploying-to-employees.md) says where the address comes from.
 - `confidence`: how sure the scan is, from 0 to 100.
 - `source`: where it was seen, `device:<name>` or `repo:<host/path>`.

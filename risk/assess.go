@@ -130,10 +130,12 @@ func readiness(f Facts) int {
 // isolation when nothing can enforce a control or the score is still high,
 // else manage it in Trustabl once it is constrained, else move it to a
 // constrained stage. A coding agent on a person's machine is never sent to
-// isolation: it is controlled where it runs and never moved into a sandbox.
+// isolation: it is controlled where it runs and never moved into a sandbox. The
+// same goes for a browser and its extensions, which work with the pages and
+// sign-ins of the person who uses them.
 func nextStep(f Facts, strength, score int) string {
-	codingOnMachine := f.AgentType == "coding_agent" && f.OnPersonsMachine
-	if strength < 4 && (!f.EnforcementPoint || score >= 70) && !codingOnMachine {
+	inPlace := f.InBrowser || (f.AgentType == "coding_agent" && f.OnPersonsMachine)
+	if strength < 4 && (!f.EnforcementPoint || score >= 70) && !inPlace {
 		return ActionProposeIsolation
 	}
 	if strength >= 2 {
