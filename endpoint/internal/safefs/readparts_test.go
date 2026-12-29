@@ -64,6 +64,26 @@ func TestReadParts_LimitCannotBeIgnored(t *testing.T) {
 	}
 }
 
+// A part that unpacks to more than was read costs the account what it unpacks
+// to, so small archives cannot hand back without end.
+func TestReadParts_UnpackedCounts(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "x.jar"), []byte("packed"))
+	r := newR(root, Limits{MaxAccountBytes: 1000})
+	unpack := func(f io.ReaderAt, _ int64) ([]byte, error) {
+		_, err := f.ReadAt(make([]byte, 5), 0)
+		return make([]byte, 600), err
+	}
+	for i := range 2 {
+		if b, err := r.ReadParts("/x.jar", "plugins", 100, unpack); err != nil || len(b) != 600 {
+			t.Fatalf("read %d: %d bytes, %v", i, len(b), err)
+		}
+	}
+	if _, err := r.ReadParts("/x.jar", "plugins", 100, unpack); !errors.Is(err, ErrSkipped) || r.Gaps()["skipped_cap"] != 1 {
+		t.Fatalf("over the account's budget: %v, gaps %v", err, r.Gaps())
+	}
+}
+
 // The reader's own error is for the caller to judge; what it read is spent.
 func TestReadParts_OwnError(t *testing.T) {
 	root := t.TempDir()

@@ -3,12 +3,13 @@ package endpoint
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"encoding/xml"
 	"errors"
 	"io"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/safefs"
@@ -26,9 +27,10 @@ import (
 const jetbrainsClass = "jetbrains_plugins"
 
 const (
-	maxPluginJars  = 64       // jars looked at in one plugin
-	maxJarRead     = 16 << 20 // bytes read from one jar: its list of entries, and the descriptor
-	maxPluginDescr = 1 << 20  // bytes of the descriptor, unpacked
+	maxPluginJars  = 64        // jars looked at in one plugin
+	maxJarSize     = 400 << 20 // bytes of one jar; the JetBrains Marketplace takes no larger plugin
+	maxJarRead     = 16 << 20  // bytes read from one jar: its list of entries, and the descriptor
+	maxPluginDescr = 1 << 20   // bytes of the descriptor, unpacked
 )
 
 const pluginDescriptor = "META-INF/plugin.xml"
@@ -158,29 +160,21 @@ func (s *scanner) pluginFolder(dir string) (pluginInfo, bool) {
 // the plugin's folder first, then the shorter name.
 func likelyJars(folder string, jars []string) []string {
 	folder = strings.ToLower(folder)
-	rank := func(jar string) int {
+	rank := make(map[string]int, len(jars))
+	for _, jar := range jars {
 		n := strings.ToLower(jar)
-		r := 0
 		if strings.HasPrefix(n, "resources") {
-			r += 4
+			rank[jar] += 4
 		}
 		if versionedJar.MatchString(n) {
-			r += 2
+			rank[jar] += 2
 		}
 		if !strings.HasPrefix(n, folder) {
-			r++
+			rank[jar]++
 		}
-		return r
 	}
-	sort.Slice(jars, func(i, j int) bool {
-		a, b := jars[i], jars[j]
-		if ra, rb := rank(a), rank(b); ra != rb {
-			return ra < rb
-		}
-		if len(a) != len(b) {
-			return len(a) < len(b)
-		}
-		return a < b
+	slices.SortFunc(jars, func(a, b string) int {
+		return cmp.Or(cmp.Compare(rank[a], rank[b]), cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
 	})
 	return jars
 }
@@ -204,7 +198,7 @@ func (s *scanner) readPlugin(dir string, jars []string) (pluginInfo, bool) {
 			if d := parseDescriptor(data); d.id != "" || d.name != "" {
 				return d, true
 			}
-		case errors.Is(err, errDescriptorSize):
+		case errors.Is(err, errOverLimit):
 			s.fs.Count(schema.GapSkippedCap, 1)
 			counted = true
 		case errors.Is(err, safefs.ErrSkipped), errors.Is(err, safefs.ErrDenied), errors.Is(err, safefs.ErrDeadline):
@@ -218,12 +212,17 @@ func (s *scanner) readPlugin(dir string, jars []string) (pluginInfo, bool) {
 }
 
 var (
-	errNoDescriptor   = errors.New("the jar has no plugin descriptor")
-	errDescriptorSize = errors.New("the plugin descriptor is over the size limit")
+	errNoDescriptor = errors.New("the jar has no plugin descriptor")
+	errOverLimit    = errors.New("the jar or its plugin descriptor is over the size limit")
 )
 
 // readDescriptor takes the plugin descriptor out of a jar.
 func readDescriptor(f io.ReaderAt, size int64) ([]byte, error) {
+	// archive/zip sets memory aside for every entry the jar says it has, as
+	// long as its size could hold them, and a sparse file can have any size.
+	if size > maxJarSize {
+		return nil, errOverLimit
+	}
 	z, err := zip.NewReader(f, size)
 	if err != nil {
 		return nil, err
@@ -233,7 +232,7 @@ func readDescriptor(f io.ReaderAt, size int64) ([]byte, error) {
 			continue
 		}
 		if e.UncompressedSize64 > maxPluginDescr {
-			return nil, errDescriptorSize
+			return nil, errOverLimit
 		}
 		rc, err := e.Open()
 		if err != nil {
@@ -243,7 +242,7 @@ func readDescriptor(f io.ReaderAt, size int64) ([]byte, error) {
 		// The size the jar states can be false, so unpacking stops on its own.
 		data, err := io.ReadAll(io.LimitReader(rc, maxPluginDescr+1))
 		if len(data) > maxPluginDescr {
-			return nil, errDescriptorSize
+			return nil, errOverLimit
 		}
 		return data, err
 	}
@@ -254,7 +253,8 @@ func readDescriptor(f io.ReaderAt, size int64) ([]byte, error) {
 type pluginInfo struct{ id, name, version, vendor string }
 
 // parseDescriptor reads the four elements right below the root that say which
-// plugin this is. A mistake further down the file takes nothing from them.
+// plugin this is, and stops once it has them. A mistake further down the file
+// takes nothing from them.
 func parseDescriptor(data []byte) pluginInfo {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	dec.Strict = false
@@ -262,31 +262,35 @@ func parseDescriptor(data []byte) pluginInfo {
 	var d pluginInfo
 	fields := map[string]*string{"id": &d.id, "name": &d.name, "version": &d.version, "vendor": &d.vendor}
 	var into *string
+	var text []byte // of the element into is for: it can come in many pieces
+	end := func() {
+		if into != nil {
+			*into = strings.TrimSpace(string(text))
+			into, text = nil, text[:0]
+		}
+	}
 	depth := 0
-	for {
+	for len(fields) > 0 || into != nil {
 		t, err := dec.Token()
 		if err != nil {
 			break
 		}
 		switch t := t.(type) {
 		case xml.StartElement:
+			end()
 			depth++
-			into = nil
 			if depth == 2 {
 				into = fields[t.Name.Local]
 				delete(fields, t.Name.Local) // the first one counts
 			}
 		case xml.EndElement:
+			end()
 			depth--
-			into = nil
 		case xml.CharData:
 			if into != nil {
-				*into += string(t)
+				text = append(text, t...)
 			}
 		}
-	}
-	for _, f := range []*string{&d.id, &d.name, &d.version, &d.vendor} {
-		*f = strings.TrimSpace(*f)
 	}
 	return d
 }

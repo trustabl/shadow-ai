@@ -6,8 +6,10 @@ import (
 	"compress/flate"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -293,6 +295,41 @@ func TestJetBrains_HostileJars(t *testing.T) {
 			}
 			wantGaps(t, s, map[string]int{tc.gap: 1})
 		})
+	}
+}
+
+// notRead is a jar nobody may read.
+type notRead struct{ t *testing.T }
+
+func (n notRead) ReadAt([]byte, int64) (int, error) {
+	n.t.Error("the jar was read")
+	return 0, io.EOF
+}
+
+// A sparse file takes no room on the disk and can still say it is terabytes
+// long, so its size is judged before anything is made of its contents.
+func TestReadDescriptor_JarSize(t *testing.T) {
+	if _, err := readDescriptor(notRead{t}, maxJarSize+1); err != errOverLimit {
+		t.Errorf("err %v, want %v", err, errOverLimit)
+	}
+}
+
+// The text of an element can come in as many pieces as the descriptor has room
+// for. It is put together without copying it again for each one.
+func TestParseDescriptor_TextInPieces(t *testing.T) {
+	d := parseDescriptor([]byte(`<idea-plugin><id>org.<!-- a -->jetbrains.<![CDATA[junie]]></id><name>Junie</name></idea-plugin>`))
+	if d.id != "org.jetbrains.junie" || d.name != "Junie" {
+		t.Errorf("got %+v", d)
+	}
+	const piece = "a<!---->"
+	n := maxPluginDescr/len(piece) - 8
+	long := []byte("<idea-plugin><id>" + strings.Repeat(piece, n) + "</id></idea-plugin>")
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	d = parseDescriptor(long)
+	runtime.ReadMemStats(&after)
+	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; len(d.id) != n || used > 100 {
+		t.Errorf("an id of %d bytes used %d MiB; want %d bytes and at most 100 MiB", len(d.id), used, n)
 	}
 }
 

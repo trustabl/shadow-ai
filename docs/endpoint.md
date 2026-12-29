@@ -40,7 +40,7 @@ An AI browser, an AI browser extension and an AI plugin in an editor act for the
 | Add-ons in Firefox | One file in each profile, `extensions.json`. Only the id, type, version and on or off state of each add-on are taken from it. | It is installed and turned on. An add-on that is turned off is left out. |
 | Plugins in JetBrains editors and Android Studio | One entry in the plugin's jars, `META-INF/plugin.xml`. Only the id, name, version and vendor are taken from it. | It is installed. The editor's list of plugins that are turned off is not read. |
 
-The Chromium browsers are Chrome, Edge, Brave, Chromium, Vivaldi, Opera and Yandex on every system, with the test builds of Chrome, Edge and Brave (beta, dev, canary or nightly). Also Opera GX and Comet on Windows and macOS, BrowserOS on macOS and Linux, and Arc, Dia and Opera Air on macOS. On Linux, the snaps of Chromium and Firefox are read too, and the Flatpak builds of Chrome, Edge, Brave, Chromium, Vivaldi, Opera and Firefox.
+The Chromium browsers are Chrome, Edge, Brave, Chromium, Vivaldi, Opera and Yandex on every system, with the test builds of Chrome, Edge and Brave (beta, dev, canary or nightly) and Chrome for Testing. Also Opera GX and Comet on Windows and macOS, BrowserOS on macOS and Linux, and Arc, Dia and Opera Air on macOS. On Linux, the snaps of Chromium and Firefox are read too, and the Flatpak builds of Chrome, Edge, Brave, Chromium, Vivaldi, Opera and Firefox.
 
 Never opened: history, cookies, bookmarks, saved passwords and sign-in data, the files `Preferences`, `Secure Preferences` and `Local State`, and what an extension holds or stores. The name of a profile and the account signed in to it are not read.
 
@@ -98,7 +98,7 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_link` | A link was not followed. Links are skipped at the last part of every path, and at every part below a home. The home folder itself may be a link, and so may the folder that holds the homes (`/home` or `/Users`): that one is followed, and each home path is taken from where it ends. |
 | `skipped_special_file` | A pipe, socket or device was not read. |
 | `skipped_placeholder` | A file that is only a cloud placeholder (not on disk) was not read. |
-| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 16 MiB read from one jar, and 1 MiB for its `plugin.xml`. |
+| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. |
 | `skipped_outside` | An installed plugin listed a folder outside the home it belongs to, so it was not read. |
 | `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once. |
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. |
@@ -127,7 +127,7 @@ Each home belongs to an account, and each agent found in a home is tied to a per
 - With one person account on the machine, `--person` is the owner of the device and of everything on it. A person account is counted only when its home holds something the scan found (an agent, a part or an MCP server). A home with nothing found, such as a setup account, a service home or the stale profile of a former user, does not change who `--person` names, and neither do the other accounts a scan that is not elevated cannot read. If the scan ran out of time it cannot tell which homes hold something, so it counts every person home it listed.
 - With several, `--person` goes only on machine-wide items. Each home's items take `account@DOMAIN` from `--person-domain`, else that home's git email, else nobody.
 - The `root` home counts as machine-wide.
-- A personal-agent app with no person is left out and counted as `lead_without_person`.
+- A lead, such as the ChatGPT desktop app, needs a person. With none known it is left out and counted as `lead_without_person`. An agent, such as an AI browser, is reported either way.
 
 The report also tells the Console how each person was learned: by the person domain (a strong claim) or from the account name and git email (a weaker one), and whether every owner file of the home was looked at.
 

@@ -10,9 +10,10 @@ import (
 // parts it needs: an archive lists its entries at its end, so one entry can be
 // read without the rest. The file may be larger than MaxFileBytes, but read
 // may take no more than most bytes from it, and no more than the account has
-// left; asking for more is counted as skipped_cap. The time limit of one file
-// covers the whole of read. An error of read's own comes back unchanged, and
-// counts nothing.
+// left; asking for more is counted as skipped_cap. What read hands back counts
+// too, because a part can unpack to far more than was read. The time limit of
+// one file covers the whole of read. An error of read's own comes back
+// unchanged, and counts nothing.
 //
 // After a timeout read is left running with a closed file, so it must hand
 // its result back only by returning it.
@@ -31,6 +32,9 @@ func (r *Reader) ReadParts(p, class string, most int64, read func(f io.ReaderAt,
 	// What was read is spent whether or not it was of use: a folder full of
 	// broken archives must not cost more than the account's budget.
 	used, over := part.stop()
+	if err == nil {
+		used = max(used, int64(len(data)))
+	}
 	r.spend(used)
 	switch {
 	case errors.Is(err, errTimeout):
