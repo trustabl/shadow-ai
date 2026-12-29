@@ -89,6 +89,8 @@ func TestInBrowser(t *testing.T) {
 	seen := []schema.Observation{
 		{Evidence: schema.Evidence{"kind": "browser_extension"}},
 		{Evidence: schema.Evidence{"kind": "npm_package"}},
+		{Evidence: schema.Evidence{"kind": "platform_record", "platform": "chrome-enterprise"}},
+		{Evidence: schema.Evidence{"kind": "platform_record", "platform": "agent-365"}},
 	}
 	for _, tc := range []struct {
 		name string
@@ -100,6 +102,9 @@ func TestInBrowser(t *testing.T) {
 		{"agent of its own", correlate.Record{AgentType: "personal_agent", Keys: []string{"sig:openclaw" + dev}}, false},
 		{"MCP server found as an extension", correlate.Record{AgentType: "mcp_server", Members: []int{0}}, true},
 		{"MCP server found as a package too", correlate.Record{AgentType: "mcp_server", Members: []int{0, 1}}, false},
+		{"found as an extension and in Chrome's record", correlate.Record{AgentType: "mcp_server", Members: []int{0, 2}}, true},
+		{"known from Chrome's record alone", correlate.Record{AgentType: "personal_agent", Members: []int{2}}, true},
+		{"known from another platform's record", correlate.Record{AgentType: "personal_agent", Members: []int{3}}, false},
 		{"known from a grant", correlate.Record{AgentType: "personal_agent", Name: "Perplexity", Keys: []string{"oauth-client:okta:0oa1example"}}, false},
 	} {
 		if got := inBrowser(b, tc.rec, seen); got != tc.want {
