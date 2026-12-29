@@ -110,8 +110,8 @@ func formSpec(spec connector.Spec, cred map[string]string) connector.Spec {
 	return out
 }
 
-// requiredVars names the variables of the settings a source needs.
-func requiredVars(id string, spec connector.Spec) string {
+// RequiredVars names the variables of the settings a source needs.
+func RequiredVars(id string, spec connector.Spec) string {
 	var names []string
 	for _, f := range spec.Settings {
 		if f.Required {
@@ -143,7 +143,7 @@ func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]str
 	spec := info.Spec
 	if !hasRequired(spec, merged) {
 		r.status = StatusMissing
-		r.why = "to use the " + spec.Ambient + ", set " + requiredVars(info.ID, spec)
+		r.why = "to use the " + spec.Ambient + ", set " + RequiredVars(info.ID, spec)
 		return r
 	}
 	if field, why := connector.CheckSettings(spec, merged, map[string]string{}); why != "" {

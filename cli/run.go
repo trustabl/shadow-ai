@@ -247,6 +247,9 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {
 		return err
 	}
+	for _, line := range plan.NotAllowed() {
+		fmt.Fprintln(stderr, "note: "+line)
+	}
 	for _, note := range identityNotes(reg, res.Passes) {
 		fmt.Fprintln(stderr, note)
 	}
@@ -456,6 +459,9 @@ func planSkips(p *detect.Plan) []discover.Skip {
 		case detect.StatusMissing, detect.StatusIncomplete:
 			out = append(out, discover.Skip{ID: s.ID, Status: connector.StatusNotConnected,
 				Problem: connector.Problemf(connector.CodeNotConnected, "no credential or setting is set for this source")})
+		case detect.StatusNotAllowed:
+			out = append(out, discover.Skip{ID: s.ID, Status: connector.StatusNotConnected,
+				Problem: connector.Problemf(connector.CodeNotConnected, "this source was given a credential it does not use")})
 		case detect.StatusRefused:
 			out = append(out, discover.Skip{ID: s.ID, Status: connector.StatusFailed,
 				Problem: connector.Problemf(connector.CodeCredentialRefused, "the provider refused the credential")})

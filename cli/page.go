@@ -64,9 +64,16 @@ func (f pageFacts) page() report.Page {
 			if d, ok := passes[entry.ID]; ok && entry.Status != "skipped" {
 				ps.Took, ps.Timed = d, true
 			}
-			if src := detected[entry.ID]; src != nil && entry.Status != "skipped" {
+			src := detected[entry.ID]
+			if src != nil && entry.Status != "skipped" {
 				ps.Origin = string(src.Origin)
 				ps.Where = whereOf(info, src.Settings)
+			}
+			switch {
+			case src != nil && src.Status == detect.StatusNotAllowed:
+				ps.Setup = src.Why + "."
+			case entry.Status == "skipped" || entry.Status == connector.StatusNotConnected:
+				ps.Setup = roleSetup(info)
 			}
 		}
 		p.Sources[entry.ID] = ps

@@ -55,11 +55,16 @@ func roleList(roles []connector.Role) string {
 			words = append(words, w)
 		}
 	}
-	switch len(words) {
-	case 0:
+	if len(words) == 0 {
 		return "nothing"
-	case 1:
-		return words[0]
+	}
+	return andList(words)
+}
+
+// andList joins words as a sentence does: "a", "a and b", "a, b and c".
+func andList(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
 	}
 	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
@@ -74,9 +79,9 @@ func (p *prompter) run(ctx context.Context) {
 			continue
 		}
 		if p.o.Store == nil || !p.o.Store.Announced(src.ID) {
-			// A source that takes no credential has nothing to connect.
+			// A source that needs no identity has nothing to connect.
 			verb := "Connecting it adds "
-			if len(src.Info.Spec.Credentials) == 0 {
+			if len(src.Info.Spec.Credentials) == 0 && src.Info.Spec.Ambient == "" {
 				verb = "It adds "
 			}
 			line := "New: " + src.Info.Name + " detected. " + verb + roleList(src.Info.Roles) + "."
@@ -89,14 +94,14 @@ func (p *prompter) run(ctx context.Context) {
 			}
 		}
 		asked := src.Status == StatusMissing || src.Status == StatusRefused
-		if !asked || src.Skipped || p.ended || len(src.Info.Spec.Credentials) == 0 {
+		if !asked || src.Skipped || p.ended {
 			continue
 		}
 		if src.Info.Spec.Ambient != "" {
 			p.offer(src)
-			continue
+		} else if len(src.Info.Spec.Credentials) > 0 {
+			p.ask(src)
 		}
-		p.ask(src)
 	}
 }
 
@@ -134,12 +139,18 @@ func (p *prompter) skip(src *Source) {
 }
 
 // offer asks whether a source may use the identity its connector finds by
-// itself. It asks for no key: connect takes one. A yes is kept with the
-// settings, so it is asked once.
+// itself. It asks for no key: connect takes one, when the source does. A yes
+// is kept with the settings, so it is asked once.
 func (p *prompter) offer(src *Source) {
 	spec := src.Info.Spec
-	p.term.Say(src.Info.Name + " detected. It needs no key here: it can read with the " + spec.Ambient +
-		", which uses the role or profile this machine has.")
+	var form connector.CredentialForm
+	line := src.Info.Name + " detected. It can read with the " + spec.Ambient + "."
+	if len(spec.Credentials) > 0 {
+		form = spec.Credentials[0]
+		line = src.Info.Name + " detected. It needs no key here: it can read with the " + spec.Ambient +
+			", which uses the role or profile this machine has."
+	}
+	p.term.Say(line)
 	a, err := p.term.Ask("  Use it? [y/N]: ")
 	if err != nil {
 		p.ended = true
@@ -151,12 +162,11 @@ func (p *prompter) offer(src *Source) {
 		p.skip(src)
 		return
 	}
-	form := spec.Credentials[0]
 	settings, typed, ok := p.askSettings(src, form)
 	if !ok {
 		return
 	}
-	p.keep(src, form, settings, typed, map[string]string{}, requiredVars(src.ID, spec))
+	p.keep(src, form, settings, typed, map[string]string{}, RequiredVars(src.ID, spec))
 }
 
 func (p *prompter) ask(src *Source) {
@@ -234,12 +244,14 @@ func (p *prompter) askSettings(src *Source, form connector.CredentialForm) (sett
 
 // keep checks what the person gave, stores it in the keychain and connects the
 // source. Without a keychain it is used for this run, and toKeep names the
-// variables that keep it.
+// variables that keep it. A source that takes no credential has an empty form.
 func (p *prompter) keep(src *Source, form connector.CredentialForm, settings, typed, cred map[string]string, toKeep string) {
 	info := src.Info
 	spec := info.Spec
 	one := spec
-	one.Credentials = []connector.CredentialForm{form}
+	if form.Name != "" {
+		one.Credentials = []connector.CredentialForm{form}
+	}
 	if field, why := connector.CheckSettings(one, settings, cred); why != "" {
 		p.term.Say("Not stored: " + field + " " + why + ".")
 		return

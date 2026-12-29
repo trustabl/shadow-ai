@@ -62,6 +62,10 @@ type PageSource struct {
 	// Took is how long its pass took, when Timed.
 	Took  time.Duration
 	Timed bool
+	// Setup is a sentence that says what a source that was not read needs,
+	// for one that the connect command does not set up. It may name variables
+	// and files, and holds no value. Empty for any other source.
+	Setup string
 }
 
 // PagePush says where the run sends the report and how it went.
@@ -99,6 +103,7 @@ type pageSource struct {
 	Origin string `json:"origin,omitempty"`
 	Where  string `json:"where,omitempty"`
 	Ms     *int64 `json:"ms,omitempty"`
+	Setup  string `json:"setup,omitempty"`
 }
 
 // dataOf builds the page data of the sorted report s.
@@ -124,7 +129,7 @@ func dataOf(s *schema.Report, p Page) pageData {
 	if len(p.Sources) > 0 {
 		d.Sources = make(map[string]pageSource, len(p.Sources))
 		for id, src := range p.Sources {
-			ps := pageSource{Name: src.Name, Origin: src.Origin, Where: src.Where}
+			ps := pageSource{Name: src.Name, Origin: src.Origin, Where: src.Where, Setup: src.Setup}
 			if src.Timed {
 				ps.Ms = millis(src.Took)
 			}

@@ -4,14 +4,17 @@
 //
 // DIR holds the sample reports TestHTMLSamples writes: full.html (the whole
 // fixture org, pushed), local.html (no tool connected), nothing.html
-// (nothing read) and planted.html (a script planted in an agent's name).
+// (nothing read, in the Docker image) and planted.html (a script planted in
+// an agent's name).
 // Every screen is drawn in both themes and checked with axe-core against
 // WCAG 2.2 AA. The page must make no request, log no error or warning, and
 // break no rule of its content security policy. The planted script must
-// show as text and never run. The keyboard alone must reach an agent and
-// open it. In the agent table, on screen and on paper, every cell must hold
-// its own text. Printing draws every agent. It prints one line per file and
-// each problem, and exits 1 when there is a problem.
+// show as text and never run. In the image, the sources that read AWS must
+// say how they are set up, with no command that stores a credential. The
+// keyboard alone must reach an agent and open it. In the agent table, on
+// screen and on paper, every cell must hold its own text. Printing draws
+// every agent. It prints one line per file and each problem, and exits 1
+// when there is a problem.
 //
 // It uses the Chrome installed on the machine and downloads nothing.
 
@@ -146,6 +149,7 @@ async function checkFile(name, url) {
   for (const b of broken) problem(where, 'the content security policy blocked ' + b);
 
   if (name === 'planted.html') await checkPlanted(page, agents);
+  if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
   if (agents.length) {
     await go(page, 'agents');
@@ -217,6 +221,22 @@ async function checkPlanted(page, agents) {
     if (!seen.shown) problem(where, 'the planted name is not shown as text');
     if (seen.scripts !== 2) problem(where, 'the page holds ' + seen.scripts + ' script elements, want 2');
     if (seen.loads !== 0) problem(where, 'the page holds an element that loads');
+  }
+}
+
+// checkSetup: a source the connect command does not set up says in its own
+// words how it is set up, and no screen offers that command for it.
+async function checkSetup(page, name, sources) {
+  const own = Object.keys(sources).filter((id) => sources[id].setup);
+  if (own.length !== 2) problem(name, own.length + ' sources say how they are set up, want the 2 that read AWS');
+  for (const r of ['sources', 'overview']) {
+    const where = name + ' #' + r;
+    await go(page, r);
+    const text = await page.evaluate(() => document.getElementById('main').textContent);
+    for (const id of own) {
+      if (r === 'sources' && !text.includes(sources[id].setup)) problem(where, 'does not say how ' + id + ' is set up');
+      if (text.includes('trustabl-discover connect ' + id)) problem(where, 'offers to store a credential for ' + id);
+    }
   }
 }
 

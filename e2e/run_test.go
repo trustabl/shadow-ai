@@ -71,6 +71,9 @@ type org struct {
 	// vendors are the fakes that answer the checks detection makes with a
 	// vendor's own host (fakeorg.Org.Vendors).
 	vendors map[string]string
+	// image runs the command as the Docker image has it: the sources that read
+	// AWS take no key.
+	image bool
 	// machine is the machine to scan, nil for none (--no-endpoint).
 	machine *endpoint.Env
 	// deadline, when set, is the machine scan's time limit, and machineClock
@@ -300,7 +303,7 @@ func discover(t testing.TB, o org) outcome {
 	}
 	h := cli.Hooks{
 		Now:      clock,
-		Registry: tracedRegistry,
+		Registry: func() (*connector.Registry, error) { return tracedRegistry(o.image) },
 		Machine:  detecttest.Machine{Vars: vars, Files: files}.Machine,
 		Keyring:  func(bool) detect.Keyring { return detecttest.MockKeyring(t) },
 		Terminal: func(io.Writer) detect.Terminal { return &detecttest.Terminal{Off: true} },

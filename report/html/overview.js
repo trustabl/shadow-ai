@@ -299,7 +299,9 @@ function ovDomain() {
 }
 
 // ovSetupCmd is the command that sets up a source that was not set up, or ''.
+// A source that says itself how it is set up has none.
 function ovSetupCmd(id) {
+  if (sourceFacts(id).setup) return '';
   if (OV_PROVIDERS.indexOf(id) >= 0) return ovOrgCmd(id);
   if (id === 'a2a-cards') {
     const d = ovDomain();
@@ -561,7 +563,8 @@ function ovFix(rec) {
       const gap = s.status === 'partial' ? ovGapPhrase(s) : '';
       lines.push('Fix ' + name + ': ' + why + (gap ? ', and ' + gap : '') + '.');
     } else {
-      lines.push('Add ' + name + ': ' + (OV_ADDS[rec.column] || 'it adds what this run could not see') + '.');
+      const how = sourceFacts(id).setup;
+      lines.push('Add ' + name + ': ' + (OV_ADDS[rec.column] || 'it adds what this run could not see') + '.' + (how ? ' ' + how : ''));
       add(ovSetupCmd(id));
     }
   });
@@ -913,6 +916,8 @@ function ovSetupText(src) {
   if (src.id === 'openai-frontier') {
     return h('span', null, 'OpenAI Frontier publishes no API that lists its agents, so this source reads nothing. It is listed so that the report names the gap.');
   }
+  const how = sourceFacts(src.id).setup;
+  if (how) return h('span', null, 'Not set up. ' + how);
   const c = ovSetupCmd(src.id);
   if (OV_PROVIDERS.indexOf(src.id) >= 0) {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' scans every repository in the organization.');
