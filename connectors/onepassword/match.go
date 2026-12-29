@@ -183,8 +183,12 @@ func (m *matcher) installed(name, surface, way string) target {
 	}
 	runs := way == byCommand || way == byEditor
 	if tool == nil && agent != nil && runs {
-		// Claude on the command line or in an editor is Claude Code.
-		tool = m.coding[agent.Vendor]
+		// Claude on the command line or in an editor is Claude Code, its vendor's
+		// only coding agent. An agent that is a coding tool of its own, such as Kiro,
+		// has no desktop app beside it and stands for itself.
+		if p := m.coding[agent.Vendor]; p != nil && (m.desktop[agent.ID] != nil || strings.HasPrefix(agent.Name, p.Name)) {
+			tool = p
+		}
 	}
 	switch {
 	case tool != nil:
@@ -192,7 +196,9 @@ func (m *matcher) installed(name, surface, way string) target {
 	case agent != nil && way == byDesktop && m.desktop[agent.ID] != nil:
 		return product(m.desktop[agent.ID], false)
 	case runs:
-		return target{tool: true, name: name, agentType: typeCoding, layer: toolLayer, confidence: listedConfidence}
+		t := m.visited(name)
+		t.tool, t.agentType, t.layer = true, typeCoding, toolLayer
+		return t
 	}
 	return m.visited(name)
 }

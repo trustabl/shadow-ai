@@ -47,6 +47,13 @@ func TestMatch_Installed(t *testing.T) {
 		{"GitHub Copilot", "Visual Studio Code", byEditor, "github-copilot", "GitHub Copilot", typeCoding, 85},
 		{"OpenClaw", "", "", "openclaw", "OpenClaw", typePersonal, 85},
 
+		{"Amazon Q Developer", "Visual Studio Code", byEditor, "amazon-q", "Amazon Q", typeCoding, 85},
+
+		// A coding agent that a person signs in to is not another one of its vendor.
+		{"Kiro", "", byEditor, "", "Kiro", typeCoding, 85},
+		{"Roomote", "CLI", "", "", "Roomote", typeCoding, 85},
+		{"Devin", "", byCommand, "", "Devin", typeCoding, 85},
+
 		// Nothing says how the agent was used, so it is only the agent.
 		{"Claude", "Something new", "unknown", "", "Claude", typePersonal, 85},
 		{"Perplexity", "Perplexity", byDesktop, "", "Perplexity", typePersonal, 85},
@@ -77,7 +84,7 @@ func TestMatch_Visited(t *testing.T) {
 		"Claude":          {name: "Claude", agentType: typePersonal, layer: 4, confidence: 85},
 		"OpenAI ChatGPT":  {name: "ChatGPT", agentType: typePersonal, layer: 4, confidence: 85},
 		"Muse":            {name: "Muse", agentType: typePersonal, layer: 4, confidence: 85},
-		"Cursor":          {name: "Cursor", agentType: typePersonal, layer: 4, confidence: 60},
+		"Tabnine":         {name: "Tabnine", agentType: typePersonal, layer: 4, confidence: 60},
 		"OpenAI Platform": {name: "OpenAI Platform", agentType: typePersonal, layer: 4, confidence: 60},
 	} {
 		if got := m.visited(app); got != want {
