@@ -19,19 +19,45 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 | Applications | macOS app bundles and their `Info.plist`, the Windows uninstall keys (machine-wide and for each loaded profile), and Debian package records on Linux. |
 | Packages | Global npm packages, Python packages, pipx and uv tools, Homebrew formulae and casks, and scoop apps. |
 | Extensions | Editor extension folders in each home. |
+| Browser extensions | The names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile (see "Browsers and JetBrains editors"). |
+| JetBrains plugins | `META-INF/plugin.xml`, the file that says which plugin it is, in each plugin installed in a JetBrains editor or Android Studio. |
 | Config files | Whether each product's config file exists in a home. Nothing is read from it. |
 | Processes | The name and program path of each running process, and on Windows the account that runs it, which ties a program outside every home to that account. A path outside every home stays in the report only under a machine-wide program folder (such as `/usr`, `/opt` or Program Files); otherwise only the name is kept. |
 | MCP configs | The MCP server lists at the locations the bundle names. |
 | Parts | Claude Code settings, hooks, skills, subagents and plugins, and Codex settings, in the user's home and in the machine's managed locations (files, macOS managed preferences, the Windows registry). |
 | Owner | The git email of each home, from the files the bundle names. |
 
-Product names and the paths of their config files come from the signatures file, not from the program. The program holds only a few fixed facts: the extension folders and package roots it walks. Kernel files under `/proc` and `/sys` are read directly, because no user can change them (and `/proc/<pid>/exe` is a link by design).
+Product names and the paths of their config files come from the signatures file, not from the program. The program holds only a few fixed facts: the folders it walks for packages, editor extensions, browser profiles and editor plugins. Kernel files under `/proc` and `/sys` are read directly, because no user can change them (and `/proc/<pid>/exe` is a link by design).
+
+## Browsers and JetBrains editors
+
+An AI browser, an AI browser extension and an AI plugin in an editor act for the person who uses them. The scan reports each one it knows, with its version and the browser or editor it is in, for the account whose home it is in. The signatures bundle says which ones it knows (see [signatures.md](signatures.md)). An extension or plugin the bundle does not know is not named and not counted.
+
+| Kind | What is read | What it says |
+|---|---|---|
+| AI browsers, such as Comet or BrowserOS | The app and package records, as for any other app. | It is installed. |
+| Extensions in a Chromium browser | Folder names only: `<profile>/Extensions/<id>/<version>_<n>`. No file is opened. | It is installed. Whether it is turned on is in the browser's preferences, which are not opened. |
+| Add-ons in Firefox | One file in each profile, `extensions.json`. Only the id, type, version and on or off state of each add-on are taken from it. | It is installed and turned on. An add-on that is turned off is left out. |
+| Plugins in JetBrains editors and Android Studio | One entry in the plugin's jars, `META-INF/plugin.xml`. Only the id, name, version and vendor are taken from it. | It is installed. The editor's list of plugins that are turned off is not read. |
+
+The Chromium browsers are Chrome, Edge, Brave, Chromium, Vivaldi, Opera and Yandex on every system, with the test builds of Chrome, Edge and Brave (beta, dev, canary or nightly). Also Opera GX and Comet on Windows and macOS, BrowserOS on macOS and Linux, and Arc, Dia and Opera Air on macOS. On Linux, the snaps of Chromium and Firefox are read too, and the Flatpak builds of Chrome, Edge, Brave, Chromium, Vivaldi, Opera and Firefox.
+
+Never opened: history, cookies, bookmarks, saved passwords and sign-in data, the files `Preferences`, `Secure Preferences` and `Local State`, and what an extension holds or stores. The name of a profile and the account signed in to it are not read.
+
+What this does not see:
+
+- An extension loaded from a folder of its own (developer mode), and a browser started with a data folder of its own.
+- An extension in any other browser or build of one, named `other_browsers` in the report. On Windows that includes Arc, Dia, Opera Air and BrowserOS, because where they keep their profiles there is not confirmed.
+- Safari extensions, AI that is built into a browser, and the plugins that come with a JetBrains editor. The report names each of these too.
+- A plugin in a folder set with `idea.plugins.path`, and one in an editor from before 2020, which keeps its plugins in another place.
+
+An editor keeps one folder per version. A plugin in the folder of an older version still counts as installed, for as long as that folder is there.
 
 ## What it prints, and what it never keeps
 
 The report is schema version 2 (see [report-schema.md](report-schema.md)): the device, each agent or lead found, each part, and each control, with the evidence for each. One report line holds only names and declared settings:
 
-- Kept: product names and versions, the paths of the files and folders where things were found (with `~/` standing for a home), skill, subagent, plugin, marketplace and MCP server names, the tools a skill or subagent lists, hook event names and the program a hook runs when the bundle knows it, permission rule counts, the Claude Code and Codex flags that turn approvals or the sandbox off, and for an MCP server the launched package or the host.
+- Kept: product names and versions, the paths of the files and folders where things were found (with `~/` standing for a home), skill, subagent, plugin, marketplace and MCP server names, the id of a browser extension and which browser it is in, the name and vendor of an editor plugin, the tools a skill or subagent lists, hook event names and the program a hook runs when the bundle knows it, permission rule counts, the Claude Code and Codex flags that turn approvals or the sandbox off, and for an MCP server the launched package or the host.
 - Never kept: the content of any file, the text of a skill or subagent, a hook's command line, a process's command line or environment, an MCP server's `env`, headers or arguments other than the launched package, and API keys or tokens.
 
 A name that is not a plain label (for example one with a line break, `<`, or an emoji) is dropped and counted as `skipped_label`.
@@ -72,19 +98,23 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_link` | A link was not followed. Links are skipped at the last part of every path, and at every part below a home. The home folder itself may be a link, and so may the folder that holds the homes (`/home` or `/Users`): that one is followed, and each home path is taken from where it ends. |
 | `skipped_special_file` | A pipe, socket or device was not read. |
 | `skipped_placeholder` | A file that is only a cloud placeholder (not on disk) was not read. |
-| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. |
+| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 16 MiB read from one jar, and 1 MiB for its `plugin.xml`. |
 | `skipped_outside` | An installed plugin listed a folder outside the home it belongs to, so it was not read. |
-| `skipped_unparsed` | A file could not be understood as the format the bundle names. |
+| `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once. |
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. |
 | `skipped_invalid` | An observation could not be made valid and was dropped. |
-| `read_denied.<class>` | The account running the scan was not allowed to read part of a class of places: `home`, `config`, `managed`, `plugins`, `apps`, `packages`, `extensions`, `registry` or `processes`. |
+| `read_denied.<class>` | The account running the scan was not allowed to read part of a class of places: `home`, `config`, `managed`, `plugins`, `apps`, `packages`, `extensions`, `browser_extensions`, `jetbrains_plugins`, `registry` or `processes`. |
 | `scan_deadline` | The scan reached its time limit (5 minutes) and reports what it had. |
 | `other_accounts` | Accounts that were not read: other accounts when the scan was not elevated, and Windows profiles that sit on a network share. |
 | `lead_without_person` | A personal-agent app was found but no person could be named, so it was left out. Pass `--person` or `--person-domain`. |
 | `registry_unloaded` | Windows only: a profile whose registry hive is not loaded was not read through the registry. |
 | `server_managed_policy` | Claude Code is on the machine but no local managed policy was found. Policy that only a server holds cannot be seen from here. |
 | `signatures_stale` | The detection data is old. |
-| `jetbrains`, `browser_extensions`, `parts.gemini-cli`, `parts.vscode`, `parts.cursor`, `parts.codex-hooks` | Not read in this release. |
+| `browser_builtin_ai` | AI that is built into a browser, such as Gemini in Chrome or Copilot in Edge. Not read in this release. |
+| `other_browsers` | Extensions in a browser the scan does not know (see "Browsers and JetBrains editors"). Not read in this release. |
+| `jetbrains_bundled` | Plugins that come with a JetBrains editor, in the editor's own program folder. Not read in this release. |
+| `safari_extensions` | Safari extensions. Not read in this release (macOS). |
+| `parts.gemini-cli`, `parts.vscode`, `parts.cursor`, `parts.codex-hooks` | Not read in this release. |
 | `msix`, `wsl` | Not read in this release (Windows). |
 | `rpm`, `snap`, `flatpak` | Not read in this release (Linux). |
 
@@ -113,11 +143,12 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 
 ## Known limits
 
-- On macOS, a process row carries a name only (no program path), and no serial number or hardware id is read.
+- On macOS, a process row carries a name only (no program path), and no serial number or hardware id is read. So a Mac that a device management source such as Fleet also lists stays two devices in a run, and each tool on it shows once for each.
 - On Windows, a profile whose registry hive is not loaded is not read through the registry. The files in its home are still read, and `registry_unloaded` is named.
 - On macOS, managed preferences are read at the device level only (`/Library/Managed Preferences/<domain>.plist`). The per-user folders under it name an account, so they are not read.
 - A signed-in command line tool's address is not read. The owner fields in the bundle hold git only.
-- Parts for Gemini CLI, VS Code and Cursor, and Codex hooks, JetBrains, browser extensions, MSIX and WSL apps, and rpm, snap and flatpak packages are not read in this release.
+- Parts for Gemini CLI, VS Code and Cursor, and Codex hooks, Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, MSIX and WSL apps, and rpm, snap and flatpak packages are not read in this release.
+- What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
 
 ## Moving from the V1 endpoint collector
 
