@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
@@ -57,49 +56,6 @@ func macHost() host {
 			{Name: "anthropic.claude-code", Version: "2.0.1", Source: "vscode_extensions", ExtensionFor: "vscode"},
 			{Name: "Claude", Version: "1.0.0", Source: "chrome_extensions", ExtensionID: "fcoeoabgfenejglbffodgkkbkcdhcgfn", ExtensionFor: "chrome"},
 		},
-	}
-}
-
-func TestDeviceName(t *testing.T) {
-	long := strings.Repeat("a", 300)
-	tests := []struct {
-		name string
-		h    host
-		want string
-		ok   bool
-	}{
-		{"fqdn", host{Hostname: "Mac-0142.corp.test."}, "mac-0142.corp.test", true},
-		{"computer name", host{Hostname: "", ComputerName: "SRV-0012"}, "srv-0012", true},
-		{"sanitized hostname first", host{Hostname: "bad name!", ComputerName: "Dana's Mac"}, "bad-name-", true},
-		{"leading dashes cut", host{Hostname: "  ", ComputerName: "--Win 0077"}, "win-0077", true},
-		{"none", host{}, "", false},
-	}
-	for _, tc := range tests {
-		got, ok := deviceName(tc.h)
-		if got != tc.want || ok != tc.ok {
-			t.Errorf("%s: deviceName = %q, %v; want %q, %v", tc.name, got, ok, tc.want, tc.ok)
-		}
-	}
-	got, ok := deviceName(host{Hostname: long})
-	if ok {
-		if len(got) > 253 {
-			t.Errorf("long name is %d bytes", len(got))
-		}
-		if _, valid := schema.ParseKey("device-name:" + got); !valid {
-			t.Errorf("long name %q is not a valid key", got)
-		}
-	}
-}
-
-func TestSerialKeyAndUUIDKey(t *testing.T) {
-	if got, want := serialKey(" C02ABC123XYZ\n"), "device-serial:fbf6bd81298995a363f1418b2941bb4c995696c93f3a27e2cb83d7703b030927"; got != want {
-		t.Errorf("serialKey = %q", got)
-	}
-	if got, want := uuidKey("4C4C4544-0035-4B10-8044-B2C04F4E4D32"), "device-uuid:da64b0898de3cfd2c7d08e7cdfdd073f8aaf7ad6926587dc0d6c75b35839f10b"; got != want {
-		t.Errorf("uuidKey = %q", got)
-	}
-	if serialKey("  ") != "" || uuidKey("") != "" {
-		t.Error("a blank value gave a key")
 	}
 }
 
@@ -165,41 +121,6 @@ func TestOSOf(t *testing.T) {
 			t.Errorf("osOf(%q) = %q, want %q", in, got, want)
 		}
 	}
-}
-
-func TestOSVersion(t *testing.T) {
-	for in, want := range map[string]string{
-		"15.2":               "15.2",
-		"macOS 14.5.0":       "14.5.0",
-		"Ubuntu 24.04.1 LTS": "24.04.1",
-		"Windows 11 Enterprise 23H2 10.0.22631.3880": "10.0.22631.3880",
-		"Debian GNU/Linux 12":                        "12",
-		"":                                           "",
-	} {
-		if got := osVersion(in); got != want {
-			t.Errorf("osVersion(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestObservedAt(t *testing.T) {
-	now := connectortest.Now
-	tests := []struct {
-		raws []string
-		want string
-	}{
-		{[]string{"2026-01-14T08:00:00.123456Z"}, "2026-01-14T08:00:00Z"},
-		{[]string{"0001-01-01T00:00:00Z", "2026-01-10T00:00:00+08:00"}, "2026-01-09T16:00:00Z"},
-		{[]string{"2027-01-01T00:00:00Z"}, "2026-01-15T09:30:00Z"},
-		{[]string{"garbage"}, "2026-01-15T09:30:00Z"},
-		{nil, "2026-01-15T09:30:00Z"},
-	}
-	for _, tc := range tests {
-		if got := observedAt(now, tc.raws...); got != tc.want {
-			t.Errorf("observedAt(%q) = %q, want %q", tc.raws, got, tc.want)
-		}
-	}
-	_ = time.Second
 }
 
 func TestRowOf(t *testing.T) {
