@@ -38,6 +38,15 @@ const OV_GAPS = {
   'flow-and-apex-callouts': 'What a flow or an Apex action calls is not shown.',
   'connected-systems': 'External service registrations could not be read, so the credential of an external action is not known.',
   'queries-incomplete': 'A listing ended early, so some agents or actions may be missing.',
+  // IBM ContextForge
+  'contextforge-hidden-items': 'Its token sees the public records and those of one team, so other teams’ records and private ones are missing.',
+  'contextforge-people': 'Who uses the gateway, and with which tokens, is not read.',
+  'contextforge-limits': 'What its plugins, roles and tokens limit is not read.',
+  'contextforge-role': 'Whether its token is an admin’s could not be read.',
+  'contextforge-servers': 'Its virtual servers could not be read in full, so some may be missing.',
+  'contextforge-tools': 'Not every tool could be read, so some tools, and the MCP servers they come from, may be missing.',
+  'contextforge-mcp-servers': 'Its MCP servers could not be read in full, so some may be missing.',
+  'contextforge-agents': 'Its agents could not be read in full, so some may be missing.',
   // Microsoft Copilot Studio
   'classic-agents': 'Classic chatbots are not in its inventory.',
   'unpublished-agents': 'An agent shows once it is published.',
@@ -78,6 +87,17 @@ const OV_GAPS = {
   'chrome-unnamed': 'Some Chrome machines have no name, or a managed profile names no person, so their extensions are left out.',
   'chrome-shared-machines': 'Google marks some machine records as shared, so one record may stand for several machines.',
   'chrome-unmanaged': 'Other browsers, and Chrome that the company does not manage, are not seen.',
+  // LiteLLM
+  'litellm-hidden-agents': 'Only the agents this key was granted, or that a key names, are listed, so some may be missing.',
+  'litellm-other-rules': 'What an organization, a project, a team member, an end user or the gateway’s config file allows or limits is not read.',
+  'litellm-role': 'Its key is not known to be a viewer’s, so the gateway may have left records out without saying so.',
+  'litellm-keys': 'Its keys could not be read in full, so no limit on them is counted.',
+  'litellm-other-keys': 'Some keys name no agent, person or team, so nobody can be named for them.',
+  'litellm-people': 'The people who hold keys could not be read in full.',
+  'litellm-teams': 'Some teams could not be read, so what they allow and limit is not known in full.',
+  'litellm-agents': 'Its agents could not be read in full, so some may be missing.',
+  'litellm-mcp-servers': 'Its MCP servers could not be read in full, so some may be missing.',
+  'litellm-access-groups': 'Some access comes through an access group or a toolset, which is not followed.',
   // Microsoft 365
   'm365-app-permissions': 'The application permissions of some apps could not be read.',
   'm365-app-permissions-backlog': 'The tenant has more apps or permissions than one run reads.',
@@ -247,13 +267,14 @@ const OV_VIA = {
   oauth_consent: 'the consent of an app',
   delegated_grant: 'a delegated grant',
   cloudtrail_creator: 'the AWS creator record',
+  key_creator: 'an API key',
 };
 
 // The words for what holds an agent in place.
 const OV_MECH = {
   agt: 'An agent control',
   hooks: 'A managed hook',
-  'mcp-gateway': 'An MCP gateway',
+  'mcp-gateway': 'A gateway',
   openshell: 'A sandbox',
   'strands-box': 'A sandbox',
   'vendor-policy': 'A vendor policy',
@@ -263,7 +284,7 @@ const OV_MECH = {
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
 // The sources that keep a credential: trustabl-discover connect <id> asks for it.
-const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'n8n', 'okta', 'slack'];
+const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'slack'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
   found: 'it finds agents the run did not see',
@@ -923,16 +944,25 @@ function ovRead(src) {
   });
   const out = [];
   if (n.device) out.push(plural(n.device, 'machine', 'machines'));
+  const gate = isGateway(src.id);
   const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'], opentelemetry: ['agent in the traces', 'agents in the traces'] }[src.id];
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
-    out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
+    if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
+    else out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
   });
-  if (n.lead) out.push(n.lead + (n.lead === 1 ? ' installed app that may be an agent' : ' installed apps that may be agents'));
+  if (n.lead) {
+    out.push(gate ? plural(n.lead, 'person who holds a key', 'people who hold a key')
+      : plural(n.lead, 'installed app that may be an agent', 'installed apps that may be agents'));
+  }
   if (n.part) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
-  if (n.control) out.push(plural(n.control, 'managed control', 'managed controls'));
+  if (n.control) out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit') : plural(n.control, 'managed control', 'managed controls'));
   if (n.grant) out.push(plural(n.grant, 'app grant', 'app grants'));
-  if (n.principal) out.push(plural(n.principal, 'person behind them', 'people behind them'));
+  if (n.principal) {
+    out.push(src.id === 'contextforge' ? plural(n.principal, 'team that owns some of them', 'teams that own them')
+      : gate ? plural(n.principal, 'team or service that holds a key', 'teams and services that hold a key')
+        : plural(n.principal, 'person behind them', 'people behind them'));
+  }
   return out.length ? capital(list(out)) + '.' : 'Nothing found.';
 }
 

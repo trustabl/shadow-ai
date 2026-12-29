@@ -44,6 +44,7 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [cloud-ecs](cloud-ecs.md) | Amazon ECS | found | untested |
 | [cluster-kubernetes](cluster-kubernetes.md) | Kubernetes | found | live 2026-12-17, self-hosted |
 | [code](code.md) | Code scan | found, identity, access, risk | live 2026-12-17, own |
+| [contextforge](contextforge.md) | IBM ContextForge | found, identity, access | untested |
 | [copilot-studio](copilot-studio.md) | Microsoft Copilot Studio | found, access | untested |
 | [endpoint](endpoint.md) | This machine | found, identity, access, control | live 2026-12-16, own |
 | [entra](entra.md) | Microsoft Entra ID | found, identity, access | untested |
@@ -51,6 +52,7 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [github](github.md) | GitHub organization repos | found, identity, access, risk | live 2026-12-17, free |
 | [gitlab](gitlab.md) | GitLab group repos | found, identity, access, risk | live 2026-12-17, free |
 | [google-workspace](google-workspace.md) | Google Workspace | found, identity, access | untested |
+| [litellm](litellm.md) | LiteLLM | found, access, control | untested |
 | [m365](m365.md) | Microsoft 365 | found, access | untested |
 | [n8n](n8n.md) | n8n | found, access | live 2026-12-18, self-hosted |
 | [okta](okta.md) | Okta | found, identity, access | live 2026-12-18, free |
