@@ -55,17 +55,23 @@ func combine(views []view) view {
 	if out.priv != risk.Found && privNone {
 		out.priv = risk.NoneFound
 	}
-	slices.SortFunc(out.touches, func(a, b schema.Touch) int {
+	out.touches = touchSet(out.touches)
+	return out
+}
+
+// touchSet is touches as a sorted set, cut to what one agent keeps.
+func touchSet(touches []schema.Touch) []schema.Touch {
+	slices.SortFunc(touches, func(a, b schema.Touch) int {
 		if c := strings.Compare(a.Kind, b.Kind); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Value, b.Value)
 	})
-	out.touches = slices.Compact(out.touches)
-	if len(out.touches) > maxTouches {
-		out.touches = out.touches[:maxTouches]
+	touches = slices.Compact(touches)
+	if len(touches) > maxTouches {
+		touches = touches[:maxTouches]
 	}
-	return out
+	return touches
 }
 
 // clientsOf is the signature ids in the sig: keys of an agent, as a sorted
@@ -335,6 +341,39 @@ func platformView(source string, evidence schema.Evidence, full bool) view {
 	if v.judged && onlyModels {
 		v.reach = risk.NoneFound
 	}
+	return v
+}
+
+// traceSource is the source whose records say what an agent was seen using.
+const traceSource = "opentelemetry"
+
+// addTraces adds what an agent's traces show to v, what the other sources say of
+// it: each tool and MCP server it was seen using. Traces hold only what ran while
+// they were recorded, so they judge nothing. What another source read in full, or
+// did not find, stays as it says, except that a server that was seen is reach.
+// The models and data sources in a trace's record are not touches, as for the
+// platforms.
+func addTraces(v view, members []int, observations []schema.Observation, from []Source) view {
+	for _, m := range members {
+		if from[m].ID != traceSource {
+			continue
+		}
+		add := func(kind, name string) {
+			if schema.KeepTouch(kind, name) {
+				v.touches = append(v.touches, schema.Touch{Kind: kind, Value: name})
+			}
+		}
+		for _, name := range stringsOf(observations[m].Evidence["tools"]) {
+			add("tool", name)
+		}
+		for _, c := range stringsOf(observations[m].Evidence["connectors"]) {
+			if server, ok := strings.CutPrefix(c, "mcp:"); ok {
+				v.reach = risk.Found
+				add("mcp_server", server)
+			}
+		}
+	}
+	v.touches = touchSet(v.touches)
 	return v
 }
 

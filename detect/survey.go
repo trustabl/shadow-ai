@@ -408,7 +408,7 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			found = connector.Availability{Detected: refused && wasFound}
 		}
 		src.Signals = mergeSignals(signals[i], found.Signals)
-		src.Detected = len(signals[i]) > 0 || found.Detected
+		src.Detected = len(signals[i]) > 0 || found.Detected || askedFor(info, getenv)
 		found.Detected = src.Detected
 
 		var item *Item
@@ -472,6 +472,27 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 	}
 	settleHosts(plan.Sources, o.Hosts)
 	return plan, nil
+}
+
+// askedFor is true for a source with no credential whose required settings are
+// all in variables. Nothing on a machine gives such a source away, so setting it
+// up is how somebody asks for it. One that finds an identity by itself
+// (connector.Spec.Ambient) says so in Detect.
+func askedFor(info connector.Info, getenv func(string) (string, bool)) bool {
+	if len(info.Spec.Credentials) > 0 || info.Spec.Ambient != "" || getenv == nil {
+		return false
+	}
+	required := false
+	for _, f := range info.Spec.Settings {
+		if !f.Required {
+			continue
+		}
+		required = true
+		if v, ok := getenv(VarName(info.ID, f.Name)); !ok || blank(v) {
+			return false
+		}
+	}
+	return required
 }
 
 // settleHosts marks each connected source that reads only hosts

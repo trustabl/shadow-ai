@@ -34,6 +34,8 @@ const (
 	CategoryEndpoint = "endpoint"
 	CategoryDevice   = "device"
 	CategorySecurity = "security"
+	// CategoryTelemetry is what agents say about themselves as they run.
+	CategoryTelemetry = "telemetry"
 )
 
 // How a connector reads.
@@ -284,11 +286,27 @@ type Output struct {
 	// did not look for, in a connector that fills owners for others. The run
 	// says their owner was not checked, not that they have none.
 	OwnerNotRead []string
+	// Counts says how much of what was read the pass could use, for a source
+	// that meets records it does not know. The terminal and the HTML report
+	// show them. The report itself has no place for them.
+	Counts []Count
+	// Notes tell the person who ran the command what to do about something
+	// the pass could not read. Only the terminal shows them, because a note
+	// may name a file of theirs.
+	Notes []string
 	// LeakedKeys says, by repo (host/path), how bad the worst key of an AI
 	// provider is that the source knows was leaked there and is not dealt with,
 	// or "" when it looks for leaks there and knows of none. A repo that is not
 	// here was not checked. The run gives the risk to the agents in the repo.
 	LeakedKeys map[string]string
+}
+
+// Count is how many of one thing a pass met. What says it in plain words, such
+// as "spans read". It is fixed in the connector's code and never comes from
+// what was read.
+type Count struct {
+	What string `json:"what"`
+	N    int    `json:"n"`
 }
 
 // Gap is something a pass could not read. Name is what the report lists and

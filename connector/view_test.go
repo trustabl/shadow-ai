@@ -57,7 +57,7 @@ func TestView_HostsSeen(t *testing.T) {
 	}
 	v := newView([]viewSource{
 		all(CategoryIdentity), all(CategoryBuilder), all(CategoryCloud),
-		all(CategoryCode), all(CategoryEndpoint), all(CategoryDevice), all(CategorySaaS), all(CategorySecurity),
+		all(CategoryCode), all(CategoryEndpoint), all(CategoryDevice), all(CategorySaaS), all(CategorySecurity), all(CategoryTelemetry),
 	}, nil)
 	wantStrings(t, v.HostsSeen(), []string{"agents.corp.test", "api.corp.test", "tools.corp.test"})
 

@@ -124,7 +124,7 @@ func CheckInfo(info Info) error {
 var (
 	allRoles   = []Role{RoleFound, RoleIdentity, RoleAccess, RoleRisk, RoleControl}
 	categories = []string{CategoryIdentity, CategorySaaS, CategoryBuilder, CategoryCloud,
-		CategoryCode, CategoryEndpoint, CategoryDevice, CategorySecurity}
+		CategoryCode, CategoryEndpoint, CategoryDevice, CategorySecurity, CategoryTelemetry}
 	probeKinds = []string{ProbeCommand, ProbeFile, ProbeApp, ProbeEnv, ProbeProcess}
 )
 

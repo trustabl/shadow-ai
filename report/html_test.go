@@ -6,10 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -145,11 +147,14 @@ func TestHTML_PageData(t *testing.T) {
 		Keys:       []string{"device-name:ws-0142"},
 	})
 	page, err := HTML(r, Page{
-		Took:    41500 * time.Millisecond,
-		RunBy:   "dana@corp.test",
-		Push:    &PagePush{To: "console.corp.test", Outcome: PushSending},
-		Sources: map[string]PageSource{"okta": {Name: "Okta", Origin: "env", Where: "acme.okta.com", Took: 3 * time.Second, Timed: true}},
-		Names:   map[string]string{"claude-code": "Claude Code"},
+		Took:  41500 * time.Millisecond,
+		RunBy: "dana@corp.test",
+		Push:  &PagePush{To: "console.corp.test", Outcome: PushSending},
+		Sources: map[string]PageSource{
+			"okta":          {Name: "Okta", Origin: "env", Where: "acme.okta.com", Took: 3 * time.Second, Timed: true},
+			"opentelemetry": {Name: "OpenTelemetry traces", Counts: []connector.Count{{What: "spans read", N: 1200}, {What: "spans not recognized", N: 0}}},
+		},
+		Names: map[string]string{"claude-code": "Claude Code"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -168,6 +173,9 @@ func TestHTML_PageData(t *testing.T) {
 	okta := got.Sources["okta"]
 	if okta.Name != "Okta" || okta.Origin != "env" || okta.Where != "acme.okta.com" || okta.Ms == nil || *okta.Ms != 3000 {
 		t.Errorf("okta %+v", okta)
+	}
+	if len(okta.Counts) != 0 || !slices.Equal(got.Sources["opentelemetry"].Counts, []connector.Count{{What: "spans read", N: 1200}, {What: "spans not recognized", N: 0}}) {
+		t.Errorf("counts %+v and %+v", okta.Counts, got.Sources["opentelemetry"].Counts)
 	}
 	if got.Names["claude-code"] != "Claude Code" {
 		t.Errorf("names %v", got.Names)

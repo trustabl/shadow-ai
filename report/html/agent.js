@@ -401,7 +401,8 @@ function adDescription(m) {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',
       adFirstEvidence(m.obs, 'cluster') ? 'cluster ' + adFirstEvidence(m.obs, 'cluster') : '',
       adFirstEvidence(m.obs, 'workload') ? adMono(adFirstEvidence(m.obs, 'workload')) : '']);
-    return h('p', { class: 'ad-desc' }, 'A cloud workload found through ' + names, where.length ? [', in '].concat(where) : '', '.');
+    const what = m.obs.every(adIsTrace) ? 'An agent seen running in ' : 'A cloud workload found through ';
+    return h('p', { class: 'ad-desc' }, what + names, where.length ? [', in '].concat(where) : '', '.');
   }
   if (a.agent_type === 'builder_agent') {
     const env = adFirstEvidence(m.obs, 'environment');
@@ -795,6 +796,34 @@ const AD_PLATFORM_KEYS = [
   ['versions', 'Versions'], ['status', 'Status'], ['identity_state', 'Identity'], ['built_with', 'Built with'],
 ];
 
+// adIsTrace is true for a record made from an agent's traces: what it was seen
+// using, not what a platform says it is built with.
+function adIsTrace(o) {
+  return (o.evidence || {}).platform === 'opentelemetry';
+}
+
+const AD_TRACE_KINDS = [['mcp:', 'MCP servers'], ['model:', 'Models'], ['data-source:', 'Data sources']];
+
+function adTracesCard(m) {
+  const obs = m.obs.filter(adIsTrace);
+  if (!obs.length) return null;
+  const uses = (field) => obs.reduce((all, o) => all.concat((o.evidence || {})[field] || []), [])
+    .filter((v, i, all) => all.indexOf(v) === i);
+  const rows = [];
+  const add = (label, set) => {
+    if (set.length) rows.push([label, h('span', { class: 'fills' }, set.map((v) => h('span', { class: 'badge badge-neutral tok' }, v)))]);
+  };
+  add('Tools', uses('tools'));
+  AD_TRACE_KINDS.forEach((k) => add(k[1], uses('connectors').filter((v) => v.indexOf(k[0]) === 0).map((v) => v.slice(k[0].length))));
+  rows.push(['Last seen', when(adLastTraced(m))]);
+  return adSection('What its traces show', 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
+}
+
+// adLastTraced is when an agent's traces last show it running, or ''.
+function adLastTraced(m) {
+  return m.obs.filter(adIsTrace).map((o) => o.observed_at).filter(Boolean).sort().pop() || '';
+}
+
 function adPlatformCard(m) {
   if (m.workflow) return null; // adWorkflowCard says it
   if (m.install) {
@@ -809,7 +838,7 @@ function adPlatformCard(m) {
   AD_PLATFORM_KEYS.forEach((k) => {
     const set = [];
     let label = k[1];
-    m.obs.forEach((o) => {
+    m.obs.filter((o) => !adIsTrace(o)).forEach((o) => {
       const e = o.evidence || {};
       const v = e[k[0]];
       if (v == null || v === '') return;
@@ -1086,6 +1115,10 @@ function adEvidence(o) {
       items.push('Python package', adMono([e.package, e.version].filter(Boolean).join(' ')));
       break;
     case 'platform_record':
+      if (adIsTrace(o)) {
+        items.push('Traces', adMono(e.agent_id || ''), e.environment ? 'in environment ' + e.environment : '');
+        break;
+      }
       if (e.platform === 'github-actions') items.push(['Job ', h('span', { class: 'mono' }, e.agent_id), ' in GitHub Actions']);
       // On a machine the extension has a record of its own beside this one.
       else if (ofExtension(e) && /^device:/.test(o.source)) items.push(capital(adChrome(e.status)));
@@ -1207,7 +1240,9 @@ function adTimelineCard(m) {
     }
   });
   Object.keys(byDay).forEach((k) => ev.push({ at: byDay[k].at, text: byDay[k].texts.join(' ') }));
-  const seen = m.obs.map((o) => o.observed_at).filter(Boolean).sort().pop() || run;
+  const seen = m.obs.filter((o) => !adIsTrace(o)).map((o) => o.observed_at).filter(Boolean).sort().pop() || run;
+  const traced = adLastTraced(m);
+  if (traced) ev.push({ at: traced, text: 'Last seen running in its traces.' });
   const risks = (m.a.risks || []).length;
   const srcs = list((m.a.sources || []).map(sourceName));
   const first = factorPoints(m.a, 'time_ungoverned') === 5;
@@ -1244,7 +1279,7 @@ SCREENS.agent = (id) => {
   const g = m.obs.find((o) => o.kind === 'grant' && (o.attributes || {}).app);
   if (g) m.agentApp = g.attributes.app;
 
-  const left = [adScoreCard(m), adWorkflowCard(m), adToolsCard(m), adLeakCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTimelineCard(m)];
+  const left = [adScoreCard(m), adWorkflowCard(m), adToolsCard(m), adLeakCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTracesCard(m), adTimelineCard(m)];
   const right = [adNextCard(m), adIsolationCard(m), adFoundCard(m), adOthersCard(m)];
   const node = h('div', { class: 'ad' },
     adHead(m),

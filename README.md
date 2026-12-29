@@ -37,6 +37,7 @@ The run reads the services below with their connectors. Fleet, Kubernetes, n8n a
 - **Device management:** Fleet (live 2026-12-17, self-hosted); Chrome Enterprise (Untested)
 - **Identity and SaaS:** Okta (live 2026-12-18, free); Microsoft Entra ID, Microsoft 365, Google Workspace and Slack (Untested)
 - **Agent platforms and cloud:** Microsoft Agent 365, Microsoft Copilot Studio, OpenAI Frontier, Amazon Bedrock AgentCore and Amazon ECS (Untested), Salesforce Agentforce (live 2026-12-17, developer), Kubernetes and A2A agent cards (live 2026-12-17, self-hosted), and n8n (live 2026-12-18, self-hosted)
+- **What agents did:** the trace files of an OpenTelemetry Collector (Untested), which show the tools, MCP servers, models and data sources each instrumented agent used. Prompts, answers and what a tool was given or gave back are never kept
 
 ## Quick start
 
