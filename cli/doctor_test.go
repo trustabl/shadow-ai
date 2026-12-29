@@ -317,6 +317,9 @@ func TestDoctor_KeychainDown(t *testing.T) {
 	if !strings.Contains(out, "keychain: not available (") || !strings.Contains(out, "Credentials come from environment variables only.") {
 		t.Errorf("keychain line wrong:\n%s", out)
 	}
+	if want := "okta: set TRUSTABL_OKTA_TOKEN to add a credential\n"; !strings.Contains(out, want) || strings.Contains(out, "discover connect") {
+		t.Errorf("want %q, and no word of connect:\n%s", want, out)
+	}
 }
 
 func TestDoctor_StaleSignatures(t *testing.T) {
@@ -383,6 +386,15 @@ func TestDoctor_AccessLines(t *testing.T) {
 				t.Errorf("%s: output holds %q", c.access, w)
 			}
 		}
+	}
+
+	// With no keychain there is nothing for connect to do.
+	d := testDeps(t, scopedSource(connector.AccessWrite, "repo"), machine())
+	kr := detecttest.BrokenKeyring(t, errors.New("no keychain"))
+	d.keyring = func(bool) detect.Keyring { return kr }
+	_, out, _ := runDeps(d, "doctor")
+	if !strings.Contains(out, "a read-only credential is safer: set TRUSTABL_GITHUB_") || strings.Contains(out, "discover connect") {
+		t.Errorf("no keychain:\n%s", out)
 	}
 }
 

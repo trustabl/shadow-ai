@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -301,11 +302,15 @@ func discover(t testing.TB, o org) outcome {
 	if len(o.vendors) > 0 {
 		client.Transport = vendorFakes{vendors: o.vendors, next: http.DefaultTransport}
 	}
+	kr := detecttest.MockKeyring(t)
+	if o.image { // a container has none
+		kr = detecttest.BrokenKeyring(t, errors.New("no keychain"))
+	}
 	h := cli.Hooks{
 		Now:      clock,
 		Registry: func() (*connector.Registry, error) { return tracedRegistry(o.image) },
 		Machine:  detecttest.Machine{Vars: vars, Files: files}.Machine,
-		Keyring:  func(bool) detect.Keyring { return detecttest.MockKeyring(t) },
+		Keyring:  func(bool) detect.Keyring { return kr },
 		Terminal: func(io.Writer) detect.Terminal { return &detecttest.Terminal{Off: true} },
 		RunID:    func() (string, error) { return runID(at), nil },
 		Client:   &client, Endpoints: o.endpoints, Hosts: hosts,

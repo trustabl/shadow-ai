@@ -108,7 +108,7 @@ func printDoctor(cmd *cobra.Command, plan *detect.Plan, sigLine string, f source
 			untested = untested || !s.Info.Tested.Live()
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", s.ID, s.Status, credentialCell(s),
 				signalsCell(s.Signals), rolesCell(s.Info.Roles), s.Info.Tested.Describe())
-			notes = append(notes, sourceNotes(s)...)
+			notes = append(notes, sourceNotes(s, plan.Keychain)...)
 		}
 		if err := tw.Flush(); err != nil {
 			return err
@@ -192,8 +192,9 @@ func rolesCell(roles []connector.Role) string {
 	return strings.Join(parts, ", ")
 }
 
-// sourceNotes are the lines under the table for one source.
-func sourceNotes(s detect.Source) []string {
+// sourceNotes are the lines under the table for one source. keychain says
+// whether connect can store a credential here.
+func sourceNotes(s detect.Source, keychain bool) []string {
 	var out []string
 	switch {
 	case s.Why == "":
@@ -222,11 +223,19 @@ func sourceNotes(s detect.Source) []string {
 			verb = "has admin rights"
 		}
 		if verb != "" {
-			out = append(out, fmt.Sprintf("%s: this credential %s. Discover makes read-only calls only, but a read-only credential is safer: trustabl-discover connect %s", s.ID, verb, s.ID))
+			how := "trustabl-discover connect " + s.ID
+			if forms := s.Info.Spec.Credentials; !keychain && len(forms) > 0 {
+				how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0])
+			}
+			out = append(out, fmt.Sprintf("%s: this credential %s. Discover makes read-only calls only, but a read-only credential is safer: %s", s.ID, verb, how))
 		}
 	}
-	if s.Status == detect.StatusMissing && len(s.Info.Spec.Credentials) > 0 {
-		out = append(out, fmt.Sprintf(`%s: run "trustabl-discover connect %s" to add a credential`, s.ID, s.ID))
+	if forms := s.Info.Spec.Credentials; s.Status == detect.StatusMissing && len(forms) > 0 {
+		how := fmt.Sprintf(`run "trustabl-discover connect %s"`, s.ID)
+		if !keychain {
+			how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0])
+		}
+		out = append(out, fmt.Sprintf("%s: %s to add a credential", s.ID, how))
 	}
 	return out
 }

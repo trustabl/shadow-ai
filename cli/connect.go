@@ -220,15 +220,14 @@ func unknownForm(info connector.Info) error {
 // that can do without a key is set up by its settings, and the key's variables
 // are named too: the settings alone would run it as another identity.
 func formVars(info connector.Info, form connector.CredentialForm) string {
+	if info.Spec.Ambient == "" {
+		return detect.FormVars(info.ID, info.Spec, form)
+	}
 	vars := make([]string, len(form.Fields))
 	for i, f := range form.Fields {
 		vars[i] = detect.VarName(info.ID, f.Name)
 	}
-	key := strings.Join(vars, " and ")
-	if info.Spec.Ambient == "" {
-		return key
-	}
-	return detect.RequiredVars(info.ID, info.Spec) + ", and to use a key " + key + ","
+	return detect.RequiredVars(info.ID, info.Spec) + ", and to use a key " + strings.Join(vars, " and ") + ","
 }
 
 func askForm(term detect.Terminal, info connector.Info) (connector.CredentialForm, error) {

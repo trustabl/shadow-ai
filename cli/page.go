@@ -78,6 +78,9 @@ func (f pageFacts) page() report.Page {
 				ps.Setup = src.Why + "."
 			case entry.Status == "skipped" || entry.Status == connector.StatusNotConnected:
 				ps.Setup = roleSetup(info)
+				if ps.Setup == "" && f.plan != nil && !f.plan.Keychain {
+					ps.Setup = variableSetup(info)
+				}
 			}
 		}
 		p.Sources[entry.ID] = ps
@@ -98,6 +101,19 @@ func (f pageFacts) runBy() string {
 		}
 	}
 	return cur.Account
+}
+
+// variableSetup says how to set up a source where the OS keychain cannot be
+// used, so connect cannot store its credential. It is empty for a source that
+// takes no credential, and for a repo host, which --org sets up.
+func variableSetup(info connector.Info) string {
+	switch {
+	case len(info.Spec.Credentials) == 0 || info.Category == connector.CategoryCode:
+		return ""
+	case info.Spec.Ambient != "":
+		return ambientSetup(info)
+	}
+	return "The OS keychain cannot be used here, so set " + detect.FormVars(info.ID, info.Spec, info.Spec.Credentials[0]) + "."
 }
 
 func infoFor(catalog []connector.Info, id string) connector.Info {

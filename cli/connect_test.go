@@ -160,7 +160,7 @@ func TestConnect_NoKeychain(t *testing.T) {
 	kr := detecttest.BrokenKeyring(t, errors.New("locked"))
 	d.keyring = func(bool) detect.Keyring { return kr }
 	code, _, errOut := runDeps(d, "connect", "okta")
-	if code != 2 || !strings.Contains(errOut, "there is no OS keychain here (") || !strings.Contains(errOut, "TRUSTABL_OKTA_TOKEN") {
+	if code != 2 || !strings.Contains(errOut, "there is no OS keychain here (") || !strings.Contains(errOut, "Set TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN instead") {
 		t.Errorf("exit %d: %s", code, errOut)
 	}
 }

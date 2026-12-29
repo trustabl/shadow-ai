@@ -863,10 +863,13 @@ function ovRest() {
   const tested = (id) => { const s = SOURCES.find((x) => x.id === id); return !s || s.tested !== 'live' ? TESTED.untested : ''; };
   const repos = ovRepos();
   const provider = (repos.length && OV_HOSTS[repos[0].split('/')[0]]) || 'github';
+  // Okta says how it is set up where connect cannot store its credential.
+  const variables = !!sourceFacts('okta').setup;
   const idp = ovRestCard('Your identity provider', 'Okta, Microsoft Entra ID or Google Workspace',
     'Adds the AI apps people granted access to, and the person behind each grant as its owner.',
-    'trustabl-discover connect okta',
-    'Or entra, or google-workspace. Each needs a read-only credential from an admin, kept in this machine’s keychain.',
+    variables ? 'trustabl-discover sources' : 'trustabl-discover connect okta',
+    variables ? 'Lists the setup page of each. Each needs a read-only credential from an admin, set in the variables the Sources tab names.'
+      : 'Or entra, or google-workspace. Each needs a read-only credential from an admin, kept in this machine’s keychain.',
     tested('okta'));
   const a2a = ovRestCard('A2A agent cards', 'No account needed',
     'Reads the public agent card of each host you list, and records what each agent offers.',
