@@ -56,7 +56,7 @@ function agWhere(x) {
   const names = agUnique((a.sources || []).map(sourceName));
   let where = list(names);
   const o = x.obs.find((v) => v.evidence && (v.evidence.environment || v.evidence.host));
-  if (o) {
+  if (o && !throughGateway(a)) {
     const e = o.evidence;
     if (e.host && !e.environment) {
       where = e.host + (e.port ? ':' + e.port : '');

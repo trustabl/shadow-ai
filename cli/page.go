@@ -47,12 +47,16 @@ func (f pageFacts) page() report.Page {
 		}
 	}
 	passes := map[string]time.Duration{}
+	counts := map[string][]connector.Count{}
 	for _, pass := range f.res.Passes {
 		passes[pass.ID] += pass.Duration
+		if pass.Output != nil && len(pass.Output.Counts) > 0 {
+			counts[pass.ID] = pass.Output.Counts
+		}
 	}
 	for _, entry := range f.res.Report.Sources {
 		info := infoFor(f.catalog, entry.ID)
-		ps := report.PageSource{Name: info.Name}
+		ps := report.PageSource{Name: info.Name, Counts: counts[entry.ID]}
 		if ps.Name == "" {
 			ps.Name = entry.ID
 		}

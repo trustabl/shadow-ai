@@ -22,7 +22,7 @@ The report is written as files, not printed. The terminal gets a short summary a
 8. **Writes the report files and the summary.**
 9. **Sends the report** when `--push` is given, saves the state and exits.
 
-Every source is listed in the report with a status: used, partial, failed, not connected or skipped. A source that could not be read never makes the report look clean. See [report-schema.md](report-schema.md).
+Every source is listed in the report with a status: used, partial, failed, not connected or skipped. A source that could not be read never makes the report look clean. The report gives the reason as a code, and the run also prints it in words on stderr, such as which role to use. See [report-schema.md](report-schema.md).
 
 A source can also be skipped on purpose. A connector that reads hosts, such as the A2A agent cards, is skipped when no host is set and no other source named one.
 
@@ -30,10 +30,11 @@ A source can also be skipped on purpose. A connector that reads hosts, such as t
 
 Each column of an agent's score is filled by the source that can see it. A column no source in this run could read stays "not checked", and the score reads "at least".
 
-- **Touches and reach.** For a coding agent on the scanned machine, the MCP servers its client declares in its config files and plugins. For an agent in code, the tools and hosted tools the Analyzer found, and its MCP server classes (the Analyzer gives classes, not server names, so a server is named by its class). For an agent a GitHub workflow starts, the write permissions its file gives it, also when the rest of the code scan was read in part. For a personal agent, every scope of an OAuth grant tied to it, and for an app installed on a GitHub organization, its permissions. For an agent on a builder platform, the tools and connections the platform lists (see [below](#agents-on-builder-platforms)). For an app 1Password lists, the MCP servers set up in it, on top of what other sources say of it. Reach is found when an MCP server, an OAuth grant or a cloud resource is found. It reads "none found" only when the source that sees them read the agent in full and found none. Vault items have no source in this build, so they never add reach.
+- **Touches and reach.** For a coding agent on the scanned machine, the MCP servers its client declares in its config files and plugins. For an agent in code, the tools and hosted tools the Analyzer found, and its MCP server classes (the Analyzer gives classes, not server names, so a server is named by its class). For an agent a GitHub workflow starts, the write permissions its file gives it, also when the rest of the code scan was read in part. For a personal agent, every scope of an OAuth grant tied to it, and for an app installed on a GitHub organization, its permissions. For an agent on a builder platform, the tools and connections the platform lists (see [below](#agents-on-builder-platforms)). For an agent behind an AI or MCP gateway, the tools and MCP servers the gateway lists for it (see [below](#agents-behind-a-gateway)). For any agent seen in [OpenTelemetry traces](connectors/opentelemetry.md), the tools and MCP servers it was seen using, on top of what the other sources say. Traces hold only what ran while they were recorded, so they never make a column read "none found". For an app 1Password lists, the MCP servers set up in it, also on top of what the other sources say. Reach is found when an MCP server, an OAuth grant or a cloud resource is found. It reads "none found" only when the source that sees them read the agent in full and found none. Vault items have no source in this build, so they never add reach.
 - **Privileged access.** In code, a shell or code tool. In a GitHub workflow, a write permission other than `id-token`, which only lets the job sign in to other services; a file that gives none leaves it "not checked", because the repo's settings or another credential can. On a machine, settings that let the client run any shell command without asking, or that turn approvals or the sandbox off, as the client applies them. For a grant, a write or admin scope. A grant reads "none found" only when every scope is a sign-in scope or one that only reads; a scope this build does not know leaves it "not checked". A plain install is not privileged.
 - **Active risk.** For agents in code only, from two sources: the Analyzer's findings, and a key of an AI provider that GitHub's secret scanning found in the agent's repo (see [Leaked AI keys](connectors/github.md#leaked-ai-keys)). The risks of an agent in code read "none found" only when its findings were read, and those of an agent in a GitHub workflow, which the Analyzer does not read, only when its repo was checked for leaked keys. The score still reads "at least" then, because other kinds of risk were not checked.
-- **Still not checked.** Known vulnerabilities and departed owners have no source in this build. What a builder platform's agent is allowed to do is not checked either. Cloud workloads, and the code an AgentCore runtime runs, give no touches yet.
+- **Control.** For a coding agent on the scanned machine, its managed settings and the programs that enforce policy on it. For an agent behind a gateway, a limit the gateway holds it to. The controls of any other agent are not read, so its stage stays "not checked", and its score counts it as an agent with no control.
+- **Still not checked.** Known vulnerabilities and departed owners have no source in this build. What an agent on a builder platform or behind a gateway is allowed to do with its tools is not checked either. Cloud workloads, and the code an AgentCore runtime runs, give no touches of their own yet, only those their traces show.
 
 ### Agents on builder platforms
 
@@ -54,7 +55,24 @@ n8n, Agentforce, Copilot Studio and AgentCore gateways list what an agent is bui
 - **What was found counts even when the source was read in part.** An agent with nothing found reads "none found" for its touches only when the source was read in full and nothing was left out as above, the model aside. Reach needs more: an agent with a tool, host or credential and no reach found stays "not checked", because a platform names a tool, not everything the tool calls.
 - **A Copilot Studio agent never reads "none found",** because its topics are not read and a topic can call a connector.
 
-The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. An app 1Password lists has one too, because an admin can turn on a 1Password check that blocks rejected apps. An agent with none keeps "Propose isolation". A coding agent on a machine is never sent to isolation, and neither is an AI browser or an agent found only as a browser extension: each is controlled where it runs. That holds for a coding agent 1Password saw a person use, also when it does not say on which machine.
+### Agents behind a gateway
+
+LiteLLM and IBM ContextForge sit between agents and the models and tools they use. LiteLLM lists what each agent may use through it. ContextForge lists what each of its MCP servers offers, not what its agents use, so the touches of those agents stay "not checked". The run turns each entry into a touch, by name only:
+
+| What the gateway lists | Touch | Counts as reach |
+|---|---|---|
+| A tool | tool | no |
+| An MCP server (`mcp:`) | MCP server | yes |
+
+- **It is what an agent may use, not what it used.** An agent can also hold another key, or reach a server without the gateway, so its touches and its reach never read "none found".
+- **Left out of the touches:** models (`model:`) and other agents (`a2a-agent:`). The agent's page still lists them.
+- **A key is not an agent.** What a key may use counts for the agent it names. A key that names no agent shows who holds it: a person is a lead, and a team or a service is a record of its own. None of these counts as an agent.
+- **A limit is a control.** When LiteLLM holds an agent to a limit with every live key it has, such as a budget or a list of models, the agent is Constrained. The limits of ContextForge are not read, so its agents get no control.
+- **The gateway is an MCP server too.** It is one record, with everything it serves.
+
+### The next step
+
+The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. A gateway is an enforcement point for what goes through it: its own MCP servers, and each agent that may use something there or that it holds to a limit. It is none for an agent that it only calls. 1Password is one for every app it lists, because an admin can turn on a 1Password check that blocks rejected apps. An agent with no enforcement point keeps "Propose isolation". A coding agent on a machine is never sent to isolation, and neither is an AI browser or an agent found only as a browser extension: each is controlled where it runs. That holds for a coding agent 1Password saw a person use, also when it does not say on which machine.
 
 Two more fields say how far a record can be trusted:
 
@@ -68,6 +86,7 @@ The hints at the end of the summary name a source for a blank column only when t
 - **Connected sources** are called over the network, read-only. One connector's pass may run for up to 10 minutes. The pass that reads every repo of an organization may run for up to 6 hours. See [credentials.md](credentials.md) and [org-scan.md](org-scan.md).
 - **This machine** is read with no network call, for up to 5 minutes. It reads what [endpoint.md](endpoint.md) lists. The run passes no `--person` or `--person-domain`. If no home on the machine can be read, the machine is listed as failed, and the run goes on.
 - **Local repos** are read with no network call, as [code-scan.md](code-scan.md) says.
+- **Trace files** are read from the path you set, with no network call, for up to 10 minutes. See [opentelemetry](connectors/opentelemetry.md).
 
 The only call to anything Trustabl is the push, and only when you ask for it. See [security-model.md](security-model.md).
 

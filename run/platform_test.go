@@ -8,6 +8,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/all"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
 	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/risk"
 	"github.com/trustabl/shadow-ai/schema"
@@ -207,6 +208,110 @@ func TestBuild_PlatformAgentTouches(t *testing.T) {
 			}
 			if _, refused := schema.ParseReport(raw, at); len(refused) > 0 {
 				t.Errorf("the report does not read back: %+v", refused)
+			}
+		})
+	}
+}
+
+// Traces add the tools and the MCP servers an agent was seen using. They were
+// recorded for a while only, so they never say there is nothing more, and they
+// take nothing from what another source says.
+func TestAccess_TracesOnlyAdd(t *testing.T) {
+	trace := func(evidence schema.Evidence) []schema.Observation {
+		return []schema.Observation{recordOf("platform:opentelemetry:shop/Support", evidence)}
+	}
+	from := []Source{{ID: opentelemetry.ID}}
+	refund, server := schema.Touch{Kind: "tool", Value: "refund"}, schema.Touch{Kind: "mcp_server", Value: "mcp.corp.test"}
+	lookup := schema.Touch{Kind: "tool", Value: "lookup"}
+	for _, tc := range []struct {
+		name     string
+		others   []view
+		evidence schema.Evidence
+		want     view
+	}{
+		{"alone", nil, schema.Evidence{"tools": []string{"refund"}, "connectors": []string{"data-source:kb-1", "mcp:mcp.corp.test", "model:gpt-5"}},
+			view{touches: []schema.Touch{server, refund}, reach: risk.Found}},
+		{"read back from JSON", nil, schema.Evidence{"tools": []any{"refund"}}, view{touches: []schema.Touch{refund}}},
+		{"only a model", nil, schema.Evidence{"connectors": []string{"model:gpt-5"}}, view{}},
+		{"next to a source that found another tool", []view{{touches: []schema.Touch{lookup, refund}, judged: true}},
+			schema.Evidence{"tools": []string{"lookup", "refund"}}, view{touches: []schema.Touch{lookup, refund}, judged: true}},
+		{"next to a source that found nothing", []view{{judged: true, reach: risk.NoneFound, priv: risk.NoneFound}},
+			schema.Evidence{"connectors": []string{"model:gpt-5"}}, view{judged: true, reach: risk.NoneFound, priv: risk.NoneFound}},
+		{"a server where another source found none", []view{{judged: true, reach: risk.NoneFound}},
+			schema.Evidence{"connectors": []string{"mcp:mcp.corp.test"}}, view{touches: []schema.Touch{server}, judged: true, reach: risk.Found}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := addTraces(combine(tc.others), []int{0}, trace(tc.evidence), from)
+			if !slices.Equal(got.touches, tc.want.touches) || got.judged != tc.want.judged || got.reach != tc.want.reach || got.priv != tc.want.priv {
+				t.Errorf("got  %+v\nwant %+v", got, tc.want)
+			}
+		})
+	}
+	// The same record from a source that does not read traces gives nothing.
+	if got := addTraces(view{}, []int{0}, trace(schema.Evidence{"tools": []string{"refund"}}), []Source{{ID: "slack"}}); len(got.touches) != 0 {
+		t.Errorf("touches = %+v", got.touches)
+	}
+}
+
+// An agent the traces and the cluster both know by its workload is one agent, with
+// what the traces show.
+func TestBuild_TracesJoinAWorkload(t *testing.T) {
+	b := embeddedBundle(t)
+	at := bundleDay(t, b).AddDate(0, 0, 3)
+	cluster := connector.Info{ID: "cluster-kubernetes", Name: "Kubernetes", Roles: []connector.Role{connector.RoleFound},
+		Category: connector.CategoryCloud, Mode: connector.ModeSnapshot}
+	traces := opentelemetry.New().Info()
+	const place = "resource:kubernetes:lab/agents/deployment/support/app"
+	digest := "sha256:" + strings.Repeat("ab", 32)
+	workload := schema.Observation{
+		SchemaVersion: schema.Version2, Collector: "night", ObservedAt: at.Format(time.RFC3339),
+		Kind: schema.KindAgent, Source: "cluster:lab", Layer: 2, AgentType: "workload", Name: "support", Fingerprint: "image:" + digest,
+		Confidence: 100, Connector: cluster.ID, Role: schema.RoleFound, Keys: []string{"image:" + digest, place},
+		Evidence: schema.Evidence{"kind": "workload", "workload": "deployment/support", "cluster": "lab", "namespace": "agents",
+			"image": "ghcr.io/acme/support@" + digest},
+	}
+	traced := func(id string, keys ...string) schema.Observation {
+		fp := "platform:opentelemetry:" + id
+		o := recordOf(fp, schema.Evidence{"platform": "opentelemetry", "agent_id": id,
+			"tools": []string{"refund"}, "connectors": []string{"mcp:mcp.corp.test", "model:gpt-5"}})
+		o.SchemaVersion, o.Collector, o.ObservedAt = schema.Version2, "night", at.Add(-time.Hour).Format(time.RFC3339)
+		o.Source, o.Layer, o.AgentType, o.Name = "service:support", 2, "workload", "Support"
+		o.Confidence, o.Connector, o.Role, o.Keys = 90, opentelemetry.ID, schema.RoleFound, append(keys, fp)
+		return o
+	}
+	for name, tc := range map[string]struct {
+		traced schema.Observation
+		agents int
+	}{
+		"by its workload":        {traced("support/Support@0a1b2c3d", place), 1},
+		"never by its name only": {traced("support/support"), 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := Gathered{
+				At: at, RunID: strings.Repeat("0a", 16), Collector: "night", ToolVersion: "9.9.9",
+				Bundle: b, State: state.New(), Catalog: catalogOf(cluster, traces),
+				Observations: []schema.Observation{workload, tc.traced},
+				From:         []Source{{ID: cluster.ID}, {ID: traces.ID}},
+				Sources: []schema.SourceEntry{report.SourceEntry(cluster, connector.Result{ID: cluster.ID, Status: connector.StatusUsed}, ""),
+					report.SourceEntry(traces, connector.Result{ID: traces.ID, Status: connector.StatusUsed}, "")},
+			}
+			built, err := Build(g, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(built.Report.Agents) != tc.agents {
+				t.Fatalf("%d agents, want %d", len(built.Report.Agents), tc.agents)
+			}
+			if tc.agents != 1 {
+				return
+			}
+			a := built.Report.Agents[0]
+			if !slices.Equal(a.Sources, []string{cluster.ID, traces.ID}) {
+				t.Errorf("sources = %v", a.Sources)
+			}
+			want := []schema.Touch{{Kind: "mcp_server", Value: "mcp.corp.test"}, {Kind: "tool", Value: "refund"}}
+			if !slices.Equal(a.Touches, want) || slices.Contains(a.NotChecked, "touches") || points(a, risk.FactorSensitiveReach) != 20 {
+				t.Errorf("touches %+v, not checked %v, reach %d", a.Touches, a.NotChecked, points(a, risk.FactorSensitiveReach))
 			}
 		})
 	}

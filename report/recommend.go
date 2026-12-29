@@ -136,8 +136,8 @@ func fillsAny(info connector.Info, column string, agents []schema.Agent) bool {
 // fills reports whether the connector can fill the column for the agent. A
 // code source reads agents in code, the machine scan reads agents on a
 // machine, and any other source reads only the agents it listed itself: a
-// builder platform their touches, an identity source a personal agent's. A
-// source of machines reads no grants, so it never fills touches.
+// builder platform and a gateway their touches, an identity source a personal
+// agent's. A source of machines reads no grants, so it never fills touches.
 func fills(info connector.Info, column string, a schema.Agent) bool {
 	switch info.Category {
 	case connector.CategoryCode:
@@ -166,10 +166,15 @@ func fills(info connector.Info, column string, a schema.Agent) bool {
 }
 
 // builtThere reports whether the connector's platform lists what the agent is
-// built to use: every agent of a builder platform, and an AgentCore gateway. An
-// AgentCore runtime's tools are in its code, which no platform lists.
+// built to use, or what it may use there: every agent of a builder platform or of
+// LiteLLM, an MCP server of ContextForge, and an AgentCore gateway. What an agent
+// that ContextForge calls uses is not in ContextForge, and an AgentCore runtime's
+// tools are in its code, which no platform lists.
 func builtThere(info connector.Info, a schema.Agent) bool {
-	if info.Category == connector.CategoryBuilder {
+	switch {
+	case info.ID == "contextforge":
+		return a.AgentType == "mcp_server"
+	case info.Category == connector.CategoryBuilder || info.Category == connector.CategoryGateway:
 		return true
 	}
 	return slices.ContainsFunc(a.Keys, func(k string) bool {

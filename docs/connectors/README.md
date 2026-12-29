@@ -20,13 +20,13 @@ Each page says:
 
 Fleet, Kubernetes, n8n and A2A agent cards have had their live check, against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. The two scans built into the program have had theirs too: the code scan over real repos, and the endpoint scan on Windows and on Linux. They show `live`, the date and the kind of account: `self-hosted`, `free`, `developer`, or `own` for the project's own account, never a customer's.
 
-The endpoint scan has not run on a real Mac, so on macOS it is marked **Untested, use at your own risk.** Every other source has not run against a real account yet and is marked the same way. Their tests run against fake servers built from each vendor's documented API. The tests of the two scans run against fixture repos and folder trees. Once a source has had its live check, it shows `live`, the date and the kind of account it ran on (for example a developer org), never a company name.
+The endpoint scan has not run on a real Mac, so on macOS it is marked **Untested, use at your own risk.** Every other source has not run against a real account yet and is marked the same way. Their tests run against fake servers built from each vendor's documented API, and those of the OpenTelemetry source against made-up trace files. The tests of the two scans run against fixture repos and folder trees. Once a source has had its live check, it shows `live`, the date and the kind of account it ran on (for example a developer org), never a company name.
 
 A fact about a vendor that the code cannot show, such as what the vendor writes to its own audit log, is marked not verified.
 
 ## Feedback
 
-`trustabl-discover feedback ID` writes `./trustabl-discover-feedback/ID-DATE.log` and prints a link to open an issue with the source, version and status filled in. For a connector, the file lists what its last recorded pass sent: methods, path templates, statuses, retries, page counts, error codes and times, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source; until one has, the file says that no pass is recorded. The two scans make no network call, so their file lists no calls, only the source, version, system and status. Nothing is uploaded and no network call is made. Read the file before you share any of it. The issue form asks what kind of account you ran it on, never which company.
+`trustabl-discover feedback ID` writes `./trustabl-discover-feedback/ID-DATE.log` and prints a link to open an issue with the source, version and status filled in. For a connector, the file lists what its last recorded pass sent: methods, path templates, statuses, retries, page counts, error codes and times, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source; until one has, the file says that no pass is recorded. The two scans and the OpenTelemetry source make no network call, so their file lists no calls, only the source, version, system and status. Nothing is uploaded and no network call is made. Read the file before you share any of it. The issue form asks what kind of account you ran it on, never which company.
 
 ## Sources
 
@@ -44,6 +44,7 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [cloud-ecs](cloud-ecs.md) | Amazon ECS | found | untested |
 | [cluster-kubernetes](cluster-kubernetes.md) | Kubernetes | found | live 2026-12-17, self-hosted |
 | [code](code.md) | Code scan | found, identity, access, risk | live 2026-12-17, own |
+| [contextforge](contextforge.md) | IBM ContextForge | found, identity, access | untested |
 | [copilot-studio](copilot-studio.md) | Microsoft Copilot Studio | found, access | untested |
 | [endpoint](endpoint.md) | This machine | found, identity, access, control | live 2026-12-16, own |
 | [entra](entra.md) | Microsoft Entra ID | found, identity, access | untested |
@@ -51,11 +52,13 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [github](github.md) | GitHub organization repos | found, identity, access, risk | live 2026-12-17, free |
 | [gitlab](gitlab.md) | GitLab group repos | found, identity, access, risk | live 2026-12-17, free |
 | [google-workspace](google-workspace.md) | Google Workspace | found, identity, access | untested |
+| [litellm](litellm.md) | LiteLLM | found, access, control | untested |
 | [m365](m365.md) | Microsoft 365 | found, access | untested |
 | [n8n](n8n.md) | n8n | found, access | live 2026-12-18, self-hosted |
 | [okta](okta.md) | Okta | found, identity, access | live 2026-12-18, free |
 | [onepassword](onepassword.md) | 1Password | found, identity, access | untested |
 | [openai-frontier](openai-frontier.md) | OpenAI Frontier | found | untested |
+| [opentelemetry](opentelemetry.md) | OpenTelemetry traces | found, access | untested |
 | [slack](slack.md) | Slack | access | untested |
 
 The `endpoint` row is its status on Windows and Linux. On macOS it shows `untested`.

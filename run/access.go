@@ -303,6 +303,32 @@ func platformViews(members []int, observations []schema.Observation, from []Sour
 	return views
 }
 
+// gatewayViews is one view for each record a gateway gave of an agent. What a
+// gateway lists is found, and nothing is judged: an agent can hold another key
+// or reach a server without the gateway, so what it does not list is not known.
+func gatewayViews(members []int, observations []schema.Observation, from []Source, gateways map[string]bool) []view {
+	var views []view
+	for _, m := range members {
+		if gatewayRecord(observations[m], from[m], gateways) {
+			views = append(views, platformView(from[m].ID, observations[m].Evidence, false))
+		}
+	}
+	return views
+}
+
+// gatewayRecord reports whether an observation is a gateway's record of an agent.
+func gatewayRecord(obs schema.Observation, from Source, gateways map[string]bool) bool {
+	return gateways[from.ID] && obs.Kind == schema.KindAgent && obs.Evidence["kind"] == "platform_record"
+}
+
+// callsThrough reports whether a gateway's record shows that the agent's own calls
+// go through the gateway: it is an MCP server the gateway offers, or there is
+// something it may use there. A gateway also lists agents that it only calls, and it
+// holds nothing that those do.
+func callsThrough(obs schema.Observation) bool {
+	return obs.AgentType == "mcp_server" || len(stringsOf(obs.Evidence["connectors"])) > 0 || len(stringsOf(obs.Evidence["tools"])) > 0
+}
+
 // platformView is what one platform record says. What it lists is found, read
 // in full or not. Touches are judged when the source was read in full and the
 // record hides nothing: no entry that no touch can name, and no part of the
@@ -341,6 +367,39 @@ func platformView(source string, evidence schema.Evidence, full bool) view {
 	if v.judged && onlyModels {
 		v.reach = risk.NoneFound
 	}
+	return v
+}
+
+// traceSource is the source whose records say what an agent was seen using.
+const traceSource = "opentelemetry"
+
+// addTraces adds what an agent's traces show to v, what the other sources say of
+// it: each tool and MCP server it was seen using. Traces hold only what ran while
+// they were recorded, so they judge nothing. What another source read in full, or
+// did not find, stays as it says, except that a server that was seen is reach.
+// The models and data sources in a trace's record are not touches, as for the
+// platforms.
+func addTraces(v view, members []int, observations []schema.Observation, from []Source) view {
+	for _, m := range members {
+		if from[m].ID != traceSource {
+			continue
+		}
+		add := func(kind, name string) {
+			if schema.KeepTouch(kind, name) {
+				v.touches = append(v.touches, schema.Touch{Kind: kind, Value: name})
+			}
+		}
+		for _, name := range stringsOf(observations[m].Evidence["tools"]) {
+			add("tool", name)
+		}
+		for _, c := range stringsOf(observations[m].Evidence["connectors"]) {
+			if server, ok := strings.CutPrefix(c, "mcp:"); ok {
+				v.reach = risk.Found
+				add("mcp_server", server)
+			}
+		}
+	}
+	v.touches = touchSet(v.touches)
 	return v
 }
 

@@ -32,6 +32,7 @@ const AD_VIA = {
   registry: 'the agent registry',
   oauth_consent: 'the person\u2019s own consent',
   delegated_grant: 'the person\u2019s own grant',
+  key_creator: 'its API key',
 };
 
 const AD_FLAGS = {
@@ -414,11 +415,18 @@ function adDescription(m) {
     const once = sig.filter((v, i) => sig.indexOf(v) === i);
     return h('p', { class: 'ad-desc' }, (once.length ? capital(list(once)) : 'Found by ' + names) + where + '.');
   }
+  const gate = gatewayRecord(m.obs);
+  if (gate && (a.agent_type === 'workload' || a.agent_type === 'mcp_server')) {
+    return h('p', { class: 'ad-desc' }, a.agent_type === 'workload' ? 'An agent registered in ' + gate.name : 'An MCP server that ' + gate.name + ' serves',
+      ' at ', h('span', { class: 'mono' }, gate.at), '.',
+      gate.team ? [' The team ', h('span', { class: 'mono' }, gate.team), ' owns it.'] : '', gate.off ? ' It is turned off there.' : '');
+  }
   if (a.agent_type === 'workload') {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',
       adFirstEvidence(m.obs, 'cluster') ? 'cluster ' + adFirstEvidence(m.obs, 'cluster') : '',
       adFirstEvidence(m.obs, 'workload') ? adMono(adFirstEvidence(m.obs, 'workload')) : '']);
-    return h('p', { class: 'ad-desc' }, 'A cloud workload found through ' + names, where.length ? [', in '].concat(where) : '', '.');
+    const what = m.obs.every(adIsTrace) ? 'An agent seen running in ' : 'A cloud workload found through ';
+    return h('p', { class: 'ad-desc' }, what + names, where.length ? [', in '].concat(where) : '', '.');
   }
   if (a.agent_type === 'builder_agent') {
     const env = adFirstEvidence(m.obs, 'environment');
@@ -498,7 +506,7 @@ function adTouchesCard(m) {
     return [parts.join(', '), hint];
   }
   if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
-  if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' ? 'No source read all it touches' : 'No source reads what it touches'];
+  if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
 }
 
@@ -524,7 +532,8 @@ function adRiskCard(m) {
 function adStageCard(m) {
   const a = m.a;
   if (!a.stage || notChecked(a, 'stage')) {
-    return [NOT_CHECKED, a.agent_type === 'coding_agent' ? 'No source read its controls' : 'Read only for coding agents on a machine'];
+    return [NOT_CHECKED, a.agent_type === 'coding_agent' ? 'No source read its controls'
+      : throughGateway(a) ? 'No limit read from its gateway' : 'Read only for coding agents on a machine and agents behind a gateway'];
   }
   const managed = m.parts.filter((p) => p.scope === 'managed');
   let hint = '';
@@ -536,7 +545,7 @@ function adStageCard(m) {
         if (kinds.indexOf(w) < 0) kinds.push(w);
       });
       hint = capital(list(kinds));
-    } else if (a.control) hint = 'Enforced by ' + a.control.mechanism;
+    } else if (a.control) hint = 'Enforced by ' + (a.control.mechanism === 'mcp-gateway' ? 'its gateway' : a.control.mechanism);
   } else if (a.stage === 'unconstrained') {
     hint = 'No managed hook or setting found';
   }
@@ -585,7 +594,9 @@ function adControlWords(m) {
     });
     return capital(list(kinds)) + (src ? ', set by ' + (src === 'mdm' ? 'MDM' : src) + ',' : '') + ' enforce a policy';
   }
+  if (a.control && a.control.mechanism === 'mcp-gateway') return 'Its gateway enforces limits on it';
   if (a.control) return 'A control enforces a policy: ' + a.control.mechanism;
+  if (throughGateway(a)) return 'No limit read from its gateway';
   return 'Nothing constrains it';
 }
 
@@ -635,7 +646,7 @@ function adFactorText(m, f) {
       if (notChecked(a, f)) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
-        if (a.agent_type === 'builder_agent') return 'Not checked. No source read everything it reaches.';
+        if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
         return 'Not checked. No source in this release reads what a ' + kind + ' can reach.';
       }
       if (pts > 0) {
@@ -812,6 +823,34 @@ const AD_PLATFORM_KEYS = [
   ['versions', 'Versions'], ['status', 'Status'], ['identity_state', 'Identity'], ['built_with', 'Built with'],
 ];
 
+// adIsTrace is true for a record made from an agent's traces: what it was seen
+// using, not what a platform says it is built with.
+function adIsTrace(o) {
+  return (o.evidence || {}).platform === 'opentelemetry';
+}
+
+const AD_TRACE_KINDS = [['mcp:', 'MCP servers'], ['model:', 'Models'], ['data-source:', 'Data sources']];
+
+function adTracesCard(m) {
+  const obs = m.obs.filter(adIsTrace);
+  if (!obs.length) return null;
+  const uses = (field) => obs.reduce((all, o) => all.concat((o.evidence || {})[field] || []), [])
+    .filter((v, i, all) => all.indexOf(v) === i);
+  const rows = [];
+  const add = (label, set) => {
+    if (set.length) rows.push([label, h('span', { class: 'fills' }, set.map((v) => h('span', { class: 'badge badge-neutral tok' }, v)))]);
+  };
+  add('Tools', uses('tools'));
+  AD_TRACE_KINDS.forEach((k) => add(k[1], uses('connectors').filter((v) => v.indexOf(k[0]) === 0).map((v) => v.slice(k[0].length))));
+  rows.push(['Last seen', when(adLastTraced(m))]);
+  return adSection('What its traces show', 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
+}
+
+// adLastTraced is when an agent's traces last show it running, or ''.
+function adLastTraced(m) {
+  return m.obs.filter(adIsTrace).map((o) => o.observed_at).filter(Boolean).sort().pop() || '';
+}
+
 function adPlatformCard(m) {
   if (m.workflow) return null; // adWorkflowCard says it
   if (m.install) {
@@ -826,7 +865,7 @@ function adPlatformCard(m) {
   AD_PLATFORM_KEYS.forEach((k) => {
     const set = [];
     let label = k[1];
-    m.obs.forEach((o) => {
+    m.obs.filter((o) => !adIsTrace(o)).forEach((o) => {
       const e = o.evidence || {};
       const v = e[k[0]];
       if (v == null || v === '') return;
@@ -997,9 +1036,12 @@ function adNextCard(m) {
     : a.agent_type === 'code_agent' ? (adSdkWord(m.sdk) || 'its framework') + ' is'
       : a.agent_type === 'personal_agent' ? (installed(a) ? 'the machine it runs on' : adUse(m) ? sourceName('onepassword') : 'the grant in ' + list((a.sources || []).map(sourceName))) + ' is'
         : a.agent_type === 'coding_agent' ? 'its hooks and settings are'
-          : 'the platform it runs on is';
+          : throughGateway(a) ? 'the gateway it goes through is'
+            : 'the platform it runs on is';
   if (a.action === 'move_to_constrain') {
     paras.push(scoreWord + ', and ' + place + ' a place to control it' + (a.agent_type === 'code_agent' ? ', so it is constrained where it runs rather than moved into a sandbox.' : '.'));
+  } else if (a.action === 'manage_in_trustabl' && a.control && a.control.mechanism === 'mcp-gateway') {
+    paras.push('Its gateway already enforces limits on it. Manage it in Trustabl from here.');
   } else if (a.action === 'manage_in_trustabl') {
     paras.push('A control already enforces it: ' + adControlWords(m).replace(/,? enforce a policy$/, '').replace(/^A control enforces a policy: /, 'a ').replace(/^A /, 'a ').replace(/^Managed/, 'managed') + '. Manage it in Trustabl from here.');
   } else if (a.action === 'propose_isolation') {
@@ -1107,6 +1149,10 @@ function adEvidence(o) {
       items.push('Python package', adMono([e.package, e.version].filter(Boolean).join(' ')));
       break;
     case 'platform_record':
+      if (adIsTrace(o)) {
+        items.push('Traces', adMono(e.agent_id || ''), e.environment ? 'in environment ' + e.environment : '');
+        break;
+      }
       if (e.platform === 'github-actions') items.push(['Job ', h('span', { class: 'mono' }, e.agent_id), ' in GitHub Actions']);
       // On a machine the extension has a record of its own beside this one.
       else if (ofExtension(e) && /^device:/.test(o.source)) items.push(capital(adChrome(e.status)));
@@ -1126,7 +1172,8 @@ function adEvidence(o) {
       items.push('Sign-in log event', adMono(e.event || ''));
       break;
     case 'api_record':
-      items.push('API record', adMono([e.endpoint, e.record_id].filter(Boolean).join(' ')));
+      if (o.kind === 'control') items.push(['Limit read from ', h('span', { class: 'mono' }, [e.endpoint, e.record_id].filter(Boolean).join(' '))]);
+      else items.push('API record', adMono([e.endpoint, e.record_id].filter(Boolean).join(' ')));
       break;
     default:
       items.push(e.kind ? capital(String(e.kind).replace(/_/g, ' ')) : 'Record');
@@ -1228,7 +1275,9 @@ function adTimelineCard(m) {
     }
   });
   Object.keys(byDay).forEach((k) => ev.push({ at: byDay[k].at, text: byDay[k].texts.join(' ') }));
-  const seen = m.obs.map((o) => o.observed_at).filter(Boolean).sort().pop() || run;
+  const seen = m.obs.filter((o) => !adIsTrace(o)).map((o) => o.observed_at).filter(Boolean).sort().pop() || run;
+  const traced = adLastTraced(m);
+  if (traced) ev.push({ at: traced, text: 'Last seen running in its traces.' });
   const risks = (m.a.risks || []).length;
   const srcs = list((m.a.sources || []).map(sourceName));
   const first = factorPoints(m.a, 'time_ungoverned') === 5;
@@ -1265,7 +1314,7 @@ SCREENS.agent = (id) => {
   const g = m.obs.find((o) => o.kind === 'grant' && (o.attributes || {}).app);
   if (g) m.agentApp = g.attributes.app;
 
-  const left = [adScoreCard(m), adWorkflowCard(m), adToolsCard(m), adLeakCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTimelineCard(m)];
+  const left = [adScoreCard(m), adWorkflowCard(m), adToolsCard(m), adLeakCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTracesCard(m), adTimelineCard(m)];
   const right = [adNextCard(m), adIsolationCard(m), adFoundCard(m), adOthersCard(m)];
   const node = h('div', { class: 'ad' },
     adHead(m),

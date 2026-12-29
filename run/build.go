@@ -34,6 +34,11 @@ import (
 //   - the records of n8n, Agentforce, Copilot Studio and AgentCore gateways give
 //     the agents built there their touches and reach, from the tools and
 //     connections the platform lists;
+//   - the records of an AI or MCP gateway give the agents that go through it the
+//     touches and reach it lists, which are never all of them, and the limits it
+//     enforces on them as a control;
+//   - OpenTelemetry traces add the tools and MCP servers an agent was seen
+//     using. They say nothing of what it did not use;
 //   - 1Password adds the MCP servers set up in the apps it lists. It says nothing
 //     of what else an app touches.
 //
@@ -111,7 +116,7 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 			}
 		}
 	}
-	read := readRoles(sources)
+	read, gateways := readRoles(sources), gatewaysOf(g.Catalog)
 	agents := make([]schema.Agent, 0, len(found.Agents))
 	type gateInfo struct {
 		facts   risk.Facts
@@ -124,7 +129,7 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 	for _, rec := range found.Agents {
 		var a schema.Agent
 		rec.Fill(&a)
-		af := factsOf(rec, g, read)
+		af := factsOf(rec, g, read, gateways)
 		f := af.facts
 		risk.Assess(f, g.At).Fill(&a)
 		// The score fills its own columns; the risks and touches columns are the run's.
@@ -211,6 +216,17 @@ func readRoles(sources []schema.SourceEntry) map[string][]string {
 	return read
 }
 
+// gatewaysOf is the ids of the AI and MCP gateways in the catalog.
+func gatewaysOf(catalog []connector.Info) map[string]bool {
+	ids := map[string]bool{}
+	for _, info := range catalog {
+		if info.Category == connector.CategoryGateway {
+			ids[info.ID] = true
+		}
+	}
+	return ids
+}
+
 // agentFacts is what the run works out for one agent: the facts the score
 // reads, the touches it writes, and the columns no source could check.
 type agentFacts struct {
@@ -227,11 +243,11 @@ type agentFacts struct {
 // factsOf works out the facts the score reads for one agent, and the columns
 // no source could check. A column is checked when a source that claims its
 // role read one of the agent's observations in full.
-func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFacts {
+func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateways map[string]bool) agentFacts {
 	observations, from, machine := g.Observations, g.From, g.Machine
 	roles := map[string]bool{}
 	var codeAgents []code.Agent
-	var fromMachine bool
+	var fromMachine, throughGateway bool
 	for _, m := range rec.Members {
 		for _, role := range read[from[m].ID] {
 			roles[role] = true
@@ -241,6 +257,9 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		}
 		if from[m].ID == "endpoint" {
 			fromMachine = true
+		}
+		if gatewayRecord(observations[m], from[m], gateways) && callsThrough(observations[m]) {
+			throughGateway = true
 		}
 	}
 
@@ -287,7 +306,9 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		views = append(views, v)
 	}
 	views = append(views, platformViews(rec.Members, observations, from, read)...)
-	acc := addServers(combine(views), rec.Members, observations, from)
+	views = append(views, gatewayViews(rec.Members, observations, from, gateways)...)
+	acc := addTraces(combine(views), rec.Members, observations, from)
+	acc = addServers(acc, rec.Members, observations, from)
 	f.Privileged = acc.priv
 	f.SensitiveReach = acc.reach
 	// A touch that was found is found, as for reach: only a column with nothing
@@ -321,9 +342,11 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 		notChecked = append(notChecked, "risks")
 	}
 
-	// Controls. Only this machine's managed settings are read, for the
-	// coding agents on it. No connector reads controls in this build, so any
-	// other agent's controls, and so its stage, are not checked.
+	// Controls. This machine's managed settings are read for the coding agents
+	// on it, and a gateway gives the limits it enforces on the agents that go
+	// through it. Nothing reads any other agent's controls, and a gateway with
+	// no limit on an agent does not say that nothing else holds it, so the stage
+	// of both is not checked.
 	if fromMachine && machine != nil && f.OnPersonsMachine {
 		f.Controls.Managed = &risk.Managed{AllRead: managedRead(machine, rec.Keys)}
 		for _, c := range machine.Controls {
@@ -332,14 +355,33 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string) agentFa
 			}
 		}
 	}
+	for _, m := range rec.Members {
+		if c, ok := enforcedControl(observations[m]); ok && gateways[from[m].ID] {
+			f.Controls.Enforced = append(f.Controls.Enforced, c)
+			throughGateway = true
+		}
+	}
 	machineRead := false
 	if _, ok := read["endpoint"]; ok && fromMachine {
 		machineRead = true
 	}
-	f.EnforcementPoint = used || enforcementPoint(g.Bundle, rec, codeAgents)
+	// A gateway sits in the path of the agents that call through it, so it can hold
+	// them.
+	f.EnforcementPoint = used || throughGateway || enforcementPoint(g.Bundle, rec, codeAgents)
 	return agentFacts{facts: f, touches: acc.touches, notChecked: notChecked,
 		parts: partsOf(rec.Members, observations), partsRead: partsWereRead(g.Bundle, clientsOf(rec.Keys), machineRead),
 		thirdPartyOnly: len(rec.Devices) > 0 && !slices.Contains(rec.Sources, "endpoint")}
+}
+
+// enforcedControl is the control an observation says is in force. A control that
+// only observes stops nothing.
+func enforcedControl(obs schema.Observation) (schema.Control, bool) {
+	if obs.Kind != schema.KindControl || obs.Attributes["mode"] != "enforce" {
+		return schema.Control{}, false
+	}
+	mechanism, named := obs.Attributes["mechanism"].(string)
+	strength, rated := obs.Attributes["strength"].(int)
+	return schema.Control{Mechanism: mechanism, Strength: strength}, named && rated
 }
 
 // managedRead reports whether every local managed source of the clients an
