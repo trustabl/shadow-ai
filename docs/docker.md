@@ -34,7 +34,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -e TRUSTABL_GITHUB_TO
   ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2 --org github:acme
 ```
 
-Each source's page in [connectors](connectors/README.md) lists its variables and the least permissions it needs. When a variable names a file, such as a kubeconfig, mount the file too and give its path inside the container. The two AWS sources take no credential: they read with an [IAM role](#read-aws-with-an-iam-role).
+The HTML report names the variables of each source that is not set up. Each source's page in [connectors](connectors/README.md) lists them all and the least permissions it needs. When a variable names a file, such as a kubeconfig, mount the file too and give its path inside the container. The two AWS sources take no credential: they read with an [IAM role](#read-aws-with-an-iam-role).
 
 ## What differs in a container
 

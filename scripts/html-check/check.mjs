@@ -9,12 +9,12 @@
 // Every screen is drawn in both themes and checked with axe-core against
 // WCAG 2.2 AA. The page must make no request, log no error or warning, and
 // break no rule of its content security policy. The planted script must
-// show as text and never run. In the image, the sources that read AWS must
-// say how they are set up, with no command that stores a credential. The
-// keyboard alone must reach an agent and open it. In the agent table, on
-// screen and on paper, every cell must hold its own text. Printing draws
-// every agent. It prints one line per file and each problem, and exits 1
-// when there is a problem.
+// show as text and never run. In the image, which has no keychain, a source
+// that needs a credential or a role must say how it is set up, with no
+// command that stores a credential. The keyboard alone must reach an agent
+// and open it. In the agent table, on screen and on paper, every cell must
+// hold its own text. Printing draws every agent. It prints one line per file
+// and each problem, and exits 1 when there is a problem.
 //
 // It uses the Chrome installed on the machine and downloads nothing.
 
@@ -224,19 +224,22 @@ async function checkPlanted(page, agents) {
   }
 }
 
-// checkSetup: a source the connect command does not set up says in its own
-// words how it is set up, and no screen offers that command for it.
+// checkSetup: the image has no keychain, so each source that needs a credential
+// or a role says in its own words how it is set up, and no screen offers the
+// connect command.
 async function checkSetup(page, name, sources) {
   const own = Object.keys(sources).filter((id) => sources[id].setup);
-  if (own.length !== 2) problem(name, own.length + ' sources say how they are set up, want the 2 that read AWS');
+  for (const id of ['cloud-ecs', 'okta', 'slack']) {
+    if (!own.includes(id)) problem(name, id + ' does not say how it is set up');
+  }
   for (const r of ['sources', 'overview']) {
     const where = name + ' #' + r;
     await go(page, r);
     const text = await page.evaluate(() => document.getElementById('main').textContent);
     for (const id of own) {
       if (r === 'sources' && !text.includes(sources[id].setup)) problem(where, 'does not say how ' + id + ' is set up');
-      if (text.includes('trustabl-discover connect ' + id)) problem(where, 'offers to store a credential for ' + id);
     }
+    if (text.includes('trustabl-discover connect')) problem(where, 'offers to store a credential');
   }
 }
 

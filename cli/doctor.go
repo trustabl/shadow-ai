@@ -108,7 +108,7 @@ func printDoctor(cmd *cobra.Command, plan *detect.Plan, sigLine string, f source
 			untested = untested || !s.Info.Tested.Live()
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", s.ID, s.Status, credentialCell(s),
 				signalsCell(s.Signals), rolesCell(s.Info.Roles), s.Info.Tested.Describe())
-			notes = append(notes, sourceNotes(s)...)
+			notes = append(notes, sourceNotes(s, plan.Keychain)...)
 		}
 		if err := tw.Flush(); err != nil {
 			return err
@@ -192,8 +192,9 @@ func rolesCell(roles []connector.Role) string {
 	return strings.Join(parts, ", ")
 }
 
-// sourceNotes are the lines under the table for one source.
-func sourceNotes(s detect.Source) []string {
+// sourceNotes are the lines under the table for one source. keychain says
+// whether connect can store a credential here.
+func sourceNotes(s detect.Source, keychain bool) []string {
 	var out []string
 	switch {
 	case s.Why == "":
@@ -226,7 +227,11 @@ func sourceNotes(s detect.Source) []string {
 		}
 	}
 	if s.Status == detect.StatusMissing && len(s.Info.Spec.Credentials) > 0 {
-		out = append(out, fmt.Sprintf(`%s: run "trustabl-discover connect %s" to add a credential`, s.ID, s.ID))
+		how := fmt.Sprintf(`run "trustabl-discover connect %s"`, s.ID)
+		if !keychain {
+			how = "set " + credentialVars(s.Info)
+		}
+		out = append(out, fmt.Sprintf("%s: %s to add a credential", s.ID, how))
 	}
 	return out
 }

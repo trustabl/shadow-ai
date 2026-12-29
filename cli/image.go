@@ -45,5 +45,11 @@ func roleSetup(info connector.Info) string {
 	if info.Spec.Ambient == "" || len(info.Spec.Credentials) > 0 {
 		return ""
 	}
+	return ambientSetup(info)
+}
+
+// ambientSetup names the identity a source finds by itself, and the variables
+// of the settings it needs beside it.
+func ambientSetup(info connector.Info) string {
 	return "It reads with the " + info.Spec.Ambient + ": set " + detect.RequiredVars(info.ID, info.Spec) + "."
 }

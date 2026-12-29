@@ -67,8 +67,8 @@ type PageSource struct {
 	// that counts it.
 	Counts []connector.Count
 	// Setup is a sentence that says what a source that was not read needs,
-	// for one that the connect command does not set up. It may name variables
-	// and files, and holds no value. Empty for any other source.
+	// for one that the connect command cannot set up here. It may name
+	// variables and files, and holds no value. Empty for any other source.
 	Setup string
 }
 

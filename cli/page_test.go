@@ -1,9 +1,15 @@
 package cli
 
 import (
+	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/all"
+	"github.com/trustabl/shadow-ai/connectors/ecs"
+	"github.com/trustabl/shadow-ai/detect"
+	"github.com/trustabl/shadow-ai/detect/detecttest"
 )
 
 // The page names where a source's credential goes, but never a local path.
@@ -38,6 +44,57 @@ func TestPushHost(t *testing.T) {
 	} {
 		if got := pushHost(in); got != want {
 			t.Errorf("pushHost(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Where the OS keychain cannot be used, as in a container, connect stores
+// nothing, so the page names the variables of a source that is not set up.
+func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
+	reg, err := all.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	setupOf := func(t *testing.T, broken bool) func(id string) any {
+		d := testDeps(t, reg, container(nil))
+		if broken {
+			kr := detecttest.BrokenKeyring(t, errors.New("no keychain"))
+			d.keyring = func(bool) detect.Keyring { return kr }
+		}
+		dir := filepath.Join(t.TempDir(), "r")
+		if code, _, errOut := runDeps(d, "--no-endpoint", "--yes", "--out", dir); code != 5 {
+			t.Fatalf("exit %d: %s", code, errOut)
+		}
+		sources, _ := pageData(t, dir)["sources"].(map[string]any)
+		return func(id string) any {
+			src, ok := sources[id].(map[string]any)
+			if !ok {
+				t.Fatalf("the page has no source %s", id)
+			}
+			return src["setup"]
+		}
+	}
+
+	const none = "The OS keychain cannot be used here, so set "
+	without := setupOf(t, true)
+	for id, want := range map[string]any{
+		"okta":          none + "TRUSTABL_OKTA_DOMAIN, TRUSTABL_OKTA_CLIENT_ID and TRUSTABL_OKTA_PRIVATE_KEY.",
+		"fleet":         none + "TRUSTABL_FLEET_URL and TRUSTABL_FLEET_TOKEN.",
+		"slack":         none + "TRUSTABL_SLACK_TOKEN.",
+		ecs.ID:          "It reads with the AWS default credential chain: set TRUSTABL_CLOUD_ECS_REGIONS.",
+		"github":        nil, // --org sets it up
+		"a2a-cards":     nil, // takes no credential
+		"opentelemetry": nil,
+	} {
+		if got := without(id); got != want {
+			t.Errorf("%s: setup %v, want %v", id, got, want)
+		}
+	}
+
+	with := setupOf(t, false)
+	for _, info := range catalog(reg) {
+		if got := with(info.ID); got != nil {
+			t.Errorf("%s with a keychain: setup %v", info.ID, got)
 		}
 	}
 }

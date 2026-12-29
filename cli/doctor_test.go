@@ -317,6 +317,9 @@ func TestDoctor_KeychainDown(t *testing.T) {
 	if !strings.Contains(out, "keychain: not available (") || !strings.Contains(out, "Credentials come from environment variables only.") {
 		t.Errorf("keychain line wrong:\n%s", out)
 	}
+	if want := "okta: set TRUSTABL_OKTA_TOKEN to add a credential\n"; !strings.Contains(out, want) || strings.Contains(out, "discover connect") {
+		t.Errorf("want %q, and no word of connect:\n%s", want, out)
+	}
 }
 
 func TestDoctor_StaleSignatures(t *testing.T) {
