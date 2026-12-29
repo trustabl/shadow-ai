@@ -40,6 +40,7 @@
 .ad-strong2{font-weight:500;color:var(--color-text-primary)}
 .ad-next-card{border-color:var(--color-accent-default)}
 .ad-list{list-style:none;margin:0;padding:0}
+.ad-list .mono{overflow-wrap:anywhere}
 .ad-col{flex-direction:column;gap:2px}
 .ad-srcline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 .ad-level{display:inline-flex;align-items:center;gap:8px}

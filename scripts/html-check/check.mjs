@@ -113,6 +113,8 @@ async function checkFile(name, url) {
       where = name + ' #' + r + ' ' + theme;
       await go(page, r);
       await axe(page, where);
+      const slip = await page.evaluate(() => (document.body.innerText.match(/\ba (?:mcp|agent)\b|-\d+ days?\b/i) || [])[0]);
+      if (slip) problem(where, 'the page says "' + slip + '"');
       checked++;
     }
     if (name === 'full.html') {

@@ -221,6 +221,10 @@ func TestBuild_AgentsNameTheirObservationsWhenReadBack(t *testing.T) {
 	if len(built.Report.Agents) != 1 {
 		t.Fatalf("agents = %d, want 1", len(built.Report.Agents))
 	}
+	// The cluster names the image the workload runs, so its runtime is known.
+	if iso := built.Report.Agents[0].Isolation; iso == nil || iso.Level != risk.ReadinessRuntime {
+		t.Errorf("isolation = %+v, want level %d", iso, risk.ReadinessRuntime)
+	}
 	raw, err := json.Marshal(built.Report)
 	if err != nil {
 		t.Fatal(err)
