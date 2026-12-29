@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trustabl/shadow-ai/connectors/internal/workloads"
 	"github.com/trustabl/shadow-ai/schema"
@@ -105,23 +106,30 @@ func (d *distinct[T]) of(v T) int32 {
 	return i
 }
 
-// add keeps the spans of one line. A span that is there already is not kept
-// again: an export can be tried twice, and a rotated file can be copied. It
-// returns false when no more fit.
-func (s *store) add(batches []resourceSpans) bool {
+// add keeps the spans of one line of a file that was written last at written. A
+// span that is there already is not kept again: an export can be tried twice, and
+// a rotated file can be copied. It returns false when no more fit.
+func (s *store) add(batches []resourceSpans, written time.Time) bool {
 	if s.index == nil {
 		s.index = map[spanID]int32{}
 	}
 	for _, b := range batches {
-		from := s.resources.of(readResource(b.Resource.Attributes))
+		from := unset
 		for _, scope := range b.Scopes {
 			for _, sp := range scope.Spans {
 				id := idOf(sp.TraceID, sp.ID)
 				if _, twice := s.index[id]; twice {
 					continue
 				}
-				if len(s.spans) >= s.limits.spans {
+				if len(s.spans) >= s.limits.spans || len(s.sayings.all)+len(s.resources.all) >= s.limits.sayings {
 					return false
+				}
+				if from == unset {
+					from = s.resources.of(readResource(b.Resource.Attributes))
+				}
+				end := max(sp.End.int(), sp.Start.int())
+				if end < earliest.UnixNano() {
+					end = written.UnixNano() // no usable time, and the file is no older than its spans
 				}
 				s.index[id] = int32(len(s.spans))
 				s.spans = append(s.spans, kept{
@@ -129,7 +137,7 @@ func (s *store) add(batches []resourceSpans) bool {
 					hasAbove: sp.ParentID != "",
 					resource: from,
 					said:     s.sayings.of(read(sp.Attributes, sp.Kind)),
-					end:      max(sp.End.int(), sp.Start.int()),
+					end:      end,
 				})
 			}
 		}
@@ -149,10 +157,10 @@ type agent struct {
 	// top is true when the agent was seen working for no other agent of the
 	// same place.
 	top      bool
-	arn      string
-	spans    int   // how many of its spans say something
-	resource int32 // the newest of its service that sent one
-	seen     int64 // the newest end of one
+	arn      string // the newest that its own spans give as its id
+	spans    int    // how many of its spans say something
+	resource int32  // the newest of its service that sent one
+	seen     int64  // the newest end of one
 	uses     [useKinds]map[string]bool
 }
 
@@ -169,11 +177,14 @@ func (a *agent) idle() bool {
 	return true
 }
 
-// The owner of a span is an index of an agent, or one of these.
+// tie is the agent a span belongs to and, for a span of none, the only agent of
+// the workflow it is in. Each is an index of an agent, or one of these.
+type tie struct{ owner, around int32 }
+
 const (
-	none    = int32(-1) // it belongs to no agent
+	none    = int32(-1)
 	unset   = int32(-2)
-	several = int32(-3) // of a workflow with the runs of more than one agent
+	several = int32(-3) // a workflow has the runs of more than one agent
 )
 
 // tally counts spans. Each span is in one of tied, untied and unknown. The lost are
@@ -217,67 +228,75 @@ func (s *store) agents() ([]*agent, tally) {
 	// workflow is a span that is no agent's, with the run of an agent under it.
 	inside := map[int32]int32{}
 
-	// ownerOf is the agent of a span, given the agent of the span above it: the
-	// one it names, else the nearest above, else the only one of the workflow it
-	// is. Another service's agent stands above it too, unless the span's own
-	// service says which agent it is.
-	ownerOf := func(i, above int32) int32 {
-		sp := s.spans[i]
+	// tieOf ties a span, given the tie of the span above it. Its agent is the one
+	// it names, else the nearest above. Another service's agent stands above it
+	// too, unless the span's own service says which agent it is.
+	tieOf := func(i int32, above tie) tie {
+		sp, over := s.spans[i], above.owner
 		what, from := s.sayings.all[sp.said], s.resources.all[sp.resource]
 		id := identity{from.place, from.namespace, from.service, what.agent}
 		switch {
 		case what.agent != "":
-			if above != none && all[above].identity == id {
+			if over != none && all[over].identity == id {
 				return above
 			}
-			return find(id, true, sp, above)
-		case above != none && all[above].in(from):
+			return tie{find(id, true, sp, over), none}
+		case over != none && all[over].in(from):
 			return above
 		case from.mainAgent != "":
 			id.name = from.mainAgent
-			return find(id, true, sp, above)
+			return tie{find(id, true, sp, over), none}
 		case what.run && from.service != "":
 			id.name = from.service
-			return find(id, false, sp, above)
+			return tie{find(id, false, sp, over), none}
+		case over != none:
+			return above
 		}
-		if only, ok := inside[i]; ok && only != several && above == none {
-			return only
+		if only, ok := inside[i]; ok {
+			above.around = only
+		} else if what.run {
+			above.around = none // the run of another agent, which nothing names
+		}
+		// LangGraph puts an agent's tools beside its runs, under the graph. So a
+		// tool called there is the agent's, when the graph has no other. A model
+		// or data used there is the graph's own: the agent's are in its runs.
+		if above.around >= 0 && (what.uses[useTool] != "" || what.uses[useServer] != "") {
+			above.owner = above.around
 		}
 		return above
 	}
 
-	owners := slices.Repeat([]int32{unset}, len(s.spans))
+	ties := slices.Repeat([]tie{{unset, none}}, len(s.spans))
 	var path []int32
 	walk := func() {
 		for i := range s.spans {
-			// Up to the first span whose agent is known, then back down. A loop
-			// of parents ends where it began.
+			// Up to the first span that is tied, then back down. A loop of
+			// parents ends where it began.
 			path = path[:0]
 			at, ok := int32(i), true
-			for ok && owners[at] == unset {
-				owners[at] = none
+			for ok && ties[at].owner == unset {
+				ties[at].owner = none
 				path = append(path, at)
 				at, ok = s.above(at)
 			}
-			owner := none
+			t := tie{none, none}
 			if ok {
-				owner = owners[at]
+				t = ties[at]
 			}
 			for _, n := range slices.Backward(path) {
-				owner = ownerOf(n, owner)
-				owners[n] = owner
+				t = tieOf(n, t)
+				ties[n] = t
 			}
 		}
 	}
 	walk()
 
-	// LangGraph puts an agent's tools beside its runs, under the graph. So a
-	// workflow with one agent in it is that agent's, and so is what is under it.
-	for i, n := range owners {
+	for i, t := range ties {
+		n := t.owner
 		if n == none {
 			continue
 		}
-		for at, ok := s.above(int32(i)); ok && owners[at] == none && s.sayings.all[s.spans[at].said].known &&
+		for at, ok := s.above(int32(i)); ok && ties[at].owner == none && s.sayings.all[s.spans[at].said].known &&
 			all[n].in(s.resources.all[s.spans[at].resource]); at, ok = s.above(at) {
 			if held, some := inside[at]; !some {
 				inside[at] = n
@@ -289,9 +308,9 @@ func (s *store) agents() ([]*agent, tally) {
 		}
 	}
 	if len(inside) > 0 {
-		for i, n := range owners {
-			if n == none {
-				owners[i] = unset
+		for i := range ties {
+			if ties[i].owner == none {
+				ties[i].owner = unset
 			}
 		}
 		walk()
@@ -312,15 +331,20 @@ func (s *store) agents() ([]*agent, tally) {
 		case !what.known:
 			count.unknown++
 			continue
-		case owners[i] == none:
+		case ties[i].owner == none:
+			used := what.uses != [useKinds]string{}
+			if !used && ties[i].around >= 0 {
+				count.tied++ // a step of the workflow around one agent
+				continue
+			}
 			count.untied++
-			if _, around := inside[int32(i)]; what.uses != ([useKinds]string{}) || what.run && !around {
+			if _, wraps := inside[int32(i)]; used || what.run && !wraps {
 				count.lost++
 			}
 			continue
 		}
 		count.tied++
-		s.credit(all[owners[i]], sp, what)
+		s.credit(all[ties[i].owner], int32(i), what)
 	}
 
 	// A run with no name around the runs of named agents is no agent of its own:
@@ -346,8 +370,25 @@ func (s *store) above(i int32) (int32, bool) {
 	return at, ok
 }
 
-// credit adds what one of its spans says to an agent.
-func (s *store) credit(a *agent, sp kept, what said) {
+// saysServer tells whether the call that an MCP server's span answers says which
+// server it went to. Spans of the connection can stand between the two.
+func (s *store) saysServer(i int32) bool {
+	for range 10 {
+		at, ok := s.above(i)
+		if !ok {
+			return false
+		}
+		if what := s.sayings.all[s.spans[at].said]; what.known {
+			return what.uses[useServer] != "" && what.uses[useServer] != unusable
+		}
+		i = at
+	}
+	return false
+}
+
+// credit adds what its span i says to an agent.
+func (s *store) credit(a *agent, i int32, what said) {
+	sp := s.spans[i]
 	from := s.resources.all[sp.resource]
 	// Another service's span says what the agent used, not where it runs.
 	if a.in(from) && sp.end > a.seen {
@@ -355,10 +396,11 @@ func (s *store) credit(a *agent, sp kept, what said) {
 	}
 	a.spans++
 	a.seen = max(a.seen, sp.end)
-	if what.arn != "" && what.agent == a.name && a.in(from) {
-		a.arn = what.arn
+	if a.arn == "" && what.agent == a.name && a.in(from) {
+		a.arn = what.arn // the first is the newest
 	}
-	if what.served && what.uses[useServer] == "" && !a.in(from) {
+	// One server has one name: its service's only when the call gives none.
+	if what.served && what.uses[useServer] == "" && !a.in(from) && !s.saysServer(i) {
 		what.uses[useServer] = from.service
 	}
 	for kind, name := range what.uses {

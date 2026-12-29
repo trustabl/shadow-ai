@@ -3,6 +3,7 @@ package opentelemetry
 import (
 	"net"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/schema"
@@ -243,12 +244,12 @@ func serverOf(a attributes, served bool) string {
 	if !schema.KeepTouch("host", host) {
 		return unusable
 	}
-	switch port := a.one(serverPort); port {
-	case "", "0", "80", "443":
+	// Only a number is a port: whatever else is there is no part of a name.
+	port, err := strconv.ParseUint(a.one(serverPort), 10, 16)
+	if err != nil || port == 0 || port == 80 || port == 443 {
 		return host
-	default:
-		return net.JoinHostPort(host, port)
 	}
+	return net.JoinHostPort(host, strconv.FormatUint(port, 10))
 }
 
 func isARN(id string) bool {

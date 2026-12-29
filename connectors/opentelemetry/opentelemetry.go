@@ -53,6 +53,9 @@ const (
 	// GapWithoutAgent: some calls to a model, a tool or a data source belong to
 	// no agent the traces name, or an agent ran that they do not name.
 	GapWithoutAgent = "spans-without-agent"
+	// GapServicesNotNamed: a program sent no name of its own, so its agents
+	// cannot be told from those of the same name in another such program.
+	GapServicesNotNamed = "services-not-named"
 	// GapOtherLines: logs, metrics or profiles were in the files.
 	GapOtherLines = "log-and-metric-lines"
 	// GapFilesCompressed, GapFilesProtobuf, GapFilesNotTraces and
@@ -74,18 +77,20 @@ const (
 	// GapAgentsLeftOut: there are more agents than one report takes. Those seen
 	// last are in it.
 	GapAgentsLeftOut = "agents-left-out"
-	// GapNotJoined: several agents run in one workload, so none of them could
-	// be tied to what another source says about it.
+	// GapNotJoined: several agents run in one workload or give one id, so none
+	// of them could be tied to what another source says about it.
 	GapNotJoined = "workloads-not-joined"
 )
 
 // defaultLimits are the limits of a run.
 var defaultLimits = limits{
 	bytes:   4 << 30,
-	block:   64 << 20,
+	block:   16 << 20,
 	line:    64 << 20,
+	values:  2_000_000,
 	entries: 100_000,
 	spans:   1_000_000,
+	sayings: 100_000,
 	agents:  2_000,
 }
 
@@ -162,19 +167,22 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		out.AddGap(GapOtherLines, connector.CodeNotVisible)
 	}
 
+	keys, refused := joins(all)
+	if refused {
+		out.AddGap(GapNotJoined, connector.CodePartial)
+	}
 	all, more := newest(all, c.limits.agents)
 	if more {
 		out.AddGap(GapAgentsLeftOut, connector.CodeLimitReached)
 	}
-	owner, shared := places(all)
-	if shared {
-		out.AddGap(GapNotJoined, connector.CodePartial)
-	}
 	leftOut := 0
 	for _, a := range all {
-		o, left := observe(a, spans.resources.all[a.resource], owner[a.place] == a, in.Now)
+		o, left := observe(a, spans.resources.all[a.resource], keys[a], in.Now)
 		leftOut += left
 		out.Observations = append(out.Observations, o)
+		if a.service == "" && a.place == "" {
+			out.AddGap(GapServicesNotNamed, connector.CodeNotVisible)
+		}
 	}
 	if leftOut > 0 {
 		out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)

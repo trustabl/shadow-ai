@@ -1,13 +1,20 @@
 package opentelemetry
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trustabl/shadow-ai/connector"
 )
 
 func modelCall(id, parent, model string) testSpan {
 	return testSpan{id: id, parent: parent, kind: 3, attrs: attrs{"gen_ai.operation.name": "chat", "gen_ai.request.model": model}}
+}
+
+func retrieval(id, parent, source string) testSpan {
+	return testSpan{id: id, parent: parent, kind: 3, attrs: attrs{"gen_ai.operation.name": "retrieval", "gen_ai.data_source.id": source}}
 }
 
 // plain is a span of no family, such as a web request.
@@ -74,6 +81,27 @@ func TestAgents_ACallBesideAnAgent(t *testing.T) {
 			t.Errorf("spans that name no agent = %d, want 2", n)
 		}
 	})
+	t.Run("to a model or data is the workflow's own", func(t *testing.T) {
+		out := runLines(t, line(service("rag"),
+			step("a", ""), modelCall("b", "a", "gpt-5-nano"), retrieval("c", "a", "handbook"),
+			step("d", "a"), modelCall("e", "d", "gpt-5-mini"),
+			agentRun("f", "a", "Triage"), modelCall("1", "f", "gpt-5"),
+			toolCall("2", "a", "search"), modelCall("3", "2", "embed-3"),
+		))
+		wantAgents(t, out, map[string][]string{"rag/Triage": {"search", "model:embed-3", "model:gpt-5"}})
+		wantGaps(t, out, GapWithoutAgent)
+		if tied, untied := counted(out, "spans tied"), counted(out, "spans that name no agent"); tied != 6 || untied != 3 {
+			t.Errorf("tied = %d and untied = %d, want 6 and 3", tied, untied)
+		}
+	})
+	t.Run("in the run of an agent nothing names is that one's", func(t *testing.T) {
+		out := runLines(t, line(service(""), step("a", ""), openInferenceRun("b", "a"), toolCall("c", "b", "x"), agentRun("d", "a", "Triage")))
+		wantAgents(t, out, map[string][]string{"unknown_service/Triage": {}})
+		wantGaps(t, out, GapWithoutAgent, GapServicesNotNamed)
+		if n := counted(out, "spans that name no agent"); n != 2 {
+			t.Errorf("spans that name no agent = %d, want 2", n)
+		}
+	})
 	t.Run("in the same web request is not the agent's", func(t *testing.T) {
 		out := runLines(t, line(service("bot"), plain("a", ""), agentRun("b", "a", "Triage"), modelCall("c", "a", "gpt-5")))
 		wantAgents(t, out, map[string][]string{"bot/Triage": {}})
@@ -99,7 +127,7 @@ func TestAgents_WhatIsLost(t *testing.T) {
 	}{
 		"a step around two agents":                   {"bot", step("a", ""), false, two, nil},
 		"an unnamed run around two agents":           {"bot", openInferenceRun("a", ""), false, two, nil},
-		"the same in a service with no name":         {"", openInferenceRun("a", ""), false, map[string][]string{"unknown_service/Triage": {}, "unknown_service/Billing": {}}, nil},
+		"the same in a service with no name":         {"", openInferenceRun("a", ""), false, map[string][]string{"unknown_service/Triage": {}, "unknown_service/Billing": {}}, []string{GapServicesNotNamed}},
 		"an unnamed run in a service with no name":   {"", openInferenceRun("a", ""), true, nil, []string{GapWithoutAgent}},
 		"a step of a workflow with no agent, unused": {"bot", step("a", ""), true, nil, nil},
 	} {
@@ -128,6 +156,33 @@ func TestAgents_AcrossFilesAndServices(t *testing.T) {
 	out := run(t, defaultLimits, dir)
 	wantAgents(t, out, map[string][]string{"bot/Triage": {"create_issue", "mcp:github-mcp", "model:gpt-5-mini"}})
 	wantGaps(t, out)
+}
+
+// The two sides of a call each have a span, and both can say which server it is.
+func TestAgents_AnMCPServerHasOneName(t *testing.T) {
+	for name, tc := range map[string]struct {
+		call attrs
+		want string
+		gaps []string
+	}{
+		"the address the call says":              {attrs{"server.address": "weather.corp.test", "server.port": 8080}, "mcp:weather.corp.test:8080", nil},
+		"the name a framework gives it":          {attrs{"microsoft.tool.server.name": "Weather"}, "mcp:Weather", nil},
+		"its service's when the call says none":  {nil, "mcp:weather-server", nil},
+		"its service's when the address is none": {attrs{"server.address": "/run/mcp.sock"}, "mcp:weather-server", []string{connector.GapValuesLeftOut}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			call := toolCall("b", "a", "forecast")
+			call.kind, call.attrs["mcp.method.name"] = 3, "tools/call"
+			maps.Copy(call.attrs, tc.call)
+			served := toolCall("e", "d", "forecast")
+			served.kind, served.attrs["mcp.method.name"] = 2, "tools/call"
+			// The web request that carries the call has its own two spans.
+			out := runLines(t, line(service("bot"), agentRun("a", "", "Triage"), call, plain("c", "b")),
+				line(service("weather-server"), plain("d", "c"), served))
+			wantAgents(t, out, map[string][]string{"bot/Triage": {"forecast", tc.want}})
+			wantGaps(t, out, tc.gaps...)
+		})
+	}
 }
 
 func TestAgents_AnotherServicesAgentIsItsOwn(t *testing.T) {
@@ -182,6 +237,10 @@ func TestAgents_AnUnnamedService(t *testing.T) {
 	if o := out.Observations[0]; o.Name != "Triage" || o.Source != "service:unknown_service" {
 		t.Errorf("name = %q, source = %q", o.Name, o.Source)
 	}
+	// Another program with no name may have an agent of the same name.
+	wantGaps(t, out, GapServicesNotNamed)
+	// One in a workload that is known is not taken for another's.
+	wantGaps(t, runLines(t, line(onKubernetes("", nil), agentRun("a", "", "Triage"))))
 }
 
 func TestAgents_OddTraces(t *testing.T) {

@@ -149,6 +149,7 @@ const OV_GAPS = {
   'no-spans': 'There was no span to read, so nothing is known about agents here.',
   'spans-not-recognized': 'The spans come from no instrumentation this source knows, so agents may be missing.',
   'spans-without-agent': 'Some calls name no agent, so what they used is not shown.',
+  'services-not-named': 'Some programs send no service name, so agents with the same name in two of them are shown as one.',
   'log-and-metric-lines': 'Some of the data is logs or metrics, which are not read.',
   'files-compressed': 'Some compressed files were not read, so set the file exporter to format json with no compression.',
   'files-protobuf': 'Some files in protobuf were not read, so set the file exporter to format json.',

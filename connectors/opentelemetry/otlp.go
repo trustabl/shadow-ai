@@ -152,7 +152,7 @@ func (at *attribute) UnmarshalJSON(raw []byte) error {
 // maxText is longer than any name or id. The bytes of a longer value are not
 // kept, only a hash that still tells two of them apart, marked so that no rule
 // for a name takes it.
-const maxText = 1024
+const maxText = 512
 
 func bounded(v string) string {
 	if len(v) <= maxText {

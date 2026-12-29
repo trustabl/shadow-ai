@@ -157,20 +157,23 @@ func TestSync_OddNames(t *testing.T) {
 }
 
 func TestSync_TimesThatCannotBe(t *testing.T) {
-	now := "2026-01-15T09:30:00Z"
+	const now, fileTime, decades = "2026-01-15T09:30:00Z", "2026-01-15T06:30:00Z", 40 * 365 * 24 * time.Hour
+	noTime := func(l string) string { return strings.ReplaceAll(l, "TimeUnixNano", "Time") }
 	for name, c := range map[string]struct {
 		change func(string) string
+		file   time.Duration // how long ago it was written
 		want   string
 		gaps   []string
 	}{
-		"in the future":     {func(l string) string { return l }, now, nil},
-		"none at all":       {func(l string) string { return strings.ReplaceAll(l, "TimeUnixNano", "Time") }, now, []string{connector.GapValuesLeftOut}},
-		"before the report": {func(l string) string { return strings.ReplaceAll(l, `Nano":"1`, `Nano":"`) }, now, []string{connector.GapValuesLeftOut}},
+		"in the future":           {func(l string) string { return l }, 3 * time.Hour, now, nil},
+		"none, so its file's":     {noTime, 3 * time.Hour, fileTime, nil},
+		"before the report":       {func(l string) string { return strings.ReplaceAll(l, `Nano":"1`, `Nano":"`) }, 3 * time.Hour, fileTime, nil},
+		"none, and its file's no": {noTime, decades, now, []string{connector.GapValuesLeftOut}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			run := agentRun("a", "", "Support")
-			run.ago = -time.Hour
-			out := runLines(t, c.change(line(service("bot"), run)))
+			span := agentRun("a", "", "Support")
+			span.ago = -time.Hour
+			out := run(t, defaultLimits, write(t, t.TempDir(), "traces.json", c.change(line(service("bot"), span)), c.file))
 			if got := out.Observations[0].ObservedAt; got != c.want {
 				t.Errorf("last seen %s, want %s", got, c.want)
 			}
@@ -239,11 +242,36 @@ func TestKeys(t *testing.T) {
 		some := attrs{"service.name": "support", "cloud.resource_id": "arn:aws:lambda:us-east-1:111122223333:function:support"}
 		want(t, keysOf(t, line(some, agentRun("a", "", "Support"))), map[string][]string{})
 	})
-	t.Run("an agent with an ARN of its own", func(t *testing.T) {
-		const arn = "arn:aws:bedrock:us-east-1:111122223333:agent/ABCDEFGHIJ"
-		run := agentRun("a", "", "Support")
+	withID := func(run testSpan, arn string) testSpan {
 		run.attrs["gen_ai.agent.id"] = arn
-		want(t, keysOf(t, line(service("support"), run)), map[string][]string{"Support": {arn}})
+		return run
+	}
+	const arn = "arn:aws:bedrock:us-east-1:111122223333:agent/ABCDEFGHIJ"
+	t.Run("an agent with an ARN of its own", func(t *testing.T) {
+		want(t, keysOf(t, line(service("support"), withID(agentRun("a", "", "Support"), arn))), map[string][]string{"Support": {arn}})
+	})
+	t.Run("an agent with an ARN, called by two services", func(t *testing.T) {
+		want(t, keysOf(t, line(service("web"), withID(agentRun("a", "", "Support"), arn)), line(service("mail"), withID(agentRun("b", "", "Support"), arn))),
+			map[string][]string{"Support": {arn, arn}})
+	})
+	// Some programs give every agent the ARN of the runtime they are in.
+	t.Run("two agents with one ARN", func(t *testing.T) {
+		triage, billing := withID(agentRun("a", "", "Triage"), runtimeARN), withID(agentRun("b", "", "Billing"), runtimeARN)
+		want(t, keysOf(t, line(service("support"), triage, billing)), map[string][]string{})
+		wantGaps(t, runLines(t, line(service("support"), triage, billing)), GapNotJoined)
+
+		billing.parent = "a"
+		want(t, keysOf(t, line(service("support"), triage, billing)), map[string][]string{"Triage": {runtimeARN}})
+		wantGaps(t, runLines(t, line(service("support"), triage, billing)))
+	})
+	t.Run("a runtime of two agents, which one gives as its id", func(t *testing.T) {
+		inRuntime := attrs{"service.name": "support", "cloud.resource_id": runtimeARN}
+		want(t, keysOf(t, line(inRuntime, agentRun("a", "", "Triage"), withID(agentRun("b", "", "Billing"), runtimeARN))), map[string][]string{})
+	})
+	t.Run("an agent whose id changed", func(t *testing.T) {
+		old := withID(agentRun("a", "", "Support"), arn+"OLD")
+		old.ago = time.Hour
+		want(t, keysOf(t, line(service("support"), old), line(service("support"), withID(agentRun("b", "", "Support"), arn))), map[string][]string{"Support": {arn}})
 	})
 }
 

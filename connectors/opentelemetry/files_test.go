@@ -193,24 +193,21 @@ func TestSync_LimitsLeaveOutTheOldest(t *testing.T) {
 	write(t, dir, "old.json", oneAgent("ff", "Old", "t"), time.Hour)
 
 	for name, set := range map[string]func(*limits){
-		"bytes": func(l *limits) { l.bytes, l.block = 10*size, 2*size },
-		"spans": func(l *limits) { l.spans, l.block = 20, 2*size },
+		"bytes":              func(l *limits) { l.bytes, l.block = 10*size, 2*size },
+		"spans":              func(l *limits) { l.spans, l.block = 20, 2*size },
+		"spans in one block": func(l *limits) { l.spans = 20 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			small := defaultLimits
 			set(&small)
 			out := run(t, small, dir)
 			wantGaps(t, out, GapOlderTraces)
-			got := agentsOf(out)
-			if len(got) < 8 || len(got) > 11 {
-				t.Errorf("%d agents: %v", len(got), got)
+			// The ten newest lines, of one agent each.
+			want := map[string][]string{}
+			for i := 30; i < 40; i++ {
+				want[fmt.Sprintf("bot/A%02d", i)] = []string{"t"}
 			}
-			if _, ok := got["bot/A39"]; !ok {
-				t.Error("the newest line was left out")
-			}
-			if _, ok := got["bot/Old"]; ok {
-				t.Error("the older file was read")
-			}
+			wantAgents(t, out, want)
 		})
 	}
 
@@ -225,6 +222,47 @@ func TestSync_LimitsLeaveOutTheOldest(t *testing.T) {
 	if len(out.Observations) != 3 {
 		t.Errorf("%d agents, want 3", len(out.Observations))
 	}
+}
+
+// A line can hold far more than its length says: each item of a list of nothing
+// takes two bytes there and a hundred in memory.
+func TestSync_ALineWithTooManyValues(t *testing.T) {
+	small := defaultLimits
+	small.values = 200
+	text := toolCall("c", "a", "fine")
+	text.attrs["gen_ai.tool.call.arguments"] = strings.Repeat(`{"a\\": [1,2,3]},`, 200)
+	for name, forged := range map[string]string{
+		"spans":     `{"resourceSpans":[{"scopeSpans":[{"spans":[` + strings.Repeat("0,", 300) + `0]}]}]}`,
+		"batches":   `{"resourceSpans":[` + strings.Repeat("{},", 300) + `{}]}`,
+		"after one": `{"x":"a\"","resourceSpans":[` + strings.Repeat("0,", 300) + `0]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Commas in text are no values.
+			path := write(t, t.TempDir(), "traces.json", line(service("bot"), agentRun("a", "", "Triage"), text)+forged+"\n", 0)
+			out := run(t, small, path)
+			wantAgents(t, out, map[string][]string{"bot/Triage": {"fine"}})
+			wantGaps(t, out, GapLinesTooLong)
+			if n := counted(out, "spans read"); n != 2 {
+				t.Errorf("spans read = %d, want 2", n)
+			}
+		})
+	}
+}
+
+// Names that are new in each span fill the memory, so there is a limit for them.
+func TestSync_TooManyDifferentNames(t *testing.T) {
+	var lines strings.Builder
+	for i := range 50 {
+		lines.WriteString(line(service("bot"), agentRun(hexOf(i+1), "", fmt.Sprintf("A%02d", i))))
+	}
+	small := defaultLimits
+	small.sayings = 11 // the service is one of them
+	out := run(t, small, write(t, t.TempDir(), "traces.json", lines.String(), 0))
+	wantGaps(t, out, GapOlderTraces)
+	if len(out.Observations) != 10 {
+		t.Errorf("%d agents, want 10", len(out.Observations))
+	}
+	record(t, out, "bot/A49")
 }
 
 func TestSync_FollowsNoLinkUnderThePath(t *testing.T) {

@@ -32,15 +32,15 @@ Most spans of a tool or a model do not name their agent. The connector finds it 
 2. The nearest agent above it in the trace, when that is one of the same service. The two can be in different files.
 3. The main agent of its program, when the resource names one.
 4. The nearest agent above it, of another service: a tool server's own spans belong to the agent that called it.
-5. The only agent of the workflow around it. LangGraph puts an agent's tool calls beside its runs.
+5. For a call to a tool or an MCP server: the only agent in the workflow around it. LangGraph puts an agent's tool calls beside its runs. A model or data that the workflow uses outside of those runs is not the agent's.
 
 An agent's run that carries no name takes its service's name. `unknown_service`, which an SDK writes when nobody set one, names no agent. A call that belongs to no agent is counted and named under `spans-without-agent`, never given to one.
 
-The same span in two files, such as after a retry or in a copy, counts once.
+The same span in two files, such as after a retry or in a copy, counts once. A span with no usable time counts as of when its file was last written.
 
 ## Set it up
 
-You need a Collector that writes its traces to files. Add its `file` exporter to the traces pipeline, next to any exporter you already have there:
+Your agents have to send traces, through one of the instrumentations above, to a Collector that writes them to files. Add the `file` exporter to the Collector's traces pipeline, next to any exporter you already have there:
 
 ```yaml
 exporters:
@@ -61,6 +61,7 @@ service:
 - Keep `format: json`, which is the default. Set no `compression` and no `encoding`: a compressed or binary file is not read, and the run names it.
 - Without `rotation` or `append: true`, the exporter empties its file each time the Collector starts.
 - Put the exporter in a pipeline with no sampling, or the report shows only what was sampled.
+- Give each program a name of its own, for example through `OTEL_SERVICE_NAME`. Agents of the same name in two programs without one are shown as one agent.
 - On Linux, the exporter makes files that every account on the machine can read. Traces can hold prompts, so keep the folder where only the people who need it can get in.
 
 Then point Discover at the file, or at a folder of them:
@@ -75,7 +76,7 @@ In the [Docker image](../docker.md), mount the folder and give its path inside t
 |---|---|---|---|
 | path | `TRUSTABL_OPENTELEMETRY_PATH` | yes | A trace file, or a folder of them, on this machine or a drive it has mounted. Rotated files and folders in the folder are read too. An address (`https://...`) is refused. |
 
-The connector takes no credential, so there is nothing to connect. The Collector can go on writing while the files are read: a last line that is not finished yet is counted and left out.
+The connector takes no credential, so there is nothing to connect. The Collector can go on writing while the files are read: a last line that is not finished yet is counted and left out. When it starts a new file at the very moment the folder is listed, the next run reads what this one missed.
 
 ### Join it with your other sources
 
@@ -84,9 +85,9 @@ An agent in the traces becomes one record with an agent from another source only
 | Seen by | What the resource has to say |
 |---|---|
 | [Kubernetes](cluster-kubernetes.md) | `k8s.cluster.name`, `k8s.namespace.name`, `k8s.container.name`, and one of `k8s.deployment.name`, `k8s.statefulset.name`, `k8s.daemonset.name` or `k8s.cronjob.name`. The cluster's name has to be the one the Kubernetes source uses, which its `name` setting sets. |
-| [Amazon Bedrock AgentCore](bedrock-agentcore.md) | `cloud.resource_id` with the runtime's ARN. That AgentCore writes it there is not verified. |
+| [Amazon Bedrock AgentCore](bedrock-agentcore.md) | The runtime's ARN, in `cloud.resource_id` or as the agent's `gen_ai.agent.id`. That AgentCore writes it there is not verified. |
 
-The record then keeps what the other source says, and gains the tools and MCP servers from the traces. When several agents run in one workload, the one that starts the others is joined. When none does, none is, because the key would make them one agent (`workloads-not-joined`).
+The record then keeps what the other source says, and gains the tools and MCP servers from the traces. When several agents run in one workload, or give the same ARN as their id, the one that starts the others is joined. When none does, none is, because the key would make them one agent (`workloads-not-joined`).
 
 The Collector's `k8sattributes` processor can add the Kubernetes attributes, all but the cluster's name. List the ones you need in its `extract.metadata`. When a pod has several containers, the program itself has to send `k8s.container.name` or `container.id`, for example through `OTEL_RESOURCE_ATTRIBUTES`. A `resource` processor can add the cluster's name.
 
@@ -104,12 +105,12 @@ Read access to the files, and to list the folder. The connector writes nothing t
 
 One run reads at most:
 
-- 4 GiB of files and 1,000,000 spans, the newest files first. What is over is the oldest, and is named (`older-traces-not-read`).
-- 100,000 files and folders under the path (`files-over-limit`).
-- 64 MiB in one line. A longer line is passed over (`lines-too-long`).
+- 4 GiB of files, 1,000,000 spans and 100,000 different sets of names in them, the newest first. What is over is the oldest, and is named (`older-traces-not-read`).
+- 100,000 files and folders under the path, in the order of their names (`files-over-limit`).
+- 64 MiB or 2,000,000 values in one line. A line that holds more is passed over (`lines-too-long`).
 - 2,000 agents, those seen last (`agents-left-out`).
 
-A pass stops after 10 minutes. Files are read a piece at a time, so large ones cost time and little memory: on a desktop PC, a run over 1.75 GiB of traces with 600,000 spans took 30 seconds and at most 249 MiB.
+A pass stops after 10 minutes. Files are read a piece at a time, so large ones cost time and little memory: on a desktop PC, a run over 2.9 GiB of traces with a million spans took 37 seconds and at most 275 MiB.
 
 ## Audit events
 
@@ -124,13 +125,14 @@ Always named:
 - `agents-not-instrumented`: an agent that sends no traces is not in them.
 - `spans-sampled-out`: a sampler can drop a trace before it is written, and the file does not say so.
 - `log-only-tools`: some coding agents report what they do as log records, which are not read. Claude Code and Codex CLI do. With its tracing beta on, Claude Code also sends spans: its model calls then count as calls of no agent, and its tool calls, which have attributes of their own, as not recognized. The scan of a machine finds both products.
-- `mcp-servers-not-named`: the conventions have no attribute for an MCP server's name. A server called over the network is named by its host. One that a program starts on its own machine is not named, but its tools are.
+- `mcp-servers-not-named`: the conventions have no attribute for an MCP server's name. A server called over the network is named by its host, or by its service's name when only its own spans say which it is. One that a program starts on its own machine is not named, but its tools are.
 
 Named when it happens:
 
 - `no-spans`: there was no span to read, so this says nothing about whether there are agents.
-- `spans-not-recognized`: spans were read, and none carries an attribute of the list above. Your agents may use an instrumentation this connector does not know. It does not mean there are no agents.
+- `spans-not-recognized`: spans were read, and none was written by an instrumentation in the list above. Your agents may use an instrumentation this connector does not know. It does not mean there are no agents.
 - `spans-without-agent`: some calls to a tool, a model or a data source belong to no agent that the traces name.
+- `services-not-named`: a program sent no `service.name`, so its agents cannot be told from those of the same name in another such program.
 - `log-and-metric-lines`: the files also hold logs, metrics or profiles, which are not read.
 - `files-compressed`, `files-protobuf`: files in a form that is not read. The run says which, and which setting of the exporter to change.
 - `files-not-traces`: files that hold no OpenTelemetry data.
@@ -138,7 +140,7 @@ Named when it happens:
 - `links-not-followed`: links under the path.
 - `lines-too-long`, `lines-unreadable`: lines that were passed over in a file that was read otherwise.
 - `files-over-limit`, `older-traces-not-read`, `agents-left-out`: a limit above was reached.
-- `workloads-not-joined`: several agents run in one workload, so none was joined with what another source says about it.
+- `workloads-not-joined`: several agents run in one workload or give the same ARN, so none was joined with what another source says about it.
 - `values-left-out`: a name did not fit the report format and was left out.
 
 The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize. The HTML report shows the same numbers under Sources.

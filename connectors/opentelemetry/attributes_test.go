@@ -41,6 +41,8 @@ func TestRead_EachFamily(t *testing.T) {
 			said{known: true, uses: uses("create_issue", "mcp.corp.test", "", "")}},
 		{"MCP: a server on a port of its own", 3, attrs{"mcp.method.name": "tools/list", "server.address": "mcp.corp.test", "server.port": 8443},
 			said{known: true, uses: uses("", "mcp.corp.test:8443", "", "")}},
+		{"MCP: a port that is none", 3, attrs{"mcp.method.name": "tools/list", "server.address": "mcp.corp.test", "server.port": "customer-jane-doe"},
+			said{known: true, uses: uses("", "mcp.corp.test", "", "")}},
 		{"MCP: a server on the same machine", 3, attrs{"mcp.method.name": "tools/call", "gen_ai.tool.name": "read_file"},
 			said{known: true, uses: uses("read_file", "", "", "")}},
 		{"MCP: the server's own span", 2, attrs{"mcp.method.name": "tools/call", "gen_ai.tool.name": "create_issue", "server.address": "0.0.0.0"},

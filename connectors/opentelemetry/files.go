@@ -28,8 +28,10 @@ type limits struct {
 	bytes   int64 // read from all the files together
 	block   int64 // read from a file at a time, its end first
 	line    int   // the length of a line
+	values  int   // in a line, because a forged one can take far more room here than in its file
 	entries int   // files and folders listed under the path
 	spans   int
+	sayings int // different things that spans say, each of which is kept once
 	agents  int
 }
 
@@ -41,8 +43,9 @@ const maxBadLines = 100
 type reader struct {
 	limits limits
 	out    *connector.Output
-	// take keeps the spans of one line. It returns false when no more fit.
-	take func([]resourceSpans) bool
+	// take keeps the spans of one line of a file that was written last at written.
+	// It returns false when no more fit.
+	take func(spans []resourceSpans, written time.Time) bool
 
 	// refused holds the files that were not read, by the gap that says why.
 	refused map[string][]string
@@ -187,15 +190,15 @@ func (r *reader) list(root *os.Root) []string {
 	return names
 }
 
-// open opens a regular file under root and gives its size. It follows no link and
+// open opens a regular file under root and says what it is. It follows no link and
 // waits on no pipe or device.
-func open(root *os.Root, name string) (*os.File, int64, error) {
+func open(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
 	before, err := root.Lstat(name)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	if !before.Mode().IsRegular() {
-		return nil, 0, errNotRegular
+		return nil, nil, errNotRegular
 	}
 	flags := os.O_RDONLY
 	if runtime.GOOS != "windows" {
@@ -204,7 +207,7 @@ func open(root *os.Root, name string) (*os.File, int64, error) {
 	}
 	f, err := root.OpenFile(name, flags, 0)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	after, err := f.Stat()
 	if err == nil && !os.SameFile(before, after) {
@@ -212,9 +215,9 @@ func open(root *os.Root, name string) (*os.File, int64, error) {
 	}
 	if err != nil {
 		f.Close()
-		return nil, 0, err
+		return nil, nil, err
 	}
-	return f, after.Size(), nil
+	return f, after, nil
 }
 
 var (
@@ -247,7 +250,7 @@ func sniff(f io.ReaderAt) string {
 // file reads one file in blocks, its end first, for at most left bytes. It
 // returns how much it read, and false when a limit left out the rest.
 func (r *reader) file(ctx context.Context, root *os.Root, name string, left int64) (read int64, more bool) {
-	f, size, err := open(root, name)
+	f, info, err := open(root, name)
 	if err != nil {
 		r.refuse(whyNotOpened(err), name, err)
 		return 0, true
@@ -259,9 +262,14 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 	}
 
 	good, bad, more := 0, 0, true
+	var block [][]resourceSpans // what the lines of a block hold, the oldest first
 	one := func(line []byte, ended bool) bool {
 		line = bytes.TrimSpace(bytes.TrimPrefix(line, utf8Mark))
 		if len(line) == 0 {
+			return true
+		}
+		if crowded(line, r.limits.values) {
+			r.gap(GapLinesTooLong, connector.CodeLimitReached)
 			return true
 		}
 		b, ok := parse(line)
@@ -269,7 +277,7 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		case ok:
 			good++
 			if len(b.Spans) > 0 {
-				more = r.take(b.Spans)
+				block = append(block, b.Spans)
 			} else if b.Logs || b.Metrics || b.Profiles {
 				r.other++
 			}
@@ -278,21 +286,27 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		default:
 			bad++
 		}
-		return more && (good > 0 || bad < maxBadLines) && ctx.Err() == nil
+		return (good > 0 || bad < maxBadLines) && ctx.Err() == nil
 	}
-	for end := size; end > 0; {
+	for end := info.Size(); end > 0; {
 		start := max(0, end-min(r.limits.block, left-read))
 		if start == end {
 			more = false
 			break
 		}
 		read += end - start
+		block = nil
 		goOn, err := r.lines(f, start, end, one)
+		for _, spans := range slices.Backward(block) {
+			if more = r.take(spans, info.ModTime()); !more {
+				break
+			}
+		}
 		if err != nil {
 			r.refuse(GapFilesUnreadable, name, err)
 			return read, true
 		}
-		if !goOn {
+		if !goOn || !more {
 			break
 		}
 		end = start
@@ -306,6 +320,30 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 	}
 	r.out.Read++
 	return read, more
+}
+
+// crowded tells whether a line holds more than most values. A list in a forged
+// line can have an item for each two bytes, and each takes a hundred once it is
+// read. Its commas give it away before that, outside of text.
+func crowded(line []byte, most int) bool {
+	if len(line) < 2*most {
+		return false
+	}
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case ',':
+			if most--; most < 0 {
+				return true
+			}
+		case '"':
+			for i++; i < len(line) && line[i] != '"'; i++ {
+				if line[i] == '\\' {
+					i++
+				}
+			}
+		}
+	}
+	return false
 }
 
 // parse reads one line. It returns false for one that is not a batch of

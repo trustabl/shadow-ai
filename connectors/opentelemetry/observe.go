@@ -23,33 +23,44 @@ const (
 // earliest is the first time a report takes.
 var earliest = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// places gives the key of each workload or runtime to the agent that runs in it:
-// the one that worked for no other there. With several, the key would make them
-// one agent, so none gets it, and the second result is true.
-func places(all []*agent) (map[string]*agent, bool) {
-	top := map[string][]*agent{}
-	seen := map[string]bool{}
+// joins gives each agent the keys that make it one with another source's record:
+// the workload or runtime it runs in, and the ARN it gives as its id. A key makes
+// everything that holds it one agent. So when agents of different names hold one,
+// it goes to the one that worked for no other of them. When that is not one agent,
+// it goes to none, and the second result is true.
+func joins(all []*agent) (map[*agent][]string, bool) {
+	holders := map[string][]*agent{}
 	for _, a := range all {
-		if a.place == "" {
+		if a.place != "" {
+			holders[a.place] = append(holders[a.place], a)
+		}
+		if a.arn != "" && a.arn != a.place {
+			holders[a.arn] = append(holders[a.arn], a)
+		}
+	}
+	keys, refused := map[*agent][]string{}, false
+	for key, agents := range holders {
+		if !oneName(agents) {
+			agents = slices.DeleteFunc(agents, func(a *agent) bool { return !a.top })
+		}
+		if len(agents) == 0 || !oneName(agents) {
+			refused = true
 			continue
 		}
-		seen[a.place] = true
-		if a.top {
-			top[a.place] = append(top[a.place], a)
+		for _, a := range agents {
+			keys[a] = append(keys[a], key)
 		}
 	}
-	owner := map[string]*agent{}
-	for place, agents := range top {
-		if len(agents) == 1 {
-			owner[place] = agents[0]
-		}
-	}
-	return owner, len(owner) < len(seen)
+	return keys, refused
 }
 
-// observe is an agent as the schema's object, and how many values it left out.
-// Last seen is the end of its newest span.
-func observe(a *agent, from resource, ownsPlace bool, now time.Time) (schema.Observation, int) {
+func oneName(agents []*agent) bool {
+	return !slices.ContainsFunc(agents, func(a *agent) bool { return a.name != agents[0].name })
+}
+
+// observe is an agent as the schema's object, with the keys that joins gave it, and
+// how many values it left out. Last seen is the end of its newest span.
+func observe(a *agent, from resource, joined []string, now time.Time) (schema.Observation, int) {
 	id, leftOut := agentID(a.identity), 0
 	evidence := schema.Evidence{"kind": "platform_record", "platform": ID, "agent_id": id}
 	if from.environment != "" {
@@ -81,14 +92,11 @@ func observe(a *agent, from resource, ownsPlace bool, now time.Time) (schema.Obs
 		leftOut++
 	}
 	fingerprint := "platform:" + ID + ":" + id
-	keys := []string{fingerprint}
-	for _, key := range []string{a.arn, from.image, from.repo} {
+	keys := append([]string{fingerprint}, joined...)
+	for _, key := range []string{from.image, from.repo} {
 		if key != "" {
 			keys = append(keys, key)
 		}
-	}
-	if ownsPlace {
-		keys = append(keys, a.place)
 	}
 	slices.Sort(keys)
 
@@ -111,7 +119,7 @@ func observe(a *agent, from resource, ownsPlace bool, now time.Time) (schema.Obs
 		Confidence:  confidence,
 		Evidence:    evidence,
 		Role:        string(connector.RoleFound),
-		Keys:        slices.Compact(keys),
+		Keys:        keys,
 	}, leftOut
 }
 
