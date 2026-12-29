@@ -192,9 +192,19 @@ func TestRun_BrowserAndEditorInstalls(t *testing.T) {
 				}
 			}
 			page := string(readWritten(t, out.written, ".html"))
+			// Version 1 of the report, for a Console that reads no other.
+			v1, _ := schema.V1Form(out.report, out.at)
+			if v1 == nil {
+				t.Fatal("the report has no version 1 form")
+			}
 			for _, want := range installs {
 				if !strings.Contains(page, `"`+want.name+`"`) {
 					t.Errorf("the page does not name %s", want.name)
+				}
+				if !slices.ContainsFunc(v1.Observations, func(ob schema.Observation) bool {
+					return ob.Name == want.name && fmt.Sprint(ob.Evidence) == fmt.Sprint(want.evidence)
+				}) {
+					t.Errorf("version 1 of the report does not have %s", want.name)
 				}
 			}
 			checkJSON(t, out)
