@@ -247,10 +247,13 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {
 		return err
 	}
+	for _, line := range countLines(res.Passes) {
+		fmt.Fprintln(stdout, line)
+	}
 	for _, line := range plan.NotAllowed() {
 		fmt.Fprintln(stderr, "note: "+line)
 	}
-	for _, note := range identityNotes(reg, res.Passes) {
+	for _, note := range append(identityNotes(reg, res.Passes), passNotes(res.Passes)...) {
 		fmt.Fprintln(stderr, note)
 	}
 	if res.Code != nil {
@@ -445,6 +448,39 @@ func identityNotes(reg *connector.Registry, passes []connector.Result) []string 
 			continue
 		}
 		out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
+	}
+	return out
+}
+
+// countLines says how much of what each source read it could use, for the
+// sources that count it.
+func countLines(passes []connector.Result) []string {
+	var out []string
+	for _, pass := range passes {
+		if pass.Output == nil || len(pass.Output.Counts) == 0 {
+			continue
+		}
+		var parts []string
+		for _, c := range pass.Output.Counts {
+			parts = append(parts, fmt.Sprintf("%s %d", c.What, c.N))
+		}
+		out = append(out, "Read by "+pass.ID+": "+strings.Join(parts, ", "))
+	}
+	return out
+}
+
+// passNotes are what the sources have to say to the person at the terminal, such
+// as which file could not be read and how to fix it. The runner made them safe to
+// print. A report never holds them.
+func passNotes(passes []connector.Result) []string {
+	var out []string
+	for _, pass := range passes {
+		if pass.Output == nil {
+			continue
+		}
+		for _, note := range pass.Output.Notes {
+			out = append(out, "note: "+pass.ID+": "+note)
+		}
 	}
 	return out
 }
