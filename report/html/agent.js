@@ -210,7 +210,7 @@ function adScope(value, github) {
     const name = (cut < 0 ? value : value.slice(0, cut)).replace(/_/g, '-');
     const covers = value === 'write-all' ? 'everything in the repository'
       : name === 'id-token' ? '' : AD_GITHUB[name] || name.replace(/-/g, ' ');
-    return { value: value, name: value, app: false, access: /:read$/.test(value) ? 'read' : 'write', topic: null, covers: covers };
+    return { value: value, name: value, app: false, access: name === 'id-token' ? 'sign-in' : /:read$/.test(value) ? 'read' : 'write', topic: null, covers: covers };
   }
   const app = value.indexOf('application:') === 0;
   const raw = app ? value.slice(12) : value;
@@ -234,6 +234,7 @@ function adScopeWhat(sc) {
 
 function adScopeAccess(sc) {
   if (sc.access === 'unknown') return { text: 'Not classified', badge: 'badge-neutral' };
+  if (sc.access === 'sign-in') return { text: 'Sign-in', badge: 'badge-neutral' };
   const base = sc.access === 'write' ? 'Write' : 'Read';
   if (sc.app && sc.topic) return { text: base + ', ' + sc.topic[2], badge: sc.access === 'write' ? 'badge-warning' : 'badge-medium' };
   return { text: base, badge: sc.access === 'write' ? 'badge-warning' : 'badge-neutral' };
@@ -448,8 +449,11 @@ function adRiskCard(m) {
     const noun = words.length === 1 ? words[0] : 'risks';
     return [r.every((x) => x.severity === top) ? total + ' ' + top + ' ' + noun : total + ' ' + noun + ', worst ' + top, 'From ' + list(from), top === 'high' || top === 'critical' ? 'ad-warn' : ''];
   }
-  if (notChecked(a, 'risks')) return [NOT_CHECKED, m.workflow ? 'Its repo was not checked for leaked AI keys' : 'No source in this release reads them'];
-  return ['None found', m.workflow ? 'No leaked AI key in its repo' : 'From the Analyzer'];
+  if (notChecked(a, 'risks')) {
+    return [NOT_CHECKED, m.workflow ? 'Its repo was not checked for leaked AI keys'
+      : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full' : 'No source in this release reads them'];
+  }
+  return ['None found', m.workflow ? 'No leaked AI key in its repo' : 'No finding from the Analyzer'];
 }
 
 function adStageCard(m) {
@@ -542,9 +546,10 @@ function adFactorText(m, f) {
       return adControlWords(m);
     case 'privileged_access': {
       if (m.workflow) {
-        const writes = m.scopes.filter((s) => s.access !== 'read').map((s) => s.name);
+        const writes = m.scopes.filter((s) => s.access === 'write').map((s) => s.name);
         return pts > 0 ? 'Its workflow gives it ' + list(writes)
-          : 'Not checked. Its workflow file gives no write permission, but the repo\u2019s settings or another credential can.';
+          : m.scopes.length ? 'Not checked. Its workflow lets it sign in to other services, and does not say what it may do there.'
+            : 'Not checked. Its workflow file gives no write permission, but the repo\u2019s settings or another credential can.';
       }
       if (notChecked(a, f)) return 'Not checked. No source in this release reads what a ' + kind + ' can do.';
       if (pts > 0) {
@@ -591,9 +596,11 @@ function adFactorText(m, f) {
     case 'active_risk': {
       const r = a.risks || [];
       if (r.length) return list(r.map((x) => plural(x.sources || 1, x.severity + ' ' + adSignal(x)[0], x.severity + ' ' + adSignal(x)[1]) + ' from ' + adSignal(x)[2]));
-      if (notChecked(a, 'risks') && m.workflow) return 'Not checked. The Analyzer reads no workflow files, and its repo was not checked for leaked AI keys.';
-      if (notChecked(a, f) && m.workflow) return 'No leaked AI key in its repo. No other risk was checked.';
-      if (notChecked(a, f)) return 'Not checked. No source in this release reads risks for a ' + kind + '.';
+      if (notChecked(a, 'risks')) {
+        return 'Not checked. ' + (m.workflow ? 'The Analyzer reads no workflow files, and its repo was not checked for leaked AI keys.'
+          : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full.' : 'No source in this release reads risks for a ' + kind + '.');
+      }
+      if (notChecked(a, f)) return m.workflow ? 'No leaked AI key in its repo. No other risk was checked.' : 'No finding from the Analyzer. Not every other risk was checked.';
       return 'None found';
     }
     case 'detection_confidence': {
@@ -726,11 +733,10 @@ function adReachCard(m) {
   } else {
     return null;
   }
-  const what = m.workflow ? 'write permission' : 'permission';
   const reads = rows.length && (m.grantRows.length ? m.grantRows.map((g) => g.sc) : m.scopes).every((s) => s.access === 'read');
   const apps = m.agentApp || '';
-  return adSection(m.workflow ? 'What its workflow lets it change' : 'What it can reach',
-    plural(rows.length, what, what + 's') + (apps ? ' for the ' + apps + ' app' : '') + (reads ? ', all read-only' : ''),
+  return adSection(m.workflow ? 'What its workflow lets it do' : 'What it can reach',
+    plural(rows.length, 'permission', 'permissions') + (apps ? ' for the ' + apps + ' app' : '') + (reads ? ', all read-only' : ''),
     adTable([{ label: 'Permission' }, { label: 'What it allows' }, { label: 'Access' }], rows));
 }
 

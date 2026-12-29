@@ -44,7 +44,7 @@ When secret scanning finds a key in a repo, GitHub opens an alert. An open alert
 
 The worst open alert counts. The report never holds the key, and does not name its kind or place. To clear the risk, revoke the key at its provider and close the alert.
 
-A repo with no open alert counts as checked only when GitHub says secret scanning is on there. GitHub says so only to an admin of the repo, an organization owner or a security manager. With any other credential, which can include a GitHub App, a leaked key still shows and every other repo stays "not checked".
+A repo with no open alert counts as checked only when GitHub says secret scanning is on there. GitHub says so only to an admin of the repo, an organization owner or a security manager. With any other credential, which can include a GitHub App, a leaked key still shows and every other repo stays not checked for leaked keys. An agent the Analyzer read keeps its findings, or that there were none.
 
 The kinds of key asked for are `secret_types` in the [detection data](../signatures.md). Google's general API key is left out, because most of those have nothing to do with AI.
 
