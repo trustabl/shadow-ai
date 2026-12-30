@@ -178,7 +178,8 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 				return slices.Contains(res.Output.OwnerNotRead, k)
 			})
 			src := Source{ID: res.ID, Looked: looked && !notRead,
-				RuntimeKnown: slices.Contains(res.Output.RuntimeKnown, obs.Fingerprint)}
+				RuntimeKnown:    slices.Contains(res.Output.RuntimeKnown, obs.Fingerprint),
+				RuntimeNotNamed: slices.Contains(res.Output.RuntimeNotNamed, obs.Fingerprint)}
 			if isRepo[res.ID] {
 				src = fromRepo(src, obs, claims, used)
 			}

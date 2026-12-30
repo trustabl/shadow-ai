@@ -317,9 +317,12 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 		}
 	}
 	// Refunds works in the workload of Support, which alone has its key. Delivery planner
-	// and Weekly digest name their pods. Nothing says where concierge runs.
+	// and Weekly digest name their pods. Nothing says where concierge runs. Agent 365 lists the
+	// last five: it says what built HR helper and the sales agent, and Microsoft runs Researcher.
 	for name, level := range map[string]int{"Refunds": risk.ReadinessRuntime, "Delivery planner": risk.ReadinessRuntime,
-		"Weekly digest": risk.ReadinessRuntime, "concierge": risk.ReadinessFound} {
+		"Weekly digest": risk.ReadinessRuntime, "concierge": risk.ReadinessFound,
+		"HR helper": risk.ReadinessRuntime, "Acme Sales Agent": risk.ReadinessRuntime, "Researcher": risk.ReadinessRuntime,
+		"Northwind Traders Account Lookup": risk.ReadinessFound, "Invoice reconciler": risk.ReadinessFound} {
 		if a := agentNamed(t, r, name); a.Isolation == nil || a.Isolation.Level != level {
 			t.Errorf("%s: isolation = %+v, want level %d", name, a.Isolation, level)
 		}

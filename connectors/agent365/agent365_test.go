@@ -293,6 +293,44 @@ func TestSync_AnIdentityWithNoPackageIsItsOwnRecord(t *testing.T) {
 	}
 }
 
+// The registry and Entra Agent ID list agents wherever they run. HR helper was built with
+// Copilot Studio, the sales agent with Agent Builder, and Researcher is Microsoft's own.
+// Nothing says where Northwind's agent and the identity with no package run.
+func TestSync_SaysWhichRuntimesAreNotNamed(t *testing.T) {
+	want := []string{"platform:agent-365:bot/" + a3t.SampleNorthwindBot, "platform:entra-agent-id:" + a3t.SampleOrphanIdentity}
+	for name, view := range map[string]connectortest.View{"alone": {}, "with Copilot Studio": studioView(hrStudio)} {
+		got := slices.Clone(run(t, a3t.Sample(), view).RuntimeNotNamed)
+		slices.Sort(got)
+		equal(t, name+": runtime not named", got, want)
+	}
+}
+
+// The registry's platform is the product that built an agent, or a place it is made for, such
+// as teams or web. Only a product that runs what it builds says where the agent runs.
+func TestAgent_NamesRuntime(t *testing.T) {
+	for _, tc := range []struct {
+		publisher, platform string // as the registry spells them
+		bot                 string // the Copilot Studio source found the bot "studio"
+		want                bool
+	}{
+		{"custom", "Copilot Studio", "", true},
+		{"external", "Microsoft 365 Copilot Agent Builder", "", true},
+		{"custom", "", "studio", true},
+		{"microsoft", "", "", true},
+		{"microsoft", "web", "", true},
+		{"external", "", "other", false},
+		{"external", "web", "", false},
+		{"custom", "teams", "", false},
+		{"shared", "Something New", "", false},
+	} {
+		p := &pass{studio: map[string][]string{"studio": {"env/studio"}}}
+		k := &pkg{ID: "P_a", Type: flexString(tc.publisher), Platform: flexString(tc.platform), bots: []string{tc.bot}}
+		if got := p.reconcile([]*pkg{k}, nil, &tally{gaps: map[string]string{}})[0].namesRuntime(); got != tc.want {
+			t.Errorf("%s agent, platform %q, bot %q: got %v, want %v", tc.publisher, tc.platform, tc.bot, got, tc.want)
+		}
+	}
+}
+
 // Coverage names what the pass could not see: the registry refusing, agents with
 // no identity, and sponsors the app may not read. Identities are still read.
 func TestSync_NamesItsGaps(t *testing.T) {

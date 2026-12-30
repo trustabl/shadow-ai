@@ -142,6 +142,36 @@ func TestFactsOf_OnPlatform(t *testing.T) {
 	}
 }
 
+// One record that says where an agent runs is enough. A list that does not say takes nothing
+// from the others.
+func TestFactsOf_RuntimeKnown(t *testing.T) {
+	listed := schema.Observation{Layer: 3, Evidence: schema.Evidence{"kind": "platform_record"}}
+	workload := schema.Observation{Layer: 2, Evidence: schema.Evidence{"kind": "workload"}}
+	silent := Source{RuntimeNotNamed: true}
+	for _, tc := range []struct {
+		name         string
+		observations []schema.Observation
+		from         []Source
+		devices      []string
+		want         bool
+	}{
+		{"its platform", []schema.Observation{listed}, []Source{{}}, nil, true},
+		{"a list that does not say", []schema.Observation{listed}, []Source{silent}, nil, false},
+		{"such a list and its platform", []schema.Observation{listed, listed}, []Source{silent, {}}, nil, true},
+		{"such a list and its cluster", []schema.Observation{listed, workload}, []Source{silent, {}}, nil, true},
+		{"such a list and a machine", []schema.Observation{listed}, []Source{silent}, []string{"build-host"}, true},
+	} {
+		rec := correlate.Record{AgentType: "builder_agent", Layer: 3, Devices: tc.devices}
+		for i := range tc.observations {
+			rec.Members = append(rec.Members, i)
+		}
+		g := Gathered{Bundle: embeddedBundle(t), Observations: tc.observations, From: tc.from}
+		if got := factsOf(rec, g, nil, nil).facts.RuntimeKnown; got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // Only an agent that is a browser or an extension of one is held to its
 // browser. OpenClaw runs on its own, so it can be isolated, and so does an MCP
 // server that has more than its extension.

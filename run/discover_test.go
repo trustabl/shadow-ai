@@ -83,14 +83,18 @@ func TestDiscover_StampsCollector(t *testing.T) {
 	}
 }
 
-// A source can know what an agent runs in when the agent's record has no place for it.
+// A source can know what an agent runs in when the agent's record has no place for it, and
+// that a platform which lists an agent does not say where it runs.
 func TestDiscover_RuntimeOnlyTheSourceKnows(t *testing.T) {
 	f := connectortest.NewFake("acme")
 	f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
-		out := &connector.Output{Read: 2, RuntimeKnown: []string{"platform:acme:agt-1"}}
-		for _, id := range []string{"agt-1", "agt-2"} {
+		out := &connector.Output{Read: 4, RuntimeKnown: []string{"platform:acme:agt-1"}, RuntimeNotNamed: []string{"platform:acme:agt-3"}}
+		for _, id := range []string{"agt-1", "agt-2", "agt-3", "agt-4"} {
 			o := agentObs(id)
-			o.Layer, o.AgentType, o.Name = 2, "workload", id
+			o.Name = id
+			if id < "agt-3" {
+				o.Layer, o.AgentType = 2, "workload"
+			}
 			out.Observations = append(out.Observations, o)
 		}
 		return out, nil
@@ -103,7 +107,8 @@ func TestDiscover_RuntimeOnlyTheSourceKnows(t *testing.T) {
 	for _, a := range r.Report.Agents {
 		levels[a.Name] = a.Isolation.Level
 	}
-	if want := map[string]int{"agt-1": risk.ReadinessRuntime, "agt-2": risk.ReadinessFound}; !maps.Equal(levels, want) {
+	if want := map[string]int{"agt-1": risk.ReadinessRuntime, "agt-2": risk.ReadinessFound,
+		"agt-3": risk.ReadinessFound, "agt-4": risk.ReadinessRuntime}; !maps.Equal(levels, want) {
 		t.Errorf("isolation levels = %v, want %v", levels, want)
 	}
 }

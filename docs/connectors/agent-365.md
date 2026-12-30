@@ -15,6 +15,8 @@ One of those people is shown as the agent's owner, as "from the agent registry" 
 
 The agent's observations in `report.json` keep up to 10 of these people, owners before sponsors, with `person_roles` saying which each one is.
 
+This source knows where an agent runs, which is level 2 of its isolation readiness, only when the agent was built with Copilot Studio or Microsoft 365 Copilot Agent Builder, or is one of Microsoft's own. The registry and Entra Agent ID list agents wherever they run, so any other agent stays at level 1, Found, unless another source shows where it runs. For some agents the registry gives a place they are made for instead, such as `teams` or `web`. That does not count.
+
 This connector runs in phase 2. It needs the `copilot-studio` connector to run first in the same run, and it reads the Copilot Studio agent ids that connector found. A registry agent whose bot `copilot-studio` found takes that record. A registry agent built with Copilot Studio that `copilot-studio` did not find waits, while `copilot-studio` read in this run (see What it cannot see). Without `copilot-studio` in the run, such agents keep a record of their own from this connector.
 
 ## What it reads

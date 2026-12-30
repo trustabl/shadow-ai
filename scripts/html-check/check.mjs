@@ -20,8 +20,8 @@
 // flag and never read as not set up. An agent's page must say what holds it, and
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
-// server on a machine must name that machine. An agent that only its traces show must
-// have a known runtime when they name one. The table and an agent's page must give the
+// server on a machine must name that machine. An agent that only its traces or Agent 365
+// show must have a known runtime when they name one. The table and an agent's page must give the
 // same reason to propose isolation. That a session ran without asking
 // must be on the page of its own agent only. What is new, changed or gone since the
 // last run must be listed as such, and what could not be compared must be counted
@@ -221,7 +221,7 @@ async function checkFile(name, url) {
   // The agents are on machines that nobody scanned, so the scan is run there.
   if (name === 'logs.html') await checkSays(page, name, 'overview', 'Run the machine scan on their machines: it finds agents the run did not see. Each machine gets a report of its own.');
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
-  if (name === 'full.html') await checkTracedRuntime(page, name, agents);
+  if (name === 'full.html') await checkNamedRuntime(page, name, agents);
   if (name === 'full.html') await checkNewGrant(context, page, name, url, agents);
   if (name === 'full.html') await checkIsolationReason(context, name, url, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
@@ -551,15 +551,17 @@ async function checkRuntime(context, name, url, agents) {
   }
 }
 
-// checkTracedRuntime: traces can name what an agent runs in. The page of an agent that
-// nothing else shows then says so, and otherwise that no runtime is known.
-async function checkTracedRuntime(page, name, agents) {
-  for (const [source, level, want] of [
-    ['opentelemetry', 2, 'Its telemetry names what it runs in'],
-    ['opentelemetry', 1, 'No runtime is known.'],
-    ['jaeger', 2, 'Its traces name what it runs in'],
+// checkNamedRuntime: traces can name what an agent runs in, and Agent 365 what built it. The
+// page of an agent that nothing else shows then says so, and otherwise that no runtime is known.
+async function checkNamedRuntime(page, name, agents) {
+  for (const [type, source, level, want] of [
+    ['workload', 'opentelemetry', 2, 'Its telemetry names what it runs in'],
+    ['workload', 'opentelemetry', 1, 'No runtime is known.'],
+    ['workload', 'jaeger', 2, 'Its traces name what it runs in'],
+    ['builder_agent', 'agent-365', 2, 'Its platform record names where it runs'],
+    ['builder_agent', 'agent-365', 1, 'No runtime is known.'],
   ]) {
-    const a = agents.find((x) => x.agent_type === 'workload' && x.sources.join() === source && (x.isolation || {}).level === level);
+    const a = agents.find((x) => x.agent_type === type && x.sources.join() === source && (x.isolation || {}).level === level);
     if (a) await checkSays(page, name, 'agent/' + encodeURIComponent(a.id), want);
     else problem(name, 'no agent that only ' + source + ' shows is at level ' + level);
   }
