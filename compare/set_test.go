@@ -11,7 +11,8 @@ import (
 // full is a set with a value in every field.
 func full(t *testing.T) *Set {
 	t.Helper()
-	r := reads(in("github", acct, orgA).partly("aaaaaaaaaaaa"), in("traces", UnknownAccount), in("endpoint"))
+	r := reads(in("github", acct, orgA).partly("aaaaaaaaaaaa"), in("traces", UnknownAccount), in("endpoint", acct, Every("home")))
+	r[0].Tool = "0.1.13"
 	a := bot(1, "endpoint", "traces").inUse("traces").at("github", acct, orgA).also("okta").owned("dana@corp.test", "endpoint").tool("mail", "github")
 	a.Aliases, a.Repo, a.Devices, a.Cut = []string{id(9)}, "github.com/acme/agents", []string{"lp-0142"}, false
 	b := bot(2).at("github", acct, orgA).tool("shell", "github")
@@ -33,7 +34,7 @@ func encoded(t *testing.T, s *Set) []byte {
 
 func TestSet_ReadsBack(t *testing.T) {
 	data := encoded(t, full(t))
-	for _, field := range []string{"aliases", "repo", "devices", "band", "base", "stage", "owner", "seen", "also", "touches", "kept", "cut", "basis", "use", "way", "full"} {
+	for _, field := range []string{"aliases", "repo", "devices", "band", "base", "stage", "owner", "seen", "also", "touches", "kept", "cut", "basis", "use", "way", "full", "tools"} {
 		if !bytes.Contains(data, []byte(`"`+field+`"`)) {
 			t.Errorf("the set of this test has no %s", field)
 		}
@@ -99,6 +100,8 @@ func TestDecode_Refuses(t *testing.T) {
 		"a time":               set("at", "2026-12-02T09:00:00+01:00"),
 		"no time":              set("at", ""),
 		"what it was made by":  set("rules", zebra),
+		"what a source needs":  set("tools", map[string]string{"github": zebra}),
+		"whose tool it is":     set("tools", map[string]string{"Zebra Stripe": "0.1.13"}),
 		"an agent's id":        set("id", "dsc_zebra", one),
 		"an alias":             set("aliases", []string{"zebra"}, one),
 		"an id twice":          set("aliases", []string{id(2)}, one),

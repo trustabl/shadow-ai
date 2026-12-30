@@ -49,7 +49,13 @@ const (
 	// UnknownAccount is the account of a source that does not say which one it
 	// read.
 	UnknownAccount Place = accountKind + "?"
+
+	anyOfKind = "*"
 )
+
+// Every is all places of a kind there are, also those that are no more. A source
+// that read them all covers each of them.
+func Every(kind string) Place { return Place(kind + ":" + anyOfKind) }
 
 // Way is how a source was read. Two reads that left out the same things have the
 // same Way, so what only one of them shows is a change.
@@ -77,7 +83,7 @@ func WayOf(gaps ...string) Way {
 }
 
 // Run is what one run saw. Rules is the version of the program and of its
-// detection data.
+// detection data: another version finds other things.
 type Run struct {
 	At     time.Time
 	Rules  string
@@ -87,11 +93,13 @@ type Run struct {
 
 // Read is how the run read one source. Status is the word of the report's
 // sources block, Places is all that the source covered, and Way says how a source
-// that was only partly read was.
+// that was only partly read was. Tool is the version of another program that the
+// source was read with, and "" when there was no use for one.
 type Read struct {
 	Source, Status string
 	Places         []Place
 	Way            Way
+	Tool           string
 }
 
 // Agent is one agent of the report and which sources say what of it.
@@ -134,13 +142,14 @@ type Touch struct {
 type Set struct{ file file }
 
 // The stored form. Times are UTC in whole seconds and always written in the same
-// way, so they compare as text.
+// way, so they compare as text. Tools is the last Tool of each source that had one.
 type file struct {
-	Version int      `json:"version"`
-	At      string   `json:"at"`
-	Rules   string   `json:"rules"`
-	Reads   []read   `json:"reads"`
-	Agents  []*agent `json:"agents"`
+	Version int               `json:"version"`
+	At      string            `json:"at"`
+	Rules   string            `json:"rules"`
+	Tools   map[string]string `json:"tools,omitempty"`
+	Reads   []read            `json:"reads"`
+	Agents  []*agent          `json:"agents"`
 }
 
 // read is the last time a source was read in these places. Full is the last time
@@ -245,7 +254,7 @@ func Decode(data []byte) (*Set, error) {
 var (
 	idShape     = regexp.MustCompile(`^dsc_[0-9a-f]{16}$`)
 	sourceShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-	placeShape  = regexp.MustCompile(`^(?:[a-z]+:[0-9a-f]{12}|account:\?)$`)
+	placeShape  = regexp.MustCompile(`^(?:[a-z]+:(?:[0-9a-f]{12}|\*)|account:\?)$`)
 	wayShape    = regexp.MustCompile(`^(?:|\?|!|[0-9a-f]{12})$`)
 	typeShape   = regexp.MustCompile(`^[a-z][a-z_]{0,63}$`)
 	bands       = []string{"", "low", "medium", "high"}
@@ -259,6 +268,11 @@ func (f *file) check() error {
 	}
 	if !isStamp(f.At) || !isText(f.Rules) {
 		return errors.New("the run it is from is not valid")
+	}
+	for source, version := range f.Tools {
+		if !sourceShape.MatchString(source) || !isText(version) {
+			return errors.New("tools is not valid")
+		}
 	}
 	for i, r := range f.Reads {
 		if !sourceShape.MatchString(r.Source) || !arePlaces(r.Places) || !wayShape.MatchString(string(r.Way)) || !isStamp(r.Last) || r.Full != "" && !isStamp(r.Full) {

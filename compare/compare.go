@@ -31,7 +31,7 @@ func Compare(old *Set, now Run) (*schema.Changes, []string, *Set) {
 	}
 	slices.SortFunc(agents, func(a, b *agent) int { return cmp.Compare(a.ID, b.ID) })
 
-	next := &Set{file: file{Version: setVersion, At: c.at, Rules: now.Rules, Reads: c.nextReads(), Agents: []*agent{}}}
+	next := &Set{file: file{Version: setVersion, At: c.at, Rules: now.Rules, Tools: c.tools, Reads: c.nextReads(), Agents: []*agent{}}}
 	if old == nil {
 		unseen := []string{}
 		for _, a := range agents {
@@ -103,6 +103,8 @@ type comparer struct {
 	was   file
 	// upgraded: another version made the last run.
 	upgraded bool
+	// tools is the version of the program that each source was last read with.
+	tools map[string]string
 	// reads is what this run read, by source, and status how each of its sources
 	// ended.
 	reads  map[string]read
@@ -120,11 +122,19 @@ type reason struct {
 func newComparer(old *Set, now Run) *comparer {
 	c := &comparer{
 		at: stampOf(now.At), lapse: stampOf(now.At.Add(-Keep)),
-		reads: map[string]read{}, status: map[string]string{}, counts: map[reason]*schema.NotCompared{},
+		reads: map[string]read{}, status: map[string]string{}, counts: map[reason]*schema.NotCompared{}, tools: map[string]string{},
 	}
+	if old != nil {
+		maps.Copy(c.tools, old.file.Tools)
+	}
+	other := map[string]bool{} // the sources read with another version of their program
 	for _, r := range now.Reads {
 		c.status[r.Source] = r.Status
-		if r.Status != used && r.Status != partial {
+		if r.Tool != "" {
+			other[r.Source] = c.tools[r.Source] != "" && c.tools[r.Source] != r.Tool
+			c.tools[r.Source] = r.Tool
+		}
+		if r.Status != used && r.Status != partial || len(r.Places) == 0 {
 			continue
 		}
 		out := read{Source: r.Source, Places: sorted(r.Places), Way: r.Way, Last: c.at}
@@ -139,24 +149,29 @@ func newComparer(old *Set, now Run) *comparer {
 	if old == nil {
 		return c
 	}
-	c.was = old.file
-	if c.upgraded = old.file.Rules != now.Rules; c.upgraded {
-		c.was = byOtherVersion(old.file)
-	}
+	c.upgraded = old.file.Rules != now.Rules
+	c.was = byOtherVersion(old.file, func(source string) bool { return c.upgraded || other[source] })
 	return c
 }
 
-// byOtherVersion is f with every read in it marked as another version's: it still
-// says which agents there were, and no longer what is news of them.
-func byOtherVersion(f file) file {
+// byOtherVersion is f with the reads of some sources marked as another version's:
+// it still says which agents there were, and no longer what is news of them.
+func byOtherVersion(f file, is func(source string) bool) file {
 	f.Reads = slices.Clone(f.Reads)
 	for i := range f.Reads {
-		f.Reads[i].Way, f.Reads[i].Full = otherVersion, ""
+		if is(f.Reads[i].Source) {
+			f.Reads[i].Way, f.Reads[i].Full = otherVersion, ""
+		}
 	}
 	mark := func(list []sighting) []sighting {
+		if !slices.ContainsFunc(list, func(s sighting) bool { return is(s.Source) }) {
+			return list
+		}
 		list = slices.Clone(list)
 		for i := range list {
-			list[i].Way, list[i].Basis = otherVersion, ""
+			if is(list[i].Source) {
+				list[i].Way, list[i].Basis = otherVersion, ""
+			}
 		}
 		return list
 	}
@@ -338,8 +353,15 @@ func merge(list []*agent) *agent {
 // known can be any.
 func holds(places, these []Place) bool {
 	return !slices.ContainsFunc(these, func(p Place) bool {
-		return !slices.Contains(places, p) && !(isAccount(p) && (p == UnknownAccount || slices.Contains(places, UnknownAccount)))
+		return !has(places, p) && !(isAccount(p) && (p == UnknownAccount || slices.Contains(places, UnknownAccount)))
 	})
+}
+
+// has reports whether p is one of these places, or one of a kind that they are
+// every place of.
+func has(places []Place, p Place) bool {
+	kind, _, _ := strings.Cut(string(p), ":")
+	return slices.Contains(places, p) || slices.Contains(places, Every(kind))
 }
 
 func isAccount(p Place) bool { return strings.HasPrefix(string(p), accountKind) }
@@ -362,7 +384,7 @@ func (c *comparer) why(s sighting, there bool) string {
 	unknown, part := false, c.status[s.Source] == partial
 	for _, p := range s.Places {
 		switch {
-		case p != UnknownAccount && slices.Contains(places, p):
+		case p != UnknownAccount && has(places, p):
 		case isAccount(p) && (p == UnknownAccount || slices.Contains(places, UnknownAccount)):
 			unknown = true
 		case strings.HasPrefix(string(p), partKind):
@@ -905,12 +927,13 @@ func (c *comparer) nextReads() []read {
 	for _, r := range c.reads {
 		out = append(out, r)
 	}
+	all := func(places, these []Place) bool {
+		return !slices.ContainsFunc(these, func(p Place) bool { return !has(places, p) })
+	}
 	for _, o := range c.was.Reads {
-		i := slices.IndexFunc(out, func(r read) bool {
-			return r.Source == o.Source && r.Last == c.at && !slices.ContainsFunc(o.Places, func(p Place) bool { return !slices.Contains(r.Places, p) })
-		})
+		i := slices.IndexFunc(out, func(r read) bool { return r.Source == o.Source && r.Last == c.at && all(r.Places, o.Places) })
 		switch {
-		case i >= 0 && len(out[i].Places) == len(o.Places):
+		case i >= 0 && all(o.Places, out[i].Places):
 			out[i].Full = max(out[i].Full, o.Full)
 			if out[i].Way == Flaky && o.Way != otherVersion {
 				out[i].Way = o.Way

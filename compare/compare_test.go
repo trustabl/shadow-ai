@@ -563,6 +563,69 @@ func TestCompare_AnotherVersion(t *testing.T) {
 		want(0, version, firstFound("github", 1), firstRead("okta", 1)))
 }
 
+// A source can be read with another program. When that one changes, it finds other
+// things in its source, and in no other.
+func TestCompare_AnotherTool(t *testing.T) {
+	r := func(tool string) []Read {
+		code := in("code")
+		code.Tool = tool
+		return reads(code, in("okta"))
+	}
+	was := run(0, r("0.1.13"), bot(1, "code").tool("mail", "code"), bot(2, "code"), bot(5, "okta"))
+	is := []Agent{bot(1, "code").tool("Mail", "code").band("high"), bot(3, "code"), bot(4, "okta")}
+	same(t, after(t, was, run(1, r("0.2.0"), is...)),
+		want(0, isNew(id(4)), isGone(goneBot(5, 0, "okta")), open("code", schema.WhyOtherVersion, 1, 0), firstFound("code", 1)))
+	same(t, after(t, was, run(1, r("0.2.0"), is...), run(2, r("0.2.0"), is[:1]...)),
+		want(1, isGone(goneBot(2, 0, "code"), goneBot(3, 1, "code"), goneBot(4, 1, "okta"))))
+
+	// A run that had no use for it does not hide that it changed, and says nothing
+	// itself.
+	same(t, after(t, was, run(1, r(""), was.Agents...), run(2, r("0.1.13"), was.Agents[1:]...)), want(1, isGone(goneBot(1, 1, "code"))))
+	same(t, after(t, was, run(1, r(""), was.Agents...), run(2, r("0.2.0"), was.Agents[1:]...)), want(1, open("code", schema.WhyOtherVersion, 1, 0)))
+	same(t, after(t, run(0, r("")), run(1, r("0.1.13"), bot(1, "code"))), want(0, isNew(id(1))))
+}
+
+// An administrator's scan of a machine reads every home there is, so a home that is
+// no more was looked for too.
+func TestCompare_EveryPlaceOfAKind(t *testing.T) {
+	host := PlaceOf("machine", "m1")
+	dana, lee, kim := PlaceOf("home", "/home/dana"), PlaceOf("home", "/home/lee"), PlaceOf("home", "/home/kim")
+	all := func(homes ...Place) []Read { return reads(in("endpoint", append(homes, host, Every("home"))...)) }
+	own := func(home Place) []Read { return reads(in("endpoint", host, home)) }
+	one, two, three := bot(1).at("endpoint", host, dana), bot(2).at("endpoint", host, lee), bot(3).at("endpoint", host, kim)
+
+	same(t, after(t, run(0, all(dana, lee), one, two), run(1, all(dana), one)), want(0, isGone(goneBot(2, 0, "endpoint"))))
+	same(t, after(t, run(0, all(dana, lee), one, two), run(1, own(dana), one)), want(0, open("endpoint", schema.WhyOtherPlace, 1, 0)))
+	same(t, after(t, run(0, all(dana), one), run(1, all(dana, kim), one, three)), want(0, isNew(id(3))))
+	same(t, after(t, run(0, own(dana), one), run(1, all(dana, kim), one, three)), want(0, firstRead("endpoint", 1)))
+
+	both := bot(1).at("endpoint", host, dana, kim).tool("shell", "endpoint").band("high")
+	same(t, after(t, run(0, all(dana), one), run(1, all(dana, kim), both)), want(0, changed(id(1), turned("band", "medium", "high"), added("tool", "shell"))))
+	same(t, after(t, run(0, all(dana, kim), both), run(1, all(dana), one)), want(0, changed(id(1), turned("band", "high", "medium"), removed("tool", "shell"))))
+
+	// One home that was read in full says nothing of every other one.
+	some, okta := all(), in("okta")
+	some[0] = some[0].partly("aaaaaaaaaaaa")
+	same(t, after(t, run(0, append(own(lee), okta), bot(4, "okta")), run(1, append(some, okta), bot(4, "okta")),
+		run(2, append(all(kim), okta), bot(4, "okta").at("endpoint", host, kim))), want(1, open("endpoint", schema.WhyPartial, 0, 1)))
+
+	// What an older read says is not kept once a newer one covers it.
+	_, _, set := chain(t, run(0, all(dana, lee, kim), one), run(1, all(dana), one))
+	if len(set.file.Reads) != 1 {
+		t.Errorf("%d reads are kept, want the last one alone: %+v", len(set.file.Reads), set.file.Reads)
+	}
+}
+
+// A source can be read and have no place to show for it: none of the hosts it tried
+// had a card.
+func TestCompare_ReadNothing(t *testing.T) {
+	host := PlaceOf("host", "agents.corp.test")
+	nothing, something := reads(Read{Source: "a2a-cards", Status: "used"}), reads(in("a2a-cards", host))
+	one := bot(1).at("a2a-cards", host)
+	same(t, after(t, run(0, nothing), run(1, something, one)), want(0, firstRead("a2a-cards", 1)))
+	same(t, after(t, run(0, something, one), run(1, nothing)), want(0, open("a2a-cards", schema.WhyOtherPlace, 1, 0)))
+}
+
 // Two agents turn out to be one, or one to be two. Neither is news.
 func TestCompare_JoinedAndParted(t *testing.T) {
 	r := reads(in("github"), in("endpoint"))
