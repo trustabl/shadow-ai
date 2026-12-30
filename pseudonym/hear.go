@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/schema"
@@ -84,7 +85,7 @@ func (h *heard) empty() bool {
 }
 
 // namedAddress is an address with whose it is in front: Dana Smith <dana@corp.test>.
-var namedAddress = regexp.MustCompile(`^\s*["']?([^<>@"]{2,100}?)["']?\s*<[^<>\s]+@[^<>\s]+>\s*$`)
+var namedAddress = regexp.MustCompile(`^\s*["']?([^<>@"]{2,100}?)["']?\s*<([^<>\s]+@[^<>\s]+)>\s*$`)
 
 // text takes the addresses out of a text of an answer.
 func (h *heard) text(s string) {
@@ -92,9 +93,21 @@ func (h *heard) text(s string) {
 		return
 	}
 	h.addresses = append(h.addresses, anyAddress.FindAllString(s, -1)...)
-	if m := namedAddress.FindStringSubmatch(s); m != nil {
+	if m := namedAddress.FindStringSubmatch(s); m != nil && !ofCompany(m[1], m[2]) {
 		h.people = append(h.people, m[1])
 	}
+}
+
+// ofCompany reports whether a name is that of the company whose address it has,
+// alone or with a team's: Acme or Acme Support, for support@acme.test.
+func ofCompany(name, address string) bool {
+	local, domain, _ := strings.Cut(strings.ToLower(address), "@")
+	_, own, ok := cutLast(ownDomain(domain), ".")
+	if !ok {
+		own = ownDomain(domain)
+	}
+	words := slices.DeleteFunc(wordsOf(name), func(w string) bool { return teamWords[w] || programWords[w] })
+	return len(words) > 0 && strings.Join(words, "") == squeeze(own) && squeeze(local) != squeeze(own)
 }
 
 // maxDepth is how deep an answer is read. None is as deep as that.
@@ -272,7 +285,7 @@ func (o *record) tell(h *heard) {
 	if o.first+o.last != "" {
 		h.people = append(h.people, strings.TrimSpace(o.first+" "+o.last))
 	}
-	if o.name != "" && (o.human || o.address != "" || len(o.logins)+len(o.people) > 0 || ofPerson[o.key]) {
+	if o.name != "" && (o.human || o.address != "" || len(o.logins)+len(o.people) > 0 || ofPerson[o.key]) && !ofCompany(o.name, o.address) {
 		h.people = append(h.people, o.name)
 	}
 }

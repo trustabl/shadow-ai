@@ -138,7 +138,7 @@ func (n *names) keep(b *signatures.Bundle, catalog []connector.Info) {
 	if n == nil {
 		return
 	}
-	var out []string
+	out := []string{"Trustabl"} // in the names of this tool, the Analyzer and their files
 	for _, info := range catalog {
 		out = append(out, info.ID, info.Name)
 	}

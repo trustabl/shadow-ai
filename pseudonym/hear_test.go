@@ -43,6 +43,9 @@ func TestHear(t *testing.T) {
 		{"who has it, in a tag", `{"tags":[{"key":"Owner","value":"zoe.quill"},{"Key":"team","Value":"ledgerly"},{"key":"corp.test/created-by","value":"kokafor"}],` +
 			`"labels":{"owner":"mira-vance","maintainer":"platform-team","app":"stockly"},"env":[{"name":"LOG_LEVEL","value":"verbosely"},{"name":"USERNAME","value":"tarquin"}]}`,
 			[]string{"zoe-quill-bot", "zquill", "kokafor-bot", "miraVance", "tarquin's bot"}, []string{"ledgerly", "platform-team bot", "stockly", "verbosely"}},
+		{"a company's own account", `{"authors":[{"name":"Ledgerly","email":"eng@ledgerly.test"},{"name":"Blue Finch Support","email":"help@mail.bluefinch.test"},` +
+			`{"name":"Mira Vance","email":"mira@vance.test"}],"from":"Stockly Billing <noreply@stockly.test>"}`,
+			[]string{"mira's bot", "mvance", "Vance"}, []string{"ledgerly", "Blue Finch", "bluefinch", "Stockly", "github.com/ledgerly/notes"}},
 		{"people with no address", `{"principals":[{"type":"USER","id":"u1","name":"Zoe Quill"},{"@odata.type":"#microsoft.graph.user","displayName":"Kim Okafor"},` +
 			`{"@odata.type":"#microsoft.graph.group","displayName":"Ledger Crowd"},{"givenName":"Mirabel"}]}`,
 			[]string{"zquill", "Okafor's bot", "mirabel-bot"}, []string{"Ledger crowd"}},
