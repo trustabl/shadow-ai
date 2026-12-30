@@ -46,6 +46,9 @@ func TestHear(t *testing.T) {
 		{"who has it or made it, in ordinary words", `{"tags":[{"key":"owner","value":"Grant Hill"},{"key":"owner","value":"Core Banking"},{"key":"owner","value":"growth-2"}],` +
 			`"workflows":[{"createdBy":"April Banks"},{"creator":"rose.waters"}]}`,
 			[]string{"Grant Hill bot", "ghill", "April Banks flow", "abanks", "rose.waters"}, []string{"Core Banking assistant", "growth-2 agent", "corebanking"}},
+		{"an agent with its maker", `{"data":[{"name":"Zendrift triage","created_by":"kokafor"},{"name":"Vextro","createdBy":"zoe.quill@corp.test","owner":"mira-vance"},` +
+			`{"type":"bot","name":"Quillbert","creator":"tarquin.oduya"}]}`,
+			[]string{"kokafor", "zquill", "mira's bot", "toduya"}, []string{"Zendrift triage", "zendrift", "Vextro", "Quillbert"}},
 		{"what traces hold", `{"attributes":[{"key":"user.name","value":{"stringValue":"tarquin.oduya"}},{"key":"service.name","value":{"stringValue":"stockly"}},` +
 			`{"key":"enduser.id","value":{"stringValue":"kokafor"}}]}`,
 			[]string{"tarquin's bot", "toduya", "kokafor-notes"}, []string{"stockly"}},

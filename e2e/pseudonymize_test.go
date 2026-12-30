@@ -195,6 +195,29 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 	first, outs := runOver(t, o, "--pseudonymize")
 	t.Run("no name in any output", func(t *testing.T) { check(t, names, outs) })
 	t.Run("the same agents, counts, owners and scores", func(t *testing.T) { sameFindings(t, plain.report, first.report) })
+	t.Run("an agent keeps its own words", func(t *testing.T) {
+		sameWords(t, names, plain.report, first.report)
+		// Also a word that is in no dictionary, and that a person could be called.
+		o, before := o, o.heard
+		o.stateDir = "" // of its own: the next part reads the newest report of the other
+		o.heard = func(body []byte) []byte {
+			body = before(body)
+			for _, a := range plain.report.Agents {
+				called, err := json.Marshal(a.Name)
+				if err != nil {
+					t.Error(err)
+				}
+				body = bytes.ReplaceAll(body, called, []byte(strings.TrimSuffix(string(called), `"`)+` Vextrolab"`))
+			}
+			return body
+		}
+		plain, _ := runOver(t, o)
+		if n := strings.Count(strings.Join(ownWords(plain.report, names.in), "\n"), "Vextrolab"); n < 25 {
+			t.Errorf("the word is in the names of %d agents alone, so this test shows little", n)
+		}
+		r, _ := runOver(t, o, "--pseudonymize")
+		sameWords(t, names, plain.report, r.report)
+	})
 	t.Run("one stand-in for each person and machine", func(t *testing.T) { sameStandIns(t, plain.report, first.report) })
 	t.Run("every output says so", func(t *testing.T) { saysPseudonymized(t, first) })
 	t.Run("the key is in no output", func(t *testing.T) { noKey(t, o, outs) })
@@ -731,6 +754,31 @@ func sameFindings(t *testing.T, plain, r *schema.Report) {
 	if kept < 20 {
 		t.Errorf("only %d agents kept their id and name", kept)
 	}
+}
+
+// aStandIn is what stands for a name in a text.
+var aStandIn = regexp.MustCompile(`(?:p|m|id)-[bcdfghjklmnpqrstvwxz]{12}`)
+
+// sameWords: what an agent is called stays, but for the names in it.
+func sameWords(t *testing.T, names *nameList, plain, r *schema.Report) {
+	t.Helper()
+	want, got := ownWords(plain, names.in), ownWords(r, aStandIn.MatchString)
+	for i := range min(len(want), len(got)) {
+		if want[i] != got[i] {
+			t.Errorf("the agents are called something else\n got %q\nwant %q", got, want)
+			return
+		}
+	}
+}
+
+// ownWords is what each agent is called, without the words that hold a name.
+func ownWords(r *schema.Report, named func(string) bool) []string {
+	var out []string
+	for _, a := range r.Agents {
+		out = append(out, strings.Join(slices.DeleteFunc(strings.Fields(a.Name), named), " "))
+	}
+	slices.Sort(out)
+	return out
 }
 
 // sameStandIns: a person or machine has one stand-in wherever it is named, and

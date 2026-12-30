@@ -198,8 +198,9 @@ type record struct {
 	// shows a machine, and so does system, the operating system it has.
 	serial, system string
 	hosts, names   []string
-	// owners are who has it or made it, in a word.
-	owners []string
+	// owners are who has it, and makers who made it or changed it. Neither says
+	// that the record is about a person: an agent has them too.
+	owners, makers []string
 	// tag and value are a field that the answer writes as two: a tag of the
 	// thing, such as {"key": "Owner", "value": "dana.smith"}.
 	tag, value string
@@ -247,12 +248,7 @@ func (o *record) field(key, v string) {
 	case "operatingsystem", "osversion", "ostype", "osplatformversion":
 		o.system = v
 	case "createdby", "creator", "modifiedby", "lastmodifiedby", "updatedby", "assignee", "requester", "enduserid":
-		switch {
-		case strings.Contains(v, " "):
-			o.people = append(o.people, v)
-		case !guid.MatchString(v) && strings.ContainsFunc(v, unicode.IsLetter):
-			o.logins = append(o.logins, v)
-		}
+		o.makers = append(o.makers, v)
 	case "owner", "maintainer", "contact":
 		o.owners = append(o.owners, v)
 	case "key", "tagkey":
@@ -281,6 +277,13 @@ func (o *record) tell(h *heard) {
 		t.tell(h)
 	}
 	h.owners = append(h.owners, o.owners...)
+	for _, m := range o.makers {
+		if strings.Contains(m, " ") {
+			h.people = append(h.people, m)
+		} else if !guid.MatchString(m) && strings.ContainsFunc(m, unicode.IsLetter) {
+			h.accounts = append(h.accounts, m)
+		}
+	}
 	h.machines = append(h.machines, o.hosts...)
 	if o.serial != "" || o.system != "" {
 		h.machines = append(h.machines, o.names...)
