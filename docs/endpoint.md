@@ -106,7 +106,7 @@ Flags on a part say what that file switches off. The score looks at all the file
 | `sandbox_off` | Commands run with no sandbox. Codex: `sandbox_mode` is `danger-full-access`. Cursor: `sandbox.json` has the type `insecure_none`. |
 | `auto_approve` | A whole kind of tool runs without asking. Cursor and Gemini CLI: every tool of every MCP server is allowed. VS Code: `chat.tools.global.autoApprove` is on. |
 
-With no flag, an agent's privileged access says "none found" only when the scan saw every place that could set one. Otherwise it says "not checked". That is always so for Cursor and GitHub Copilot, which keep some approvals where the scan does not look. For the others it is so when a settings file in a home could not be read, and for Gemini CLI also when its settings name policy files in other places.
+With no flag, an agent's privileged access says "none found". It says "not checked" instead when the scan may have missed a setting of the machine or of a home. That is always so for Cursor and GitHub Copilot, which keep some approvals where the scan does not look. For the others it is so when a settings file could not be read, and for Gemini CLI also when its settings name policy files in other places.
 
 What this does not see:
 
