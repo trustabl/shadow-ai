@@ -1158,7 +1158,7 @@ function adNextCard(m) {
   } else if (a.action === 'manage_in_trustabl') {
     paras.push('A control already enforces it: ' + adControlWords(m).replace(/,? enforce a policy$/, '').replace(/^A control enforces a policy: /, '').replace(/^A /, 'a ').replace(/^Managed/, 'managed') + '. Manage it in Trustabl from here.');
   } else if (a.action === 'propose_isolation') {
-    paras.push(scoreWord + ', and it runs where a sandbox can hold it, so the next step is to run it in one.');
+    paras.push(scoreWord + (under ? ', but Discover knows of no place to control it' : ', which is High') + ', so the next step is to run it in a sandbox.');
   } else {
     paras.push(act.hint + '.');
   }
@@ -1235,7 +1235,8 @@ function adIsolationCard(m) {
   const aside = h('span', { class: 'ad-level' }, h('span', { class: 'ad-strong' }, level ? 'L' + level : NOT_CHECKED), level ? segs : null);
   const rows = adLevelRows(m);
   let say = '';
-  if (installed(a)) {
+  // A personal agent of layer 2 runs on its own, also when no source names its machine.
+  if (installed(a) || (a.agent_type === 'personal_agent' && a.layer === 2)) {
     if (a.action !== 'propose_isolation') say = 'It works on a person\u2019s machine, and the next step is to control it there.';
   } else if (a.agent_type === 'personal_agent' && adUse(m)) {
     say = 'People use it on their own machines, so there is nothing to move into a sandbox. Control it there, or through its sign-in, instead.';

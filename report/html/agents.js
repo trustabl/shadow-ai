@@ -5,7 +5,6 @@ const AG_PER_PAGE = 15;
 const AG_PRIORITY = { propose_isolation: 3, move_to_constrain: 2, manage_in_trustabl: 1 };
 const AG_VIA = { agt: 'a policy toolkit' };
 const AG_SEVERITY = { critical: 4, high: 3, medium: 2, low: 1 };
-const AG_WHY = { propose_isolation: 'No enforcement point', manage_in_trustabl: 'A control already enforces it' };
 const AG_SIGNIN = /^(openid|profile|email|offline_access|user\.read|users:read|userinfo\.(email|profile)|user:email)$/i;
 
 let agState = null;
@@ -328,6 +327,14 @@ function agStageCell(badge, plainText, plainQuiet, note, good) {
   return agCell(null, [body, note ? h('div', { class: 'hint' }, note) : null]);
 }
 
+// agWhy is the reason for an agent's next step. An agent that scores high is sent to
+// isolation also when it has an enforcement point, and the report does not say
+// whether it has one, so the reason is its score.
+function agWhy(r) {
+  if (r.nx === 'propose_isolation') return r.band === 'high' ? 'High score' : 'No enforcement point';
+  return r.nx === 'manage_in_trustabl' ? 'A control already enforces it' : '';
+}
+
 function agNextCell(label, strong, why) {
   return agCell(null, [h('span', { class: strong ? 'ag-strong' : null }, label), why ? h('div', { class: 'hint' }, why) : null]);
 }
@@ -371,7 +378,7 @@ function agOneRow(r, child, id) {
   row.appendChild(agStageCell(r.stage.nc ? null : r.stage.badge, NOT_CHECKED, true, [r.stage.note, staged ? 'was ' + factValue('stage', staged.was) : ''].filter(Boolean).join(', '), r.stage.good));
   row.appendChild(agIsoCell(r.iso));
   const act = ACTION[r.nx];
-  row.appendChild(act ? agNextCell(act.label, r.nx === 'propose_isolation', AG_WHY[r.nx]) : agCell('c3', NOT_CHECKED));
+  row.appendChild(act ? agNextCell(act.label, r.nx === 'propose_isolation', agWhy(r)) : agCell('c3', NOT_CHECKED));
   return row;
 }
 

@@ -65,6 +65,10 @@ func TestDiscover_InstalledApp(t *testing.T) {
 	if a.Unowned || !slices.Contains(a.NotChecked, "owner") {
 		t.Errorf("unowned %v, not checked %v", a.Unowned, a.NotChecked)
 	}
+	// Anthropic runs it, so there is nothing to put in a sandbox, whatever it scores.
+	if a.Band != risk.BandHigh || a.Action != risk.ActionMoveToConstrain {
+		t.Errorf("band %q, next step %q", a.Band, a.Action)
+	}
 }
 
 // Without the permission the source still counts as read in full, and it says

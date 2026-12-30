@@ -94,6 +94,27 @@ func TestBuild_EnforcementPointMovesToConstrain(t *testing.T) {
 	}
 }
 
+// Only a personal agent of layer 4 that no source found on a machine is hosted by its
+// vendor. OpenClaw runs on its own, also when the source that saw it names no machine.
+func TestFactsOf_VendorHosted(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rec  correlate.Record
+		want bool
+	}{
+		{"known from a grant", correlate.Record{AgentType: "personal_agent", Layer: 4, Name: "ChatGPT"}, true},
+		{"its app on a machine", correlate.Record{AgentType: "personal_agent", Layer: 4, Name: "ChatGPT desktop app", Devices: []string{"build-host"}}, false},
+		{"runs on its own", correlate.Record{AgentType: "personal_agent", Layer: 2, Name: "OpenClaw", Devices: []string{"build-host"}}, false},
+		{"runs on its own, no machine named", correlate.Record{AgentType: "personal_agent", Layer: 2, Name: "OpenClaw"}, false},
+		{"agent in code", correlate.Record{AgentType: "code_agent", Layer: 1}, false},
+		{"agent on a platform", correlate.Record{AgentType: "builder_agent", Layer: 3}, false},
+	} {
+		if got := factsOf(tc.rec, Gathered{Bundle: embeddedBundle(t)}, nil, nil).facts.VendorHosted; got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // Only an agent that is a browser or an extension of one is held to its
 // browser. OpenClaw runs on its own, so it can be isolated, and so does an MCP
 // server that has more than its extension.

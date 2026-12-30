@@ -103,6 +103,10 @@ type Facts struct {
 	// InBrowser is true when the agent is a browser on a person's machine, or
 	// is only an extension of one. The caller sets it.
 	InBrowser bool
+	// VendorHosted is true when the agent runs at its vendor, as ChatGPT does for
+	// the people who sign in to it, and nothing shows it on a machine. The caller
+	// sets it.
+	VendorHosted bool
 	// EnforcementPoint is true when something sits in the agent's path that can
 	// enforce a control.
 	EnforcementPoint bool
