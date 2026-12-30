@@ -84,6 +84,8 @@ func (p *pass) field(name, s string) string {
 		return k.digest(s)
 	case "Setup.Repo", "Isolation.Source", "evidence.workload.source":
 		return p.repo(s)
+	case "Report.NotCovered", "SourceEntry.Gaps":
+		return p.gap(s)
 	case "evidence.repo_file.path":
 		return p.repoPath(s)
 	case "evidence.platform_record.agent_id":
@@ -194,6 +196,20 @@ func (p *pass) source(s string) string {
 		value = p.r.key.whole(value)
 	}
 	return scheme + ":" + value
+}
+
+// gap is the code of something that was not read. After a dot it can hold a name
+// that somebody chose: wsl.dana-dev is a Linux system on dana's machine.
+func (p *pass) gap(s string) string {
+	now := p.r.sweep(s, reading{})
+	if schema.ValidGap(now) {
+		return now
+	}
+	whole := p.r.key.whole(s)
+	if head, _, ok := strings.Cut(now, "."); ok && schema.ValidGap(head+"."+whole) {
+		return head + "." + whole
+	}
+	return whole
 }
 
 // repo is a repo's name, host/owner/name.
