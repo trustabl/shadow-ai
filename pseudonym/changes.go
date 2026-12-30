@@ -141,7 +141,9 @@ func (p *pass) gone(g schema.GoneAgent, shown map[string]bool) schema.GoneAgent 
 	p.givenOf(bareAccount(g.Owner), own)
 	g.Owner = p.owner(g.Owner)
 	if !p.r.productNames[squeeze(g.Name)] {
-		g.Name = p.fit("Agent.Name", p.r.unknown(p.r.sweep(g.Name, reading{own: own, named: true})))
+		traced := slices.ContainsFunc(g.Sources, func(s string) bool { return traceSources[s] })
+		name := p.hashes(g.Name, traced) // its id is there when its name does not fit
+		g.Name = p.fit("Agent.Name", p.r.unknown(p.r.sweep(name, reading{own: own, named: true})))
 	}
 	if g.Devices != nil {
 		devices := make([]string, len(g.Devices))

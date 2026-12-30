@@ -283,8 +283,8 @@ func TestReport_NoFieldKeepsAName(t *testing.T) {
 
 // Some ids hold a plain hash in the place of a name that does not fit: those of agents
 // from traces, which are made of names, and one of Agent 365. An agent whose own name
-// the report does not take is called by its id, or by a hash of it. Trying names finds
-// none of them.
+// the report does not take is called by its id, or by a hash of it, also when it is gone
+// since the last run. Trying names finds none of them.
 func TestReport_NoHashOfAName(t *testing.T) {
 	hash := func(s string) string {
 		sum := sha256.Sum256([]byte(s))
@@ -317,6 +317,9 @@ func TestReport_NoHashOfAName(t *testing.T) {
 					ID: schema.AgentID(key), Name: name, AgentType: "workload", Layer: 2, Keys: []string{key}, PrimaryKey: key,
 					Confidence: 90, Sources: []string{source}, Observations: []string{in.Observations[0].ContentSHA256()},
 				}}
+				in.Changes = &schema.Changes{Status: schema.ChangesCompared, Since: "2026-11-08T02:15:00Z", Gone: []schema.GoneAgent{{
+					ID: schema.AgentID(key + "/2"), Name: name, AgentType: "workload", Sources: []string{source}, LastSeen: "2026-11-08T02:14:00Z",
+				}}}
 				r := New()
 				r.UseKey(testKey(t))
 				out := r.Report(in)
@@ -329,6 +332,9 @@ func TestReport_NoHashOfAName(t *testing.T) {
 				o, a := out.Observations[0], out.Agents[0]
 				if name == id && o.Name != o.Evidence["agent_id"] || o.Name != a.Name {
 					t.Errorf("%s: the agent is called %q and %q, and its id is %q", source, o.Name, a.Name, o.Evidence["agent_id"])
+				}
+				if g := out.Changes.Gone[0]; source == "agent365" && name == id && g.Name != a.Name {
+					t.Errorf("an agent that is gone is called %q, and one that is not %q", g.Name, a.Name)
 				}
 				readsBack(t, out)
 			}
