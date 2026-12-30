@@ -1,0 +1,9 @@
+{
+  "name": "docs",
+  "version": "1.2.0",
+  "mcpServers": {
+    "handbook": {
+      "httpUrl": "https://docs.acme.test/planted-value-never-printed?k=planted-value-never-printed"
+    }
+  }
+}

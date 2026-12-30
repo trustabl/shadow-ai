@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +84,11 @@ func TestHTMLSamples(t *testing.T) {
 		analyzer: useFakeAnalyzer(t),
 		args:     html,
 	}), "local.html")
+
+	// Five coding agents, one of them with a policy that is not in force.
+	agents := codingAgents(t)
+	agents.AdminOnly = func(path string) (bool, error) { return !strings.Contains(path, "gemini-cli"), nil }
+	keep(discover(t, org{now: now, bundle: b, machine: agents, args: html}), "agents.html")
 
 	keep(discover(t, org{now: now, bundle: b, image: true, args: html}), "nothing.html")
 

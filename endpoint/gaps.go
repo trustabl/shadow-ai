@@ -20,12 +20,14 @@ const (
 	GapWSL = "wsl"
 )
 
-// LaterGaps returns the codes of what a later release will cover on the
-// given OS, sorted. They are always named in not_covered.
+// LaterGaps returns the codes of what this release does not read on the given
+// OS, sorted. They are always named in not_covered.
 func LaterGaps(os string) []string {
 	out := []string{
 		"browser_builtin_ai", "jetbrains_bundled", "other_browsers",
-		"parts.gemini-cli", "parts.vscode", "parts.cursor", "parts.codex-hooks",
+		"parts.codex-plugins", "parts.codex-rules",
+		"parts.cursor-marketplace-plugins", "parts.cursor-run-mode", "parts.cursor-user-rules",
+		"parts.github-copilot-editor-policies", "parts.github-copilot-saved-approvals", "parts.github-copilot-settings-in-other-editors",
 	}
 	switch os {
 	case "darwin":

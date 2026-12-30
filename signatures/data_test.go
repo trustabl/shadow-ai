@@ -527,6 +527,53 @@ func TestData_ClaudeCodeManagedSources(t *testing.T) {
 	}
 }
 
+// TestData_MachineLayouts holds which parts of each agent have a place on each
+// system, so a place that goes missing for one of them is noticed.
+func TestData_MachineLayouts(t *testing.T) {
+	b, _ := loadData(t)
+	want := []struct {
+		product, reader, parts string
+		but                    map[string]string // system: the parts it has no place for
+	}{
+		{"claude", "claude", "instructions/managed instructions/user marketplaces/user plugins/user settings/managed settings/user skill/user subagent/user", nil},
+		{"codex", "codex", "hooks/managed hooks/user instructions/user settings/managed settings/user skill/managed skill/user subagent/user", map[string]string{"windows": "skill/managed"}},
+		{"cursor", "cursor", "hooks/managed hooks/user plugins/user settings/user skill/user subagent/user", nil},
+		{"gemini-cli", "gemini", "instructions/user plugins/user policy/managed policy/user settings/managed settings/user skill/user subagent/user", nil},
+		{"github-copilot", "copilot", "hooks/managed hooks/user instructions/user plugins/user settings/managed settings/user skill/user subagent/user", nil},
+	}
+	read := map[string]bool{}
+	for _, w := range want {
+		read[w.product] = true
+		p, ok := b.ProductByID(w.product)
+		if !ok || p.Reader != w.reader {
+			t.Errorf("%s: reader %q, want %q", w.product, p.Reader, w.reader)
+			continue
+		}
+		for _, system := range osNames {
+			got := map[string]bool{}
+			for _, l := range p.Layouts {
+				if (l.Scope == "user" || l.Scope == "managed") && (len(l.OS) == 0 || slices.Contains(l.OS, system)) {
+					got[l.Part+"/"+l.Scope] = true
+				}
+			}
+			for _, part := range strings.Fields(w.parts) {
+				if missing := part == w.but[system]; got[part] == missing {
+					t.Errorf("%s on %s: %s has a place: %v", w.product, system, part, got[part])
+				}
+				delete(got, part)
+			}
+			for part := range got {
+				t.Errorf("%s on %s: %s is not expected", w.product, system, part)
+			}
+		}
+	}
+	for _, p := range b.Products {
+		if p.Reader != "" && !read[p.ID] {
+			t.Errorf("%s has a reader this test does not know", p.ID)
+		}
+	}
+}
+
 // TestData_GitHubApps holds that every app id of GitHub's is a number, since the
 // name in an app's address can pass to another app.
 func TestData_GitHubApps(t *testing.T) {
@@ -619,8 +666,11 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 	// "bedrock-agentcore" is the AgentCore connector's id and the name AWS
 	// signs AgentCore requests for (SigV4). "continue" is the name of an
 	// editor plugin, and also the Kubernetes API's paging field. "windsurf" is
-	// a Linux package, and also the editor an extension was found in.
+	// a Linux package, and also the editor an extension was found in. A
+	// Copilot plugin keeps its MCP servers in a file named like a project's.
 	allowed := map[string]string{
+		".github/mcp.json":  "endpoint",
+		".mcp.json":         "endpoint",
 		"bedrock-agentcore": "connectors/agentcore",
 		"continue":          "connectors/kubernetes",
 		"windsurf":          "endpoint",

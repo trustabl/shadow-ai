@@ -1,7 +1,8 @@
-// Package parts holds pure readers that turn Claude Code and Codex
-// configuration (skills, subagents, settings, hooks, plugins, Codex flags and
-// MCP servers) into names and declared settings. A reader takes bytes or an
-// already decoded document and never touches a file.
+// Package parts holds pure readers that turn the configuration of Claude Code,
+// Codex, Cursor, Gemini CLI and GitHub Copilot (settings, policies, hooks,
+// skills, subagents, plugins and MCP servers) into names and declared
+// settings. A reader takes bytes or an already decoded document and never
+// touches a file.
 //
 // What a reader returns is limited to names, tool lists, declared flags, hook
 // events and the id of a known program. It never keeps a skill or subagent
@@ -28,6 +29,8 @@ type Hook struct {
 	Event, Handler, Matcher string // Handler is command, http, mcp_tool, prompt or agent
 	Program                 string // bundle id, "other" for an unknown command, "" for other handlers
 	Trustabl                bool
+	Async                   bool // runs in the background, so it can stop nothing
+	Off                     bool // switched off by name in the client's own settings
 }
 
 func str(v any) string {

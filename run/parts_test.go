@@ -90,18 +90,83 @@ func TestBuild_PartsNotRead(t *testing.T) {
 func TestBuild_NoLayoutsIsNotRead(t *testing.T) {
 	b := embeddedBundle(t)
 	res := workedMachine(b)
-	p, _ := b.ProductByID("cursor")
+	p, _ := b.ProductByID("opencode")
 	if len(p.Layouts) != 0 {
-		t.Skip("cursor has layouts")
+		t.Fatal("OpenCode has layouts now: use a product that has none")
 	}
-	res.Findings = []endpoint.Finding{{Product: p, Version: "0.45.1", Home: &res.Homes[0],
-		Evidence: schema.Evidence{"kind": "process", "process": "cursor"}}}
+	res.Findings = []endpoint.Finding{{Product: p, Version: "1.2.27", Home: &res.Homes[0],
+		Evidence: schema.Evidence{"kind": "process", "process": "opencode"}}}
 	res.MCP, res.Setups = nil, nil
 	at := bundleDay(t, b).AddDate(0, 0, 3)
 	built := buildOf(t, machineGathered(t, b, at, res))
-	a := agentOf(t, built.Report, "Cursor")
+	a := agentOf(t, built.Report, "OpenCode")
 	if len(a.Parts) != 0 || a.PartsRead == nil || *a.PartsRead {
 		t.Fatalf("parts %+v read %v", a.Parts, a.PartsRead)
+	}
+}
+
+// otherClients are the clients besides Claude Code whose parts the scan
+// reads, each as a scan finds it.
+func otherClients(t *testing.T, b *signatures.Bundle, h *endpoint.Home) map[string]endpoint.Finding {
+	t.Helper()
+	out := map[string]endpoint.Finding{}
+	for id, ev := range map[string]schema.Evidence{
+		"codex":          {"kind": "process", "process": "codex"},
+		"cursor":         {"kind": "process", "process": "cursor"},
+		"gemini-cli":     {"kind": "process", "process": "gemini"},
+		"github-copilot": {"kind": "npm_package", "package": "@github/copilot", "version": "1.0.0"},
+	} {
+		p, ok := b.ProductByID(id)
+		if !ok {
+			t.Fatalf("no product %s", id)
+		}
+		out[id] = endpoint.Finding{Product: p, Version: "1.0.0", Home: h, Evidence: ev}
+	}
+	return out
+}
+
+// The parts of the other clients join their records too, and the stage of
+// each needs every managed source of its own.
+func TestBuild_PartsOfTheOtherClients(t *testing.T) {
+	b := embeddedBundle(t)
+	at := bundleDay(t, b).AddDate(0, 0, 3)
+	for _, all := range []bool{true, false} {
+		res := workedMachine(b)
+		for id, f := range otherClients(t, b, &res.Homes[0]) {
+			res.Findings = append(res.Findings, f)
+			res.Parts = append(res.Parts, partOf(id, "instructions", "user", id+".md", nil))
+			res.Setups = append(res.Setups, endpoint.Setup{Client: id, ManagedRead: all})
+		}
+		report := buildOf(t, machineGathered(t, b, at, res)).Report
+		for id, f := range otherClients(t, b, nil) {
+			a := agentOf(t, report, f.Product.Name)
+			if want := []schema.Part{{Type: "instructions", Name: id + ".md", Scope: "user"}}; !reflect.DeepEqual(a.Parts, want) || a.PartsRead != nil {
+				t.Errorf("%s: parts %+v read %v", id, a.Parts, a.PartsRead)
+			}
+			if slices.Contains(a.NotChecked, "stage") == all {
+				t.Errorf("%s: every managed source read %v, not checked %v", id, all, a.NotChecked)
+			}
+		}
+		// What was not read of the others says nothing about Claude Code.
+		if a := agentOf(t, report, "Claude Code"); slices.Contains(a.NotChecked, "stage") {
+			t.Errorf("Claude Code: not checked %v", a.NotChecked)
+		}
+	}
+}
+
+// Files a client left behind do not make an agent of it.
+func TestBuild_PartsWithNoAgent(t *testing.T) {
+	b := embeddedBundle(t)
+	at := bundleDay(t, b).AddDate(0, 0, 3)
+	res := workedMachine(b)
+	want := len(buildOf(t, machineGathered(t, b, at, res)).Report.Agents)
+	for id := range otherClients(t, b, nil) {
+		res.Parts = append(res.Parts, partOf(id, "skill", "user", "review", nil), partOf(id, "settings", "user", "settings", nil))
+		res.Setups = append(res.Setups, endpoint.Setup{Client: id, ManagedRead: true})
+	}
+	report := buildOf(t, machineGathered(t, b, at, res)).Report
+	if len(report.Agents) != want {
+		t.Errorf("%d agents, want %d", len(report.Agents), want)
 	}
 }
 

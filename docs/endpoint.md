@@ -24,7 +24,7 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 | Config files | Whether each product's config file exists in a home. Nothing is read from it. |
 | Processes | The name and program path of each running process, and on Windows the account that runs it, which ties a program outside every home to that account. A path outside every home stays in the report only under a machine-wide program folder (such as `/usr`, `/opt` or Program Files); otherwise only the name is kept. |
 | MCP configs | The MCP server lists at the locations the bundle names. |
-| Parts | Claude Code settings, hooks, skills, subagents and plugins, and Codex settings, in the user's home and in the machine's managed locations (files, macOS managed preferences, the Windows registry). |
+| Parts | What Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot run with: settings, hooks, skills, subagents, plugins and the names of instruction files, in the user's home and in the machine's managed locations (files, macOS managed preferences, the Windows registry). See "What a coding agent runs with". |
 | Owner | The git email of each home, from the files the bundle names. |
 
 Product names and the paths of their config files come from the signatures file, not from the program. The program holds only a few fixed facts: the folders it walks for packages, editor extensions, browser profiles and editor plugins. Kernel files under `/proc` and `/sys` are read directly, because no user can change them (and `/proc/<pid>/exe` is a link by design).
@@ -76,9 +76,66 @@ What this does not see:
 
 An editor keeps one folder per version. A plugin in the folder of an older version still counts as installed, for as long as that folder is there.
 
-## Controls on Claude Code
+## What a coding agent runs with
 
-Only what a person cannot change counts as a control: the machine's managed settings. What a person or a project sets is listed as a part of the agent, and is no control. When one of the managed places could not be read, no control is named.
+For five coding agents the scan also reads the files that say how the agent is set up, in each home and in the places an organization manages. Each thing it finds is one part of the agent.
+
+| Coding agent | Settings | Hooks | Skills and subagents | Plugins | Instruction files |
+|---|---|---|---|---|---|
+| Claude Code | `~/.claude/settings.json`. Managed: `managed-settings.json` and the folder `managed-settings.d`, managed preferences on macOS, the registry on Windows. | In the settings. | `skills` and `agents` in `~/.claude`. | The list of installed plugins, and the folder of each. | `CLAUDE.md` and `rules` in `~/.claude`, and the managed `CLAUDE.md`. |
+| Codex | `~/.codex/config.toml`. Managed: `config.toml`, `managed_config.toml` and `requirements.toml` in `/etc/codex`, managed preferences on macOS, `%ProgramData%\OpenAI\Codex\requirements.toml` on Windows. | In the settings, and in `hooks.json` beside them. | `~/.agents/skills`, `/etc/codex/skills` and `~/.codex/agents`. | Not read. | `AGENTS.md` and `AGENTS.override.md` in `~/.codex`. |
+| Cursor | `permissions.json` and `sandbox.json` in `~/.cursor`. | `~/.cursor/hooks.json`. Managed: `hooks.json` in `/etc/cursor`, `/Library/Application Support/Cursor` or `%ProgramData%\Cursor`. | `~/.cursor/skills`, `~/.agents/skills` and `~/.cursor/agents`. | The ones in `~/.cursor/plugins/local`. | Not read. |
+| Gemini CLI | `~/.gemini/settings.json`, and the policy files in `~/.gemini/policies`. Managed: `settings.json`, `system-defaults.json` and `policies` in `/etc/gemini-cli`, `/Library/Application Support/GeminiCli` or `%ProgramData%\gemini-cli`. | In the settings. | `~/.gemini/skills`, `~/.agents/skills` and `~/.gemini/agents`. | The extensions in `~/.gemini/extensions`. | `~/.gemini/GEMINI.md`, or the names its settings give instead. |
+| GitHub Copilot: its command line tool, and VS Code | `~/.copilot/settings.json`, and VS Code's user settings, those of each profile too. Managed: `managed-settings.json`, managed preferences on macOS, the registry on Windows. | In the settings, and in `~/.copilot/hooks`. Managed: the folder `policy.d`, and the registry on Windows. | `~/.copilot/skills`, `~/.agents/skills`, `~/.copilot/agents`, and `*.agent.md` in VS Code's `prompts` folder. | The ones in `~/.copilot/installed-plugins`. | `copilot-instructions.md` and `instructions` in `~/.copilot`, and `*.instructions.md` in VS Code's `prompts` folder. |
+
+A plugin can bring skills, subagents, hooks, MCP servers and instruction files of its own. Those are listed with the plugin's name. The `layouts` in the signatures bundle hold every place, each with the vendor's page about it (see [signatures.md](signatures.md)).
+
+How they are read:
+
+- Names and declared settings only. An instruction file is named, never opened. Of a skill or subagent only the head is read, for its name, tools and model. The entries of an allow or deny list are counted, and what they say is not kept. A hook's command line is read in memory only, to match its program with the bundle.
+- What the settings switch off is listed as off: a hook, a skill, a subagent or a plugin. The MCP servers of a plugin that is off are left out.
+- `~/.agents/skills` is one folder that several agents read. A skill in it is listed for each of them that is on the machine.
+- A part joins an agent only when the agent itself was found. Files an agent left behind do not make it show up as installed.
+
+Flags on a part say what that file switches off. The score looks at all the files of the agent together, the way the agent does, so a managed setting that forbids something takes its flag away.
+
+| Flag | What sets it |
+|---|---|
+| `shell_any` | Any shell command runs without asking. Claude Code: `Bash` with no limit on the allow list, or in a skill's tools. Gemini CLI: a rule or a list that allows the whole shell tool. GitHub Copilot: a skill that allows `shell` with no limit. |
+| `approvals_off` | Nothing asks. Claude Code: `bypassPermissions`. Codex: `approval_policy` is `never`. Gemini CLI: a rule that allows every tool. GitHub Copilot: the mode is `allow-all`, or VS Code starts its sessions that way. |
+| `sandbox_off` | Commands run with no sandbox. Codex: `sandbox_mode` is `danger-full-access`. Cursor: `sandbox.json` has the type `insecure_none`. |
+| `auto_approve` | A whole kind of tool runs without asking. Cursor and Gemini CLI: every tool of every MCP server is allowed. VS Code: `chat.tools.global.autoApprove` is on. |
+
+With no flag, an agent's privileged access says "none found". It says "not checked" instead when the scan may have missed a setting of the machine or of a home. That is always so for Cursor and GitHub Copilot, which keep some approvals where the scan does not look. For the others it is so when a settings file could not be read, and for Gemini CLI also when its settings name policy files in other places.
+
+What this does not see:
+
+- What the app or the vendor's server keeps, and a few places the scan does not read yet. The report names each with a `parts.` code (see "What it says it could not cover").
+- Whether a person trusted a hook of Codex. Codex runs a person's own hook only after that.
+- What one agent takes over from another agent's folder, such as the Claude Code hooks Cursor can run. Those are listed with the agent whose folder it is.
+- Whether Gemini CLI refuses an extension because of `security.allowedExtensions` or `security.blockGitExtensions`.
+- Which harness VS Code uses. Only its Local harness reads the `prompts` folder, and Microsoft plans to remove that one in February 2027.
+- The files in a project folder, such as `.claude/` or `.cursor/`. The code scan reads repositories (see [code-scan.md](code-scan.md)).
+
+## What counts as a control
+
+Only what a person cannot change counts as a control: what an organization manages on the machine. What a person or a project sets is listed as a part of the agent, and is no control. When one of an agent's managed places could not be read, no control is named for it.
+
+A managed hook counts when it runs a program the bundle knows, at an event that can stop an action, the agent waits for its answer, and no person can switch it off. That means:
+
+- A managed hook of Codex counts only when a requirements file turns hooks on, because a person can switch them off otherwise.
+- A hook of Gemini CLI never counts, because a person can switch any hook off by its name. A managed policy file does count when it refuses a whole tool in every mode, and no rule with a higher rank lets that tool run or asks first.
+- A hook of GitHub Copilot never counts. The report has one record for Copilot in every editor, and a policy reaches only some of them. When the machine has a policy for Copilot, its stage says "not checked".
+- A hook that runs a policy toolkit counts as that toolkit, and only in Claude Code, where the scan reads the toolkit's policy.
+
+The managed file must be out of a person's reach too:
+
+- On Linux and macOS, root owns the file and every folder above it, and neither the group nor others may write to them. The access lists of macOS are not read.
+- On Windows, an administrator owns the file and every folder above it, and nobody else may change the file or take one of the folders over. Everybody may add files to `C:\ProgramData`, so a file there can be a person's own. The administrators are `SYSTEM`, `TrustedInstaller`, the Administrators group, the built-in Administrator, and the Domain Admins and Enterprise Admins of a domain.
+
+A managed file that a person can change is still listed as a part of the agent, and is no control. When the scan cannot tell who may change it, the same goes, and the report names `read_denied.managed`. Gemini CLI itself takes no policy from a machine folder that others can write to, so the policies in one are listed as not in force.
+
+### Controls on Claude Code
 
 | In the managed settings | Control | Strength |
 |---|---|---|
@@ -100,8 +157,8 @@ What the scan cannot rule out or does not see:
 
 The report is schema version 2 (see [report-schema.md](report-schema.md)): the device, each agent or lead found, each part, and each control, with the evidence for each. One report line holds only names and declared settings:
 
-- Kept: product names and versions, the paths of the files and folders where things were found (with `~/` standing for a home), skill, subagent, plugin, marketplace and MCP server names, the id of a browser extension and which browser it is in, the name and vendor of an editor plugin, the tools a skill or subagent lists, hook event names and the program a hook runs when the bundle knows it, permission rule counts, the Claude Code and Codex flags that turn approvals or the sandbox off, and for an MCP server the launched package or the host.
-- Never kept: the content of any file, the text of a skill or subagent, a hook's command line, a process's command line or environment, an MCP server's `env`, headers or arguments other than the launched package, and API keys or tokens.
+- Kept: product names and versions, the paths of the files and folders where things were found (with `~/` standing for a home), skill, subagent, plugin, marketplace, instruction file and MCP server names, the id of a browser extension and which browser it is in, the name and vendor of an editor plugin, the tools a skill or subagent lists, hook event names and the program a hook runs when the bundle knows it, permission rule counts, the settings that turn approvals or the sandbox off, and for an MCP server the launched package or the host.
+- Never kept: the content of any file, the text of a skill, subagent or instruction file, what an allow or deny list holds, a hook's command line, a process's command line or environment, an MCP server's `env`, headers or arguments other than the launched package, and API keys or tokens.
 
 A name that is not a plain label (for example one with a line break, `<`, or an emoji) is dropped and counted as `skipped_label`.
 
@@ -141,8 +198,8 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_link` | A link was not followed. Links are skipped at the last part of every path, and at every part below a home. The home folder itself may be a link, and so may the folder that holds the homes (`/home` or `/Users`): that one is followed, and each home path is taken from where it ends. |
 | `skipped_special_file` | A pipe, socket or device was not read. |
 | `skipped_placeholder` | A file that is only a cloud placeholder (not on disk) was not read. |
-| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. So has an rpm database (64 MiB read from it) and the registry (20,000 keys in one list, and 1 MiB for one value). |
-| `skipped_outside` | An installed plugin listed a folder outside the home it belongs to, so it was not read. |
+| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. So has an rpm database (64 MiB read from it) and the registry (20,000 keys in one list, and 1 MiB for one value). A file with the settings, hooks or plugins of Codex, Cursor, Gemini CLI or GitHub Copilot may be 1 MiB, a list in one may name 100 files or folders, and a folder of their skills, subagents or instructions is searched five folders deep. The Gemini CLI policy files of one place may hold 20,000 rules. One scan keeps 1,000 parts of each agent in each home, and 20,000 of all homes. |
+| `skipped_outside` | Something is kept in a folder the scan does not go to: an installed plugin outside the home it belongs to, a Gemini CLI extension that is linked from another folder, a folder of skills that GitHub Copilot's settings name, a policy file that Gemini CLI's settings name, or an instruction file named with a path. |
 | `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once, and so is an rpm database that is damaged, or an SQLite one that an install is changing. What could be read before the damage is still reported. |
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. |
 | `skipped_invalid` | An observation could not be made valid and was dropped. |
@@ -153,15 +210,24 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `registry_unloaded` | Windows only: a profile whose registry hive is not loaded, as when its account is not signed in. Its uninstall keys and WSL distributions were not read. |
 | `snap_settings` | Linux only: an AI app installed as a snap keeps its settings in `~/snap/<name>`, which is not read. |
 | `wsl.<name>` | Windows only: a WSL distribution on the machine. Nothing inside it was read (see "Installed apps"). One whose name does not fit here, and every one after the first 16, is counted as `wsl`. |
-| `server_managed_policy` | Claude Code is on the machine but no local managed policy was found. Policy that only a server holds cannot be seen from here. |
+| `server_managed_policy` | Claude Code, Codex, Cursor, Gemini CLI or GitHub Copilot is on the machine, and no local managed policy was found for it. Policy that only a server holds cannot be seen from here. |
 | `signatures_stale` | The detection data is old. |
 | `browser_builtin_ai` | AI that is built into a browser, such as Gemini in Chrome or Copilot in Edge. Not read in this release. |
 | `other_browsers` | Extensions in a browser the scan does not know (see "Browsers and JetBrains editors"). Not read in this release. |
 | `jetbrains_bundled` | Plugins that come with a JetBrains editor, in the editor's own program folder. Not read in this release. |
 | `safari_extensions` | Safari extensions. Not read in this release (macOS). |
-| `parts.gemini-cli`, `parts.vscode`, `parts.cursor`, `parts.codex-hooks` | Not read in this release. |
+| `parts.codex-plugins` | The plugins of Codex. Not read in this release. |
+| `parts.codex-rules` | The `.rules` files of Codex, which say what it does with a command that starts with certain words: run it, ask or refuse. Not read in this release. |
+| `parts.cursor-marketplace-plugins` | The plugins of Cursor that came from a marketplace. The app keeps them. |
+| `parts.cursor-run-mode` | The setting in Cursor that says what runs without asking. The app keeps it. |
+| `parts.cursor-user-rules` | The rules a person wrote in Cursor's settings. The app keeps them. |
+| `parts.github-copilot-editor-policies` | The device policies of VS Code itself, such as the one about approving tools. Not read in this release. |
+| `parts.github-copilot-saved-approvals` | The approvals a person saved while working with GitHub Copilot. Not read in this release. |
+| `parts.github-copilot-settings-in-other-editors` | The settings of GitHub Copilot in any editor but VS Code. Not read in this release. |
 
-Which of these make the exit code 5: `scan_deadline`, `skipped_cap` and every `read_denied.<class>`. A link, a special file, a placeholder, a file that does not parse, another account, a WSL distribution, a snap's settings, and anything "not read in this release" do not.
+A `parts.` code is in every report, whether or not the agent is on the machine.
+
+Which of these make the exit code 5: `scan_deadline`, `skipped_cap` and every `read_denied.<class>`. A link, a special file, a placeholder, a file that does not parse, another account, a WSL distribution, a snap's settings, anything "not read in this release" and what an app keeps do not.
 
 ## Who owns what
 
@@ -191,7 +257,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 - Inside a WSL distribution there is no serial number or hardware id, so the scan there has only the name you give it.
 - On macOS, managed preferences are read at the device level only (`/Library/Managed Preferences/<domain>.plist`). The per-user folders under it name an account, so they are not read.
 - A signed-in command line tool's address is not read. The owner fields in the bundle hold git only.
-- Parts for Gemini CLI, VS Code and Cursor, and Codex hooks, Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, and what is inside a WSL distribution are not read in this release.
+- Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, and what is inside a WSL distribution are not read in this release. Neither are some parts of Codex, Cursor and GitHub Copilot (see "What a coding agent runs with"), nor the parts of any other coding agent.
 - What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
 
 ## Moving from the V1 endpoint collector

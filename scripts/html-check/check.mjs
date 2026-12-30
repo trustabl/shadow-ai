@@ -4,7 +4,8 @@
 //
 // DIR holds the sample reports TestHTMLSamples writes: full.html (the whole
 // fixture org, pushed), local.html (no tool connected), nothing.html
-// (nothing read, in the Docker image), controls.html and observed.html (agents
+// (nothing read, in the Docker image), agents.html (the coding agents of one
+// machine and what each runs with), controls.html and observed.html (agents
 // that a policy toolkit holds, or only watches) and planted.html (a script
 // planted in an agent's name).
 // Every screen is drawn in both themes and checked with axe-core against
@@ -33,7 +34,7 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const THEMES = ['dark', 'light'];
-const FILES = ['full.html', 'local.html', 'nothing.html', 'controls.html', 'observed.html', 'planted.html'];
+const FILES = ['full.html', 'local.html', 'agents.html', 'nothing.html', 'controls.html', 'observed.html', 'planted.html'];
 const TOOLKIT = 'Microsoft Agent Governance Toolkit (AGT)';
 const SENT = 'This run sent the report to the Trustabl Console at ';
 const LOCAL = 'Read-only: nothing in this report left this machine.';
@@ -158,6 +159,7 @@ async function checkFile(name, url) {
   for (const b of broken) problem(where, 'the content security policy blocked ' + b);
 
   if (name === 'planted.html') await checkPlanted(page, agents);
+  if (name === 'agents.html') await checkCodingAgents(page, name, agents);
   if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
   if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
   if (name === 'local.html') await checkRuntime(context, name, url, agents);
@@ -234,6 +236,30 @@ async function checkPlanted(page, agents) {
     if (!seen.shown) problem(where, 'the planted name is not shown as text');
     if (seen.scripts !== 2) problem(where, 'the page holds ' + seen.scripts + ' script elements, want 2');
     if (seen.loads !== 0) problem(where, 'the page holds an element that loads');
+  }
+}
+
+// checkCodingAgents: the page of each coding agent whose parts the scan reads
+// shows them, and says what was not read, naming each source once.
+async function checkCodingAgents(page, name, agents) {
+  const every = ['Skills', 'Subagents', 'Hooks', 'Permission settings'];
+  const want = {
+    'Claude Code': ['Plugins'],
+    Codex: ['Instructions', 'This machine did not read its plugins and its rules'],
+    Cursor: ['Plugins', 'This machine did not read its marketplace plugins'],
+    'Gemini CLI': ['Plugins', 'Instructions', 'Not in force'],
+    'GitHub Copilot': ['Instructions', 'This machine did not read its editor policies'],
+  };
+  for (const client of Object.keys(want)) {
+    const where = name + ' #agent ' + client;
+    const a = agents.find((x) => x.name === client);
+    if (!a) {
+      problem(where, 'not in the report');
+      continue;
+    }
+    await go(page, 'agent/' + encodeURIComponent(a.id));
+    const text = await page.evaluate(() => document.querySelector('section.ad-parts').textContent);
+    for (const w of every.concat(want[client])) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
   }
 }
 

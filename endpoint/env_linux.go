@@ -17,6 +17,7 @@ func LocalEnv() (Env, error) {
 	}
 	e.Elevated = os.Geteuid() == 0
 	e.Processes = linuxProcesses
+	e.AdminOnly = adminOnly
 	return e, nil
 }
 

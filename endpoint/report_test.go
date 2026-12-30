@@ -269,7 +269,7 @@ func TestReport_ValidAgainstSchema(t *testing.T) {
 		t.Errorf("roles %s", got)
 	}
 	nc := strings.Join(*rep.NotCovered, ",")
-	if !strings.Contains(nc, "jetbrains_bundled") || !strings.Contains(nc, "parts.cursor") {
+	if !strings.Contains(nc, "jetbrains_bundled") || !strings.Contains(nc, "parts.cursor-run-mode") {
 		t.Errorf("not_covered %s", nc)
 	}
 	// A clean build names no count it never made.
@@ -309,6 +309,10 @@ func TestReport_ServerManagedPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(strings.Join(out.Summary.Static, ","), GapServerPolicy) {
+		t.Errorf("static %v", out.Summary.Static)
+	}
+	res.Setups = []Setup{{Client: "claude", NoLocalPolicy: true}}
+	if out, _ = BuildReport(res, reportOpts()); !strings.Contains(strings.Join(out.Summary.Static, ","), GapServerPolicy) {
 		t.Errorf("static %v", out.Summary.Static)
 	}
 	res.Findings = nil

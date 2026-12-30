@@ -1,6 +1,9 @@
 package endpoint
 
 import (
+	"path"
+	"strings"
+
 	"github.com/trustabl/shadow-ai/endpoint/parts"
 	"github.com/trustabl/shadow-ai/signatures"
 )
@@ -9,126 +12,181 @@ import (
 type codexSrc struct {
 	cfg      parts.CodexConfig
 	req      parts.CodexRequirements
-	hasCfg   bool
+	hasCfg   bool // it is a config, whatever it says
 	hasReq   bool
+	below    bool   // a person's own config wins over it
 	managed  string // managed_source, "" for a user file
 	evidence string
+	file     string
 }
 
-// readCodexFile reads one TOML file.
+// readCodexFile reads one TOML file. A file named requirements.toml bounds
+// every config, any other is a config.
 func (s *scanner) readCodexFile(fp, class, managed, evidence string) (codexSrc, readState) {
-	data, st := s.readBytes(fp, class)
+	data, st := s.readSmall(fp, class)
 	if st != readOK {
 		return codexSrc{}, st
 	}
-	cfg, req, isReq, err := parts.ReadCodexTOML(data)
+	src := codexSrc{managed: managed, evidence: evidence, file: fp}
+	var err error
+	if src.hasReq = strings.HasPrefix(path.Base(fp), "requirements."); src.hasReq {
+		src.req, err = parts.ReadCodexRequirements(data)
+	} else {
+		src.hasCfg = true
+		src.cfg, err = parts.ReadCodexConfig(data)
+	}
 	if err != nil {
 		s.fs.Count(GapUnparsed, 1)
 		return codexSrc{}, readFailed
 	}
-	return codexSrc{cfg: cfg, req: req, hasCfg: !isReq && cfg.HasPolicy, hasReq: isReq,
-		managed: managed, evidence: evidence}, readOK
+	return src, readOK
 }
 
 // codexMachine reads the managed Codex sources in layout order.
-func (s *scanner) codexMachine(p *signatures.Product) (srcs []codexSrc, ok bool) {
-	ok = true
-	s.fs.Account("", "")
+func (s *scanner) codexMachine(p *signatures.Product) []codexSrc {
+	var srcs []codexSrc
 	for _, l := range s.layouts(p, "settings", "managed") {
 		switch {
 		case l.Kind == "file":
 			fp := s.machinePath(l.Path)
-			src, st := s.readCodexFile(fp, classManaged, l.ManagedSource, reportPath(fp, nil))
-			switch st {
-			case readOK:
+			if src, st := s.readCodexFile(fp, classManaged, l.ManagedSource, reportPath(fp, nil)); st == readOK {
+				src.below = l.Defaults
 				srcs = append(srcs, src)
-			case readFailed:
-				ok = false
 			}
 		case l.Kind == "plist" && l.Domain != "":
 			fp := managedPrefs + l.Domain + ".plist"
 			doc, st := s.plistDoc(fp, classManaged)
-			switch st {
-			case readOK:
-				cfg, req, err := parts.ReadCodexPlist(doc)
-				if err != nil {
-					s.fs.Count(GapUnparsed, 1)
-					ok = false
-					continue
-				}
-				srcs = append(srcs, codexSrc{cfg: cfg, req: req, hasCfg: cfg.HasPolicy, hasReq: req.HasPolicy,
-					managed: l.ManagedSource, evidence: fp})
-			case readFailed:
-				ok = false
+			if st != readOK {
+				continue
 			}
+			cfg, req, err := parts.ReadCodexPlist(doc)
+			if err != nil {
+				s.fs.Count(GapUnparsed, 1)
+				continue
+			}
+			srcs = append(srcs, codexSrc{cfg: cfg, req: req, hasCfg: true, hasReq: true,
+				managed: l.ManagedSource, evidence: fp})
 		}
 	}
-	return srcs, ok
+	return srcs
 }
 
 func (s *scanner) codexParts(p *signatures.Product, out *agentOut) {
-	machine, machineOK := s.codexMachine(p)
-	for _, m := range machine {
-		s.codexSourceParts(p, nil, m, "managed", out)
+	s.fs.Account("", "")
+	form := parts.CodexHooks(s.env.OS == "windows")
+	var machine []codexSrc
+	var eff parts.CodexEffective
+	var managed []sourceHooks
+	policy := false
+	machineOK, held := s.managed(func() {
+		machine = s.codexMachine(p)
+		eff = parts.ResolveCodex(codexLists(nil, machine))
+		for _, m := range machine {
+			at := machineWide(p, m.managed)
+			at.evidence = m.evidence
+			s.codexSourceParts(at, m, out)
+			hooks := append(m.cfg.Hooks(form, s.programFunc()), m.req.Hooks(form, s.programFunc())...)
+			s.hookParts(at, hooks, eff.HooksOff, out)
+			managed = append(managed, sourceHooks{hooks: hooks, evidence: m.evidence})
+			policy = policy || m.cfg.HasPolicy || m.req.HasPolicy
+		}
+		for _, l := range s.layouts(p, "hooks", "managed") {
+			fp := s.machinePath(l.Path)
+			at := machineWide(p, l.ManagedSource).at(fp)
+			hooks := s.hookFile(fp, at.class, form)
+			managed = append(managed, sourceHooks{hooks: hooks, evidence: at.evidence})
+			s.hookParts(at, hooks, eff.HooksOff, out)
+		}
+	})
+	// A person can switch every hook off, unless a requirement pins them on.
+	if machineOK && held && eff.HooksPinned {
+		s.hooksControl(p, managed, out)
 	}
-	cfgs, reqs := codexLists(nil, machine)
-	eff := parts.ResolveCodex(cfgs, reqs)
-	out.setups = append(out.setups, Setup{Client: p.ID, Home: nil, Codex: &eff, ManagedRead: machineOK})
+	for _, m := range managed {
+		policy = policy || len(m.hooks) > 0
+	}
+	s.skillParts(machineWide(p, ""), clientRules{skill: codexSkill}, out)
+	out.setups = append(out.setups, Setup{Client: p.ID, Codex: &eff, ManagedRead: machineOK, NoLocalPolicy: !policy})
 
 	for i := range s.homes {
-		h := &s.homes[i]
-		s.fs.Account(h.Account, h.Path)
-		var user []codexSrc
+		s.codexHome(p, &s.homes[i], machine, machineOK, out)
+	}
+}
+
+// codexSkill is what Codex makes of a skill: its head lets no tool run without
+// asking and brings no hooks.
+var codexSkill = parts.SkillForm{NoTools: true, NoHooks: true}
+
+// codexHome reads one home and builds its effective view.
+func (s *scanner) codexHome(p *signatures.Product, h *Home, machine []codexSrc, machineOK bool, out *agentOut) {
+	s.fs.Account(h.Account, h.Path)
+	w := ofPerson(p, h)
+	var user []codexSrc
+	userOK := s.complete(func() {
 		for _, l := range s.layouts(p, "settings", "user") {
 			fp := s.homePath(*h, l.Path)
 			if src, st := s.readCodexFile(fp, classConfig, "", reportPath(fp, h)); st == readOK {
 				user = append(user, src)
 			}
 		}
-		for _, u := range user {
-			s.codexSourceParts(p, h, u, "user", out)
-		}
-		cfgs, reqs := codexLists(user, machine)
-		heff := parts.ResolveCodex(cfgs, reqs)
-		out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Codex: &heff, ManagedRead: machineOK})
+	})
+	eff := parts.ResolveCodex(codexLists(user, machine))
+	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Codex: &eff, ManagedRead: machineOK, Unseen: !userOK})
+
+	// The person's config says which hooks and skills the person switched off.
+	var own parts.CodexConfig
+	windows := s.env.OS == "windows"
+	for _, u := range user {
+		s.codexSourceParts(w.at(u.file), u, out)
+		own = u.cfg
+		s.hookParts(w.at(u.file), own.Hooks(own.HookForm(windows, u.file), s.programFunc()), eff.UserHooksOff, out)
 	}
+	for _, fp := range s.partFiles(w, "hooks") {
+		s.hookParts(w.at(fp), s.hookFile(fp, w.class, own.HookForm(windows, fp)), eff.UserHooksOff, out)
+	}
+	s.skillParts(w, clientRules{skill: codexSkill, skillOff: own.SkillOff}, out)
+	for _, fp := range s.partFiles(w, "subagent") {
+		data, st := s.readSmall(fp, w.class)
+		if st != readOK {
+			continue
+		}
+		a, err := parts.ReadCodexAgent(data)
+		if err != nil {
+			s.fs.Count(GapUnparsed, 1)
+		}
+		fallback := strings.TrimSuffix(path.Base(fp), path.Ext(fp))
+		s.addSubagentPart(w.at(fp), parts.Subagent{Name: a.Name, Model: a.Model}, fallback, false, out)
+	}
+	s.instructionParts(w, nil, out)
 }
 
-// codexLists builds the lists ResolveCodex takes: the user's configs first,
-// then the managed ones in layout order. A requirements file in a user's
-// home is never a restriction, so only managed requirements are passed.
+// codexLists builds the lists ResolveCodex takes. A managed config wins over a
+// person's, the last one first, and a person's wins over the system's. A
+// requirements file in a person's home is never a restriction, so only
+// managed requirements are passed.
 func codexLists(user, machine []codexSrc) ([]parts.CodexConfig, []parts.CodexRequirements) {
-	var cfgs []parts.CodexConfig
+	var above, below []parts.CodexConfig
 	var reqs []parts.CodexRequirements
-	for _, u := range user {
-		if u.hasCfg {
-			cfgs = append(cfgs, u.cfg)
-		}
-	}
 	for _, m := range machine {
-		if m.hasCfg {
-			cfgs = append(cfgs, m.cfg)
+		switch {
+		case m.hasCfg && m.below:
+			below = append(below, m.cfg)
+		case m.hasCfg:
+			above = append([]parts.CodexConfig{m.cfg}, above...)
 		}
 		if m.hasReq {
 			reqs = append(reqs, m.req)
 		}
 	}
-	return cfgs, reqs
+	for _, u := range user {
+		above = append(above, u.cfg)
+	}
+	return append(above, below...), reqs
 }
 
-// codexSourceParts emits a config part and a requirements part for a source.
-func (s *scanner) codexSourceParts(p *signatures.Product, h *Home, src codexSrc, scope string, out *agentOut) {
-	emit := func(name string, flags []string) {
-		a := newAttrs(p.ID, "settings", scope, name)
-		if scope == "managed" && src.managed != "" {
-			a["managed_source"] = src.managed
-		}
-		if len(flags) > 0 {
-			a["flags"] = flags
-		}
-		out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: src.evidence, Attrs: a})
-	}
-	if src.hasCfg {
+// codexSourceParts adds a config part and a requirements part for a source.
+func (s *scanner) codexSourceParts(w where, src codexSrc, out *agentOut) {
+	if src.cfg.HasPolicy {
 		var flags []string
 		if src.cfg.ApprovalPolicy == "never" {
 			flags = append(flags, "approvals_off")
@@ -136,9 +194,9 @@ func (s *scanner) codexSourceParts(p *signatures.Product, h *Home, src codexSrc,
 		if src.cfg.SandboxMode == "danger-full-access" {
 			flags = append(flags, "sandbox_off")
 		}
-		emit("config", flags)
+		s.settingsPart(w, "config", nil, "", flags, out)
 	}
-	if src.hasReq {
-		emit("requirements", nil)
+	if src.req.HasPolicy {
+		s.settingsPart(w, "requirements", nil, "", nil, out)
 	}
 }

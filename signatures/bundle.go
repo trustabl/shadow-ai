@@ -82,6 +82,7 @@ type Product struct {
 	Configs            []string `json:"configs"`
 	Paths              []string `json:"paths"`
 	NoProductVersion   bool     `json:"no_product_version"`
+	Reader             string   `json:"reader"`
 	Layouts            []Layout `json:"layouts"`
 	BlockingHookEvents []string `json:"blocking_hook_events"`
 	Sources            []string `json:"sources"`
@@ -115,6 +116,8 @@ type Layout struct {
 	Key           string   `json:"key"`
 	Value         string   `json:"value"`
 	Format        string   `json:"format"`
+	Defaults      bool     `json:"defaults"`
+	Shared        bool     `json:"shared"`
 	Sources       []string `json:"sources"`
 }
 
@@ -302,7 +305,7 @@ var (
 	personalShape = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	wordShape     = regexp.MustCompile(`^[a-z0-9]+$`)
 	domainShape   = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
-	regKeyShape   = regexp.MustCompile(`^HK(LM|CU)\\[A-Za-z0-9 _.\\-]+$`)
+	regKeyShape   = regexp.MustCompile(`^HK(LM|CU)\\[A-Za-z0-9 _.\\-]+(\\\*)?$`)
 	mcpKeyShape   = regexp.MustCompile(`^([A-Za-z0-9_-]+|\*)$`)
 	providerShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	actionShape   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_.-]{1,100}){1,8}$`)
@@ -794,10 +797,21 @@ func (b *Bundle) validateProduct(loc string, p *Product, ids map[string]bool, co
 	if names+len(p.Process)+len(p.WinApps)+len(p.Configs)+len(p.Paths) == 0 {
 		return perr(loc, "needs at least one way to be recognized")
 	}
+	onMachine := false
 	for i := range p.Layouts {
-		if err := validateLayout(at(field(loc, "layouts"), i), &p.Layouts[i]); err != nil {
+		l := &p.Layouts[i]
+		if err := validateLayout(at(field(loc, "layouts"), i), l); err != nil {
 			return err
 		}
+		onMachine = onMachine || l.Scope == "user" || l.Scope == "managed"
+	}
+	switch {
+	case onMachine:
+		if err := checkEnum(field(loc, "reader"), p.Reader, "claude", "codex", "copilot", "cursor", "gemini"); err != nil {
+			return err
+		}
+	case p.Reader != "":
+		return perr(field(loc, "reader"), "only a product with a user or managed layout has a reader")
 	}
 	seen := map[string]bool{}
 	for j, ev := range p.BlockingHookEvents {
@@ -817,7 +831,7 @@ func (b *Bundle) validateProduct(loc string, p *Product, ids map[string]bool, co
 }
 
 func validateLayout(loc string, l *Layout) error {
-	if err := checkEnum(field(loc, "part"), l.Part, "settings", "skill", "subagent", "plugins", "marketplaces"); err != nil {
+	if err := checkEnum(field(loc, "part"), l.Part, "settings", "skill", "subagent", "plugins", "marketplaces", "hooks", "policy", "instructions"); err != nil {
 		return err
 	}
 	if err := checkEnum(field(loc, "scope"), l.Scope, "user", "project", "local", "managed"); err != nil {
@@ -830,6 +844,12 @@ func validateLayout(loc string, l *Layout) error {
 		}
 	case l.ManagedSource != "":
 		return perr(field(loc, "managed_source"), "only a managed layout has a managed_source")
+	}
+	if l.Defaults && (l.Part != "settings" || l.Scope != "managed") {
+		return perr(field(loc, "defaults"), "only managed settings can be defaults")
+	}
+	if l.Shared && (l.Part != "skill" || l.Scope != "user") {
+		return perr(field(loc, "shared"), "only a person's skills can be shared by several clients")
 	}
 	if err := checkOneOf(field(loc, "os"), l.OS, osNames); err != nil {
 		return err
@@ -846,7 +866,15 @@ func validateLayout(loc string, l *Layout) error {
 		if l.Domain != "" || l.Key != "" || l.Value != "" {
 			return perr(loc, "a %s layout takes a path only", l.Kind)
 		}
-		if err := checkPathTemplate(field(loc, "path"), l.Path, l.Scope); err != nil {
+		p := l.Path
+		if l.Kind == "file" && (l.Scope == "user" || l.Scope == "managed") {
+			// One ** segment stands for any number of folders. It comes after two
+			// folders at least, so that nothing walks a whole home or drive.
+			if before, after, ok := strings.Cut(p, "/**/"); ok && strings.Count(before, "/") >= 2 {
+				p = before + "/" + after
+			}
+		}
+		if err := checkPathTemplate(field(loc, "path"), p, l.Scope); err != nil {
 			return err
 		}
 	case "plist":

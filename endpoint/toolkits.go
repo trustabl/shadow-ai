@@ -33,9 +33,15 @@ func (s *scanner) toolkitClients(p *signatures.Product) []toolkitClient {
 }
 
 // isToolkit reports whether a hook's program is a policy toolkit. Its hooks
-// count as the toolkit's own mechanism.
-func (s *scanner) isToolkit(p *signatures.Product, program string) bool {
-	return slices.ContainsFunc(s.toolkitClients(p), func(c toolkitClient) bool { return c.Program == program })
+// count as the toolkit's own mechanism, and only in a client whose toolkit
+// policy the scan reads: elsewhere nothing shows that it blocks.
+func (s *scanner) isToolkit(program string) bool {
+	for _, k := range s.bundle.PolicyToolkits {
+		if slices.ContainsFunc(k.Clients, func(c signatures.ToolkitClient) bool { return c.Program == program }) {
+			return true
+		}
+	}
+	return false
 }
 
 // toolkitEnv keeps, of the env of a settings document, only the variables
@@ -103,7 +109,7 @@ func (s *scanner) toolkitControls(p *signatures.Product, machine []claudeSrc, ho
 	}
 	for _, c := range s.toolkitClients(p) {
 		held := slices.ContainsFunc(eff.ManagedHooks, func(h parts.Hook) bool {
-			return h.Program == c.Program && slices.Contains(p.BlockingHookEvents, h.Event)
+			return h.Program == c.Program && canStop(p, h)
 		})
 		byPlugin := !held && managed.src.Settings.EnabledPlugins[c.Plugin]
 		if !held && !byPlugin {

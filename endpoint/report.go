@@ -352,7 +352,7 @@ func (b *builder) collect() {
 		o.Attributes = copyAttrs(p.Attrs)
 		prio := prioSkill
 		switch pt, _ := p.Attrs["part_type"].(string); pt {
-		case "settings", "hook":
+		case "settings", "hook", "instructions":
 			prio = prioSettings
 		case "plugin":
 			prio = prioPlugin
@@ -402,7 +402,7 @@ func (b *builder) staticCodes(stale bool) []string {
 // Setup shows no local managed policy.
 func (b *builder) serverPolicy() bool {
 	for _, st := range b.res.Setups {
-		if st.Home != nil || st.Claude == nil || !st.Claude.PolicyNotVisible {
+		if st.Home != nil || !st.NoLocalPolicy && (st.Claude == nil || !st.Claude.PolicyNotVisible) {
 			continue
 		}
 		for _, f := range b.res.Findings {

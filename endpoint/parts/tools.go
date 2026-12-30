@@ -7,9 +7,9 @@ import (
 
 // splitTools reads a tool list: a YAML list, or a string split on commas and
 // white space outside parentheses. shellAny is judged on each entry as
-// written: exactly "Bash" or "Bash(*)". Each entry is then cut at its first
-// "(", trimmed, deduplicated and sorted.
-func splitTools(v any) (tools []string, shellAny bool) {
+// written, by anyShell. Each entry is then cut at its first "(", trimmed,
+// deduplicated and sorted.
+func splitTools(v any, anyShell func(entry string) bool) (tools []string, shellAny bool) {
 	var entries []string
 	switch t := v.(type) {
 	case string:
@@ -28,7 +28,7 @@ func splitTools(v any) (tools []string, shellAny bool) {
 		if e == "" {
 			continue
 		}
-		if isShellAny(e) {
+		if anyShell(e) {
 			shellAny = true
 		}
 		if i := strings.Index(e, "("); i >= 0 {
@@ -43,6 +43,7 @@ func splitTools(v any) (tools []string, shellAny bool) {
 	return tools, shellAny
 }
 
+// isShellAny is Claude Code's rule: exactly "Bash" or "Bash(*)".
 func isShellAny(entry string) bool {
 	e := strings.TrimSpace(entry)
 	return e == "Bash" || e == "Bash(*)"

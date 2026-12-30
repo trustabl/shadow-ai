@@ -218,6 +218,20 @@ func TestParse_Refuses(t *testing.T) {
 		{"double star", layout(map[string]any{"path": "~/**/b"}), "products[0].layouts[0].path"},
 		{"plist on windows", layout(map[string]any{"kind": "plist", "path": nil, "domain": "com.example.app", "os": []any{"windows"}, "format": "plist"}), "products[0].layouts[0].os"},
 		{"registry key slash", layout(map[string]any{"kind": "registry", "path": nil, "key": "HKLM/SOFTWARE", "value": "v", "os": []any{"windows"}}), "products[0].layouts[0].key"},
+		{"registry key star inside", layout(map[string]any{"kind": "registry", "path": nil, "key": `HKLM\SOFTWARE\*\Policy`, "value": "v", "os": []any{"windows"}}), "products[0].layouts[0].key"},
+		{"two double stars", layout(map[string]any{"path": "~/a/**/b/**/c.md"}), "products[0].layouts[0].path"},
+		{"double star in a project", layout(map[string]any{"scope": "project", "path": "a/**/b.md"}), "products[0].layouts[0].path"},
+		{"double star folder", layout(map[string]any{"kind": "folder", "path": "~/a/**/b"}), "products[0].layouts[0].path"},
+		{"defaults of a person", layout(map[string]any{"defaults": true}), "products[0].layouts[0].defaults"},
+		{"shared settings", layout(map[string]any{"shared": true}), "products[0].layouts[0].shared"},
+		{"shared managed skill", layout(map[string]any{"part": "skill", "scope": "managed", "managed_source": "file", "path": "/etc/x/SKILL.md", "shared": true}), "products[0].layouts[0].shared"},
+		{"no reader", layout(nil), "products[0].reader"},
+		{"unknown reader", func(m map[string]any) { layout(nil)(m); setP("reader", "other")(m) }, "products[0].reader"},
+		{"reader with no layout", setP("reader", "claude"), "products[0].reader"},
+		{"reader of a project layout", func(m map[string]any) {
+			layout(map[string]any{"scope": "project", "path": ".x/settings.json"})(m)
+			setP("reader", "claude")(m)
+		}, "products[0].reader"},
 		{"mcp client", mcp(map[string]any{"client": "nope"}), "mcp_configs[0].client"},
 		{"mcp key", mcp(map[string]any{"key": "a..b"}), "mcp_configs[0].key"},
 		{"host star tld", host("*.com"), "ai_hosts[0].host"},
@@ -309,6 +323,27 @@ func TestParse_Refuses(t *testing.T) {
 				t.Errorf("error %q lacks %q", err, c.want)
 			}
 		})
+	}
+}
+
+// TestParse_Layouts accepts the forms a machine layout can take.
+func TestParse_Layouts(t *testing.T) {
+	m := minimal()
+	firstProduct(m)["reader"] = "copilot"
+	firstProduct(m)["layouts"] = []any{
+		map[string]any{"part": "instructions", "scope": "user", "kind": "file", "path": "~/.x/rules/**/*.md", "format": "markdown", "sources": src()},
+		map[string]any{"part": "skill", "scope": "user", "kind": "file", "path": "~/.agents/skills/*/SKILL.md", "format": "markdown", "shared": true, "sources": src()},
+		map[string]any{"part": "settings", "scope": "managed", "managed_source": "file", "kind": "file", "path": "/etc/x/defaults.json", "format": "json", "defaults": true, "sources": src()},
+		map[string]any{"part": "hooks", "scope": "managed", "managed_source": "mdm", "os": []any{"windows"}, "kind": "registry", "key": `HKLM\Software\Policies\X\*`, "value": "Policy", "format": "json", "sources": src()},
+		map[string]any{"part": "policy", "scope": "managed", "managed_source": "file", "kind": "file", "path": "/etc/x/policies/*.toml", "format": "toml", "sources": src()},
+	}
+	b, err := Parse(marshal(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := b.Products[0]
+	if p.Reader != "copilot" || len(p.Layouts) != 5 || !p.Layouts[1].Shared || !p.Layouts[2].Defaults {
+		t.Errorf("%+v", p)
 	}
 }
 

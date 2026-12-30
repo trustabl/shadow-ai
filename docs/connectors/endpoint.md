@@ -14,6 +14,9 @@ Some readers are newer. This is what was checked by 2026-12-30:
 | Flatpak apps | Made-up folders only. |
 | Browsers | Windows 11, with the Chrome, Edge and Firefox folders of a real account. On Ubuntu, made-up folders only. |
 | JetBrains editors | Made-up folders only. |
+| What Claude Code runs with | Windows 11 and Ubuntu 22.04, with real accounts. |
+| What Codex, Cursor, Gemini CLI and GitHub Copilot run with | Made-up folders only, and the VS Code settings of a real account on Windows 11. |
+| Who can change a managed file | Files of the system itself only, on Windows, Linux and macOS. |
 
 It scans the machine it runs on for AI agents and prints one report. The discovery run does the same scan (see [run.md](../run.md)). It makes no network call unless you send the report with `--push`, and installs nothing. It reads names and settings, never the contents of your files. For detail, see [The endpoint command](../endpoint.md).
 
@@ -21,7 +24,8 @@ It scans the machine it runs on for AI agents and prints one report. The discove
 
 - The device name, operating system and version, and a hashed serial number and hardware id where the system gives them. The serial number and hardware id themselves are not kept.
 - Installed applications: macOS app bundles, Windows uninstall keys and MSIX packages, and dpkg, rpm, snap and Flatpak packages. The records are read directly, and no package manager is run.
-- Home folders: global packages, editor extensions, whether each product's config file exists, MCP server lists, and the settings, hooks, skills, subagents and plugins of Claude Code, and the approval and sandbox settings of Codex.
+- Home folders: global packages, editor extensions, whether each product's config file exists, and MCP server lists.
+- What Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot run with: their settings, hooks, skills, subagents and plugins, and the names of their instruction files, in each home and in the places an organization manages (files, macOS managed preferences, the Windows registry). [The endpoint command](../endpoint.md#what-a-coding-agent-runs-with) lists every place.
 - The mode in the policy file of Microsoft's Agent Governance Toolkit, when the managed settings run it in Claude Code (see [Controls on Claude Code](../endpoint.md#controls-on-claude-code)).
 - Browsers: the names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile. Only AI extensions the signatures bundle knows are reported. History, cookies, bookmarks, passwords, sign-in data and preferences are never opened.
 - JetBrains editors and Android Studio: the file in each installed plugin that says which plugin it is.
@@ -65,7 +69,7 @@ It calls no vendor, so no vendor audit log records it. A run as root or SYSTEM r
 
 ## What it cannot see
 
-The scan names these in the report: `skipped_link`, `skipped_special_file`, `skipped_placeholder`, `skipped_cap`, `skipped_outside`, `skipped_unparsed`, `skipped_label`, `skipped_invalid`, `read_denied.<class>`, `scan_deadline`, `other_accounts`, `lead_without_person`, `registry_unloaded`, `snap_settings`, `wsl.<name>`, `server_managed_policy` and `signatures_stale`. It also says which products it does not read in this release (for example Safari extensions and AI that is built into a browser). Each one's meaning is in [The endpoint command](../endpoint.md). Exit code 5 means the report is printed but part of the machine was not read in full. Exit code 3 means no home could be read.
+The scan names these in the report: `skipped_link`, `skipped_special_file`, `skipped_placeholder`, `skipped_cap`, `skipped_outside`, `skipped_unparsed`, `skipped_label`, `skipped_invalid`, `read_denied.<class>`, `scan_deadline`, `other_accounts`, `lead_without_person`, `registry_unloaded`, `snap_settings`, `wsl.<name>`, `server_managed_policy` and `signatures_stale`. It also says what it does not read in this release (for example Safari extensions and AI that is built into a browser), and what it does not see of a coding agent (`parts.<agent>-<what>`, for example `parts.cursor-run-mode`). Each one's meaning is in [The endpoint command](../endpoint.md). Exit code 5 means the report is printed but part of the machine was not read in full. Exit code 3 means no home could be read.
 
 ## Feedback
 

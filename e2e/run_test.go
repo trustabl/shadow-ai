@@ -361,7 +361,14 @@ func steps(from time.Time) func() time.Time {
 // host name the operating system reports: with capitals, as macOS gives it.
 func machineAt(t testing.TB, hostname string) *endpoint.Env {
 	t.Helper()
-	dir := filepath.Join(home, "..", "endpoint", "testdata", "darwin")
+	return fixtureMachine(t, "darwin", hostname, "/Users/dana")
+}
+
+// fixtureMachine is one of the endpoint package's fixture machines, with the
+// home of the person who uses it.
+func fixtureMachine(t testing.TB, osName, hostname, person string) *endpoint.Env {
+	t.Helper()
+	dir := filepath.Join(home, "..", "endpoint", "testdata", osName)
 	data, err := os.ReadFile(filepath.Join(dir, "processes.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -371,8 +378,8 @@ func machineAt(t testing.TB, hostname string) *endpoint.Env {
 		t.Fatal(err)
 	}
 	return &endpoint.Env{
-		OS: "darwin", Root: filepath.Join(dir, "root"), Elevated: true, Hostname: hostname,
-		Current:   endpoint.Home{Account: "dana", Path: "/Users/dana", Person: true},
+		OS: osName, Root: filepath.Join(dir, "root"), Elevated: true, Hostname: hostname,
+		Current:   endpoint.Home{Account: "dana", Path: person, Person: true},
 		Processes: func() ([]endpoint.Process, error) { return procs, nil },
 	}
 }
