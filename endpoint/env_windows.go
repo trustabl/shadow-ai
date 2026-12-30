@@ -48,6 +48,7 @@ func LocalEnv() (Env, error) {
 	e.Registry = winreg.Open()
 	e.Processes = windowsProcesses
 	e.Firmware = windowsFirmware
+	e.AdminOnly = adminOnly
 	return e, nil
 }
 

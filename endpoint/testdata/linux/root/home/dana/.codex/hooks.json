@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "shell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh log.sh planted-value-never-printed"
+          }
+        ]
+      }
+    ]
+  }
+}

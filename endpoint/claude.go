@@ -2,7 +2,6 @@ package endpoint
 
 import (
 	"bytes"
-	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -46,22 +45,9 @@ func (s *scanner) plistDoc(p, class string) (map[string]any, readState) {
 
 // regSettings reads a registry value that holds a settings JSON string.
 func (s *scanner) regSettings(root, keyPath, value string) (map[string]any, readState) {
-	reg := s.env.Registry
-	if reg == nil {
-		return nil, readMissing
-	}
-	vals, err := reg.Values(root, keyPath, value)
-	if err != nil {
-		if errors.Is(err, winreg.ErrNotExist) {
-			return nil, readMissing
-		}
-		switch {
-		case errors.Is(err, winreg.ErrDenied):
-			s.fs.Count(schema.GapReadDenied(classManaged), 1)
-		case errors.Is(err, winreg.ErrCap):
-			s.fs.Count(schema.GapSkippedCap, 1)
-		}
-		return nil, readFailed
+	vals, st := s.regValues(root, keyPath, value)
+	if st != readOK {
+		return nil, st
 	}
 	v := strings.TrimSpace(vals[value])
 	if v == "" {
@@ -195,7 +181,10 @@ func (s *scanner) loadedSIDs() map[string]bool {
 }
 
 func (s *scanner) claudeParts(p *signatures.Product, out *agentOut) {
-	machine, machineOK := s.claudeMachine(p)
+	var machine []claudeSrc
+	var machineOK bool
+	all, held := s.managed(func() { machine, machineOK = s.claudeMachine(p) })
+	machineOK = machineOK && all
 	msrcs := make([]parts.Source, len(machine))
 	for i, m := range machine {
 		msrcs[i] = m.src
@@ -205,7 +194,9 @@ func (s *scanner) claudeParts(p *signatures.Product, out *agentOut) {
 		s.claudeSourceParts(p, nil, m, meff, out)
 	}
 	out.setups = append(out.setups, Setup{Client: p.ID, Claude: &meff, ManagedRead: machineOK})
-	if machineOK {
+	// Of the managed sources only the file one can be a person's to change.
+	held = held || meff.ManagedFrom != "file"
+	if machineOK && held {
 		s.claudeControls(p, machine, meff, out)
 	}
 
@@ -214,7 +205,7 @@ func (s *scanner) claudeParts(p *signatures.Product, out *agentOut) {
 	for i := range s.homes {
 		homes[i] = s.claudeHome(p, &s.homes[i], machine, machineOK, loaded, out)
 	}
-	if machineOK {
+	if machineOK && held {
 		s.toolkitControls(p, machine, homes, meff, out)
 	}
 }
@@ -230,20 +221,9 @@ func (s *scanner) claudeControls(p *signatures.Product, machine []claudeSrc, eff
 	if eff.ManagedFrom == "" || evidence == "" {
 		return
 	}
-	blocking := map[string]bool{}
-	for _, e := range p.BlockingHookEvents {
-		blocking[e] = true
-	}
 	strength := 0
 	for _, h := range eff.ManagedHooks {
-		if !blocking[h.Event] || h.Program == "" || h.Program == "other" || s.isToolkit(p, h.Program) {
-			continue
-		}
-		v := 2
-		if h.Trustabl {
-			v = 3
-		}
-		strength = max(strength, v)
+		strength = max(strength, s.hookStrength(p, h))
 	}
 	target := agentKey(p)
 	if strength > 0 {
@@ -257,6 +237,7 @@ func (s *scanner) claudeControls(p *signatures.Product, machine []claudeSrc, eff
 // claudeSourceParts emits the settings part and the hook parts of one source.
 func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc, eff parts.Effective, out *agentOut) {
 	st := m.src.Settings
+	w := where{p: p, h: h, evidence: m.evidence}
 	scope, msrc, name := m.src.Scope, m.src.ManagedSource, "user settings"
 	if scope == "managed" {
 		name = "managed settings"
@@ -288,7 +269,7 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 				a["allow_managed_hooks_only"] = *st.AllowManagedHooksOnly
 			}
 		}
-		out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: m.evidence, Attrs: a})
+		s.addPart(w, a, out)
 	}
 	off := eff.UserHooksOff
 	if scope == "managed" {
@@ -296,7 +277,7 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 	}
 	for _, hk := range st.Hooks {
 		if a, ok := s.hookPart(p.ID, hk, scope, msrc, "", "", off); ok {
-			out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: m.evidence, Attrs: a})
+			s.addPart(w, a, out)
 		}
 	}
 }
@@ -307,7 +288,7 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc, machineOK bool, loaded map[string]bool, out *agentOut) []claudeSrc {
 	s.fs.Account(h.Account, h.Path)
 	prog := s.programFunc()
-	homeOK := true
+	homeOK, userOK := true, true
 	var local []claudeSrc
 
 	// A user's own policy hive, read only when the profile is loaded. An
@@ -333,12 +314,16 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 	}
 	for _, l := range s.layouts(p, "settings", "user") {
 		fp := s.homePath(*h, l.Path)
-		if doc, st := s.readJSONDoc(fp, classConfig); st == readOK {
+		doc, st := s.readJSONDoc(fp, classConfig)
+		switch st {
+		case readOK:
 			local = append(local, claudeSrc{
 				src:      parts.Source{Scope: "user", Settings: parts.ReadSettings(doc, prog)},
 				evidence: reportPath(fp, h),
 				env:      s.toolkitEnv(p, doc),
 			})
+		case readFailed:
+			userOK = false
 		}
 	}
 
@@ -351,7 +336,7 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 	for _, m := range local {
 		s.claudeSourceParts(p, h, m, eff, out)
 	}
-	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Claude: &eff, ManagedRead: machineOK && homeOK})
+	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Claude: &eff, ManagedRead: machineOK && homeOK, Unseen: !userOK})
 
 	hooksOff := eff.UserHooksOff
 	for _, l := range s.layouts(p, "skill", "user") {
@@ -395,68 +380,13 @@ func opensFrontmatter(data []byte) bool {
 }
 
 func (s *scanner) addSkill(p *signatures.Product, h *Home, fp, scope, plugin, evidence, class string, hooksOff bool, out *agentOut) {
-	data, ok := s.readHead(fp, class)
-	if !ok {
-		return
-	}
-	fallback := path.Base(path.Dir(fp))
-	sk, err := parts.ReadSkill(data, fallback, s.programFunc())
-	if err != nil {
-		s.fs.Count(GapUnparsed, 1)
-	}
-	name := sk.Name
-	if !validLabel(name, 200) {
-		name = fallback
-		if !s.keepLabel(name, 200) {
-			return
-		}
-	}
-	a := newAttrs(p.ID, "skill", scope, name)
-	if tools := s.keepTools(sk.Tools); len(tools) > 0 {
-		a["tools"] = tools
-	}
-	if sk.ShellAny {
-		a["flags"] = []string{"shell_any"}
-	}
-	if plugin != "" {
-		a["plugin"] = plugin
-	}
-	out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
-	for _, hk := range sk.Hooks {
-		if ha, ok := s.hookPart(p.ID, hk, "skill", "", name+" ", plugin, hooksOff); ok {
-			out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: ha})
-		}
-	}
+	w := where{p: p, h: h, scope: scope, plugin: plugin, evidence: evidence, class: class}
+	s.skillPart(w, fp, clientRules{hooksOff: hooksOff}, false, out)
 }
 
 func (s *scanner) addSubagent(p *signatures.Product, h *Home, fp, scope, plugin, evidence, class string, out *agentOut) {
-	data, ok := s.readHead(fp, class)
-	if !ok {
-		return
-	}
-	fallback := strings.TrimSuffix(path.Base(fp), path.Ext(fp))
-	sa, err := parts.ReadSubagent(data, fallback)
-	if err != nil {
-		s.fs.Count(GapUnparsed, 1)
-	}
-	name := sa.Name
-	if !validLabel(name, 200) {
-		name = fallback
-		if !s.keepLabel(name, 200) {
-			return
-		}
-	}
-	a := newAttrs(p.ID, "subagent", scope, name)
-	if tools := s.keepTools(sa.Tools); len(tools) > 0 {
-		a["tools"] = tools
-	}
-	if sa.Model != "" && s.keepLabel(sa.Model, 128) {
-		a["model"] = sa.Model
-	}
-	if plugin != "" {
-		a["plugin"] = plugin
-	}
-	out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
+	w := where{p: p, h: h, scope: scope, plugin: plugin, evidence: evidence, class: class}
+	s.subagentPart(w, fp, clientRules{agentTools: true}, false, out)
 }
 
 // pluginEnabled finds a plugin's enabled flag: the winning managed source
@@ -564,7 +494,7 @@ func (s *scanner) claudePlugins(p *signatures.Product, h *Home, all []claudeSrc,
 		if en != nil {
 			a["enabled"] = *en
 		}
-		out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
+		s.addPart(where{p: p, h: h, evidence: evidence}, a, out)
 		if ip.InstallPath != "" {
 			off := eff.HooksOff || eff.UserHooksOff && !pluginForced(all, eff, key) || (en != nil && !*en)
 			s.pluginComponents(p, h, ip, strings.TrimRight(strings.ReplaceAll(ip.InstallPath, `\`, "/"), "/"), evidence, off, out)
@@ -590,13 +520,14 @@ func uniqueSorted(in []string) []string {
 // subagents, hooks and MCP servers.
 func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.InstalledPlugin, root, evidence string, off bool, out *agentOut) {
 	prog := s.pluginPrograms(p, ip)
+	w := where{p: p, h: h, evidence: evidence}
 	var man parts.PluginManifest
 	if data, st := s.readBytes(root+"/.claude-plugin/plugin.json", classPlugins); st == readOK {
 		m, err := parts.ReadPluginManifest(data, prog)
 		if err != nil {
 			s.fs.Count(GapUnparsed, 1)
 		} else {
-			man = m
+			man = s.fewPlaces(m)
 		}
 	}
 
@@ -647,7 +578,7 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 	}
 	for _, hk := range hooks {
 		if a, ok := s.hookPart(p.ID, hk, "plugin", "", "", ip.Name, off); ok {
-			out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
+			s.addPart(w, a, out)
 		}
 	}
 
@@ -671,17 +602,9 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 				s.fs.Count(GapUnparsed, 1)
 				continue
 			}
-			for _, srv := range parts.MCPServers(doc, c.Key) {
-				if u, keep := s.mcpUse(c.Client, h, evidence, srv); keep {
-					out.uses = append(out.uses, u)
-				}
-			}
+			s.pluginServers(w, parts.MCPServers(doc, c.Key), out)
 		}
-		for _, srv := range man.InlineMCP {
-			if u, keep := s.mcpUse(c.Client, h, evidence, srv); keep {
-				out.uses = append(out.uses, u)
-			}
-		}
+		s.pluginServers(w, man.InlineMCP, out)
 		break
 	}
 }

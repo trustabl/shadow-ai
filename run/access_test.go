@@ -352,6 +352,9 @@ func TestAccess_SettingsPriv(t *testing.T) {
 		{"plain claude", []endpoint.Setup{claude(parts.Effective{}, true)}, []string{"claude"}, risk.NoneFound},
 		{"plain, managed not read", []endpoint.Setup{claude(parts.Effective{}, false)}, []string{"claude"}, risk.NotChecked},
 		{"no setup for the client", []endpoint.Setup{codex(parts.CodexEffective{}, true)}, []string{"claude"}, risk.NotChecked},
+		{"a flag", []endpoint.Setup{{Client: "gemini-cli", Flags: []string{"auto_approve"}}}, []string{"gemini-cli"}, risk.Found},
+		{"no flag", []endpoint.Setup{{Client: "gemini-cli", ManagedRead: true}}, []string{"gemini-cli"}, risk.NoneFound},
+		{"no flag, but the app holds some", []endpoint.Setup{{Client: "cursor", ManagedRead: true, Unseen: true}}, []string{"cursor"}, risk.NotChecked},
 		{"flags on another client", []endpoint.Setup{claude(parts.Effective{}, true), codex(parts.CodexEffective{SandboxOff: true}, true)}, []string{"claude"}, risk.NoneFound},
 	} {
 		if got := settingsPriv(tc.setups, tc.clients); got != tc.want {

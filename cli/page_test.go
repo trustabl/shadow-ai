@@ -79,7 +79,7 @@ func TestBlockingEvents(t *testing.T) {
 	part := func(client string) schema.Observation {
 		return schema.Observation{Kind: schema.KindPart, Attributes: schema.Attributes{"client": client, "part_type": "hook"}}
 	}
-	if got := blockingEvents(&schema.Report{Observations: []schema.Observation{part("cursor")}}, b); len(got) != 0 {
+	if got := blockingEvents(&schema.Report{Observations: []schema.Observation{part("gemini-cli")}}, b); len(got) != 0 {
 		t.Errorf("events %v for a coding agent with none in the signatures", got)
 	}
 	got := blockingEvents(&schema.Report{Observations: []schema.Observation{part("claude"), part("claude")}}, b)

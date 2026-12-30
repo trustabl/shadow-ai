@@ -53,6 +53,7 @@
         "/\\.local/share/claude/versions/([^/]+)",
         "/node_modules/@anthropic-ai/claude-code/"
       ],
+      "reader": "claude",
       "layouts": [
         {
           "part": "settings",
@@ -281,6 +282,68 @@
           "sources": [
             "https://code.claude.com/docs/en/plugins/loading"
           ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.claude/CLAUDE.md",
+          "format": "markdown",
+          "sources": [
+            "https://code.claude.com/docs/en/memory"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.claude/rules/**/*.md",
+          "format": "markdown",
+          "sources": [
+            "https://code.claude.com/docs/en/memory"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "/Library/Application Support/ClaudeCode/CLAUDE.md",
+          "format": "markdown",
+          "sources": [
+            "https://code.claude.com/docs/en/memory"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/claude-code/CLAUDE.md",
+          "format": "markdown",
+          "sources": [
+            "https://code.claude.com/docs/en/memory"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramFiles%/ClaudeCode/CLAUDE.md",
+          "format": "markdown",
+          "sources": [
+            "https://code.claude.com/docs/en/memory"
+          ]
         }
       ],
       "blocking_hook_events": [
@@ -383,6 +446,7 @@
       "paths": [
         "/node_modules/@openai/codex/"
       ],
+      "reader": "codex",
       "layouts": [
         {
           "part": "settings",
@@ -415,6 +479,7 @@
           "kind": "file",
           "path": "/etc/codex/config.toml",
           "format": "toml",
+          "defaults": true,
           "sources": [
             "https://learn.chatgpt.com/docs/config-file/config-basic"
           ]
@@ -476,7 +541,107 @@
           "sources": [
             "https://learn.chatgpt.com/docs/enterprise/managed-configuration"
           ]
+        },
+        {
+          "part": "hooks",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.codex/hooks.json",
+          "format": "json",
+          "sources": [
+            "https://learn.chatgpt.com/docs/hooks"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin",
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/codex/hooks.json",
+          "format": "json",
+          "sources": [
+            "https://learn.chatgpt.com/docs/hooks"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramData%/OpenAI/Codex/hooks.json",
+          "format": "json",
+          "sources": [
+            "https://learn.chatgpt.com/docs/hooks"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.agents/skills/*/SKILL.md",
+          "format": "markdown",
+          "shared": true,
+          "sources": [
+            "https://learn.chatgpt.com/docs/build-skills"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin",
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/codex/skills/*/SKILL.md",
+          "format": "markdown",
+          "sources": [
+            "https://learn.chatgpt.com/docs/build-skills"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.codex/agents/*.toml",
+          "format": "toml",
+          "sources": [
+            "https://learn.chatgpt.com/docs/agent-configuration/subagents"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.codex/AGENTS.md",
+          "format": "markdown",
+          "sources": [
+            "https://learn.chatgpt.com/docs/agent-configuration/agents-md"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.codex/AGENTS.override.md",
+          "format": "markdown",
+          "sources": [
+            "https://learn.chatgpt.com/docs/agent-configuration/agents-md"
+          ]
         }
+      ],
+      "blocking_hook_events": [
+        "PreToolUse",
+        "PermissionRequest",
+        "UserPromptSubmit"
       ],
       "sources": [
         "https://registry.npmjs.org/@openai/codex/latest",
@@ -526,6 +691,131 @@
         "/Programs/cursor/Cursor\\.exe$",
         "^/usr/share/cursor/",
         "^/Applications/Cursor\\.app/Contents/MacOS/"
+      ],
+      "reader": "cursor",
+      "layouts": [
+        {
+          "part": "settings",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.cursor/permissions.json",
+          "format": "jsonc",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/reference/permissions"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.cursor/sandbox.json",
+          "format": "json",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/reference/sandbox"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.cursor/hooks.json",
+          "format": "json",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/hooks"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "/Library/Application Support/Cursor/hooks.json",
+          "format": "json",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/hooks"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/cursor/hooks.json",
+          "format": "json",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/hooks"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramData%/Cursor/hooks.json",
+          "format": "json",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/hooks"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.cursor/skills/**/SKILL.md",
+          "format": "markdown",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/skills"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.agents/skills/**/SKILL.md",
+          "format": "markdown",
+          "shared": true,
+          "sources": [
+            "https://docs.grok.com/build/agents-window/skills"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.cursor/agents/*.md",
+          "format": "markdown",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/subagents"
+          ]
+        },
+        {
+          "part": "plugins",
+          "scope": "user",
+          "kind": "folder",
+          "path": "~/.cursor/plugins/local",
+          "format": "json",
+          "sources": [
+            "https://docs.grok.com/build/agents-window/plugins"
+          ]
+        }
+      ],
+      "blocking_hook_events": [
+        "preToolUse",
+        "beforeShellExecution",
+        "beforeMCPExecution",
+        "beforeReadFile",
+        "beforeTabFileRead",
+        "subagentStart",
+        "beforeSubmitPrompt"
       ],
       "sources": [
         "https://cursor.com/download",
@@ -597,6 +887,230 @@
       ],
       "configs": [
         "/.gemini/settings.json"
+      ],
+      "reader": "gemini",
+      "layouts": [
+        {
+          "part": "settings",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.gemini/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "/Library/Application Support/GeminiCli/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/gemini-cli/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramData%/gemini-cli/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "/Library/Application Support/GeminiCli/system-defaults.json",
+          "format": "jsonc",
+          "defaults": true,
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/gemini-cli/system-defaults.json",
+          "format": "jsonc",
+          "defaults": true,
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramData%/gemini-cli/system-defaults.json",
+          "format": "jsonc",
+          "defaults": true,
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+          ]
+        },
+        {
+          "part": "policy",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.gemini/policies/*.toml",
+          "format": "toml",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/policy-engine.md"
+          ]
+        },
+        {
+          "part": "policy",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "/Library/Application Support/GeminiCli/policies/*.toml",
+          "format": "toml",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/policy-engine.md"
+          ]
+        },
+        {
+          "part": "policy",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/gemini-cli/policies/*.toml",
+          "format": "toml",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/policy-engine.md"
+          ]
+        },
+        {
+          "part": "policy",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramData%/gemini-cli/policies/*.toml",
+          "format": "toml",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/policy-engine.md"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.gemini/skills/SKILL.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.gemini/skills/*/SKILL.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.agents/skills/SKILL.md",
+          "format": "markdown",
+          "shared": true,
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.agents/skills/*/SKILL.md",
+          "format": "markdown",
+          "shared": true,
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.gemini/agents/*.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/core/subagents.md"
+          ]
+        },
+        {
+          "part": "plugins",
+          "scope": "user",
+          "kind": "folder",
+          "path": "~/.gemini/extensions",
+          "format": "json",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/extensions/reference.md"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.gemini/GEMINI.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md"
+          ]
+        }
       ],
       "sources": [
         "https://registry.npmjs.org/@google/gemini-cli/latest",
@@ -759,6 +1273,439 @@
       "paths": [
         "/node_modules/@github/copilot/",
         "/(?:Cellar|Caskroom)/copilot-cli/([^/]+)/"
+      ],
+      "reader": "copilot",
+      "layouts": [
+        {
+          "part": "settings",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.copilot/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "user",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "~/Library/Application Support/Code/User/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://code.visualstudio.com/docs/configure/settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "user",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "~/Library/Application Support/Code/User/profiles/*/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://code.visualstudio.com/docs/configure/settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "user",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "~/.config/Code/User/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://code.visualstudio.com/docs/configure/settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "user",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "~/.config/Code/User/profiles/*/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://code.visualstudio.com/docs/configure/settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "user",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "~/AppData/Roaming/Code/User/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://code.visualstudio.com/docs/configure/settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "user",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "~/AppData/Roaming/Code/User/profiles/*/settings.json",
+          "format": "jsonc",
+          "sources": [
+            "https://code.visualstudio.com/docs/configure/settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "/Library/Application Support/GitHubCopilot/managed-settings.json",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/github-copilot/managed-settings.json",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramFiles%/GitHubCopilot/managed-settings.json",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "mdm",
+          "os": [
+            "darwin"
+          ],
+          "kind": "plist",
+          "domain": "com.github.copilot",
+          "format": "plist",
+          "sources": [
+            "https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings"
+          ]
+        },
+        {
+          "part": "settings",
+          "scope": "managed",
+          "managed_source": "mdm",
+          "os": [
+            "windows"
+          ],
+          "kind": "registry",
+          "key": "HKLM\\SOFTWARE\\Policies\\GitHubCopilot",
+          "value": "*",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.copilot/hooks/*.json",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/hooks-reference"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "darwin",
+            "linux"
+          ],
+          "kind": "file",
+          "path": "/etc/github-copilot/policy.d/*.json",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/hooks-reference"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "file",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "%ProgramData%/GitHub/Copilot/policy.d/*.json",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/hooks-reference"
+          ]
+        },
+        {
+          "part": "hooks",
+          "scope": "managed",
+          "managed_source": "mdm",
+          "os": [
+            "windows"
+          ],
+          "kind": "registry",
+          "key": "HKLM\\Software\\Policies\\GitHub\\Copilot\\*",
+          "value": "Policy",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/hooks-reference"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.copilot/skills/*/SKILL.md",
+          "format": "markdown",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"
+          ]
+        },
+        {
+          "part": "skill",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.agents/skills/*/SKILL.md",
+          "format": "markdown",
+          "shared": true,
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.copilot/agents/**/*.md",
+          "format": "markdown",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "~/Library/Application Support/Code/User/prompts/*.agent.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "~/Library/Application Support/Code/User/profiles/*/prompts/*.agent.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "~/.config/Code/User/prompts/*.agent.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "~/.config/Code/User/profiles/*/prompts/*.agent.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "~/AppData/Roaming/Code/User/prompts/*.agent.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "subagent",
+          "scope": "user",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "~/AppData/Roaming/Code/User/profiles/*/prompts/*.agent.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "plugins",
+          "scope": "user",
+          "kind": "folder",
+          "path": "~/.copilot/installed-plugins",
+          "format": "json",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.copilot/copilot-instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.copilot/instructions/**/*.instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "~/Library/Application Support/Code/User/prompts/*.instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "os": [
+            "darwin"
+          ],
+          "kind": "file",
+          "path": "~/Library/Application Support/Code/User/profiles/*/prompts/*.instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "~/.config/Code/User/prompts/*.instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "os": [
+            "linux"
+          ],
+          "kind": "file",
+          "path": "~/.config/Code/User/profiles/*/prompts/*.instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "~/AppData/Roaming/Code/User/prompts/*.instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        },
+        {
+          "part": "instructions",
+          "scope": "user",
+          "os": [
+            "windows"
+          ],
+          "kind": "file",
+          "path": "~/AppData/Roaming/Code/User/profiles/*/prompts/*.instructions.md",
+          "format": "markdown",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/platform/userDataProfile/common/userDataProfile.ts"
+          ]
+        }
       ],
       "sources": [
         "https://marketplace.visualstudio.com/items?itemName=GitHub.copilot",
@@ -4351,6 +5298,84 @@
     },
     {
       "client": "github-copilot",
+      "scope": "user",
+      "os": [
+        "darwin"
+      ],
+      "path": "~/Library/Application Support/Code/User/mcp.json",
+      "format": "jsonc",
+      "key": "servers",
+      "sources": [
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"
+      ]
+    },
+    {
+      "client": "github-copilot",
+      "scope": "user",
+      "os": [
+        "darwin"
+      ],
+      "path": "~/Library/Application Support/Code/User/profiles/*/mcp.json",
+      "format": "jsonc",
+      "key": "servers",
+      "sources": [
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"
+      ]
+    },
+    {
+      "client": "github-copilot",
+      "scope": "user",
+      "os": [
+        "linux"
+      ],
+      "path": "~/.config/Code/User/mcp.json",
+      "format": "jsonc",
+      "key": "servers",
+      "sources": [
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"
+      ]
+    },
+    {
+      "client": "github-copilot",
+      "scope": "user",
+      "os": [
+        "linux"
+      ],
+      "path": "~/.config/Code/User/profiles/*/mcp.json",
+      "format": "jsonc",
+      "key": "servers",
+      "sources": [
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"
+      ]
+    },
+    {
+      "client": "github-copilot",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/Code/User/mcp.json",
+      "format": "jsonc",
+      "key": "servers",
+      "sources": [
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"
+      ]
+    },
+    {
+      "client": "github-copilot",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/Code/User/profiles/*/mcp.json",
+      "format": "jsonc",
+      "key": "servers",
+      "sources": [
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration"
+      ]
+    },
+    {
+      "client": "github-copilot",
       "scope": "project",
       "path": ".vscode/mcp.json",
       "format": "jsonc",
@@ -4384,7 +5409,7 @@
       "client": "gemini-cli",
       "scope": "user",
       "path": "~/.gemini/settings.json",
-      "format": "json",
+      "format": "jsonc",
       "key": "mcpServers",
       "sources": [
         "https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md"
@@ -4394,7 +5419,7 @@
       "client": "gemini-cli",
       "scope": "project",
       "path": ".gemini/settings.json",
-      "format": "json",
+      "format": "jsonc",
       "key": "mcpServers",
       "sources": [
         "https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md"
@@ -4407,7 +5432,20 @@
         "linux"
       ],
       "path": "/etc/gemini-cli/settings.json",
-      "format": "json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+      ]
+    },
+    {
+      "client": "gemini-cli",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/gemini-cli/system-defaults.json",
+      "format": "jsonc",
       "key": "mcpServers",
       "sources": [
         "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
@@ -4420,7 +5458,20 @@
         "darwin"
       ],
       "path": "/Library/Application Support/GeminiCli/settings.json",
-      "format": "json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+      ]
+    },
+    {
+      "client": "gemini-cli",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/GeminiCli/system-defaults.json",
+      "format": "jsonc",
       "key": "mcpServers",
       "sources": [
         "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
@@ -4433,7 +5484,20 @@
         "windows"
       ],
       "path": "%ProgramData%/gemini-cli/settings.json",
-      "format": "json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"
+      ]
+    },
+    {
+      "client": "gemini-cli",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/gemini-cli/system-defaults.json",
+      "format": "jsonc",
       "key": "mcpServers",
       "sources": [
         "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md"

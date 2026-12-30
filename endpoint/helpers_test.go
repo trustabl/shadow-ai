@@ -70,5 +70,5 @@ func newTestFS(env Env) *safefs.Reader {
 
 func newTestScanner(t *testing.T, env Env) *scanner {
 	t.Helper()
-	return &scanner{env: env, fs: newTestFS(env), bundle: testBundle(t)}
+	return &scanner{env: env, fs: newTestFS(env), bundle: testBundle(t), limits: defaultPartLimits, found: map[string]bool{}}
 }

@@ -1,0 +1,8 @@
+{
+  "mcpAllowlist": [
+    "*:*"
+  ],
+  "terminalAllowlist": [
+    "planted-value-never-printed"
+  ]
+}

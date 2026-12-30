@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -85,6 +86,39 @@ func TestParts_ClaudeLinuxManaged(t *testing.T) {
 	d := setupFor(setups, "claude", "dana")
 	if d == nil || !d.Claude.ShellAny || !d.Claude.ApprovalsOff || !d.ManagedRead {
 		t.Fatalf("dana setup %+v", d)
+	}
+}
+
+// TestParts_ClaudeUnreadSettings says that a home's settings were not read, so
+// that no flag does not pass for nothing switched off.
+func TestParts_ClaudeUnreadSettings(t *testing.T) {
+	for text, unseen := range map[string]bool{`{"permissions": `: true, `{}`: false} {
+		s := partScanner(t, "linux", map[string]string{"home/dana/.claude/settings.json": text})
+		_, _, setups, _ := s.agentParts()
+		if d := setupFor(setups, "claude", "dana"); d == nil || d.Unseen != unseen || !d.ManagedRead {
+			t.Errorf("%s: %+v", text, d)
+		}
+	}
+}
+
+// A managed hook that runs in the background stops nothing, so it is no
+// control and has no mark.
+func TestParts_ClaudeHookInTheBackground(t *testing.T) {
+	for _, async := range []bool{false, true} {
+		env, root := testEnv(t, "linux")
+		writeTree(t, root, map[string]string{
+			"etc/claude-code/managed-settings.json": fmt.Sprintf(`{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"cupcake eval","async":%t}]}]}}`, async),
+		})
+		s := newTestScanner(t, env)
+		s.homes = danaHome()
+		ps, controls, _, _ := s.agentParts()
+		hk := findPart(ps, "part_type", "hook", "scope", "managed", "program", "cupcake")
+		if hk == nil {
+			t.Fatalf("async %v: no hook in %+v", async, ps)
+		}
+		if marked := hk.Attrs["control"] == true; marked == async || (len(controls) == 0) != async {
+			t.Errorf("async %v: control mark %v, controls %+v", async, marked, controls)
+		}
 	}
 }
 

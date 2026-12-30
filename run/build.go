@@ -359,7 +359,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	// code with no toolkit do not say that nothing else holds it, so the stage of
 	// both is not checked.
 	if fromMachine && machine != nil && f.OnPersonsMachine {
-		f.Controls.Managed = &risk.Managed{AllRead: managedRead(machine, rec.Keys)}
+		f.Controls.Managed = &risk.Managed{AllRead: managedRead(machine, clientsOf(rec.Keys))}
 		for _, c := range machine.Controls {
 			switch {
 			case !slices.Contains(rec.Keys, c.Target):
@@ -428,12 +428,12 @@ func enforcedControl(obs schema.Observation) (schema.Control, bool) {
 	return schema.Control{Mechanism: mechanism, Strength: strength}, named && rated
 }
 
-// managedRead reports whether every local managed source of the clients an
-// agent's keys name was read. An agent no setup speaks for was not read.
-func managedRead(machine *endpoint.Result, keys []string) bool {
+// managedRead reports whether every local managed source of the clients was
+// read. An agent no setup speaks for was not read.
+func managedRead(machine *endpoint.Result, clients []string) bool {
 	seen := false
 	for _, s := range machine.Setups {
-		if !slices.Contains(keys, "process-name:"+s.Client) {
+		if !slices.Contains(clients, s.Client) {
 			continue
 		}
 		seen = true

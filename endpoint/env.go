@@ -45,6 +45,11 @@ type Env struct {
 	Registry     winreg.Reader
 	Processes    func() ([]Process, error)
 	Firmware     func() (serial, uuid string, err error) // Windows, and macOS without the serial; nil elsewhere
+
+	// AdminOnly reports whether only an administrator can change the file, or
+	// what is in the folder, at a path of this machine. nil says yes to every
+	// path, because a fixture's files have no such owner.
+	AdminOnly func(path string) (bool, error)
 }
 
 // baseEnv fills the parts every OS shares.

@@ -14,7 +14,8 @@ import (
 )
 
 // Part is one part of a coding agent: a settings source, hook, skill,
-// subagent or plugin. Attrs holds only names and declared settings.
+// subagent, plugin or instruction file. Attrs holds only names and declared
+// settings.
 type Part struct {
 	Client   string
 	Home     *Home             // nil for a machine-wide part
@@ -30,13 +31,25 @@ type Control struct {
 }
 
 // Setup is the effective view of one client for one home, or for the machine
-// (Home nil). Exactly one of Claude and Codex is set.
+// (Home nil). Claude Code and Codex have a view of their own; for the others
+// Flags says what their settings switch off together.
 type Setup struct {
-	Client      string
-	Home        *Home
-	Claude      *parts.Effective
-	Codex       *parts.CodexEffective
-	ManagedRead bool // every local managed source of the client was read
+	Client string
+	Home   *Home
+	Claude *parts.Effective
+	Codex  *parts.CodexEffective
+	Flags  []string // the flags of a settings part, judged over all sources
+	// ManagedRead is true when every local managed source of the client was
+	// read, and what they hold back is known.
+	ManagedRead bool
+
+	// Unseen is true when a person can switch approvals off where the scan did
+	// not look, or in a file of this home it could not read. With no flag, it is
+	// then not known that nothing is switched off.
+	Unseen bool
+	// NoLocalPolicy is true when no managed source on the machine holds a
+	// policy. One that only a server holds may still be in force.
+	NoLocalPolicy bool
 }
 
 // agentOut collects what the part readers produce.
@@ -45,6 +58,8 @@ type agentOut struct {
 	controls []Control
 	setups   []Setup
 	uses     []MCPUse
+
+	partTally, useTally tally
 }
 
 // agentParts reads the parts of every product the bundle gives a layout.
@@ -52,24 +67,23 @@ func (s *scanner) agentParts() ([]Part, []Control, []Setup, []MCPUse) {
 	var out agentOut
 	for i := range s.bundle.Products {
 		p := &s.bundle.Products[i]
-		switch settingsFormat(p) {
-		case "json":
+		partsBefore, controlsBefore := len(out.parts), len(out.controls)
+		switch p.Reader {
+		case "claude":
 			s.claudeParts(p, &out)
-		case "toml":
+			s.allInstructions(p, &out)
+		case "codex":
 			s.codexParts(p, &out)
+		case "copilot":
+			s.copilotParts(p, &out)
+		case "cursor":
+			s.cursorParts(p, &out)
+		case "gemini":
+			s.geminiParts(p, &out)
 		}
+		keepControlMarks(out.parts[partsBefore:], out.controls[controlsBefore:])
 	}
 	return out.parts, out.controls, out.setups, out.uses
-}
-
-// settingsFormat is the format of a product's first settings layout.
-func settingsFormat(p *signatures.Product) string {
-	for _, l := range p.Layouts {
-		if l.Part == "settings" && (l.Scope == "user" || l.Scope == "managed") {
-			return l.Format
-		}
-	}
-	return ""
 }
 
 // layouts returns the layouts of a part and scope that apply on this OS.
@@ -123,6 +137,7 @@ func (s *scanner) readBytes(p, class string) ([]byte, readState) {
 		}
 		return nil, readFailed
 	}
+	s.noteManaged(p, class)
 	return data, readOK
 }
 
@@ -191,7 +206,8 @@ func matcherOK(m string) bool {
 }
 
 // hookPart builds one hook part. A hook with an unusable event is dropped.
-// namePrefix is "" or "<skill> ". enabled false is written only when off.
+// namePrefix is "" or "<skill> ". enabled false is written only when off, and
+// control true only on a managed hook that can hold the agent back.
 func (s *scanner) hookPart(client string, h parts.Hook, scope, managedSource, namePrefix, plugin string, off bool) (schema.Attributes, bool) {
 	if !s.keepLabel(h.Event, 128) {
 		return nil, false
@@ -219,8 +235,11 @@ func (s *scanner) hookPart(client string, h parts.Hook, scope, managedSource, na
 	if plugin != "" {
 		a["plugin"] = plugin
 	}
-	if off {
+	if off = off || h.Off; off {
 		a["enabled"] = false
+	}
+	if p, ok := s.bundle.ProductByID(client); ok && scope == "managed" && !off && s.hookStrength(p, h) > 0 {
+		a["control"] = true
 	}
 	return a, true
 }

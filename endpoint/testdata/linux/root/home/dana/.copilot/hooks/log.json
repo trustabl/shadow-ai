@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "sh log.sh planted-value-never-printed"
+      }
+    ]
+  }
+}

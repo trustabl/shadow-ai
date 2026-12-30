@@ -257,6 +257,8 @@ func misplacedPartField(v map[string]any) string {
 			ok = partType == "settings" && managed
 		case "managed_source":
 			ok = managed && (partType == "settings" || partType == "hook")
+		case "control":
+			ok = managed && partType == "hook"
 		}
 		if !ok {
 			return f.name
@@ -334,7 +336,7 @@ var attributeSchema = map[string][]evidenceField{
 		{name: "target", check: stringField(checkTargetKey)},
 	},
 	KindPart: {
-		{name: "part_type", required: true, check: stringField(checkOneOf("skill", "subagent", "plugin", "hook", "settings"))},
+		{name: "part_type", required: true, check: stringField(checkOneOf("skill", "subagent", "plugin", "hook", "settings", "instructions"))},
 		{name: "client", required: true, check: stringField(checkSignatureID)},
 		{name: "scope", required: true, check: stringField(checkOneOf("managed", "user", "project", "plugin", "skill"))},
 		{name: "name", required: true, check: stringField(checkName)},
@@ -350,6 +352,7 @@ var attributeSchema = map[string][]evidenceField{
 		{name: "handler", check: stringField(checkOneOf("command", "http", "mcp_tool", "prompt", "agent"))},
 		{name: "matcher", check: stringField(checkMatcher)},
 		{name: "program", check: stringField(checkSlug)},
+		{name: "control", check: boolField},
 		{name: "rules", check: rulesField},
 		{name: "default_mode", check: stringField(checkSlug)},
 		{name: "disable_all_hooks", check: boolField},

@@ -14,7 +14,7 @@ Rules on scanning staff machines differ by country and by employer. Check yours 
 | The operating system and its version | The device observation | Always. |
 | A hashed serial number and hardware id | The `device-serial:` and `device-uuid:` keys | On Linux and Windows, when the system gives them. Each is a SHA-256 hash. The serial number and the id themselves are never in the report. |
 | A person's address | `person` on agents and leads | When one is known (see "Who is named"). |
-| The AI tools found | Agents, leads, parts and controls | Always: product names and versions, where they were found, process and extension names, which browser or editor an AI extension or plugin is in, skill, subagent, plugin and MCP server names, hook events, permission rule counts and settings flags. Paths in a home are written with `~/` for the home folder. |
+| The AI tools found | Agents, leads, parts and controls | Always: product names and versions, where they were found, process and extension names, which browser or editor an AI extension or plugin is in, skill, subagent, plugin, instruction file and MCP server names, hook events, permission rule counts and settings flags. Paths in a home are written with `~/` for the home folder. |
 
 A report never holds the content of a file, the text of a skill or subagent, a hook's command line, a process's command line or environment, an MCP server's environment values, or API keys and tokens. [endpoint.md](endpoint.md) lists what each reader looks at.
 

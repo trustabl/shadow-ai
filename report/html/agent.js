@@ -47,7 +47,7 @@ const AD_FLAG_SENTENCE = {
   sandbox_off: 'turn the sandbox off',
   auto_approve: 'approve its actions on their own',
 };
-const AD_MODE = { bypasspermissions: 'bypassPermissions', acceptedits: 'acceptEdits', plan: 'plan', default: 'default', dontask: 'dontAsk' };
+const AD_MODE = { bypasspermissions: 'bypassPermissions', acceptedits: 'acceptEdits', plan: 'plan', default: 'default', dontask: 'dontAsk', 'auto-edit': 'auto_edit' };
 
 // The controls that a coding agent's own managed settings are.
 const AD_MANAGED = ['hooks', 'vendor-policy'];
@@ -214,7 +214,7 @@ function adPartsOf(a, obs) {
     list.push({
       type: at.part_type, client: at.client, name: at.name, scope: at.scope, plugin: at.plugin, tools: at.tools, flags: at.flags,
       marketplace: at.marketplace, marketplace_source: at.marketplace_source, version: at.version,
-      enabled: at.enabled, event: at.event, matcher: at.matcher, program: at.program,
+      enabled: at.enabled, event: at.event, matcher: at.matcher, program: at.program, handler: at.handler, control: at.control,
       managed_source: at.managed_source, rules: at.rules, default_mode: at.default_mode,
       path: (o.evidence || {}).path, source: o.source, connector: o.connector,
     });
@@ -246,10 +246,11 @@ function adControls(a, obs) {
     || (devs.indexOf(o.source) >= 0 && (a.keys || []).indexOf((o.attributes || {}).target) >= 0)));
 }
 
-// adManaged says which parts of an agent its managed settings hold.
+// adManaged says which managed parts of an agent can hold it. A managed skill or
+// instruction file cannot.
 function adManaged(m) {
-  const kinds = m.parts.filter((p) => p.scope === 'managed')
-    .map((p) => (p.type === 'hook' ? 'a managed hook' : p.type === 'settings' ? 'managed settings' : 'a managed ' + p.type));
+  const kinds = m.parts.filter((p) => p.scope === 'managed' && (p.type === 'hook' || p.type === 'settings'))
+    .map((p) => (p.type === 'hook' ? 'a managed hook' : 'managed settings'));
   return kinds.filter((w, i) => kinds.indexOf(w) === i);
 }
 
@@ -268,6 +269,12 @@ function adPartsGaps(a) {
     });
   });
   return out;
+}
+
+// adUnread says who did not read what, each name once.
+function adUnread(gaps) {
+  const once = (words) => list(words.filter((w, i, arr) => arr.indexOf(w) === i));
+  return once(gaps.map((g) => sourceName(g.source))) + ' did not read ' + once(gaps.map((g) => g.what));
 }
 
 // adScope turns a permission into words. github is true for a permission of
@@ -541,10 +548,11 @@ function adRiskCard(m) {
 function adStageCard(m) {
   const a = m.a;
   if (!a.stage || notChecked(a, 'stage')) {
-    return [NOT_CHECKED, a.agent_type === 'coding_agent' || m.workflow ? 'No source read its controls'
-      : throughGateway(a) ? 'No limit read from its gateway'
-        : a.agent_type === 'code_agent' ? 'No control found in its code'
-          : 'Read only for agents in code, coding agents on a machine and agents behind a gateway'];
+    return [NOT_CHECKED, m.managed.length ? 'Managed settings found, but not known to hold it'
+      : a.agent_type === 'coding_agent' || m.workflow ? 'No source read its controls'
+        : throughGateway(a) ? 'No limit read from its gateway'
+          : a.agent_type === 'code_agent' ? 'No control found in its code'
+            : 'Read only for agents in code, coding agents on a machine and agents behind a gateway'];
   }
   const by = a.control ? a.control.mechanism : '';
   let hint = '';
@@ -554,7 +562,7 @@ function adStageCard(m) {
   } else if (a.stage === 'observed' && by) {
     hint = displayName(by) + ', not seen to block a call';
   } else if (a.stage === 'unconstrained') {
-    hint = m.managed.length ? 'Nothing in its managed settings blocks a call' : 'No managed hook or setting found';
+    hint = m.managed.length ? 'Nothing in its managed settings holds it' : 'No managed hook or setting found';
   }
   return [stageWord(a), hint];
 }
@@ -594,7 +602,8 @@ function adControlWords(m) {
   if (!a.control) {
     if (throughGateway(a)) return 'No limit read from its gateway';
     if (!notChecked(a, 'stage')) return 'Nothing constrains it';
-    return 'Not checked: ' + (a.agent_type === 'code_agent' && !m.workflow ? 'no control found in its code' : 'no source connected to it reads its controls') + ', so it counts as having none';
+    return 'Not checked: ' + (m.managed.length ? 'nothing read shows that its managed settings hold it'
+      : a.agent_type === 'code_agent' && !m.workflow ? 'no control found in its code' : 'no source connected to it reads its controls') + ', so it counts as having none';
   }
   const by = a.control.mechanism;
   // Strength 1 is a control that is only observed: it stops nothing.
@@ -633,7 +642,11 @@ function adFactorText(m, f) {
           : m.scopes.length ? 'Not checked. Its workflow lets it sign in to other services, and does not say what it may do there.'
             : 'Not checked. Its workflow file gives no write permission, but the repo\u2019s settings or another credential can.';
       }
-      if (notChecked(a, f)) return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can do.';
+      if (notChecked(a, f)) {
+        if (a.agent_type !== 'coding_agent') return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can do.';
+        return a.parts_read === false ? 'Not checked. No source read what it can do.'
+          : 'Not checked. Not every place that can switch its approvals off was read.';
+      }
       if (pts > 0) {
         const fl = adFlagWords(m);
         if (fl.length) {
@@ -653,7 +666,8 @@ function adFactorText(m, f) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
-        return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
+        return a.agent_type === 'coding_agent' ? 'Not checked. No source read what it can reach.'
+          : 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
       }
       if (pts > 0) {
         const doors = [];
@@ -919,6 +933,12 @@ function adToolList(tools, none) {
   return h('span', { class: 'fills' }, tools.map((t) => h('span', { class: 'tok' }, t)));
 }
 
+// adPartName is the name of a part, and whether it is turned off.
+function adPartName(p) {
+  const name = h('span', { class: 'tok' }, p.name || NOT_CHECKED);
+  return p.enabled === false ? h('div', null, name, h('div', { class: 'hint' }, 'Turned off')) : name;
+}
+
 function adPartsBody(m) {
   const P = (t) => m.parts.filter((p) => p.type === t);
   const cards = [];
@@ -933,8 +953,8 @@ function adPartsBody(m) {
           if (n) brings.push(plural(n, t, t + 's'));
         });
         return [
-          h('span', { class: 'tok' }, p.name || NOT_CHECKED),
-          p.marketplace ? h('div', null, h('div', null, p.marketplace), p.marketplace_source ? h('div', { class: 'hint' }, p.marketplace_source) : null) : h('span', { class: 'c3' }, NOT_CHECKED),
+          adPartName(p),
+          p.marketplace ? h('div', null, h('div', null, p.marketplace), p.marketplace_source ? h('div', { class: 'hint' }, p.marketplace_source) : null) : h('span', { class: 'c3' }, 'Not given'),
           h('span', { class: 'c2' }, p.version || NOT_CHECKED),
           h('span', { class: brings.length ? 'c2' : 'c3' }, brings.length ? list(brings) : 'Nothing'),
         ];
@@ -958,35 +978,43 @@ function adPartsBody(m) {
   if (skills.length) {
     cards.push(adSection('Skills', skills.length + '. Tool names are cut at their first \u201c(\u201d',
       adTable([{ label: 'Skill' }, { label: 'From' }, { label: 'Runs without asking' }], skills.map((p) => [
-        h('span', { class: 'tok' }, p.name), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Nothing, it asks as usual')])), 'h3'));
+        adPartName(p), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Nothing, it asks as usual')])), 'h3'));
   }
   const subs = P('subagent');
   if (subs.length) {
     cards.push(adSection('Subagents', String(subs.length),
       adTable([{ label: 'Subagent' }, { label: 'From' }, { label: 'Tools' }], subs.map((p) => [
-        h('span', { class: 'tok' }, p.name), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Not listed')])), 'h3'));
+        adPartName(p), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Not listed')])), 'h3'));
+  }
+  const texts = P('instructions');
+  if (texts.length) {
+    cards.push(adSection('Instructions', plural(texts.length, 'file', 'files') + ' it reads by itself. Names only, never opened',
+      adTable([{ label: 'File' }, { label: 'From' }], texts.map((p) => [
+        h('div', null, adPartName(p), p.path ? h('div', { class: 'hint mono' }, p.path) : null), h('span', { class: 'c2' }, adFrom(p))])), 'h3'));
   }
   const hooks = P('hook');
   if (hooks.length) {
-    // A program that is a control of its own counts as that one, and any other
-    // hook as the managed hooks. A plugin's hook counts when the managed settings
-    // turn the plugin on, which they need not where they run its program themselves.
+    // The scan marks each managed hook that counts as a control. The hooks of a
+    // policy toolkit count as that toolkit, by its mode. So do those of its plugin
+    // when the managed settings turn the plugin on, which they need not where they
+    // run its program themselves.
     const modes = {};
     m.controls.forEach((o) => { modes[(o.attributes || {}).mechanism] = (o.attributes || {}).mode; });
     const held = (p) => p.scope === 'managed' || (p.scope === 'plugin' && !!own(modes, p.program)
       && !hooks.some((x) => x.scope === 'managed' && x.program === p.program));
     const events = (p) => own(PAGE.blocking_events, p.client) || [];
-    const blocks = (p) => held(p) && events(p).indexOf(p.event) >= 0 && (own(modes, p.program) || own(modes, 'hooks')) === 'enforce';
+    const canBlock = (p) => events(p).indexOf(p.event) >= 0;
+    const blocks = (p) => !!p.control || (held(p) && p.enabled !== false && canBlock(p) && own(modes, p.program) === 'enforce');
     const why = (p) => (!held(p) ? 'The user can change it'
-      : events(p).length && events(p).indexOf(p.event) < 0 ? 'Its event cannot block a call' : 'Nothing shows that it blocks a call');
+      : events(p).length && !canBlock(p) ? 'Its event cannot block a call' : 'Nothing shows that it blocks a call');
     const ctl = hooks.filter(blocks).length;
     const who = m.a.owner && m.a.owner.person ? m.a.owner.person.split('@')[0] : 'The user';
     cards.push(adSection('Hooks', hooks.length + (ctl ? ', and ' + (ctl > 1 ? ctl + ' count' : hooks.length > 1 ? 'one counts' : 'it counts') + ' as a control' : ''),
       adTable([{ label: 'Event' }, { label: 'Matcher' }, { label: 'Set by' }, { label: 'Program' }, { label: 'Control' }], hooks.map((p) => [
-        h('span', { class: 'tok ad-nowrap' }, p.event || p.name || NOT_CHECKED),
+        h('div', null, h('span', { class: 'tok ad-nowrap' }, p.event || p.name || NOT_CHECKED), p.enabled === false ? h('div', { class: 'hint' }, 'Turned off') : null),
         p.matcher ? h('span', { class: 'tok' }, p.matcher) : h('span', { class: 'c3' }, 'Any'),
         h('span', { class: 'c2' }, adSetBy(p)),
-        p.program ? h('span', { class: 'tok' }, displayName(p.program)) : h('span', { class: 'c3' }, NOT_CHECKED),
+        p.program ? h('span', { class: 'tok' }, displayName(p.program)) : h('span', { class: 'c3' }, p.handler && p.handler !== 'command' ? 'None' : NOT_CHECKED),
         blocks(p)
           ? h('div', null, adBadge('Yes', 'badge-success'), h('div', { class: 'hint' }, p.scope === 'managed' ? who + ' cannot change it' : 'Its managed settings turn it on'))
           : h('div', null, adBadge('No', 'badge-neutral'), h('div', { class: 'hint' }, why(p))),
@@ -994,13 +1022,14 @@ function adPartsBody(m) {
   }
   const sets = P('settings');
   if (sets.length) {
-    cards.push(adSection('Permission settings', 'Managed settings win where they conflict; rule contents are not read',
+    cards.push(adSection('Permission settings', 'Managed settings win where they conflict, system defaults do not; rule contents are not read',
       adTable([{ label: 'Settings source' }, { label: 'Rules' }, { label: 'Default mode and flags' }], sets.map((p) => {
         const src = p.managed_source ? 'From ' + (p.managed_source === 'mdm' ? 'MDM' : p.managed_source) : '';
         const r = p.rules;
         return [
           h('div', null, h('div', null, p.scope ? capital(p.scope) : NOT_CHECKED),
-            p.path ? h('div', { class: 'hint mono' }, p.path) : src ? h('div', { class: 'hint' }, src) : null),
+            p.path ? h('div', { class: 'hint mono' }, p.path) : src ? h('div', { class: 'hint' }, src) : null,
+            p.enabled === false ? h('div', { class: 'hint' }, 'Not in force') : null),
           r ? h('span', { class: 'c2' }, (r.allow || 0) + ' allow, ' + (r.ask || 0) + ' ask, ' + (r.deny || 0) + ' deny') : h('span', { class: 'c3' }, 'Rules not read'),
           h('div', null,
             p.default_mode ? h('div', { class: 'c2' }, AD_MODE[p.default_mode] || p.default_mode) : h('div', { class: 'c3' }, 'Not set'),
@@ -1020,23 +1049,22 @@ function adPartsSection(m) {
   const devs = m.devices.length ? ' on ' + list(m.devices) : '';
   const head = h('div', { class: 'ad-parts-head' },
     h('h2', { id: 'ad-parts-h', class: 'ad-h2' }, 'What it runs with'),
-    h('p', { class: 'ad-p c2' }, 'Read from its settings, plugins and managed preferences files' + devs + '. Names and declared settings only: Discover never keeps what a skill or subagent says, and reads a hook\u2019s command only to recognize its program.'));
+    h('p', { class: 'ad-p c2' }, 'Read from its settings, plugins and managed preferences files' + devs + '. Names and declared settings only: Discover never keeps what a skill or subagent says, never opens an instruction file, and reads a hook\u2019s command only to recognize its program.'));
   const gaps = m.partsGaps;
-  const notRead = a.parts_read === false || gaps.length > 0;
+  const none = a.parts_read === false || (!m.parts.length && gaps.some((g) => g.what === 'its parts'));
   const body = adPartsBody(m);
   const note = [];
-  if (a.parts_read === false || (gaps.length && !m.parts.length)) {
-    const why = gaps.length ? ' ' + list(gaps.map((g) => sourceName(g.source))) + ' did not read ' + list(gaps.map((g) => g.what).filter((w, i, arr) => arr.indexOf(w) === i)) + '.' : '';
-    note.push('Not checked. Discover did not read what ' + a.name + ' runs with' + devs + ', so its plugins, MCP servers, skills, subagents, hooks and permission settings are not listed.' + why);
+  if (none) {
+    const why = gaps.length ? ' ' + adUnread(gaps) + '.' : '';
+    note.push('Not checked. Discover did not read what ' + a.name + ' runs with' + devs + ', so its plugins, MCP servers, skills, subagents, instructions, hooks and permission settings are not listed.' + why);
   } else if (gaps.length) {
-    note.push('Not everything was read: ' + list(gaps.map((g) => sourceName(g.source))) + ' did not read ' + list(gaps.map((g) => g.what).filter((w, i, arr) => arr.indexOf(w) === i)) + ', so those are not listed.');
+    note.push('Not everything was read: ' + adUnread(gaps) + ', so those are not listed.');
   }
-  const showTables = !(a.parts_read === false || (gaps.length && !m.parts.length)) && body.length;
   return h('section', { class: 'ad-parts', 'aria-labelledby': 'ad-parts-h' },
     head,
     note.length ? h('div', { class: 'alert ad-alert', role: 'note' }, h('p', null, h('span', { class: 't' }, 'Not checked'), h('span', { class: 'd ad-block' }, note[0].replace(/^Not checked\. /, '')))) : null,
-    showTables ? h('div', { class: 'ad-parts-grid' }, body) : null,
-    !notRead && !body.length ? adNote('No plugins, MCP servers, skills, subagents, hooks or permission settings were found.') : null);
+    !none && body.length ? h('div', { class: 'ad-parts-grid' }, body) : null,
+    !none && !body.length ? adNote('No plugins, MCP servers, skills, subagents, instructions, hooks or permission settings were found' + (gaps.length ? ' in what was read.' : '.')) : null);
 }
 
 // ------------------------------------------------------------ the side column

@@ -102,6 +102,9 @@ func TestToolkitControls(t *testing.T) {
 			agtManaged: hook("PreToolUse", "pre-tool-use.mjs"), policy: `{"mode":"advisory"}`,
 		}, false, agtControl("~/.claude/agt/policy.json", true)},
 		{"a managed hook that cannot block", map[string]string{agtManaged: hook("SessionStart", "session-start.mjs")}, false, nil},
+		{"a managed hook Claude Code does not wait for", map[string]string{
+			agtManaged: strings.Replace(hook("PreToolUse", "pre-tool-use.mjs"), `{"type"`, `{"async":true,"type"`, 1),
+		}, false, nil},
 
 		{"only the person's own plugin", files(agtInstalled("dana"), map[string]string{
 			"home/dana/.claude/settings.json": agtForced,
@@ -232,13 +235,26 @@ func TestToolkitControls_BesideOthers(t *testing.T) {
 	})
 	s := newTestScanner(t, env)
 	s.homes = []Home{env.Current}
-	_, controls, _, _ := s.agentParts()
+	ps, controls, _, _ := s.agentParts()
 	got := map[string]int{}
 	for _, c := range controls {
 		got[c.Mechanism] = c.Strength
 	}
 	if want := map[string]int{"agt": 2, "hooks": 2, "vendor-policy": 2}; !reflect.DeepEqual(got, want) {
 		t.Errorf("controls %v, want %v", got, want)
+	}
+	// The mark is for the managed hooks control, and AGT is not part of that one.
+	for program, want := range map[string]any{"agt": nil, "cupcake": true} {
+		if h := findPart(ps, "part_type", "hook", "program", program); h == nil || h.Attrs["control"] != want {
+			t.Errorf("the hook that runs %s: %+v, want the mark %v", program, h, want)
+		}
+	}
+	// None of them counts when a person can change the file.
+	s = newTestScanner(t, env)
+	s.homes = []Home{env.Current}
+	s.env.AdminOnly = func(string) (bool, error) { return false, nil }
+	if _, controls, _, _ := s.agentParts(); len(controls) != 0 {
+		t.Errorf("a file a person can change: controls %+v", controls)
 	}
 }
 

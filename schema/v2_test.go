@@ -82,7 +82,7 @@ func goodPart(partType string) map[string]any {
 		return map[string]any{"part_type": "hook", "client": "claude-code", "scope": "managed", "name": "audit", "managed_source": "mdm",
 			"plugin": "audit-kit", "marketplace": "acme-tools", "marketplace_source": "acme-registry", "model": "sonnet", "event": "PreToolUse",
 			"version": "1.2.0", "enabled": true, "tools": []any{"Bash", "Edit"}, "handler": "command", "matcher": "Bash|Edit", "program": "audit",
-			"flags": []any{"approvals_off", "shell_any"}}
+			"control": true, "flags": []any{"approvals_off", "shell_any"}}
 	case "settings":
 		return map[string]any{"part_type": "settings", "client": "claude-code", "scope": "managed", "name": "managed settings", "managed_source": "file",
 			"rules": map[string]any{"allow": 12, "ask": 3, "deny": 40}, "default_mode": "acceptedits",
@@ -495,6 +495,9 @@ func TestV2_PartPlacement(t *testing.T) {
 		{"managed_source with scope user", "skill", func(a map[string]any) { a["managed_source"] = "mdm" }, "managed_source"},
 		{"managed_source on a skill", "skill", func(a map[string]any) { a["scope"] = "managed"; a["managed_source"] = "mdm" }, "managed_source"},
 		{"disable_all_hooks with scope project", "settings", func(a map[string]any) { a["scope"] = "project"; delete(a, "managed_source") }, "disable_all_hooks"},
+		{"control on settings", "settings", func(a map[string]any) { a["control"] = true }, "control"},
+		{"control on a person's hook", "hook", func(a map[string]any) { a["scope"] = "user"; delete(a, "managed_source") }, "control"},
+		{"a tool pattern on instructions", "skill", func(a map[string]any) { a["part_type"] = "instructions"; a["matcher"] = "Bash" }, "matcher"},
 		{"allow_managed_hooks_only on a hook", "hook", func(a map[string]any) { a["allow_managed_hooks_only"] = true }, "allow_managed_hooks_only"},
 		{"the first misplaced field in table order", "skill", func(a map[string]any) {
 			a["matcher"] = "Bash"
@@ -521,6 +524,9 @@ func TestV2_PartPlacement(t *testing.T) {
 	delete(attrs(o), "managed_source")
 	delete(attrs(o), "disable_all_hooks")
 	delete(attrs(o), "allow_managed_hooks_only")
+	parsedV2(t, o)
+	o = goodV2(KindPart)
+	o["attributes"] = map[string]any{"part_type": "instructions", "client": "codex", "scope": "managed", "name": "AGENTS.md"}
 	parsedV2(t, o)
 }
 

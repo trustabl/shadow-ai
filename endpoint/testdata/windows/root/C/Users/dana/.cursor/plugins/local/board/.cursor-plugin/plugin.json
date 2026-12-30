@@ -1,0 +1,17 @@
+{
+  "name": "board",
+  "version": "0.3.0",
+  "mcpServers": {
+    "tasks": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "tasks-mcp",
+        "planted-value-never-printed"
+      ],
+      "env": {
+        "TOKEN": "planted-value-never-printed"
+      }
+    }
+  }
+}
