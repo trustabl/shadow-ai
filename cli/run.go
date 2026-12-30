@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/feedback"
+	"github.com/trustabl/shadow-ai/internal/lastreport"
 	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/repos"
 	discover "github.com/trustabl/shadow-ai/run"
@@ -243,6 +245,12 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	written, err := report.Write(final, report.Options{Dir: f.out, Formats: formats, Schema: f.schema, Now: at, Page: page})
 	if err != nil {
 		return usageError("the report could not be written: %v", err)
+	}
+	// The mcp command finds the newest report by this note.
+	if f.schema == 2 && slices.Contains(formats, report.FormatJSON) {
+		if err := lastreport.Save(stateDir, filepath.Join(f.out, report.FileJSON)); err != nil {
+			fmt.Fprintf(stderr, "warning: the mcp command will not find this report by itself: %v\n", err)
+		}
 	}
 	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {
 		return err
