@@ -191,11 +191,10 @@ const (
 
 // report puts the coding agents into out, each with who uses it, and what the records
 // do not say. With no record of one it adds nothing.
-func (p *people) report(out *connector.Output, b *signatures.Bundle, now time.Time) {
+func (p *people) report(out *connector.Output, now time.Time) {
 	if p.records == 0 {
 		return
 	}
-	p.once(out, b)
 	out.Read += p.records
 	out.Counts = append(out.Counts,
 		connector.Count{What: "log records of coding agents", N: p.records},
@@ -241,22 +240,6 @@ func (p *people) report(out *connector.Output, b *signatures.Bundle, now time.Ti
 			out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
 		}
 	}
-}
-
-// once takes out what the spans in out say of the same programs. Some call themselves
-// an agent there, and name each agent they start, but not who uses them. One that runs
-// where another source finds it, such as a workload in a cluster, has a key of that
-// place and stays.
-func (p *people) once(out *connector.Output, b *signatures.Bundle) {
-	names := map[string]bool{}
-	for id := range p.uses {
-		if name := b.SpanAgent(id.product); name != "" {
-			names[name] = true
-		}
-	}
-	out.Observations = slices.DeleteFunc(out.Observations, func(o schema.Observation) bool {
-		return len(o.Keys) == 1 && (names[o.Name] || names[strings.TrimPrefix(o.Source, "service:")])
-	})
 }
 
 // observe is one coding agent and, for each safety that was off, the settings its

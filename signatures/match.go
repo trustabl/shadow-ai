@@ -300,20 +300,6 @@ func (b *Bundle) MatchLogRecord(scope, event string) (LogMatch, bool) {
 	return LogMatch{}, false
 }
 
-// SpanAgent is the name by which the product's own spans call it an agent, or "" when
-// they do not.
-func (b *Bundle) SpanAgent(p *Product) string {
-	if b == nil {
-		return ""
-	}
-	for i := range b.LogRecords {
-		if l := &b.LogRecords[i]; l.product == p {
-			return l.Agent
-		}
-	}
-	return ""
-}
-
 // ProductByID returns the product with this id.
 func (b *Bundle) ProductByID(id string) (*Product, bool) {
 	for i := range b.Products {

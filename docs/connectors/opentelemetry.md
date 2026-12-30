@@ -86,7 +86,7 @@ One person's use of one of the four programs is one agent, and that person is it
 
 A person can turn approvals off for one session, with nothing in the settings that a scan could find. A session that asked says nothing of the next one either, so privileged access never reads "none found" because of these records.
 
-Gemini CLI and Qwen Code also call themselves an agent in their traces. When their log records are in the files too, that agent is left out, so one program is not listed twice. One in a workload that another source knows stays.
+Gemini CLI and Qwen Code send traces too, and call themselves an agent in them. A trace does not say who used the program, so that agent is listed on its own beside those of the people, with no owner, like any other agent in your traces.
 
 ## Set it up
 

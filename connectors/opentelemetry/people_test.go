@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -107,10 +106,18 @@ func TestSync_CodingAgents(t *testing.T) {
 	}
 }
 
-// Log records beside traces change nothing about the agents of the traces.
+// Log records beside traces change nothing about the agents of the traces. Gemini CLI
+// and Qwen Code name themselves as an agent in their spans too, and anyone who can
+// reach the Collector can send a log record in their name.
 func TestSync_LogsBesideTraces(t *testing.T) {
-	sample := opentelemetrytest.File(connectortest.Now)
+	sample := opentelemetrytest.File(connectortest.Now) +
+		line(service("gemini-cli"), agentRun("a1", "", "gemini-cli"), agentRun("a2", "a1", "helper")) +
+		line(service("qwen-code"), agentRun("b1", "", "qwen-code"), agentRun("b2", "b1", "Explore")) +
+		line(service("bot"), agentRun("c1", "", "gemini-cli"))
 	alone := runLines(t, sample)
+	for _, id := range []string{"gemini-cli/gemini-cli", "gemini-cli/helper", "qwen-code/qwen-code", "qwen-code/Explore", "bot/gemini-cli"} {
+		record(t, alone, id)
+	}
 	dir := t.TempDir()
 	write(t, dir, "traces.jsonl", sample, 0)
 	for name, lines := range opentelemetrytest.Logs(connectortest.Now) {
@@ -137,37 +144,6 @@ func TestSync_LogsBesideTraces(t *testing.T) {
 	out := runLines(t, spans+","+logs)
 	wantAgents(t, out, map[string][]string{"bot/A": {"a"}, "claude/person/" + shortHash("dana@corp.test"): {}})
 	wantGaps(t, out, GapAgentParts, GapWithoutMachine)
-}
-
-// Gemini CLI and Qwen Code name themselves as an agent in their spans too, and Qwen
-// Code each agent that it starts. That is one program, not a workload beside it.
-func TestSync_OneProgramOnce(t *testing.T) {
-	gemini := logLine("gemini-cli", nil, event("gemini_cli.config", attrs{"user.email": "kim@corp.test"}))
-	qwen := logLine("qwen-code", nil, event("qwen-code.config", attrs{"enduser.id": "lin@corp.test"}))
-	kim, lin := "gemini-cli/person/"+shortHash("kim@corp.test"), "qwen-code/person/"+shortHash("lin@corp.test")
-	inGemini, inQwen := line(service("gemini-cli"), agentRun("1", "", "gemini-cli")), line(service("qwen-code"), agentRun("2", "", "qwen-code"), agentRun("3", "2", "Explore"))
-	for _, c := range []struct {
-		name  string
-		lines []string
-		want  []string
-	}{
-		{"both", []string{gemini, inGemini, qwen, inQwen}, []string{kim, lin}},
-		{"no log record of one of them", []string{gemini, inGemini, inQwen}, []string{kim, "qwen-code/Explore", "qwen-code/qwen-code"}},
-		{"no log record at all", []string{inGemini}, []string{"gemini-cli/gemini-cli"}},
-		// There it is a workload that other sources list.
-		{"in a cluster", []string{gemini, line(onKubernetes("gemini-cli", nil), agentRun("1", "", "gemini-cli"))},
-			[]string{kim, "gemini-cli/gemini-cli@" + digest("resource:kubernetes:lab/agents/deployment/support/app")[:8]}},
-		// Its service has another name when the shell it was started from sets one.
-		{"under another service", []string{gemini, line(service("ci"), agentRun("1", "", "gemini-cli"))}, []string{kim}},
-		{"another agent", []string{gemini, line(service("bot"), agentRun("1", "", "A"))}, []string{kim, "bot/A"}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			got := slices.Sorted(maps.Keys(agentsOf(runLines(t, c.lines...))))
-			if slices.Sort(c.want); !slices.Equal(got, c.want) {
-				t.Errorf("got %q, want %q", got, c.want)
-			}
-		})
-	}
 }
 
 // Whoever has the files has the records of other programs too, and they are named.

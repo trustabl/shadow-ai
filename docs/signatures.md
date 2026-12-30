@@ -74,7 +74,7 @@ In the `path` of a `file` with the scope `user` or `managed`, one segment may be
 - `policy_toolkits`: toolkits that hold an agent to a policy from the inside (below).
 - `correlation`: `junk_values` (placeholder values that never identify a machine) and `key_cap` (1 to 1000). It has no sources because it holds settings.
 - `owner_fields`: `id`, `files` (1 to 4 path templates under `~/`), `format` (`gitconfig`), `key`, `sources`.
-- `log_records`: how the log records that a client sends over OpenTelemetry are told from those of other programs. `client` (a product id, listed once), `reader` (`claude`, `codex` or `gemini`), `sources`, and `scope` (how the name of its logger begins), `event` (how the names of its events begin) or both, when one is enough to know it by. No two clients' may begin the same way. The name of the service is no sign, because anyone can change it. `agent` (optional) is for a client whose spans call it an agent: the name they give it, which is that of its service too. An agent of that name or service is not listed beside the client whose log records were read.
+- `log_records`: how the log records that a client sends over OpenTelemetry are told from those of other programs. `client` (a product id, listed once), `reader` (`claude`, `codex` or `gemini`), `sources`, and `scope` (how the name of its logger begins), `event` (how the names of its events begin) or both, when one is enough to know it by. No two clients' may begin the same way. The name of the service is no sign, because anyone can change it.
 
 ### Policy toolkits
 

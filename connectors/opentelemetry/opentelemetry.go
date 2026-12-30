@@ -138,7 +138,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	files.read(ctx, strings.TrimSpace(in.Settings["path"]))
 	out.Notes = files.notes()
 	spans.Report(out, ID, in.Now)
-	users.report(out, in.Signatures, in.Now)
+	users.report(out, in.Now)
 	if users.records > 0 {
 		// Every run says that an agent which sends no traces is not seen. With log
 		// records alone the files were read all the same.
