@@ -276,8 +276,8 @@ async function checkControls(page, name, agents) {
 }
 
 // checkRuntime: level 3 needs only the code, so the page of an agent that only
-// the code scan found says that no runtime is linked. The same agent with a
-// machine in the data says that one is.
+// the code scan found says that no runtime is linked, and shows that level as not
+// reached. The same agent with a machine in the data says that one is.
 async function checkRuntime(context, name, url, agents) {
   const inCode = agents.find((a) => a.agent_type === 'code_agent' && a.isolation.level === 3 && !(a.devices || []).length);
   if (!inCode) {
@@ -295,8 +295,16 @@ async function checkRuntime(context, name, url, agents) {
       };
     }, [inCode.id, device]);
     await page.goto(url + '#agent/' + encodeURIComponent(inCode.id));
-    const text = await page.evaluate(() => document.getElementById('main').textContent);
-    if (!text.includes(want)) problem(name + ' #agent ' + inCode.name + (device ? ' on a machine' : ''), 'does not say "' + want + '"');
+    const seen = await page.evaluate(() => {
+      const colour = (level) => {
+        const label = [...document.querySelectorAll('.ad-list .ad-strong2')].find((el) => el.textContent.startsWith(level));
+        return label ? getComputedStyle(label).color : level + ' is not shown';
+      };
+      return { text: document.getElementById('main').textContent, found: colour('L1'), runtime: colour('L2') };
+    });
+    const where = name + ' #agent ' + inCode.name + (device ? ' on a machine' : '');
+    if (!seen.text.includes(want)) problem(where, 'does not say "' + want + '"');
+    if ((seen.found === seen.runtime) !== !!device) problem(where, 'level 2 looks ' + (device ? 'as if it was not reached' : 'like a level that was reached'));
     await page.close();
   }
 }
