@@ -43,7 +43,7 @@ func TestSeen_KeepsItForItsOwner(t *testing.T) {
 	got, err = s.LoadSeen()
 	requireNoError(t, err)
 	assertEqual(t, testSeen, string(got))
-	path := filepath.Join(dir, seenName)
+	path := filepath.Join(dir, SeenName)
 	owneronlytest.File(t, path)
 	if _, err := os.Lstat(path + tempEnd); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a temp file is left: %v", err)
@@ -82,7 +82,7 @@ func TestSeen_Drop(t *testing.T) {
 	requireNoError(t, s.Save())
 	requireNoError(t, s.SaveSeen([]byte(testSeen)))
 	// A run that was stopped while it wrote leaves this.
-	requireNoError(t, os.WriteFile(filepath.Join(dir, seenName+tempEnd), packed(t, testSeen), 0o600))
+	requireNoError(t, os.WriteFile(filepath.Join(dir, SeenName+tempEnd), packed(t, testSeen), 0o600))
 	requireNoError(t, s.DropSeen())
 	list, err := os.ReadDir(dir)
 	requireNoError(t, err)
@@ -113,9 +113,9 @@ func TestSeen_RefusesWhatItCannotRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			requireNoError(t, os.WriteFile(filepath.Join(dir, seenName), tc.file, 0o600))
+			requireNoError(t, os.WriteFile(filepath.Join(dir, SeenName), tc.file, 0o600))
 			got, err := openIn(t, dir).LoadSeen()
-			if err == nil || got != nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), seenName) || strings.Contains(err.Error(), "support") {
+			if err == nil || got != nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), SeenName) || strings.Contains(err.Error(), "support") {
 				t.Errorf("got %q and %v", got, err)
 			}
 		})
@@ -133,14 +133,14 @@ func TestSeen_RefusesWhatItCannotRead(t *testing.T) {
 	assertEqual(t, testSeen, string(got))
 
 	requireNoError(t, s.DropSeen())
-	requireNoError(t, os.Mkdir(filepath.Join(dir, seenName), 0o700))
+	requireNoError(t, os.Mkdir(filepath.Join(dir, SeenName), 0o700))
 	if _, err := s.LoadSeen(); err == nil {
 		t.Error("read a folder")
 	}
-	requireNoError(t, os.Remove(filepath.Join(dir, seenName)))
+	requireNoError(t, os.Remove(filepath.Join(dir, SeenName)))
 	target := filepath.Join(t.TempDir(), "elsewhere")
 	requireNoError(t, os.WriteFile(target, whole, 0o600))
-	if err := os.Symlink(target, filepath.Join(dir, seenName)); err != nil {
+	if err := os.Symlink(target, filepath.Join(dir, SeenName)); err != nil {
 		t.Skip("this account may not make links")
 	}
 	if _, err := s.LoadSeen(); err == nil {

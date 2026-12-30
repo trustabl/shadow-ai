@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 )
 
-// seenName is the file that holds what each source saw, for the next run to compare
+// SeenName is the file that holds what each source saw, for the next run to compare
 // with. It is a file of its own, so that it can be deleted on its own, and a run that
 // keeps nothing leaves none.
-const seenName = "seen.json.gz"
+const SeenName = "seen.json.gz"
 
 // The biggest file that is read, and the most that may come out of it.
 var maxSeenFile, maxSeenBytes int64 = 64 << 20, 256 << 20
@@ -26,12 +26,12 @@ func (s *State) LoadSeen() ([]byte, error) {
 	if err := s.usable(); err != nil {
 		return nil, err
 	}
-	f, err := openFile(s.root, s.dir, seenName)
+	f, err := openFile(s.root, s.dir, SeenName)
 	if f == nil || err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	path := filepath.Join(s.dir, seenName)
+	path := filepath.Join(s.dir, SeenName)
 	info, err := f.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("state: cannot read %s: %w", path, err)
@@ -67,15 +67,15 @@ func (s *State) SaveSeen(data []byte) error {
 	var out bytes.Buffer
 	z := gzip.NewWriter(&out) // with no time in it, so the same data is the same file
 	if _, err := z.Write(data); err != nil {
-		return fmt.Errorf("state: cannot pack %s: %w", seenName, err)
+		return fmt.Errorf("state: cannot pack %s: %w", SeenName, err)
 	}
 	if err := z.Close(); err != nil {
-		return fmt.Errorf("state: cannot pack %s: %w", seenName, err)
+		return fmt.Errorf("state: cannot pack %s: %w", SeenName, err)
 	}
 	if int64(len(data)) > maxSeenBytes || int64(out.Len()) > maxSeenFile {
-		return fmt.Errorf("state: there is too much for %s", filepath.Join(s.dir, seenName))
+		return fmt.Errorf("state: there is too much for %s", filepath.Join(s.dir, SeenName))
 	}
-	return writeAtomic(s.root, s.dir, seenName, out.Bytes())
+	return writeAtomic(s.root, s.dir, SeenName, out.Bytes())
 }
 
 // DropSeen deletes what SaveSeen kept, and what a run that was stopped while it saved
@@ -86,7 +86,7 @@ func (s *State) DropSeen() error {
 	if err := s.usable(); err != nil {
 		return err
 	}
-	for _, name := range []string{seenName, seenName + tempEnd} {
+	for _, name := range []string{SeenName, SeenName + tempEnd} {
 		if err := s.root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("state: cannot delete %s: %w", filepath.Join(s.dir, name), err)
 		}

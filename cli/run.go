@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trustabl/shadow-ai/code"
+	"github.com/trustabl/shadow-ai/compare"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/feedback"
@@ -20,6 +21,7 @@ import (
 	"github.com/trustabl/shadow-ai/repos"
 	discover "github.com/trustabl/shadow-ai/run"
 	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/state"
 )
 
 // runRule says when an unattended run uses a credential borrowed from the
@@ -43,6 +45,8 @@ type discoverFlags struct {
 	failOn     string
 	base       string
 	baseSet    bool // --base was given, even when empty
+	newOnly    bool
+	noCompare  bool
 }
 
 func addDiscoverFlags(cmd *cobra.Command, f *discoverFlags) {
@@ -62,6 +66,8 @@ func addDiscoverFlags(cmd *cobra.Command, f *discoverFlags) {
 	fl.Bool(pseudonymFlag, false, pseudonymUsage)
 	fl.StringVar(&f.failOn, "fail-on", "", "exit 4 when an agent scores at or above `BAND`: high or medium; the score leaves out the time an agent has gone without governance")
 	fl.StringVar(&f.base, "base", "", "with --fail-on, count only agents in local repos that are new or changed since `REF`")
+	fl.BoolVar(&f.newOnly, "new-only", false, "with --fail-on, count only agents that no earlier run with this state folder saw; with --base too, --base decides for the local repos")
+	fl.BoolVar(&f.noCompare, "no-compare", false, "do not say what is new, changed or gone, keep nothing that a later run could compare with, and delete what earlier runs kept for that")
 }
 
 // leftOut says why a flag leaves a built-in scan out of the run, or is empty when
@@ -105,6 +111,12 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	f.baseSet = cmd.Flags().Changed("base")
 	if f.baseSet && f.failOn == "" {
 		return usageError("--base needs --fail-on")
+	}
+	switch {
+	case f.newOnly && f.failOn == "":
+		return usageError("--new-only needs --fail-on")
+	case f.newOnly && f.noCompare:
+		return usageError("--new-only needs what the last run saw, and --no-compare keeps nothing")
 	}
 	local := localRepoInputs(f, d)
 	if f.leftOut(code.ConnectorID) != "" {
@@ -161,6 +173,10 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	}
 	defer st.Close()
 	stateDir, err := stateFolder(cmd, d)
+	if err != nil {
+		return err
+	}
+	kept, err := loadSeen(st, stateDir, f.noCompare)
 	if err != nil {
 		return err
 	}
@@ -227,6 +243,15 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	if err != nil {
 		return err
 	}
+	// What an earlier run saw is kept with the real names, so it is compared before
+	// any is replaced.
+	var unseen map[string]compare.Unseen
+	var next *compare.Set
+	if f.noCompare {
+		res.Report.Changes = &schema.Changes{Status: schema.ChangesOff}
+	} else {
+		res.Report.Changes, unseen, next = compare.Compare(kept, res.Seen)
+	}
 	// The run joined and scored with the real names. From here on, everything
 	// that is written, printed or sent comes from final.
 	n.learnRun(res)
@@ -248,8 +273,9 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	// The gate is worked out before anything is written, so a base that cannot
 	// be read leaves no files behind.
 	var met []schema.Agent
+	var scope report.GateScope
 	if f.failOn != "" {
-		counted, err := gateCounted(cmd, f, res, commits, discover.BaseOptions{
+		counted, err := gateCounted(cmd, f, res, unseen, commits, discover.BaseOptions{
 			Bundle: bundle, NoAnalyze: f.noAnalyze, AnalyzerPath: d.analyzer,
 			Now: at, Collector: f.collector, ToolVersion: toolVersion(), RunID: runID,
 		})
@@ -259,6 +285,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		if met, err = report.FailOn(f.failOn, counted); err != nil {
 			return err
 		}
+		scope = gateScope(f, res, unseen, met)
 		met = n.agents(met, final)
 	}
 
@@ -299,7 +326,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	}
 	gateBlind := false
 	if f.failOn != "" {
-		if err := report.Gate(stdout, f.failOn, met); err != nil {
+		if err := report.Gate(stdout, f.failOn, met, scope); err != nil {
 			return err
 		}
 		if !codeUsed(final.Sources) {
@@ -346,6 +373,12 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	}
 	if err := st.Save(); err != nil {
 		fmt.Fprintf(stderr, "warning: the state could not be saved: %v\n", err)
+	} else if next != nil {
+		// The very last step. The report that tells the news is out, so a run that
+		// stops before this leaves it for the next one to tell again.
+		if err := saveSeen(st, next); err != nil {
+			fmt.Fprintf(stderr, "warning: what this run saw could not be kept, so the next run compares with what was kept before: %v\n", err)
+		}
 	}
 	if code := report.ExitCode(report.Outcome{
 		NoneInFull: gateBlind || !report.ReadInFull(final.Sources),
@@ -355,6 +388,40 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		return &exitError{code: code}
 	}
 	return nil
+}
+
+// loadSeen is what earlier runs kept to compare with, nil when nothing is kept. One
+// that cannot be read ends the run: it is never taken for an empty one. With off it
+// is deleted unread.
+func loadSeen(st *state.State, dir string, off bool) (*compare.Set, error) {
+	if off {
+		if err := st.DropSeen(); err != nil {
+			return nil, usageError("what earlier runs saw could not be deleted: %v", err)
+		}
+		return nil, nil
+	}
+	data, err := st.LoadSeen()
+	if err == nil && data == nil {
+		return nil, nil
+	}
+	var kept *compare.Set
+	if err == nil {
+		if kept, err = compare.Decode(data); err != nil {
+			err = fmt.Errorf("%s %w", filepath.Join(dir, state.SeenName), err)
+		}
+	}
+	if err != nil {
+		return nil, usageError("what earlier runs saw cannot be read: %v. Delete that file, or run once with --no-compare, to start over with nothing to compare with", err)
+	}
+	return kept, nil
+}
+
+func saveSeen(st *state.State, next *compare.Set) error {
+	data, err := next.Encode()
+	if err != nil {
+		return err
+	}
+	return st.SaveSeen(data)
 }
 
 // codeUsed reports whether the code scan's entry was read in full.
@@ -382,19 +449,59 @@ func localRepoInputs(f *discoverFlags, d deps) []code.RepoInput {
 	return out
 }
 
-// gateCounted is the agents the gate judges. Without --base that is every
-// agent. With it, an agent counts when something the local code scan found for
-// it is new or changed since the base. Where the base could not be scanned in
-// full, every agent of that repo counts.
-func gateCounted(cmd *cobra.Command, f *discoverFlags, res *discover.Result,
+// gateCounted is the agents the gate judges: every one, unless a flag says less.
+// With --new-only an agent counts when no earlier run saw it. With --base, one in a
+// local repo counts when something the local code scan found for it is new or
+// changed since the base, and any other only by --new-only. Where the base could not
+// be scanned in full, every agent of that repo counts.
+func gateCounted(cmd *cobra.Command, f *discoverFlags, res *discover.Result, unseen map[string]compare.Unseen,
 	commits []string, bo discover.BaseOptions) ([]schema.Agent, error) {
+	var changed map[string]bool
+	if f.baseSet {
+		var err error
+		if changed, err = changedSince(cmd, res, commits, bo); err != nil {
+			return nil, err
+		}
+	}
 	var all []schema.Agent
-	if !f.baseSet {
-		for _, g := range res.Gate {
+	for _, g := range res.Gate {
+		counts := true
+		if f.newOnly {
+			_, counts = unseen[g.Agent.ID]
+		}
+		if f.baseSet && (len(g.Anchors) > 0 || !f.newOnly) {
+			counts = slices.ContainsFunc(g.Anchors, func(a string) bool { return changed[a] })
+		}
+		if counts {
 			all = append(all, g.Agent)
 		}
-		return all, nil
 	}
+	return all, nil
+}
+
+// gateScope is what the gate says of the agents it counted. An agent that --base
+// decided on needs no word on whether an earlier run could have seen it.
+func gateScope(f *discoverFlags, res *discover.Result, unseen map[string]compare.Unseen, met []schema.Agent) report.GateScope {
+	s := report.GateScope{NewOnly: f.newOnly, Base: f.baseSet, FirstRun: res.Report.Changes.Status == schema.ChangesFirstRun}
+	byBase := map[string]bool{}
+	for _, g := range res.Gate {
+		byBase[g.Agent.ID] = f.baseSet && len(g.Anchors) > 0
+	}
+	for _, a := range met {
+		switch {
+		case byBase[a.ID]:
+		case unseen[a.ID] == compare.FirstRead:
+			s.FirstRead++
+		case unseen[a.ID] == compare.Updated:
+			s.Updated++
+		}
+	}
+	return s
+}
+
+// changedSince is the anchors that are new or changed since the base of each local
+// repo.
+func changedSince(cmd *cobra.Command, res *discover.Result, commits []string, bo discover.BaseOptions) (map[string]bool, error) {
 	if res.Code == nil {
 		return nil, usageError("--base needs a local repo that was scanned")
 	}
@@ -419,15 +526,7 @@ func gateCounted(cmd *cobra.Command, f *discoverFlags, res *discover.Result,
 			}
 		}
 	}
-	for _, g := range res.Gate {
-		for _, a := range g.Anchors {
-			if changed[a] {
-				all = append(all, g.Agent)
-				break
-			}
-		}
-	}
-	return all, nil
+	return changed, nil
 }
 
 // parseOrgs reads every --org. It returns the names of each provider, in the

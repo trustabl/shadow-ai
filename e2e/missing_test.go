@@ -356,9 +356,9 @@ func unreachable(t *testing.T) string {
 	return "http://" + ln.Addr().String()
 }
 
-// v1 keeps no observation sets between runs, so an agent a failed source saw
-// last time is not carried over; but the state keeps each agent's first seen,
-// and each source says when it was last read in full.
+// An agent a failed source saw last time is not carried over into the report,
+// and it is not called gone. The state keeps each agent's first seen, and each
+// source says when it was last read in full.
 func TestMissing_StateBetweenRuns(t *testing.T) {
 	o, fake := base(t)
 	first := o.now
@@ -390,6 +390,12 @@ func TestMissing_StateBetweenRuns(t *testing.T) {
 	}
 	if !strings.Contains(run2.summary, "fleet") {
 		t.Errorf("the summary does not name the failed source:\n%s", run2.summary)
+	}
+	wantChanges(t, run2.report, nil, nil, nil)
+	if c := run2.report.Changes; !slices.ContainsFunc(c.NotChecked, func(n schema.NotCompared) bool {
+		return n.Source == "fleet" && n.Why == schema.WhyFailed && n.Agents > 0
+	}) {
+		t.Errorf("the report does not say that fleet's agents were not checked: %+v", c.NotChecked)
 	}
 
 	// The same agent keeps its id, and its time ungoverned counts from the

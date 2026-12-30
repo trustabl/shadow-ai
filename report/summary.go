@@ -65,8 +65,9 @@ func bandWord(band string) string {
 func pseudonymized(r *schema.Report) bool { return r.Run != nil && r.Run.Pseudonymized }
 
 // Summary prints what the run found and what it could not see: how much was
-// read, the agents by band, what was not checked, the sources, the
-// connectors that would fill blank columns, and where the files went.
+// read, the agents by band, what changed since the last run, what was not
+// checked, the sources, the connectors that would fill blank columns, and
+// where the files went.
 // Missing data is said as missing, never as clean.
 func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Info) error {
 	var b strings.Builder
@@ -151,6 +152,9 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 		if unlisted > 0 {
 			line("  Low confidence, no id: %d", unlisted)
 		}
+	}
+	for _, l := range changeLines(r) {
+		line("%s", l)
 	}
 
 	if repos := maybeRepos(r); len(repos) > 0 {
@@ -332,8 +336,9 @@ const gateScoreNote = "Gate scores leave out the time an agent has gone without 
 // a note that its scores leave out the time without governance, then one
 // line for each agent with its score, band and top risk. A partial score
 // reads "at least". An agent whose risks were not checked says so, and is
-// never shown as having none.
-func Gate(w io.Writer, threshold string, met []schema.Agent) error {
+// never shown as having none. At the end it says which agents were counted, when
+// that is not every one.
+func Gate(w io.Writer, threshold string, met []schema.Agent, scope GateScope) error {
 	var b strings.Builder
 	t := clean(threshold)
 	if len(met) == 0 {
@@ -362,6 +367,9 @@ func Gate(w io.Writer, threshold string, met []schema.Agent) error {
 			risk = "no risks found"
 		}
 		fmt.Fprintf(&b, "  %s %s (%s): %s; %s\n", clean(a.ID), clean(a.Name), clean(a.AgentType), score, clean(risk))
+	}
+	for _, l := range scope.lines() {
+		b.WriteString(l + "\n")
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

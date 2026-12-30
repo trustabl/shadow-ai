@@ -2,10 +2,12 @@ package e2e
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -203,7 +205,7 @@ func runOutputs(t *testing.T, out outcome, o org, console *pushtest.Server) []ou
 	return append(outs, filesIn(t, o.stateDir, "the state folder")...)
 }
 
-// filesIn reads every file under dir.
+// filesIn reads every file under dir, and unpacks one that is packed.
 func filesIn(t *testing.T, dir, label string) []output {
 	t.Helper()
 	var outs []output
@@ -214,6 +216,15 @@ func filesIn(t *testing.T, dir, label string) []output {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return err
+		}
+		if strings.HasSuffix(p, ".gz") {
+			z, err := gzip.NewReader(bytes.NewReader(data))
+			if err != nil {
+				return err
+			}
+			if data, err = io.ReadAll(z); err != nil {
+				return err
+			}
 		}
 		rel, _ := filepath.Rel(dir, p)
 		outs = append(outs, output{label + ": " + filepath.ToSlash(rel), data})

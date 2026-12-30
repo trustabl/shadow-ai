@@ -19,11 +19,21 @@ const (
 	notConnected = "not_connected"
 )
 
+// Unseen says what is known of an agent that no earlier run saw.
+type Unseen string
+
+const (
+	New       Unseen = "new"           // a run of this version had looked where it is
+	FirstRun  Unseen = "first_run"     // there is no earlier run
+	FirstRead Unseen = "first_read"    // no earlier run had looked where it is
+	Updated   Unseen = "other_version" // one had, of another version, which may not know it
+)
+
 // Compare says what changed between what earlier runs saw and this one, and gives
 // the set to keep for the next run. old is nil when nothing is kept. It also gives
-// the ids of the agents that no earlier run saw, in order: the new ones, and those
-// that no run of this version had looked for. old itself does not change.
-func Compare(old *Set, now Run) (*schema.Changes, []string, *Set) {
+// the ids of the agents that no earlier run saw: only those that are New are called
+// new in what it says. old itself does not change.
+func Compare(old *Set, now Run) (*schema.Changes, map[string]Unseen, *Set) {
 	c := newComparer(old, now)
 	agents := make([]*agent, len(now.Agents))
 	for i, a := range now.Agents {
@@ -32,10 +42,10 @@ func Compare(old *Set, now Run) (*schema.Changes, []string, *Set) {
 	slices.SortFunc(agents, func(a, b *agent) int { return cmp.Compare(a.ID, b.ID) })
 
 	next := &Set{file: file{Version: setVersion, At: c.at, Rules: now.Rules, Tools: c.tools, Reads: c.nextReads(), Agents: []*agent{}}}
+	unseen := map[string]Unseen{}
 	if old == nil {
-		unseen := []string{}
 		for _, a := range agents {
-			unseen = append(unseen, a.ID)
+			unseen[a.ID] = FirstRun
 		}
 		next.file.Agents = append(next.file.Agents, agents...)
 		return &schema.Changes{Status: schema.ChangesFirstRun}, unseen, next
@@ -45,7 +55,6 @@ func Compare(old *Set, now Run) (*schema.Changes, []string, *Set) {
 	if first := c.oldest(); first < out.Since {
 		out.Oldest = first
 	}
-	var unseen []string
 	firstRead := map[schema.FirstRead]int{} // how many agents, by the rest of the entry
 	links := link(c.was.Agents, agents)
 	for i, a := range agents {
@@ -61,13 +70,19 @@ func Compare(old *Set, now Run) (*schema.Changes, []string, *Set) {
 			}
 			continue
 		}
-		unseen = append(unseen, a.ID)
 		next.file.Agents = append(next.file.Agents, a)
-		if first := c.firstRead(a.Seen); first.Source != "" {
-			firstRead[first]++
-		} else {
+		first := c.firstRead(a.Seen)
+		switch {
+		case first.Source == "":
+			unseen[a.ID] = New
 			out.New = append(out.New, a.ID)
+			continue
+		case first.OtherVersion:
+			unseen[a.ID] = Updated
+		default:
+			unseen[a.ID] = FirstRead
 		}
+		firstRead[first]++
 	}
 	for i, a := range c.was.Agents {
 		if links.found[i] {

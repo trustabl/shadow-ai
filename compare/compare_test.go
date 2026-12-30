@@ -3,6 +3,7 @@ package compare
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"reflect"
 	"slices"
@@ -128,11 +129,11 @@ func after(t *testing.T, runs ...Run) *schema.Changes {
 	return out
 }
 
-func chain(t *testing.T, runs ...Run) (*schema.Changes, []string, *Set) {
+func chain(t *testing.T, runs ...Run) (*schema.Changes, map[string]Unseen, *Set) {
 	t.Helper()
 	var set *Set
 	var out *schema.Changes
-	var unseen []string
+	var unseen map[string]Unseen
 	for i, r := range runs {
 		out, unseen, set = Compare(set, r)
 		// What is kept goes through a file between two runs.
@@ -216,8 +217,8 @@ func same(t *testing.T, got, want *schema.Changes) {
 func TestCompare_FirstRun(t *testing.T) {
 	got, unseen, _ := chain(t, run(0, reads(in("github")), bot(2, "github"), bot(1, "github")))
 	same(t, got, &schema.Changes{Status: schema.ChangesFirstRun})
-	if !slices.Equal(unseen, []string{id(1), id(2)}) {
-		t.Errorf("ids no earlier run saw: %v", unseen)
+	if !maps.Equal(unseen, map[string]Unseen{id(1): FirstRun, id(2): FirstRun}) {
+		t.Errorf("what no earlier run saw: %v", unseen)
 	}
 }
 
@@ -230,7 +231,7 @@ func TestCompare_SameTwice(t *testing.T) {
 	got, unseen, _ := chain(t, run(0, r, a), run(7, r, older), run(14, r, older))
 	same(t, got, want(7))
 	if len(unseen) != 0 {
-		t.Errorf("ids no earlier run saw: %v", unseen)
+		t.Errorf("what no earlier run saw: %v", unseen)
 	}
 }
 
@@ -250,8 +251,8 @@ func TestCompare_NewGoneAndChanged(t *testing.T) {
 		turned("stage", "unconstrained", "observed"),
 		added("platform", "endpoint"),
 		schema.ChangedFact{Fact: "tool", Added: []string{"shell"}, Removed: []string{"mail"}})))
-	if !slices.Equal(unseen, []string{id(3)}) {
-		t.Errorf("ids no earlier run saw: %v", unseen)
+	if !maps.Equal(unseen, map[string]Unseen{id(3): New}) {
+		t.Errorf("what no earlier run saw: %v", unseen)
 	}
 }
 
@@ -331,8 +332,8 @@ func TestCompare_FirstRead(t *testing.T) {
 
 	got, unseen, _ := chain(t, run(0, r0, a), run(1, append(r0, in("endpoint")), a, bot(3, "endpoint")))
 	same(t, got, want(0, firstRead("endpoint", 1)))
-	if !slices.Equal(unseen, []string{id(3)}) {
-		t.Errorf("ids no earlier run saw: %v", unseen)
+	if !maps.Equal(unseen, map[string]Unseen{id(3): FirstRead}) {
+		t.Errorf("what no earlier run saw: %v", unseen)
 	}
 	// Another organization, account or repo of a source that was read.
 	same(t, after(t, run(0, r0, a), run(1, reads(in("github", acct, orgA, orgB)), a, b)), want(0, firstRead("github", 1)))
@@ -528,7 +529,7 @@ func TestCompare_AnotherVersion(t *testing.T) {
 	runs := []Run{run(0, r, was, bot(2, "github")), upgraded(run(1, r, is, bot(3, "github")))}
 	got, unseen, _ := chain(t, runs...)
 	same(t, got, want(0, version, open("github", schema.WhyOtherVersion, 1, 0), firstFound("github", 1)))
-	if !slices.Equal(unseen, []string{id(3)}) {
+	if !maps.Equal(unseen, map[string]Unseen{id(3): Updated}) {
 		t.Errorf("no earlier run saw %v, want only %s", unseen, id(3))
 	}
 	same(t, after(t, append(runs, upgraded(run(2, r, is, bot(4, "github"))))...),
@@ -635,12 +636,12 @@ func TestCompare_JoinedAndParted(t *testing.T) {
 	got, unseen, _ := chain(t, run(0, r, one, two), run(1, r, joined))
 	same(t, got, want(0))
 	if len(unseen) != 0 {
-		t.Errorf("ids no earlier run saw: %v", unseen)
+		t.Errorf("what no earlier run saw: %v", unseen)
 	}
 	got, unseen, _ = chain(t, run(0, r, joined), run(1, r, one, two))
 	same(t, got, want(0))
 	if len(unseen) != 0 {
-		t.Errorf("ids no earlier run saw: %v", unseen)
+		t.Errorf("what no earlier run saw: %v", unseen)
 	}
 	// An id that a run did not see is still known in the next one.
 	alone := bot(1, "github")
@@ -736,7 +737,7 @@ func TestCompare_OrderDoesNotMatter(t *testing.T) {
 		_, _, set := Compare(nil, first)
 		c2, u2, s2 := Compare(set, second)
 		b2, _ := s2.Encode()
-		if !reflect.DeepEqual(c1, c2) || !slices.Equal(u1, u2) || !bytes.Equal(b1, b2) {
+		if !reflect.DeepEqual(c1, c2) || !maps.Equal(u1, u2) || !bytes.Equal(b1, b2) {
 			t.Fatal("another order gives another result")
 		}
 	}
@@ -1028,11 +1029,11 @@ func TestCompare_WhatIsSaidIsTrue(t *testing.T) {
 				return slices.ContainsFunc(w.sources, func(s string) bool { return has(id, what, s) })
 			}
 			var c *schema.Changes
-			var unseen []string
+			var unseen map[string]Unseen
 			c, unseen, set = Compare(set, now)
 			for _, a := range now.Agents {
-				if slices.Contains(unseen, a.ID) == seen[a.ID] {
-					t.Fatalf("seed %d, run %d: %s was seen before: %v", seed, n, a.ID, seen[a.ID])
+				if why, ok := unseen[a.ID]; ok == seen[a.ID] || slices.Contains(c.New, a.ID) != (why == New) {
+					t.Fatalf("seed %d, run %d: %s was seen before: %v, and counts as %q", seed, n, a.ID, seen[a.ID], why)
 				}
 				seen[a.ID] = true
 			}

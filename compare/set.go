@@ -229,7 +229,7 @@ func (s *Set) Encode() ([]byte, error) {
 // Decode reads a set and checks every part of it. The errors say what is wrong
 // and never hold a value.
 func Decode(data []byte) (*Set, error) {
-	damaged := errors.New("it is damaged")
+	damaged := errors.New("is damaged")
 	var head struct {
 		Version int `json:"version"`
 	}
@@ -237,7 +237,7 @@ func Decode(data []byte) (*Set, error) {
 		return nil, damaged
 	}
 	if head.Version > setVersion {
-		return nil, errors.New("it was written by a newer version of trustabl-discover")
+		return nil, errors.New("was written by a newer version of trustabl-discover")
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -246,7 +246,7 @@ func Decode(data []byte) (*Set, error) {
 		return nil, damaged
 	}
 	if err := s.file.check(); err != nil {
-		return nil, fmt.Errorf("it is damaged: %w", err)
+		return nil, fmt.Errorf("is damaged: %w", err)
 	}
 	return s, nil
 }
