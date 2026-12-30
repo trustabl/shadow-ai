@@ -4,13 +4,22 @@ Source id `opentelemetry`. Fills: found, access. Mode: snapshot.
 
 **Live-tested on 2026-12-30 with a self-hosted OpenTelemetry Collector.** The live check read what the file exporter of Collector Contrib 0.167.0 wrote: one file, a folder of rotated files, and files that were compressed or in Protobuf, which the run named with the setting to change. The traces came from the OpenAI Agents SDK and LangGraph with OpenInference, from LiteLLM, and from spans sent with OpenTelemetry's own SDK. Each agent was there with its tools, models and MCP servers and the time it was last seen, and an agent in a Kubernetes workload became one record with what the cluster says of it. One with a quote and a bar in its name was found too, but shows without that name, which does not fit the report. Its tests also run against made-up traces in each format below. The Vercel AI SDK, versions 6 and 7, was checked before that, with spans written through the Collector's own JSON code. If you run it on another version, please [send feedback](#feedback).
 
-It reads the trace files an OpenTelemetry Collector writes, and reports each instrumented agent in them: the tools, MCP servers, models and data sources it was seen using, and when it last ran. It reads files only. It opens no port, receives nothing over the network and asks nothing of the Collector. Traces that you keep in [Jaeger](jaeger.md) or [Grafana Tempo](tempo.md) are read there, by a source for each.
+**The log records of coding agents were checked with real ones of Claude Code only.** Those were 29 records of two short sessions of version 2.1.358 on Windows, written by the same version of the Collector. The run listed both people and the one MCP server whose name was sent. No id, machine name, prompt or other text from the records was in the report, the state or what the run prints. No session with approvals off was among them, and none on a Mac. Codex, Gemini CLI and Qwen Code have not been checked with real records: the tests for them read records made after the makers' source code and documentation.
 
-An agent is a service and an agent's name in it, as `platform:opentelemetry:<service>/<agent>`, with the service's namespace first when it has one. When the traces also say which workload the agent runs in, the id carries a mark for it, because the same agent can run in two. In the report, an agent that only its traces show is listed with the cloud workloads.
+It reads the files an OpenTelemetry Collector writes:
+
+- **Traces** show each instrumented agent in them: the tools, MCP servers, models and data sources it was seen using, and when it last ran.
+- **Log records** show who uses Claude Code, Codex, Gemini CLI and Qwen Code, which MCP servers they have there, and whether a session ran with approvals or the sandbox off.
+
+It reads files only. It opens no port, receives nothing over the network and asks nothing of the Collector. Traces that you keep in [Jaeger](jaeger.md) or [Grafana Tempo](tempo.md) are read there, by a source for each. Log records are read from files only, not from a log store.
+
+An agent in traces is a service and an agent's name in it, as `platform:opentelemetry:<service>/<agent>`, with the service's namespace first when it has one. When the traces also say which workload the agent runs in, the id carries a mark for it, because the same agent can run in two. In the report, an agent that only its traces show is listed with the cloud workloads. A coding agent in log records is [one person's use of one program](#who-uses-a-coding-agent).
 
 ## What it reads
 
-A line of a trace file is one batch of spans as OTLP JSON. From each span the connector takes its ids, its kind and its times, and only the attributes in this list:
+### Traces
+
+A line of traces is one batch of spans as OTLP JSON. From each span the connector takes its ids, its kind and its times, and only the attributes in this list:
 
 | Written by | Attributes read |
 |---|---|
@@ -22,7 +31,30 @@ A line of a trace file is one batch of spans as OTLP JSON. From each span the co
 | Vercel AI SDK | `ai.operationId`, `ai.telemetry.functionId`, `ai.model.id`, `ai.toolCall.name` |
 | The resource, which says what sent the spans | `service.name`, `service.namespace`, `deployment.environment.name`, `deployment.environment`, `gen_ai.main_agent.name`, `k8s.cluster.name`, `k8s.namespace.name`, `k8s.deployment.name`, `k8s.statefulset.name`, `k8s.daemonset.name`, `k8s.cronjob.name`, `k8s.container.name`, `container.image.repo_digests`, `vcs.repository.url.full`, `cloud.resource_id` |
 
-**Everything else is dropped while the line is read, and never kept.** Traces of agents can hold prompts, answers, system instructions, what a tool was given and what it gave back, user ids and addresses. None of that is read, and neither are span names, span events, links and statuses. An attribute that nobody put on this list is dropped too. A name from the list that does not look like a name (too long, with line breaks, or shaped like a secret) is left out of the report and counted under `values-left-out`.
+### Log records of coding agents
+
+A line of log records is one batch too. The name of the logger or of the event says which program wrote a record, and one of any other program is passed over. From each record the connector takes its times, and only the attributes in this list:
+
+| Written by | On the event | Attributes read |
+|---|---|---|
+| All four programs | Any | `event.name`, `user.email`, `enduser.id`, `session.id`, `conversation.id` |
+| Claude Code | `mcp_server_connection` | `server_name`, `status` |
+| Claude Code | `tool_decision`, `safety_event` | `permission_mode` |
+| Claude Code | `permission_mode_changed` | `from_mode`, `to_mode` |
+| Codex | `codex.conversation_starts` | `mcp_servers`, `approval_policy`, `sandbox_policy` |
+| Gemini CLI, Qwen Code | `config` | `mcp_servers`, `approval_mode` |
+| Gemini CLI, Qwen Code | `plan.approval_mode_switch` | `from_mode`, `to_mode` |
+| Gemini CLI, Qwen Code | `plan.approval_mode_duration` | `mode` |
+| Gemini CLI, Qwen Code | `conversation_finished` | `approvalMode` |
+| The resource, which says where the program runs | | `enduser.id`, `os.type`, `host.id`, `host.name` |
+
+The events of Gemini CLI and Qwen Code have the program's name in front, as in `gemini_cli.config`.
+
+### What is dropped
+
+**Everything else is dropped while the line is read, and never kept.** Traces and log records can hold prompts, answers, system instructions, commands, file paths, what a tool was given and what it gave back, ids of people and accounts, costs and token counts. None of that is read, and neither are span names, span events, links and statuses, or the text of a log record. An attribute that nobody put on a list above is dropped too. A name from the lists that does not look like a name (too long, with line breaks, or shaped like a secret) is left out of the report and counted under `values-left-out`.
+
+What is kept of a person is the address that a coding agent's log records give, as its owner. With [`--pseudonymize`](../pseudonymize.md), a stand-in takes its place and that of a machine's name. The id of a session only serves to count each session once. It is hashed at once, and no output holds it.
 
 ### Which agent a call belongs to
 
@@ -38,14 +70,39 @@ An agent's run that carries no name takes its service's name. `unknown_service`,
 
 The same span in two files, such as after a retry or in a copy, counts once. A span with no usable time counts as of when its file was last written.
 
+### Who uses a coding agent
+
+One person's use of one of the four programs is one agent, and that person is its owner. Ten sessions of one person are one agent, and the same session in two files counts once. Two people are two agents.
+
+- **Who** is the address the program sends, or [one that you add](#say-who-uses-it). When only some records of a session give it, the others count for the same person. Records that name nobody are one agent for each program, with no owner (`people-not-named`).
+- **On which machine** is known for a Mac only, and only when [its records say so](#join-it-with-your-other-sources). With no machine, one coding agent can be listed twice: by its person here, and by its machine in another source (`coding-agents-without-machine`).
+- **MCP servers** are those the program connected to or started with, by the names they have in its settings.
+- **Approvals and the sandbox** have the same flags as on a [scanned machine](../endpoint.md#what-a-coding-agent-runs-with), with the last time a session ran like that:
+
+| Flag | Claude Code | Codex | Gemini CLI, Qwen Code |
+|---|---|---|---|
+| `approvals_off` | `bypassPermissions` | `never` | `yolo` |
+| `sandbox_off` | Not in its records | `danger-full-access` | Not in their records |
+
+A person can turn approvals off for one session, with nothing in the settings that a scan could find. A session that asked says nothing of the next one either, so privileged access never reads "none found" because of these records.
+
+Gemini CLI and Qwen Code also call themselves an agent in their traces. When their log records are in the files too, that agent is left out, so one program is not listed twice. One in a workload that another source knows stays.
+
 ## Set it up
 
-Your agents have to send traces, through one of the instrumentations above, to a Collector that writes them to files. Add the `file` exporter to the Collector's traces pipeline, next to any exporter you already have there:
+Your agents have to send traces, through one of the instrumentations above, to a Collector that writes them to files. Claude Code, Codex, Gemini CLI and Qwen Code send it log records once you [turn that on](#turn-it-on-in-the-coding-agents). Add the `file` exporter to a pipeline for each, next to any you already have there. One exporter serves both, and you can leave out the pipeline you do not need:
 
 ```yaml
+processors:
+  transform/agents:
+    log_statements:
+      - keep_keys(log.attributes, ["event.name", "user.email", "enduser.id", "session.id", "conversation.id", "server_name", "status", "permission_mode", "from_mode", "to_mode", "mcp_servers", "approval_policy", "sandbox_policy", "approval_mode", "mode", "approvalMode"])
+      - keep_keys(resource.attributes, ["enduser.id", "os.type", "host.id", "host.name"])
+      - set(log.body, "")
+
 exporters:
   file/agents:
-    path: /var/lib/otelcol/agents/traces.jsonl
+    path: /var/lib/otelcol/agents/agents.jsonl
     format: json
     rotation:
       max_megabytes: 100
@@ -56,6 +113,10 @@ service:
     traces:
       receivers: [otlp]
       exporters: [file/agents]
+    logs/agents:
+      receivers: [otlp]
+      processors: [transform/agents]
+      exporters: [file/agents]
 ```
 
 - Keep `format: json`, which is the default. Set no `compression` and no `encoding`: a compressed or binary file is not read, and the run names it.
@@ -63,6 +124,9 @@ service:
 - Put the exporter in a pipeline with no sampling, or the report shows only what was sampled.
 - Give each program a name of its own, for example through `OTEL_SERVICE_NAME`. Agents of the same name in two programs without one are shown as one agent.
 - On Linux, the exporter makes files that every account on the machine can read. Traces can hold prompts, so keep the folder where only the people who need it can get in.
+- `transform/agents` leaves only what Discover reads of a log record, so no prompt, command or tool input of a coding agent gets into the file that way. The report is the same with it and without it. It needs a Collector with the `transform` processor, such as the Contrib build.
+- Every program that sends its logs to the same receiver gets into the file. The records of other programs are passed over (`log-and-metric-lines`), but take up room. A receiver of their own for the coding agents avoids that.
+- A `resource_detection` processor (`resourcedetection` in older versions) puts the Collector's own machine in the place of a coding agent's. Keep it out of `logs/agents`, or set `override: false` on it.
 
 Then point Discover at the file, or at a folder of them:
 
@@ -74,9 +138,91 @@ In the [Docker image](../docker.md), mount the folder and give its path inside t
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| path | `TRUSTABL_OPENTELEMETRY_PATH` | yes | A trace file, or a folder of them, on this machine or a drive it has mounted. Rotated files and folders in the folder are read too. An address (`https://...`) is refused. |
+| path | `TRUSTABL_OPENTELEMETRY_PATH` | yes | A file of traces or log records, or a folder of them, on this machine or a drive it has mounted. Rotated files and folders in the folder are read too. An address (`https://...`) is refused. |
 
 The connector takes no credential, so there is nothing to connect. The Collector can go on writing while the files are read: a last line that is not finished yet is counted and left out. When it starts a new file at the very moment the folder is listed, the next run reads what this one missed.
+
+### Turn it on in the coding agents
+
+Each of the four programs sends nothing until you set it up. Try it in one person's own settings first, then set it for everyone in the settings your organization manages. Their records say who works with which program and when, so tell people before you collect them.
+
+They also send more than this page reads. The `transform/agents` processor keeps it out of the file, but it does reach the Collector, and every other place your log pipelines send to:
+
+| Program | What it also sends unless you hold it back | How to hold it back |
+|---|---|---|
+| Claude Code | No prompt, answer, command or tool input | Leave its `OTEL_LOG_` switches off |
+| Codex | What each tool was given, such as a command, and the first 2,048 bytes of what came back | `tool_result` with `max_bytes = 0` holds back what came back. Its documentation names no setting for what a tool was given. |
+| Gemini CLI | Prompts, answers, what each tool was given, and the command line it was started with | `"logPrompts": false` holds back all but the command line, which can hold a prompt too |
+| Qwen Code | Prompts, answers, and what each tool was given | `"logPrompts": false` holds back prompts and answers |
+
+**Claude Code**, in its [managed settings](https://code.claude.com/docs/en/managed-settings) or in `~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://collector.corp.test:4317"
+  }
+}
+```
+
+- **`OTEL_LOG_TOOL_DETAILS=1` adds the names of its MCP servers, and much more:** the commands it runs, what each tool was given, such as file paths and web addresses, and full error messages. Without it, the report says that the names are switched off (`mcp-server-names-off`), not that there is no server. A [scan of the machine](../endpoint.md) finds the servers without this switch.
+- `OTEL_RESOURCE_INCLUDE_HOST=1` adds the id and the name of the machine, from version 2.1.326 on. An agent on a Mac is joined to that Mac only with it.
+- It names a person who signed in with a Claude account. With an API key or a cloud provider it names nobody.
+
+Its maker's page is [Monitoring](https://code.claude.com/docs/en/monitoring-usage).
+
+**Codex**, in [`requirements.toml`](https://learn.chatgpt.com/docs/enterprise/managed-configuration) for everyone or in `~/.codex/config.toml`:
+
+```toml
+[otel]
+exporter = { otlp-grpc = { endpoint = "https://collector.corp.test:4317" } }
+tool_result = { max_bytes = 0 }
+```
+
+It names a person who signed in with ChatGPT. With an API key it names nobody. Its maker's page is [Observability and telemetry](https://learn.chatgpt.com/docs/config-file/config-advanced#observability-and-telemetry).
+
+**Gemini CLI**, in its system settings for everyone or in `~/.gemini/settings.json`:
+
+```json
+{
+  "telemetry": {
+    "enabled": true,
+    "target": "local",
+    "otlpEndpoint": "https://collector.corp.test:4317",
+    "logPrompts": false
+  }
+}
+```
+
+It names a person who signed in with Google. With an API key it names nobody. Its maker's page is [Observability with OpenTelemetry](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/telemetry.md).
+
+**Qwen Code**, in its system settings for everyone or in `~/.qwen/settings.json`:
+
+```json
+{
+  "telemetry": {
+    "enabled": true,
+    "otlpEndpoint": "https://collector.corp.test:4317",
+    "logPrompts": false,
+    "resourceAttributes": { "enduser.id": "dana@corp.test" }
+  }
+}
+```
+
+It never names a person by itself, so `enduser.id` has to. Its maker's page is [Observability with OpenTelemetry](https://github.com/QwenLM/qwen-code/blob/main/docs/developers/development/telemetry.md).
+
+#### Say who uses it
+
+A coding agent whose records name nobody has no owner in the report. Give each person's program that person's address as the resource attribute `enduser.id`, for example with this variable:
+
+```
+OTEL_RESOURCE_ATTRIBUTES=enduser.id=dana@corp.test
+```
+
+Claude Code and Qwen Code document the variable. That Codex and Gemini CLI take it too was read in their source code, not tried. Only an address counts: the name or the number of an account names nobody. An address that the program sends itself comes first.
 
 ### Join it with your other sources
 
@@ -86,10 +232,13 @@ An agent in the traces becomes one record with an agent from another source only
 |---|---|
 | [Kubernetes](cluster-kubernetes.md) | `k8s.cluster.name`, `k8s.namespace.name`, `k8s.container.name`, and one of `k8s.deployment.name`, `k8s.statefulset.name`, `k8s.daemonset.name` or `k8s.cronjob.name`. The cluster's name has to be the one the Kubernetes source uses, which its `name` setting sets. |
 | [Amazon Bedrock AgentCore](bedrock-agentcore.md) | The runtime's ARN, in `cloud.resource_id` or as the agent's `gen_ai.agent.id`. That AgentCore writes it there is not verified. |
+| The [scan of a machine](../endpoint.md), [Fleet](fleet.md), [1Password](onepassword.md) | For a coding agent on a Mac, in its log records: `os.type` with `darwin`, and the Mac's hardware UUID in `host.id`. |
 
 The record then keeps what the other source says, and gains the tools and MCP servers from the traces. When several agents run in one workload, or give the same ARN as their id, the one that starts the others is joined. When none does, none is, because the key would make them one agent (`workloads-not-joined`).
 
 The Collector's `k8sattributes` processor can add the Kubernetes attributes, all but the cluster's name. List the ones you need in its `extract.metadata`. When a pod has several containers, the program itself has to send `k8s.container.name` or `container.id`, for example through `OTEL_RESOURCE_ATTRIBUTES`. A `resource` processor can add the cluster's name.
+
+Of the coding agents, only Claude Code sends both that a Mac needs. On Windows and Linux, `host.id` is not an id that those sources read, and a machine's name is no proof that two machines are one, so nothing is joined there.
 
 An agent on [Amazon ECS](cloud-ecs.md) is not joined: its key there holds the ECS service, which these attributes do not name. `container.image.repo_digests` and `vcs.repository.url.full` tie an agent to its image and its repository, but do not make them one record.
 
@@ -108,9 +257,10 @@ One run reads at most:
 - 4 GiB of files, 1,000,000 spans and 100,000 different sets of names in them, the newest first. What is over is the oldest, and is named (`older-traces-not-read`).
 - 100,000 files and folders under the path, in the order of their names (`files-over-limit`).
 - 64 MiB or 2,000,000 values in one line. A line that holds more is passed over (`lines-too-long`).
-- 2,000 agents, those seen last (`agents-left-out`).
+- As many log records as the 4 GiB hold, because none is kept. The sessions, people and MCP servers in them can be 1,000,000 together, with 100,000 different names of servers. After that no older ones are read (`older-traces-not-read`).
+- 2,000 agents in traces and 2,000 coding agents in log records, those seen last (`agents-left-out`).
 
-A pass stops after 10 minutes. Files are read a piece at a time, so large ones cost time and little memory: on a desktop PC, a run over 2.9 GiB of traces with a million spans took 37 seconds and at most 275 MiB.
+A pass stops after 10 minutes. Files are read a piece at a time, so large ones cost time and little memory: on a desktop PC, a run over 2.9 GiB of traces with a million spans took 37 seconds and at most 275 MiB. Log records take about twice as long as traces of the same size, and about 40 MiB of memory (measured over 50 MB).
 
 ## Audit events
 
@@ -118,22 +268,31 @@ None. No service is called, so no vendor logs anything. If your system audits fi
 
 ## What it cannot see
 
-Traces show what ran while they were recorded, not everything an agent can do. So nothing in them ever makes a column read "none found".
+Traces and log records show what ran while they were recorded, not everything an agent can do. So nothing in them ever makes a column read "none found".
 
 Always named:
 
-- `agents-not-instrumented`: an agent that sends no traces is not in them.
+- `agents-not-instrumented`: an agent that sends no traces is not in them, and neither is a coding agent that is not set up to send log records.
 - `spans-sampled-out`: a sampler can drop a trace before it is written, and the file does not say so.
-- `log-only-tools`: some coding agents report what they do as log records, which are not read. Claude Code and Codex CLI do. With its tracing beta on, Claude Code also sends spans: its model calls then count as calls of no agent, and its tool calls, which have attributes of their own, as not recognized. The scan of a machine finds both products.
+- `log-only-tools`: some tools report what they do as log records only. Those of Claude Code, Codex, Gemini CLI and Qwen Code are read, and those of any other are not. With its tracing beta on, Claude Code also sends spans: its model calls then count as calls of no agent, and its tool calls, which have attributes of their own, as not recognized.
 - `mcp-servers-not-named`: the conventions have no attribute for an MCP server's name. A server called over the network is named by its host, or by its service's name when only its own spans say which it is. One that a program starts on its own machine is not named, but its tools are.
+
+Named when log records of coding agents were read:
+
+- `agent-parts`: the records do not say which skills, hooks and plugins a coding agent has. A [scan of the machine](../endpoint.md#what-a-coding-agent-runs-with) does.
+- `coding-agents-without-machine`: some records give no machine that another source knows, so one coding agent can be listed twice: by its person here, and by its machine there.
+- `mcp-server-names-off`: a coding agent has an MCP server and was told to leave out its name. The setting that adds it also sends commands and tool inputs, see [above](#turn-it-on-in-the-coding-agents).
+- `people-not-named`: some records do not say who uses the coding agent, so it has no owner. You can [add who](#say-who-uses-it).
+
+Only the last two make the source count as read in part, because a setting changes them.
 
 Named when it happens:
 
-- `no-spans`: there was no span to read, so this says nothing about whether there are agents.
+- `no-spans`: there was no span to read, and no log record of a coding agent, so this says nothing about whether there are agents.
 - `spans-not-recognized`: spans were read, and none was written by an instrumentation in the list above. Your agents may use an instrumentation this connector does not know. It does not mean there are no agents.
 - `spans-without-agent`: some calls to a tool, a model or a data source belong to no agent that the traces name.
 - `services-not-named`: a program sent no `service.name`, so its agents cannot be told from those of the same name in another such program.
-- `log-and-metric-lines`: the files also hold logs, metrics or profiles, which are not read.
+- `log-and-metric-lines`: the files also hold metrics, profiles or the log records of other programs, which are not read.
 - `files-compressed`, `files-protobuf`: files in a form that is not read. The run says which, and which setting of the exporter to change.
 - `files-not-traces`: files that hold no OpenTelemetry data.
 - `files-unreadable`: files or folders that could not be opened. Nothing at the path counts too.
@@ -143,8 +302,8 @@ Named when it happens:
 - `workloads-not-joined`: several agents run in one workload or give the same ARN, so none was joined with what another source says about it.
 - `values-left-out`: a name did not fit the report format and was left out.
 
-The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize. The HTML report shows the same numbers under Sources.
+The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize, and how many log records and sessions of coding agents it read. The HTML report shows the same numbers under Sources.
 
 ## Feedback
 
-Run `trustabl-discover feedback opentelemetry`. It writes `./trustabl-discover-feedback/opentelemetry-<date>.log` and prints a link to open an issue with the source, version and status filled in. This connector makes no calls, so the file holds only the version, the system, how the last recorded pass ended, how long it took and which gaps it named, never a path, a file name or anything from a trace. Read the file before you share it. Nothing is uploaded.
+Run `trustabl-discover feedback opentelemetry`. It writes `./trustabl-discover-feedback/opentelemetry-<date>.log` and prints a link to open an issue with the source, version and status filled in. This connector makes no calls, so the file holds only the version, the system, how the last recorded pass ended, how long it took and which gaps it named, never a path, a file name or anything from a trace or a log record. Read the file before you share it. Nothing is uploaded.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -434,5 +435,31 @@ func TestReadLogs_NothingElseIsKept(t *testing.T) {
 	}
 	if planted < 500 {
 		t.Errorf("%d values were planted, which is too few for this test to say much", planted)
+	}
+}
+
+// The page lists every attribute that is read, and the Collector's settings on it keep
+// each of them. One that is missing there would be cut before it reaches the file.
+func TestLogAttributes_AreOnThePage(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/connectors/opentelemetry.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	_, rest, _ := strings.Cut(page, "### Log records of coding agents\n")
+	table, _, _ := strings.Cut(rest, "\n### ")
+	var kept []string
+	for line := range strings.Lines(page) {
+		if strings.Contains(line, "- keep_keys(") {
+			kept = append(kept, line)
+		}
+	}
+	for name := range logAttributes {
+		if !strings.Contains(table, "`"+name+"`") {
+			t.Errorf("the page does not say that %s is read", name)
+		}
+		if !strings.Contains(strings.Join(kept, ""), `"`+name+`"`) {
+			t.Errorf("the settings on the page leave out %s", name)
+		}
 	}
 }

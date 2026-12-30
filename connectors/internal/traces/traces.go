@@ -29,8 +29,9 @@ const (
 	// GapSampledOut: a sampler can drop a trace before it is written, and what is
 	// left does not say so.
 	GapSampledOut = "spans-sampled-out"
-	// GapLogOnlyTools: some coding tools send what they do as log records, which
-	// are not read.
+	// GapLogOnlyTools: some tools send what they do as log records alone, which a
+	// source of traces does not read. The opentelemetry source reads those of the
+	// coding agents that the detection data names, and of no other tool.
 	GapLogOnlyTools = "log-only-tools"
 	// GapServersNotNamed: the conventions have no attribute for an MCP server's
 	// name, so one started on the same machine is not known.
