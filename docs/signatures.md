@@ -87,7 +87,7 @@ It needs at least one call, policy or client.
 - A policy has `key` (the top-level key that marks the file), `values` (what the key holds; empty means anything) and `sources`. To judge what the policy does it also has `rules_key` (the list of rules), `default_key` (what happens when no rule matches; a policy without it denies), `action_keys` (where a rule keeps its action; the first one a rule has counts, and a rule with none denies), `passes` (the actions that let a call through), `limit_key` (a rule's rate limit), `enabled_key` (false turns a rule off) and `extends_key` (other policies it adds to).
 - A client has `client` (a product id, once per toolkit), `program` (the id of the enforcement program its hooks run), `plugin` (as `plugin@marketplace`), `policy` (the policy file, a path template under `~/`), `policy_env` (the variable that names another one), `mode_key` and `log_modes` (the policy file's mode, and the modes that stop nothing) and `sources`. It needs a `program` or a `plugin`.
 
-What counts as a control is in [code-scan.md](code-scan.md) and [endpoint.md](endpoint.md).
+What counts as a control is in [code-scan.md](code-scan.md#controls-in-the-code) for an agent in code, and in [endpoint.md](endpoint.md#controls-on-claude-code) for a coding agent on a machine.
 
 ## How a row is matched and its version read
 
