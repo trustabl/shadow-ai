@@ -51,6 +51,7 @@ Terms used below:
 | `reader` | which reader takes the parts on a machine: `claude`, `codex`, `copilot`, `cursor` or `gemini`; required when a layout has the scope `user` or `managed`, refused otherwise |
 | `layouts` | where the parts of a coding agent live (below) |
 | `blocking_hook_events` | names of hook events that can block an action |
+| `mcp_elsewhere` | true when the client also takes MCP servers from a place no `mcp_configs` entry covers, such as its plugins; the run then never says that it has none |
 | `sources`, `note` | sources (required), a note of up to 512 characters |
 
 A product needs at least one of `npm`, `python`, `brew`, `packages`, `snap`, `flatpak`, `extensions`, `mac_apps`, `msix`, `jetbrains`, `browser`, `process`, `win_apps`, `configs`, `paths`.
@@ -65,7 +66,7 @@ In the `path` of a `file` with the scope `user` or `managed`, one segment may be
 
 - `personal_agents`: `id`, `name`, `vendor`, `lead_signatures` (product ids, each used by one personal agent only), `client_ids` (provider to a list of ids, unique per provider; for `github`, the App ID of a GitHub App), `names` (unique after lowercasing and collapsing spaces), `words`, `enforcement`, `sources`, `note`.
 - `frameworks`: `id`, `name`, `vendor`, `kind` (`agent_framework` or `mcp_sdk`), `packages` (by `npm`, `pypi`, `go`, `maven`, `nuget`; unique per ecosystem; npm, maven and nuget names compared in lowercase, pypi names after PEP 503, Go module paths as written; a maven name holds exactly one `:`), `imports` (patterns by `python`, `javascript`, `go`, `java`, `csharp`), `enforcement`, `sources`, `note`. At least one package or import. A source line takes the first framework in bundle order whose pattern matches it, so a framework built on another (LangGraph on LangChain) is listed before it.
-- `mcp_configs`: `client` (a product id), `scope` (`user`, `project`, `managed`), `os`, `path` (path template), `format` (`json`, `jsonc`, `toml`, `yaml`), `key` (a dotted path of up to 8 names, where `*` stands for any one key), `sources`.
+- `mcp_configs`: `client` (a product id), `scope` (`user`, `project`, `managed`), `os`, `path` (path template), `format` (`json`, `jsonc`, `toml`, `yaml`), `key` (a dotted path of up to 8 names, where `*` stands for any one key), `types` (up to 8), `sources`. Under the key, the servers are listed by name, or in a list where each one has a `name`. Some clients keep other things in the same list: with `types`, an entry is a server only when its `type` is one of these. A client that takes two layouts in one file has two entries, one after the other.
 - `ai_hosts`: `host` (lowercase; at most one `*`, inside one label, never in the last two labels; unique), `provider`, `sources`.
 - `workflow_actions`: `id` (not the id of a framework), `name`, `vendor`, `actions` (the actions that start the agent, as `owner/repo` or `owner/repo/path` without a version; unique across entries, compared in lowercase), `job` (the id of the one job in which the action starts the agent, for a generated workflow that uses it in other jobs too), `enforcement`, `sources`, `note`. List an action only when it runs an agent, not when it only asks a model for text.
 - `secret_types`: `type` (the name GitHub's secret scanning has for a kind of key, unique), `provider`, `sources`. List a kind only when its keys are for an AI provider.
@@ -119,6 +120,8 @@ An app or a command line tool goes in when its maker says that it is an agent, o
 An app that people sign in to is a `lead`, and needs its entry in `personal_agents`. A coding agent is an `agent`, signed in to or not.
 
 One agent is one product: its app, its command line tool and its editor plugin are in the same entry. A command line tool has an entry of its own when the plugin keeps its MCP servers somewhere else. In one entry, someone who only has the plugin would be reported as having no servers.
+
+A client with no `reader` that also takes MCP servers from its plugins, its skills or another tool's files has `mcp_elsewhere`.
 
 A process name that other programs have too stays out, or is listed by both products so that the name alone matches neither. Such a program is found by its install path, its package or the settings file it writes.
 

@@ -1196,6 +1196,7 @@
         "/node_modules/@xai-official/grok(?:-[^/]+)?/",
         "/scoop/apps/grok-cli/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://docs.grok.com/build/overview",
         "https://formulae.brew.sh/cask/grok-build",
@@ -1285,6 +1286,10 @@
         }
       ],
       "publisher": "opencode",
+      "configs": [
+        "/.config/opencode/opencode.json",
+        "/.config/opencode/opencode.jsonc"
+      ],
       "paths": [
         "/scoop/apps/opencode(?:-desktop)?/",
         "/AppData/Local/OpenCode/",
@@ -1293,6 +1298,7 @@
         "/node_modules/@opencode/cli/"
       ],
       "no_product_version": true,
+      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/opencode-ai/latest",
         "https://formulae.brew.sh/formula/opencode",
@@ -2179,6 +2185,7 @@
         }
       ],
       "publisher": "Codeium",
+      "mcp_elsewhere": true,
       "sources": [
         "https://plugins.jetbrains.com/plugin/20540-windsurf-plugin-for-python-js-java-go--",
         "https://open-vsx.org/extension/Codeium/codeium",
@@ -2271,6 +2278,7 @@
         "/\\.kilo/bin/kilo(?:\\.exe)?$",
         "/node_modules/@kilocode/cli(?:-[^/]+)?/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://plugins.jetbrains.com/plugin/28350-kilo-code",
         "https://chromewebstore.google.com/detail/fpihhpdjnlhjpefblefklcegfmnmbmib",
@@ -2582,6 +2590,7 @@
       "paths": [
         "/scoop/apps/antigravity(?:-cli|-ide)?/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://antigravity.google/download/linux",
         "https://antigravity.google/docs/settings",
@@ -2635,6 +2644,7 @@
         "/\\.local/share/pi-node/",
         "/scoop/apps/pi-coding-agent/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://pi.dev/install.sh",
         "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest",
@@ -2684,6 +2694,7 @@
         "/AppData/Local/omp/omp\\.exe$",
         "/scoop/apps/oh-my-pi/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://omp.sh",
         "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/latest",
@@ -2750,6 +2761,7 @@
       "paths": [
         "/scoop/apps/kiro(?:-cli|crew)?/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://kiro.dev/docs/getting-started/installation.md",
         "https://kiro.dev/docs/reference/settings.md",
@@ -2824,6 +2836,7 @@
         "/scoop/apps/goose/",
         "^/snap/goose/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://goose-docs.ai/docs/getting-started/installation",
         "https://github.com/aaif-goose/goose/releases",
@@ -2866,6 +2879,7 @@
       "configs": [
         "/.qwen/settings.json"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@qwen-code/qwen-code/latest",
         "https://formulae.brew.sh/formula/qwen-code",
@@ -2924,6 +2938,7 @@
         "/\\.kimi-code/bin/kimi(?:\\.exe)?$",
         "/scoop/apps/kimi-(?:code|cli)/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@moonshot-ai/kimi-code/latest",
         "https://pypi.org/pypi/kimi-cli/json",
@@ -2973,6 +2988,7 @@
       "configs": [
         "/.vibe/config.toml"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://pypi.org/pypi/mistral-vibe/json",
         "https://formulae.brew.sh/formula/mistral-vibe",
@@ -3024,6 +3040,7 @@
       "configs": [
         "/.codebuddy/settings.json"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@tencent-ai/codebuddy-code/latest",
         "https://formulae.brew.sh/cask/codebuddy",
@@ -3084,6 +3101,7 @@
         "/\\.local/bin/droid$",
         "/node_modules/@factory/cli(?:-[^/]+)?/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@factory/cli/latest",
         "https://formulae.brew.sh/cask/droid",
@@ -3158,6 +3176,7 @@
       "configs": [
         "/.augment/settings.json"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@augmentcode/auggie/latest",
         "https://docs.augmentcode.com/cli/settings",
@@ -3214,6 +3233,7 @@
         "/Cellar/ampcode/([^/]+)/",
         "/node_modules/@(?:ampcode/cli|sourcegraph/amp)(?:-[^/]+)?/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://ampcode.com/docs/cli/settings",
         "https://ampcode.com/docs/customize/plugins",
@@ -3312,6 +3332,7 @@
         "/Caskroom/devin-cli/([^/]+)/",
         "/node_modules/devin(?:-(?:darwin|linux|win32)[^/]*)?/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://docs.devin.ai/cli",
         "https://registry.npmjs.org/devin/latest",
@@ -3357,6 +3378,7 @@
       "paths": [
         "/scoop/apps/qoder-cli/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@qoder-ai/qodercli/latest",
         "https://docs.qoder.com/cli/hooks",
@@ -3479,6 +3501,7 @@
       "configs": [
         "/.jcode/config.toml"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://jcode.sh/docs",
         "https://formulae.brew.sh/formula/jcode"
@@ -3541,6 +3564,7 @@
       "configs": [
         "/.openhands/agent_settings.json"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://pypi.org/pypi/openhands/json",
         "https://pypi.org/pypi/openhands-ai/json",
@@ -3630,6 +3654,7 @@
         "/\\.hermes/hermes-agent/",
         "/AppData/Local/hermes/hermes-agent/"
       ],
+      "mcp_elsewhere": true,
       "sources": [
         "https://hermesagent.com/install.sh",
         "https://github.com/NousResearch/hermes-agent",
@@ -7126,6 +7151,1670 @@
       "key": "mcpServers",
       "sources": [
         "https://docs.continue.dev/customize/deep-dives/mcp"
+      ]
+    },
+    {
+      "client": "antigravity",
+      "scope": "user",
+      "path": "~/.gemini/config/mcp_config.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://antigravity.google/docs/mcp",
+        "https://antigravity.google/docs/plugins"
+      ]
+    },
+    {
+      "client": "antigravity",
+      "scope": "project",
+      "path": ".agents/mcp_config.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://antigravity.google/docs/mcp"
+      ]
+    },
+    {
+      "client": "pi",
+      "scope": "user",
+      "path": "~/.pi/agent/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md"
+      ]
+    },
+    {
+      "client": "pi",
+      "scope": "project",
+      "path": ".pi/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md"
+      ]
+    },
+    {
+      "client": "oh-my-pi",
+      "scope": "user",
+      "path": "~/.omp/agent/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md"
+      ]
+    },
+    {
+      "client": "oh-my-pi",
+      "scope": "user",
+      "path": "~/.omp/agent/.mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md"
+      ]
+    },
+    {
+      "client": "oh-my-pi",
+      "scope": "user",
+      "path": "~/.omp/profiles/*/agent/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md"
+      ]
+    },
+    {
+      "client": "oh-my-pi",
+      "scope": "project",
+      "path": ".omp/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md"
+      ]
+    },
+    {
+      "client": "oh-my-pi",
+      "scope": "project",
+      "path": ".omp/.mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/mcp-config.md"
+      ]
+    },
+    {
+      "client": "kiro",
+      "scope": "user",
+      "path": "~/.kiro/settings/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://kiro.dev/docs/mcp/configuration/",
+        "https://kiro.dev/docs/powers/installation/"
+      ]
+    },
+    {
+      "client": "kiro",
+      "scope": "user",
+      "path": "~/.kiro/agents/*.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://kiro.dev/docs/custom-agents.md"
+      ]
+    },
+    {
+      "client": "kiro",
+      "scope": "project",
+      "path": ".kiro/settings/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://kiro.dev/docs/mcp/configuration/"
+      ]
+    },
+    {
+      "client": "kiro",
+      "scope": "project",
+      "path": ".kiro/agents/*.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://kiro.dev/docs/custom-agents.md"
+      ]
+    },
+    {
+      "client": "goose",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.config/goose/config.yaml",
+      "format": "yaml",
+      "key": "extensions",
+      "types": [
+        "stdio",
+        "sse",
+        "streamable_http"
+      ],
+      "sources": [
+        "https://goose-docs.ai/docs/guides/config-files",
+        "https://goose-docs.ai/docs/guides/recipes/recipe-reference/"
+      ]
+    },
+    {
+      "client": "goose",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/Block/goose/config/config.yaml",
+      "format": "yaml",
+      "key": "extensions",
+      "types": [
+        "stdio",
+        "sse",
+        "streamable_http"
+      ],
+      "sources": [
+        "https://goose-docs.ai/docs/guides/config-files"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "user",
+      "path": "~/.qwen/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md",
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/extension/introduction.md"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "project",
+      "path": ".qwen/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/QwenCode/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/qwen-code/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/qwen-code/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/QwenCode/system-defaults.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/qwen-code/system-defaults.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/qwen-code/system-defaults.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md"
+      ]
+    },
+    {
+      "client": "kimi-code",
+      "scope": "user",
+      "path": "~/.kimi-code/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/customization/mcp.md"
+      ]
+    },
+    {
+      "client": "kimi-code",
+      "scope": "user",
+      "path": "~/.kimi/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/MoonshotAI/kimi-cli/blob/main/docs/en/customization/mcp.md"
+      ]
+    },
+    {
+      "client": "kimi-code",
+      "scope": "project",
+      "path": ".kimi-code/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/customization/mcp.md"
+      ]
+    },
+    {
+      "client": "mistral-vibe",
+      "scope": "user",
+      "path": "~/.vibe/config.toml",
+      "format": "toml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://docs.mistral.ai/vibe/code/cli/mcp-servers"
+      ]
+    },
+    {
+      "client": "mistral-vibe",
+      "scope": "user",
+      "path": "~/.vibe/config.d/*.toml",
+      "format": "toml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://github.com/mistralai/mistral-vibe/blob/main/docs/reference/configuration.md"
+      ]
+    },
+    {
+      "client": "mistral-vibe",
+      "scope": "project",
+      "path": ".vibe/config.toml",
+      "format": "toml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://docs.mistral.ai/vibe/code/cli/mcp-servers",
+        "https://github.com/mistralai/mistral-vibe/blob/main/docs/reference/configuration.md"
+      ]
+    },
+    {
+      "client": "mistral-vibe",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/MistralVibe/managed_config.toml",
+      "format": "toml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://github.com/mistralai/mistral-vibe/blob/main/docs/reference/configuration.md",
+        "https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/paths/_vibe_home.py"
+      ]
+    },
+    {
+      "client": "mistral-vibe",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/mistral-vibe/managed_config.toml",
+      "format": "toml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://github.com/mistralai/mistral-vibe/blob/main/docs/reference/configuration.md",
+        "https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/paths/_vibe_home.py"
+      ]
+    },
+    {
+      "client": "mistral-vibe",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/MistralVibe/managed_config.toml",
+      "format": "toml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://github.com/mistralai/mistral-vibe/blob/main/docs/reference/configuration.md",
+        "https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/paths/_vibe_home.py"
+      ]
+    },
+    {
+      "client": "codebuddy",
+      "scope": "user",
+      "path": "~/.codebuddy/.mcp.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://www.codebuddy.ai/docs/cli/mcp",
+        "https://www.codebuddy.ai/docs/cli/plugins"
+      ]
+    },
+    {
+      "client": "codebuddy",
+      "scope": "user",
+      "path": "~/.codebuddy/mcp.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://www.codebuddy.ai/docs/cli/mcp",
+        "https://www.codebuddy.ai/docs/ide/User-guide/MCP"
+      ]
+    },
+    {
+      "client": "codebuddy",
+      "scope": "user",
+      "path": "~/.codebuddy.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://www.codebuddy.ai/docs/cli/mcp"
+      ]
+    },
+    {
+      "client": "codebuddy",
+      "scope": "user",
+      "path": "~/.codebuddy.json",
+      "format": "jsonc",
+      "key": "projects.*.mcpServers",
+      "sources": [
+        "https://www.codebuddy.ai/docs/cli/mcp"
+      ]
+    },
+    {
+      "client": "factory-droid",
+      "scope": "user",
+      "path": "~/.factory/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.factory.com/harness/mcp",
+        "https://docs.factory.com/harness/plugins"
+      ]
+    },
+    {
+      "client": "factory-droid",
+      "scope": "project",
+      "path": ".factory/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.factory.com/harness/mcp"
+      ]
+    },
+    {
+      "client": "auggie",
+      "scope": "user",
+      "path": "~/.augment/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.augmentcode.com/cli/integrations",
+        "https://docs.augmentcode.com/cli/plugins"
+      ]
+    },
+    {
+      "client": "auggie",
+      "scope": "project",
+      "path": ".augment/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.augmentcode.com/cli/integrations"
+      ]
+    },
+    {
+      "client": "auggie",
+      "scope": "project",
+      "path": ".augment/settings.local.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.augmentcode.com/cli/integrations"
+      ]
+    },
+    {
+      "client": "auggie",
+      "scope": "managed",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "/etc/augment/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.augmentcode.com/cli/settings"
+      ]
+    },
+    {
+      "client": "auggie",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/augment/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.augmentcode.com/cli/settings"
+      ]
+    },
+    {
+      "client": "amp",
+      "scope": "user",
+      "path": "~/.config/amp/settings.json",
+      "format": "jsonc",
+      "key": "amp.mcpServers",
+      "sources": [
+        "https://ampcode.com/docs/customize/mcp",
+        "https://ampcode.com/docs/cli/settings"
+      ]
+    },
+    {
+      "client": "amp",
+      "scope": "user",
+      "path": "~/.config/amp/settings.jsonc",
+      "format": "jsonc",
+      "key": "amp.mcpServers",
+      "sources": [
+        "https://ampcode.com/docs/customize/mcp",
+        "https://ampcode.com/docs/cli/settings"
+      ]
+    },
+    {
+      "client": "amp",
+      "scope": "project",
+      "path": ".amp/settings.json",
+      "format": "jsonc",
+      "key": "amp.mcpServers",
+      "sources": [
+        "https://ampcode.com/docs/customize/mcp",
+        "https://ampcode.com/docs/cli/settings"
+      ]
+    },
+    {
+      "client": "amp",
+      "scope": "project",
+      "path": ".amp/settings.jsonc",
+      "format": "jsonc",
+      "key": "amp.mcpServers",
+      "sources": [
+        "https://ampcode.com/docs/customize/mcp",
+        "https://ampcode.com/docs/cli/settings"
+      ]
+    },
+    {
+      "client": "amp",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/ampcode/managed-settings.json",
+      "format": "jsonc",
+      "key": "amp.mcpServers",
+      "sources": [
+        "https://ampcode.com/docs/cli/settings"
+      ]
+    },
+    {
+      "client": "amp",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/ampcode/managed-settings.json",
+      "format": "jsonc",
+      "key": "amp.mcpServers",
+      "sources": [
+        "https://ampcode.com/docs/cli/settings"
+      ]
+    },
+    {
+      "client": "amp",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/ampcode/managed-settings.json",
+      "format": "jsonc",
+      "key": "amp.mcpServers",
+      "sources": [
+        "https://ampcode.com/docs/cli/settings"
+      ]
+    },
+    {
+      "client": "devin-cli",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.config/devin/mcp_config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md",
+        "https://docs.devin.ai/cli/extensibility/plugins/overview.md"
+      ]
+    },
+    {
+      "client": "devin-cli",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.config/devin/config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md"
+      ]
+    },
+    {
+      "client": "devin-cli",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/devin/mcp_config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md"
+      ]
+    },
+    {
+      "client": "devin-cli",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/devin/config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md"
+      ]
+    },
+    {
+      "client": "devin-cli",
+      "scope": "project",
+      "path": ".devin/mcp_config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md"
+      ]
+    },
+    {
+      "client": "devin-cli",
+      "scope": "project",
+      "path": ".devin/mcp_config.local.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md"
+      ]
+    },
+    {
+      "client": "devin-cli",
+      "scope": "project",
+      "path": ".devin/config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md"
+      ]
+    },
+    {
+      "client": "qoder-cli",
+      "scope": "user",
+      "path": "~/.qoder/settings.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.qoder.com/cli/mcp-reference"
+      ]
+    },
+    {
+      "client": "qoder-cli",
+      "scope": "project",
+      "path": ".qoder/settings.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.qoder.com/cli/mcp-reference"
+      ]
+    },
+    {
+      "client": "qoder-cli",
+      "scope": "project",
+      "path": ".qoder/settings.local.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.qoder.com/cli/mcp-reference"
+      ]
+    },
+    {
+      "client": "jcode",
+      "scope": "user",
+      "path": "~/.jcode/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://jcode.sh/docs"
+      ]
+    },
+    {
+      "client": "jcode",
+      "scope": "project",
+      "path": ".jcode/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://jcode.sh/docs"
+      ]
+    },
+    {
+      "client": "warp-agent",
+      "scope": "user",
+      "os": [
+        "darwin"
+      ],
+      "path": "~/.warp_cli/.mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.warp.dev/agents/cli/configuration/"
+      ]
+    },
+    {
+      "client": "warp-agent",
+      "scope": "user",
+      "os": [
+        "linux"
+      ],
+      "path": "~/.config/warp-terminal/cli/.mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.warp.dev/agents/cli/configuration/"
+      ]
+    },
+    {
+      "client": "warp-agent",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Local/warp/Warp/config/cli/.mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.warp.dev/agents/cli/configuration/"
+      ]
+    },
+    {
+      "client": "openhands",
+      "scope": "user",
+      "path": "~/.openhands/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.openhands.dev/openhands/usage/cli/mcp-servers",
+        "https://docs.openhands.dev/overview/plugins"
+      ]
+    },
+    {
+      "client": "grok-build",
+      "scope": "user",
+      "path": "~/.grok/config.toml",
+      "format": "toml",
+      "key": "mcp_servers.*",
+      "sources": [
+        "https://docs.grok.com/build/features/mcp-servers"
+      ]
+    },
+    {
+      "client": "grok-build",
+      "scope": "user",
+      "path": "~/.grok/managed_config.toml",
+      "format": "toml",
+      "key": "mcp_servers.*",
+      "sources": [
+        "https://docs.grok.com/build/settings"
+      ]
+    },
+    {
+      "client": "grok-build",
+      "scope": "project",
+      "path": ".grok/config.toml",
+      "format": "toml",
+      "key": "mcp_servers.*",
+      "sources": [
+        "https://docs.grok.com/build/features/mcp-servers"
+      ]
+    },
+    {
+      "client": "grok-build",
+      "scope": "managed",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "/etc/grok/managed_config.toml",
+      "format": "toml",
+      "key": "mcp_servers.*",
+      "sources": [
+        "https://docs.grok.com/build/settings"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "user",
+      "path": "~/.config/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "user",
+      "path": "~/.config/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "user",
+      "path": "~/.config/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "user",
+      "path": "~/.config/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": "opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": "opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": "opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": "opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": ".opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": ".opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": ".opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "project",
+      "path": ".opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/opencode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/mcp-servers/",
+        "https://opencode.ai/docs/config/"
+      ]
+    },
+    {
+      "client": "opencode",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/opencode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://opencode.ai/v1/docs/mcp-servers/",
+        "https://opencode.ai/docs/migrate-v1/"
+      ]
+    },
+    {
+      "client": "windsurf",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.config/devin/mcp_config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/windsurf/plugins/cascade/mcp.md",
+        "https://docs.devin.ai/desktop/devin-local/customizations.md"
+      ]
+    },
+    {
+      "client": "windsurf",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/devin/mcp_config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/windsurf/plugins/cascade/mcp.md"
+      ]
+    },
+    {
+      "client": "windsurf",
+      "scope": "user",
+      "path": "~/.codeium/windsurf/mcp_config.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/windsurf/plugins/cascade/mcp.md"
+      ]
+    },
+    {
+      "client": "windsurf",
+      "scope": "user",
+      "path": "~/.codeium/windsurf-next/mcp_config.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/windsurf/plugins/cascade/mcp.md"
+      ]
+    },
+    {
+      "client": "windsurf",
+      "scope": "project",
+      "path": ".devin/mcp_config.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/desktop/devin-local/customizations.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.config/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.config/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.config/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.config/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.config/kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.config/kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.config/kilo/config.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.kilocode/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.kilocode/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": "kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": "kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": "kilo.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": "kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilocode/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilocode/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilocode/kilo.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilocode/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilo/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "hermes-agent",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.hermes/config.yaml",
+      "format": "yaml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://hermesagent.com/docs/user-guide/features/mcp"
+      ]
+    },
+    {
+      "client": "hermes-agent",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.hermes/profiles/*/config.yaml",
+      "format": "yaml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://hermesagent.com/docs/user-guide/features/mcp",
+        "https://hermesagent.com/docs/user-guide/profiles"
+      ]
+    },
+    {
+      "client": "hermes-agent",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Local/hermes/config.yaml",
+      "format": "yaml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://hermesagent.com/docs/user-guide/features/mcp",
+        "https://hermesagent.com/docs/user-guide/windows-native"
+      ]
+    },
+    {
+      "client": "hermes-agent",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Local/hermes/profiles/*/config.yaml",
+      "format": "yaml",
+      "key": "mcp_servers",
+      "sources": [
+        "https://hermesagent.com/docs/user-guide/features/mcp",
+        "https://hermesagent.com/docs/user-guide/profiles",
+        "https://hermesagent.com/docs/user-guide/windows-native"
       ]
     }
   ],

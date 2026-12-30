@@ -75,7 +75,7 @@ func (s *scanner) mcpConfigs() ([]MCPUse, []Finding) {
 		}
 		cfg := reportPath(fp, h)
 		for _, c := range g.cfgs {
-			for _, srv := range parts.MCPServers(doc, c.Key) {
+			for _, srv := range parts.MCPServers(doc, c.Key, c.Types...) {
 				u, keep := s.mcpUse(c.Client, h, cfg, srv)
 				if !keep || seen[u] {
 					continue

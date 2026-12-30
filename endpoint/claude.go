@@ -602,7 +602,7 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 				s.fs.Count(GapUnparsed, 1)
 				continue
 			}
-			s.pluginServers(w, parts.MCPServers(doc, c.Key), out)
+			s.pluginServers(w, parts.MCPServers(doc, c.Key, c.Types...), out)
 		}
 		s.pluginServers(w, man.InlineMCP, out)
 		break

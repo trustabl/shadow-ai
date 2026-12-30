@@ -188,6 +188,55 @@ func TestAccess_OddNamesLeftOut(t *testing.T) {
 	}
 }
 
+// A client that also takes servers from places the scan does not read, such as
+// its plugins, is never said to have none.
+func TestAccess_ServersElsewhere(t *testing.T) {
+	b := embeddedBundle(t)
+	res := workedMachine(b)
+	res.MCP = nil
+	clients := []string{"opencode"}
+	if v := machineView(b, res, clients); v.judged || v.reach != risk.NotChecked || len(v.touches) != 0 {
+		t.Fatalf("no server: view = %+v", v)
+	}
+	res.MCP = []endpoint.MCPUse{{Client: "opencode", Server: parts.MCPServer{Name: "docs"}}}
+	want := []schema.Touch{{Kind: "mcp_server", Value: "docs"}}
+	if v := machineView(b, res, clients); v.judged || v.reach != risk.Found || !slices.Equal(v.touches, want) {
+		t.Fatalf("one server: view = %+v", v)
+	}
+}
+
+// A personal agent that runs on the machine shows the MCP servers found for it.
+// With none found, its touches stay not checked.
+func TestBuild_PersonalAgentsServers(t *testing.T) {
+	b := embeddedBundle(t)
+	p, ok := b.ProductByID("hermes-agent")
+	if !ok || p.AgentType != "personal_agent" {
+		t.Fatalf("hermes-agent: %v, type %q", ok, p.AgentType)
+	}
+	for _, want := range [][]schema.Touch{{{Kind: "mcp_server", Value: "docs"}}, nil} {
+		res := workedMachine(b)
+		res.Findings[0].Product = p
+		res.MCP = nil
+		for _, w := range want {
+			res.MCP = append(res.MCP, endpoint.MCPUse{Client: p.ID, Home: &res.Homes[0], Server: parts.MCPServer{Name: w.Value}})
+		}
+		built, err := Build(machineGathered(t, b, bundleDay(t, b).AddDate(0, 0, 3), res), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := agentOf(t, built.Report, p.Name)
+		if !slices.Equal(a.Touches, want) {
+			t.Errorf("touches = %+v, want %+v", a.Touches, want)
+		}
+		if got := slices.Contains(a.NotChecked, "touches"); got != (want == nil) {
+			t.Errorf("%d servers: not checked = %v", len(want), a.NotChecked)
+		}
+		if !slices.Contains(a.NotChecked, risk.FactorPrivileged) {
+			t.Errorf("%d servers: privileged access is judged", len(want))
+		}
+	}
+}
+
 func grantObs(scopes any) schema.Observation {
 	return schema.Observation{Kind: schema.KindAgent, Evidence: schema.Evidence{"kind": "oauth_grant", "scopes": scopes}}
 }

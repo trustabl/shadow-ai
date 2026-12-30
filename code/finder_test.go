@@ -73,6 +73,31 @@ func TestFind_FixtureRepo(t *testing.T) {
 	}
 }
 
+// Two entries read one file of one client, one for each layout the client
+// takes. The repo has one config then, with the servers of both.
+func TestFind_TwoLayoutsInOneFile(t *testing.T) {
+	root := writeRepo(t, map[string]string{
+		"opencode.json": `{"mcp":{"timeout":{"catalog":5000},"servers":{"docs":{"type":"remote","url":"https://mcp.corp.test"},` +
+			`"files":{"type":"local","command":["npx","@acme/files"]}}}}`,
+		".opencode/opencode.jsonc": `{"mcp":{ // the older layout, and one server in the newer
+			"tickets":{"type":"remote","url":"https://mcp.corp.test"},"servers":{"docs":{"type":"remote","url":"https://mcp.corp.test"}}}}`,
+	})
+	f, err := find(context.Background(), root, embeddedBundle(t), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []MCPConfigFile{
+		{Path: ".opencode/opencode.jsonc", Client: "opencode", Servers: []string{"docs", "tickets"}, ServersRead: true},
+		{Path: "opencode.json", Client: "opencode", Servers: []string{"docs", "files"}, ServersRead: true},
+	}
+	if !reflect.DeepEqual(f.MCPConfigs, want) {
+		t.Errorf("mcp %+v", f.MCPConfigs)
+	}
+	if len(f.Setups) != 1 || f.Setups[0].Client != "opencode" || len(f.Setups[0].Paths) != 2 {
+		t.Errorf("setups %+v", f.Setups)
+	}
+}
+
 func TestFind_NotACandidate(t *testing.T) {
 	root := writeRepo(t, map[string]string{
 		"README.md":       "hi\n",

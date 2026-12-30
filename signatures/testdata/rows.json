@@ -2483,6 +2483,22 @@
     },
     {
       "row": {
+        "kind": "config",
+        "path": "~/.config/opencode/opencode.json"
+      },
+      "want": "opencode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.config/opencode/opencode.jsonc"
+      },
+      "want": "opencode",
+      "version": ""
+    },
+    {
+      "row": {
         "kind": "brew",
         "name": "copilot-cli@prerelease",
         "version": "1.0.130-0"

@@ -2,6 +2,8 @@ package code
 
 import (
 	"encoding/json"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -12,9 +14,10 @@ const (
 )
 
 // mcpServerNames returns the sorted server names an MCP client config holds
-// under key. Only names are read, never commands, arguments or values. read is
-// false when the format is not read or the file does not parse.
-func mcpServerNames(data []byte, format, key string) (names []string, read bool) {
+// under key. With types, only an entry whose "type" is one of them is a server.
+// Only names are read, never commands, arguments or values. read is false when
+// the format is not read or the file does not parse.
+func mcpServerNames(data []byte, format, key string, types ...string) (names []string, read bool) {
 	var raw []string
 	switch format {
 	case "json", "jsonc":
@@ -25,27 +28,29 @@ func mcpServerNames(data []byte, format, key string) (names []string, read bool)
 		if err := json.Unmarshal(data, &cur); err != nil {
 			return nil, false
 		}
-		for _, part := range strings.Split(key, ".") {
-			obj, ok := cur.(map[string]interface{})
-			if !ok {
-				return nil, false
-			}
-			next, present := obj[part]
-			if !present {
-				return nil, true
-			}
-			cur = next
-		}
-		obj, ok := cur.(map[string]interface{})
+		nodes, ok := objectsAt(cur, strings.Split(key, "."))
 		if !ok {
 			return nil, false
 		}
-		for n := range obj {
-			raw = append(raw, n)
+		for _, obj := range nodes {
+			for n, v := range obj {
+				if len(types) > 0 {
+					entry, _ := v.(map[string]interface{})
+					typ, _ := entry["type"].(string)
+					if !slices.Contains(types, typ) {
+						continue
+					}
+				}
+				raw = append(raw, n)
+			}
 		}
 	case "toml":
-		prefix := strings.TrimSuffix(key, "*")
-		raw = tomlTableNames(string(data), prefix)
+		prefix, named := strings.CutSuffix(key, "*")
+		if named {
+			raw = tomlTableNames(string(data), prefix)
+		} else if raw, read = tomlListNames(string(data), key); !read {
+			return nil, false
+		}
 	default:
 		return nil, false
 	}
@@ -59,6 +64,58 @@ func mcpServerNames(data []byte, format, key string) (names []string, read bool)
 	sort.Strings(names)
 	if len(names) > maxServerNames {
 		names = names[:maxServerNames]
+	}
+	return names, true
+}
+
+// objectsAt returns the objects at a path of names. A file may write the path as
+// nested names or, as editor settings do, as one name with the dots in it. ok
+// is false when something other than an object is in the way.
+func objectsAt(node interface{}, path []string) (found []map[string]interface{}, ok bool) {
+	obj, isObj := node.(map[string]interface{})
+	if !isObj {
+		return nil, false
+	}
+	if len(path) == 0 {
+		return []map[string]interface{}{obj}, true
+	}
+	for i := 1; i <= len(path); i++ {
+		if next, present := obj[strings.Join(path[:i], ".")]; present {
+			more, ok := objectsAt(next, path[i:])
+			if !ok {
+				return nil, false
+			}
+			found = append(found, more...)
+		}
+	}
+	return found, true
+}
+
+var (
+	tomlEmptyList = regexp.MustCompile(`^\[\s*\]\s*(#.*)?$`)
+	tomlPlainText = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
+)
+
+// tomlListNames returns the name of every table in a list of tables, where each
+// one starts with [[key]]. read is false for a list written in brackets that is
+// not empty: it is not read.
+func tomlListNames(data, key string) (names []string, read bool) {
+	top, inList := true, false
+	for _, line := range strings.Split(data, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "[") {
+			head, _, _ := strings.Cut(strings.TrimPrefix(t, "[["), "]]")
+			top, inList = false, strings.HasPrefix(t, "[[") && strings.TrimSpace(head) == key
+			continue
+		}
+		k, v, _ := strings.Cut(t, "=")
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if top && k == key && !tomlEmptyList.MatchString(v) {
+			return nil, false
+		}
+		if m := tomlPlainText.FindStringSubmatch(v); inList && k == "name" && m != nil {
+			names = append(names, m[1]+m[2])
+		}
 	}
 	return names, true
 }
