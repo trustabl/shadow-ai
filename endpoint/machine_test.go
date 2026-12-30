@@ -3,6 +3,7 @@ package endpoint
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"testing"
 
@@ -74,6 +75,28 @@ func TestReadMachine_Darwin(t *testing.T) {
 	if m.OSVersion != "15.1" || m.SerialKey != "" || m.UUIDKey != "" ||
 		m.EvidencePath != "/System/Library/CoreServices/SystemVersion.plist" {
 		t.Errorf("machine %+v", m)
+	}
+	// The key of TestDeviceKeys, which a Fleet server's list gives too.
+	const key = "device-uuid:da64b0898de3cfd2c7d08e7cdfdd073f8aaf7ad6926587dc0d6c75b35839f10b"
+	for _, c := range []struct {
+		id   [16]byte
+		err  error
+		want string
+	}{
+		{[16]byte{0x4C, 0x4C, 0x45, 0x44, 0x00, 0x35, 0x4B, 0x10, 0x80, 0x44, 0xB2, 0xC0, 0x4F, 0x4E, 0x4D, 0x32}, nil, key},
+		{[16]byte{}, nil, ""},
+		{[16]byte{}, errors.New("not permitted"), ""},
+	} {
+		env.Firmware = func() (string, string, error) {
+			if c.err != nil {
+				return "", "", c.err
+			}
+			return "", formatUUID(c.id), nil
+		}
+		m, err := readMachine(newTestScanner(t, env), "dev-0142")
+		if err != nil || m.UUIDKey != c.want || m.SerialKey != "" {
+			t.Errorf("id %x: machine %+v, %v", c.id, m, err)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ package winreg
 
 import (
 	"errors"
+	"sort"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -17,10 +18,20 @@ const (
 	errNoMore  = 259
 )
 
-type real struct{}
+// What one call takes. A person can write their own part of the registry, so
+// a key can hold any number of subkeys and a value can state any size.
+const (
+	maxSubKeys    = 20_000
+	maxValueBytes = 1 << 20
+)
+
+type real struct {
+	maxSubKeys int
+	maxValue   uint32
+}
 
 // Open returns the read-only registry reader of this machine.
-func Open() Reader { return real{} }
+func Open() Reader { return real{maxSubKeys: maxSubKeys, maxValue: maxValueBytes} }
 
 func rootHandle(root string) (syscall.Handle, error) {
 	switch strings.ToUpper(root) {
@@ -61,7 +72,7 @@ func openKey(root, path string) (syscall.Handle, error) {
 	return h, nil
 }
 
-func (real) SubKeys(root, path string) ([]string, error) {
+func (r real) SubKeys(root, path string) ([]string, error) {
 	h, err := openKey(root, path)
 	if err != nil {
 		return nil, err
@@ -70,6 +81,9 @@ func (real) SubKeys(root, path string) ([]string, error) {
 	var count, maxLen uint32
 	if err := syscall.RegQueryInfoKey(h, nil, nil, nil, &count, &maxLen, nil, nil, nil, nil, nil, nil); err != nil {
 		return nil, mapErr(err)
+	}
+	if count > uint32(r.maxSubKeys) {
+		return nil, ErrCap
 	}
 	buf := make([]uint16, maxLen+2)
 	var out []string
@@ -83,21 +97,17 @@ func (real) SubKeys(root, path string) ([]string, error) {
 			}
 			return nil, mapErr(err)
 		}
+		// Keys can be added while they are listed.
+		if len(out) == r.maxSubKeys {
+			return nil, ErrCap
+		}
 		out = append(out, syscall.UTF16ToString(buf[:n]))
 	}
-	sortStrings(out)
+	sort.Strings(out)
 	return out, nil
 }
 
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j] < s[j-1]; j-- {
-			s[j], s[j-1] = s[j-1], s[j]
-		}
-	}
-}
-
-func (real) Values(root, path string, names ...string) (map[string]string, error) {
+func (r real) Values(root, path string, names ...string) (map[string]string, error) {
 	h, err := openKey(root, path)
 	if err != nil {
 		return nil, err
@@ -126,6 +136,9 @@ func (real) Values(root, path string, names ...string) (map[string]string, error
 		if size == 0 {
 			out[name] = ""
 			continue
+		}
+		if size > r.maxValue {
+			return nil, ErrCap
 		}
 		buf := make([]byte, size)
 		n := size

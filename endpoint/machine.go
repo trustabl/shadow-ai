@@ -67,11 +67,11 @@ func readMachine(s *scanner, name string) (Machine, error) {
 				m.OSVersion = vals["CurrentBuild"]
 			}
 		}
-		if s.env.Firmware != nil {
-			serial, uuid, _ = s.env.Firmware()
-		}
 	default:
 		return m, fmt.Errorf("unsupported OS %q", s.env.OS)
+	}
+	if s.env.Firmware != nil {
+		serial, uuid, _ = s.env.Firmware()
 	}
 	m.OSVersion = strings.TrimSpace(m.OSVersion)
 	if !validVersion(m.OSVersion) {
@@ -107,6 +107,11 @@ func sysfsValue(s *scanner, p string) string {
 	defer f.Close()
 	data, _ := io.ReadAll(io.LimitReader(f, 256))
 	return string(bytes.TrimSpace(data))
+}
+
+// formatUUID writes an id of 16 bytes the way device lists do.
+func formatUUID(id [16]byte) string {
+	return fmt.Sprintf("%X-%X-%X-%X-%X", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 }
 
 // sha256Hex is the lower-case hex SHA-256 of v.

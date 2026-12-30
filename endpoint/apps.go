@@ -1,8 +1,8 @@
 package endpoint
 
 import (
-	"errors"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/plist"
@@ -47,16 +47,18 @@ func appEvidence(kind string, pairs ...string) schema.Evidence {
 	return ev
 }
 
-// apps finds installed applications: macOS bundles, Windows uninstall keys
-// and dpkg packages.
+// apps finds installed applications: macOS bundles, Windows uninstall keys and
+// MSIX packages, and dpkg, rpm, snap and Flatpak packages. It also names the
+// WSL distributions of a Windows machine.
 func (s *scanner) apps() []Finding {
 	switch s.env.OS {
 	case "darwin":
 		return s.appMac()
 	case "windows":
-		return s.appWindows()
+		s.wslDistributions()
+		return append(s.appWindows(), s.msixApps()...)
 	case "linux":
-		return s.appDpkg()
+		return slices.Concat(s.appDpkg(), s.appRPM(), s.appSnap(), s.appFlatpak())
 	}
 	return nil
 }
@@ -106,17 +108,13 @@ func (s *scanner) appWindows() []Finding {
 	read := func(root, key string, h *Home) {
 		subs, err := reg.SubKeys(root, key)
 		if err != nil {
-			if errors.Is(err, winreg.ErrDenied) {
-				s.fs.Count(schema.GapReadDenied("registry"), 1)
-			}
+			countRegistry(s.fs, err)
 			return
 		}
 		for _, sub := range subs {
 			vals, err := reg.Values(root, key+`\`+sub, "DisplayName", "DisplayVersion", "Publisher", "InstallLocation")
 			if err != nil {
-				if errors.Is(err, winreg.ErrDenied) {
-					s.fs.Count(schema.GapReadDenied("registry"), 1)
-				}
+				countRegistry(s.fs, err)
 				continue
 			}
 			name := vals["DisplayName"]
@@ -150,12 +148,7 @@ func (s *scanner) appWindows() []Finding {
 	read(winreg.HKLM, `SOFTWARE\`+appUninstallKey, nil)
 	read(winreg.HKLM, `SOFTWARE\WOW6432Node\`+appUninstallKey, nil)
 
-	loaded := map[string]bool{}
-	if sids, err := reg.SubKeys(winreg.HKU, ""); err == nil {
-		for _, sid := range sids {
-			loaded[strings.ToLower(sid)] = true
-		}
-	}
+	loaded := s.loadedSIDs()
 	for i := range s.homes {
 		h := &s.homes[i]
 		if h.SID == "" {
@@ -197,13 +190,9 @@ func (s *scanner) appDpkg() []Finding {
 		if name == "" || status != "install ok installed" {
 			continue
 		}
-		m, ok := s.bundle.Match(signatures.Row{Kind: signatures.RowPackage, Name: name, Version: version})
-		if !ok {
-			continue
+		if f, ok := s.packageFinding(name, version); ok {
+			out = append(out, f)
 		}
-		ver := appVersion(m, version)
-		out = append(out, Finding{Product: m.Product, Version: ver,
-			Evidence: appEvidence("installed_app", "app", name, "version", ver)})
 	}
 	return out
 }
