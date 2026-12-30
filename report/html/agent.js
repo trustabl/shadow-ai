@@ -1021,8 +1021,9 @@ function adPartsBody(m) {
   const cards = [];
   const plugins = P('plugin');
   if (plugins.length) {
-    const on = plugins.filter((p) => p.enabled !== false).length;
-    cards.push(adSection('Plugins', plugins.length + (on === plugins.length ? ', turned on' : ', ' + on + ' turned on'),
+    // A plugin that nothing turns off can still be off where the scan does not look.
+    const off = plugins.filter((p) => p.enabled === false).length;
+    cards.push(adSection('Plugins', plugins.length + (off ? ', ' + off + ' turned off' : ''),
       adTable([{ label: 'Plugin' }, { label: 'Marketplace' }, { label: 'Version' }, { label: 'Brings' }], plugins.map((p) => {
         const brings = [];
         ['skill', 'subagent', 'hook'].forEach((t) => {
@@ -1033,7 +1034,7 @@ function adPartsBody(m) {
           adPartName(p),
           p.marketplace ? h('div', null, h('div', null, p.marketplace), p.marketplace_source ? h('div', { class: 'hint' }, p.marketplace_source) : null) : h('span', { class: 'c3' }, 'Not given'),
           h('span', { class: 'c2' }, p.version || NOT_CHECKED),
-          h('span', { class: brings.length ? 'c2' : 'c3' }, brings.length ? list(brings) : 'Nothing'),
+          h('span', { class: brings.length ? 'c2' : 'c3' }, brings.length ? list(brings) : 'No skill, subagent or hook'),
         ];
       })), 'h3'));
   }
