@@ -55,8 +55,11 @@ func (s *scanner) regSettings(root, keyPath, value string) (map[string]any, read
 		if errors.Is(err, winreg.ErrNotExist) {
 			return nil, readMissing
 		}
-		if errors.Is(err, winreg.ErrDenied) {
+		switch {
+		case errors.Is(err, winreg.ErrDenied):
 			s.fs.Count(schema.GapReadDenied(classManaged), 1)
+		case errors.Is(err, winreg.ErrCap):
+			s.fs.Count(schema.GapSkippedCap, 1)
 		}
 		return nil, readFailed
 	}

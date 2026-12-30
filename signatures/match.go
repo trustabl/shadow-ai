@@ -11,11 +11,14 @@ const (
 	RowPython    = "python"
 	RowBrew      = "brew"
 	RowPackage   = "package"
+	RowSnap      = "snap"
+	RowFlatpak   = "flatpak"
 	RowExtension = "extension"
 	RowJetBrains = "jetbrains"
 	RowBrowser   = "browser"
 	RowMacApp    = "mac_app"
 	RowWinApp    = "win_app"
+	RowMSIX      = "msix"
 	RowProcess   = "process"
 	RowFile      = "file"
 	RowConfig    = "config"
@@ -43,10 +46,13 @@ var exactField = map[string]string{
 	RowPython:    "python",
 	RowBrew:      "brew",
 	RowPackage:   "packages",
+	RowSnap:      "snap",
+	RowFlatpak:   "flatpak",
 	RowExtension: "extensions",
 	RowJetBrains: "jetbrains",
 	RowBrowser:   "browser",
 	RowMacApp:    "mac_apps",
+	RowMSIX:      "msix",
 }
 
 // Match finds the product a row belongs to. The first candidate wins. A process

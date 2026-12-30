@@ -4,20 +4,30 @@ Source id `endpoint`, the endpoint scan. Fills: found, identity, access, control
 
 **Live-tested on 2026-12-16 on Windows 11 and on Ubuntu 22.04 under WSL2.** Both were the project's own machines, never a customer's. **Untested, use at your own risk on macOS.** The scan has not run on a real Mac yet, so there `doctor`, `sources` and the report all say untested. Its tests also run on fixture folder trees. If you run it, please [send feedback](#feedback).
 
-The readers for browsers and JetBrains editors are newer. On 2026-12-30 the browser part was checked on Windows 11 against the Chrome, Edge and Firefox folders of a real account. On Ubuntu both parts ran over made-up folders only. The JetBrains part has not run against a real editor yet.
+Some readers are newer. This is what was checked by 2026-12-30:
+
+| Reader | Checked on |
+|---|---|
+| MSIX packages and WSL distributions | Windows 11, with the lists of a real account. |
+| rpm packages | Real databases from CentOS, Fedora, SUSE and other systems, in all three forms. Not yet on a machine that uses rpm. |
+| snaps | Ubuntu 22.04, with real snaps, none of them an AI app. The AI apps were made-up folders. |
+| Flatpak apps | Made-up folders only. |
+| Browsers | Windows 11, with the Chrome, Edge and Firefox folders of a real account. On Ubuntu, made-up folders only. |
+| JetBrains editors | Made-up folders only. |
 
 It scans the machine it runs on for AI agents and prints one report. The discovery run does the same scan (see [run.md](../run.md)). It makes no network call unless you send the report with `--push`, and installs nothing. It reads names and settings, never the contents of your files. For detail, see [The endpoint command](../endpoint.md).
 
 ## What it reads
 
 - The device name, operating system and version, and a hashed serial number and hardware id where the system gives them. The serial number and hardware id themselves are not kept.
-- Home folders: installed applications, global packages, editor extensions, whether each product's config file exists, MCP server lists, and the settings, hooks, skills, subagents and plugins of Claude Code, and the approval and sandbox settings of Codex.
+- Installed applications: macOS app bundles, Windows uninstall keys and MSIX packages, and dpkg, rpm, snap and Flatpak packages. The records are read directly, and no package manager is run.
+- Home folders: global packages, editor extensions, whether each product's config file exists, MCP server lists, and the settings, hooks, skills, subagents and plugins of Claude Code, and the approval and sandbox settings of Codex.
 - The mode in the policy file of Microsoft's Agent Governance Toolkit, when the managed settings run it in Claude Code (see [Controls on Claude Code](../endpoint.md#controls-on-claude-code)).
 - Browsers: the names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile. Only AI extensions the signatures bundle knows are reported. History, cookies, bookmarks, passwords, sign-in data and preferences are never opened.
 - JetBrains editors and Android Studio: the file in each installed plugin that says which plugin it is.
 - The name and program path of each running process, and on Windows the account that runs it. Command lines and environments are never kept.
 - The git email of each home, for the owner, from the files the signatures bundle names.
-- On Windows, the profile list and uninstall keys in the registry.
+- On Windows, in the registry: the profile list, the uninstall keys, the list of MSIX packages, and the names of the WSL distributions. The files inside a distribution are not read, and none is started.
 
 ## Set it up
 
@@ -55,7 +65,7 @@ It calls no vendor, so no vendor audit log records it. A run as root or SYSTEM r
 
 ## What it cannot see
 
-The scan names these in the report: `skipped_link`, `skipped_special_file`, `skipped_placeholder`, `skipped_cap`, `skipped_outside`, `skipped_unparsed`, `skipped_label`, `skipped_invalid`, `read_denied.<class>`, `scan_deadline`, `other_accounts`, `lead_without_person`, `registry_unloaded`, `server_managed_policy` and `signatures_stale`. It also says which products it does not read in this release (for example Safari extensions and AI that is built into a browser). Each one's meaning is in [The endpoint command](../endpoint.md). Exit code 5 means the report is printed but part of the machine was not read in full. Exit code 3 means no home could be read.
+The scan names these in the report: `skipped_link`, `skipped_special_file`, `skipped_placeholder`, `skipped_cap`, `skipped_outside`, `skipped_unparsed`, `skipped_label`, `skipped_invalid`, `read_denied.<class>`, `scan_deadline`, `other_accounts`, `lead_without_person`, `registry_unloaded`, `snap_settings`, `wsl.<name>`, `server_managed_policy` and `signatures_stale`. It also says which products it does not read in this release (for example Safari extensions and AI that is built into a browser). Each one's meaning is in [The endpoint command](../endpoint.md). Exit code 5 means the report is printed but part of the machine was not read in full. Exit code 3 means no home could be read.
 
 ## Feedback
 

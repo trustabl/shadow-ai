@@ -14,6 +14,10 @@ const (
 	GapLeadNoPerson    = "lead_without_person"
 	GapUnloadedProfile = "registry_unloaded"
 	GapServerPolicy    = "server_managed_policy"
+	GapSnapSettings    = "snap_settings"
+	// GapWSL is a WSL distribution whose name a code cannot hold. One it can
+	// hold is "wsl.<name>".
+	GapWSL = "wsl"
 )
 
 // LaterGaps returns the codes of what a later release will cover on the
@@ -26,22 +30,18 @@ func LaterGaps(os string) []string {
 	switch os {
 	case "darwin":
 		out = append(out, "safari_extensions")
-	case "windows":
-		out = append(out, "msix", "wsl")
-	case "linux":
-		out = append(out, "rpm", "snap", "flatpak")
 	}
 	sort.Strings(out)
 	return out
 }
 
 // CollectorGaps returns the codes a pushed endpoint report names in
-// not_covered: the later-release gaps of every OS, sorted. Every machine sends the
-// same list, so the one coverage row a Console keeps per collector does not
-// change from machine to machine. A machine's own gaps stay in its local
-// report and its summary line.
+// not_covered: the later-release gaps of every OS, and WSL, whose files no scan
+// of a Windows machine reads. Sorted. Every machine sends the same list, so the
+// one coverage row a Console keeps per collector does not change from machine to
+// machine. A machine's own gaps stay in its local report and its summary line.
 func CollectorGaps() []string {
-	set := map[string]bool{}
+	set := map[string]bool{GapWSL: true}
 	for _, os := range []string{"darwin", "linux", "windows"} {
 		for _, g := range LaterGaps(os) {
 			set[g] = true

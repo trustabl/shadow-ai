@@ -557,7 +557,7 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 		}
 	}
 	for _, p := range b.Products {
-		for _, list := range [][]string{p.Npm, p.Python, p.Brew, p.Packages, p.Extensions, p.MacApps, p.JetBrains, p.Browser, p.Configs} {
+		for _, list := range [][]string{p.Npm, p.Python, p.Brew, p.Packages, p.Snap, p.Flatpak, p.Extensions, p.MacApps, p.MSIX, p.JetBrains, p.Browser, p.Configs} {
 			for _, s := range list {
 				add(s)
 			}
@@ -618,10 +618,12 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 	// that package's directory; the term anywhere else still fails.
 	// "bedrock-agentcore" is the AgentCore connector's id and the name AWS
 	// signs AgentCore requests for (SigV4). "continue" is the name of an
-	// editor plugin, and also the Kubernetes API's paging field.
+	// editor plugin, and also the Kubernetes API's paging field. "windsurf" is
+	// a Linux package, and also the editor an extension was found in.
 	allowed := map[string]string{
 		"bedrock-agentcore": "connectors/agentcore",
 		"continue":          "connectors/kubernetes",
+		"windsurf":          "endpoint",
 	}
 	for lit := range allowed {
 		if !terms[lit] {
