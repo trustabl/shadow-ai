@@ -86,6 +86,13 @@ func TestParse_Values(t *testing.T) {
 		{"literal", `v = 'C:\x'`, `C:\x`},
 		{"inline table", `v = { a = 1, b.c = "x" }`, map[string]any{"a": int64(1), "b": map[string]any{"c": "x"}}},
 		{"empty inline", `v = {}`, map[string]any{}},
+		{"empty inline over lines", "v = { # none\n}", map[string]any{}},
+		{"inline over lines", "v = {\n  a = 1, # one\r\n  b = { c = 2\n  },\n}", map[string]any{"a": int64(1), "b": map[string]any{"c": int64(2)}}},
+		{"inline trailing comma", `v = { a = 1, }`, map[string]any{"a": int64(1)}},
+		{"datetime without seconds", `v = 2010-02-03 14:15`, "2010-02-03 14:15"},
+		{"datetime without seconds, zone", `v = 2010-02-03T14:15+08:00`, "2010-02-03T14:15+08:00"},
+		{"time without seconds", `v = 14:15`, "14:15"},
+		{"short escapes", `v = "\e[\x61"`, "\x1b[a"},
 		{"multi-line array", "v = [\n  1, # one\n  2,\n]", []any{int64(1), int64(2)}},
 		{"nested array", `v = [[1], ["a"]]`, []any{[]any{int64(1)}, []any{"a"}}},
 		{"comment after value", "v = 1 # c", int64(1)},
@@ -188,8 +195,12 @@ func TestParse_Errors(t *testing.T) {
 		"unterminated array":      `a = [1, 2`,
 		"missing comma":           `a = [1 2]`,
 		"unterminated inline":     `a = { b = 1`,
-		"inline trailing comma":   `a = { b = 1, }`,
-		"inline newline":          "a = { b = 1,\n c = 2 }",
+		"inline comma alone":      `a = { , }`,
+		"inline two commas":       `a = { b = 1,, c = 2 }`,
+		"inline without a comma":  "a = { b = 1\n c = 2 }",
+		"inline cut after comma":  "a = { b = 1,\n",
+		"short hex escape":        `a = "\x6"`,
+		"time of one part":        `a = 14:`,
 		"header unterminated":     `[a`,
 		"aot header unterminated": `[[a]`,
 		"empty header":            `[]`,
@@ -227,6 +238,7 @@ func FuzzParse(f *testing.F) {
 	f.Add([]byte("[[p]]\nn = 1\n[p.sub]\n[[p]]\n"))
 	f.Add([]byte("v = 1979-05-27 07:32:00\nw = '''x'''\nz = \"\"\"a\\\n b\"\"\"\n"))
 	f.Add([]byte("a.b.c = { d = [1, 2.5, 0xff, inf] }\n"))
+	f.Add([]byte("a = {\n  b = 14:15, # c\n  d = \"\\e\\x61\",\n}\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		_, _ = Parse(data)
 	})

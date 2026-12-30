@@ -1,14 +1,10 @@
 package endpoint
 
 import (
-	"encoding/json"
 	"errors"
 	"strings"
 
-	"github.com/trustabl/shadow-ai/endpoint/internal/jsonc"
 	"github.com/trustabl/shadow-ai/endpoint/internal/safefs"
-	"github.com/trustabl/shadow-ai/endpoint/internal/tomlish"
-	"github.com/trustabl/shadow-ai/endpoint/internal/yamlish"
 	"github.com/trustabl/shadow-ai/endpoint/parts"
 	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -28,29 +24,6 @@ type MCPUse struct {
 	Home   *Home  // nil for a machine-wide config
 	Config string // config path in report form
 	Server parts.MCPServer
-}
-
-// decodeMCP decodes an MCP config by its declared format. An empty JSON file
-// has no server in it, and is no damage: VS Code makes one by itself.
-func decodeMCP(data []byte, format string) (any, error) {
-	if strings.HasPrefix(format, "json") && jsonc.Blank(data) {
-		return nil, nil
-	}
-	switch format {
-	case "json":
-		var v any
-		err := json.Unmarshal(data, &v)
-		return v, err
-	case "jsonc":
-		return jsonc.Decode(data)
-	case "json5":
-		return jsonc.Decode5(data)
-	case "toml":
-		return tomlish.Parse(data)
-	case "yaml":
-		return yamlish.Parse(data)
-	}
-	return nil, errors.New("unknown format")
 }
 
 // mcpGroup is the MCP configs of the bundle that name the same file: they
@@ -75,7 +48,7 @@ func (s *scanner) mcpConfigs() ([]MCPUse, []Finding) {
 		if err != nil {
 			return
 		}
-		doc, err := decodeMCP(data, g.format)
+		doc, err := parts.DecodeMCP(data, g.format)
 		if err != nil {
 			s.fs.Count(GapUnparsed, 1)
 			return

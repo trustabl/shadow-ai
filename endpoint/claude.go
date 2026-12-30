@@ -607,7 +607,7 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 			if st != readOK {
 				continue
 			}
-			doc, err := decodeMCP(data, c.Format)
+			doc, err := parts.DecodeMCP(data, c.Format)
 			if err != nil {
 				s.fs.Count(GapUnparsed, 1)
 				continue
