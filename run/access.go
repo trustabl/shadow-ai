@@ -172,11 +172,12 @@ func settingsPriv(setups []endpoint.Setup, clients []string) risk.Check {
 	return risk.NotChecked
 }
 
-// codeView is what the Analyzer or a workflow file says about agents in code. An
-// agent whose tools could not be seen is not judged, and an agent a workflow
-// starts is one: the write permissions of its job are touches and privileged
-// access, but a file that gives none does not say the agent has none. Neither is one
-// judged with a tool or a server whose name the report cannot show.
+// codeView is what the Analyzer or a workflow file says about agents in code. What it
+// found is found, whatever else it could not read. An agent whose code does not show all
+// it is given is not judged, and an agent a workflow starts is one: the write permissions
+// of its job are touches and privileged access, but a file that gives none does not say
+// the agent has none. Neither is one judged with a tool or a server whose name the report
+// cannot show.
 func codeView(agents []code.Agent) view {
 	v := view{judged: true, priv: risk.NoneFound}
 	var tools, servers, writes []string
@@ -191,13 +192,11 @@ func codeView(agents []code.Agent) view {
 		if a.Workflow != nil {
 			writes = append(writes, a.Workflow.Writes...)
 		}
-		if a.Opaque || a.Unnamed {
-			v.judged = false
-		}
+		v.judged = v.judged && a.AllRead
 		switch {
 		case a.Privileged:
 			v.priv = risk.Found
-		case a.Opaque && v.priv == risk.NoneFound:
+		case !a.AllRead && v.priv == risk.NoneFound:
 			v.priv = risk.NotChecked
 		}
 	}

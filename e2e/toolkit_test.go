@@ -15,7 +15,8 @@ import (
 
 // governed is a repo of four projects and a machine. A policy toolkit blocks in
 // refunds and only warns in orders. In search it is installed and not used, and
-// mail does not have it. On the machine the managed settings turn its plugin on
+// mail does not have it. The code of the first two names all the agent is given, a
+// tool and nothing. What a variable gives the other two is not known. On the machine the managed settings turn its plugin on
 // in Claude Code, and mode is what its policy there says. Each policy holds a
 // secret that no output may show.
 func governed(t *testing.T, mode string) org {
@@ -35,12 +36,22 @@ func governed(t *testing.T, mode string) org {
 		"mail/pyproject.toml":   "[project]\nname = \"mail\"\ndependencies = [\"openai-agents\"]\n",
 	}
 	var agents []string
-	for _, name := range []string{"refunds", "orders", "search", "mail"} {
-		files[name+"/agent.py"] = fmt.Sprintf("from agents import Agent\n\n%s_agent = Agent(name=\"%s_agent\")\n", name, name)
-		agents = append(agents, fmt.Sprintf(`{"sdk":"openai_agents","class":"Agent","language":"python","file_path":"%s/agent.py","start_line":3,"end_line":3,"name":"%s_agent"}`, name, name))
+	for _, a := range []struct{ name, code, args, refs string }{
+		{"refunds", ", tools=[refund]", `,"tools":{"value":{"kind":"list","text":"[refund]","list":[{"kind":"name_ref","text":"refund"}]}}`,
+			`"tool_refs":[{"name":"refund","external":false}]`},
+		{"orders", "", "", `"tool_refs":null`},
+		{"search", ", tools=[WebSearchTool()], mcp_servers=servers",
+			`,"mcp_servers":{"value":{"kind":"name_ref","text":"servers"}},"tools":{"value":{"kind":"list","text":"[WebSearchTool()]","list":[{"kind":"call","text":"WebSearchTool()"}]}}`,
+			`"tool_refs":null,"hosted_tool_refs":[{"class":"WebSearchTool"}]`},
+		{"mail", ", tools=mail_tools", `,"tools":{"value":{"kind":"name_ref","text":"mail_tools"}}`, `"tool_refs":null,"opaque":true`},
+	} {
+		files[a.name+"/agent.py"] = fmt.Sprintf("from agents import Agent\n\n%s_agent = Agent(name=\"%s_agent\"%s)\n", a.name, a.name, a.code)
+		agents = append(agents, fmt.Sprintf(`{"sdk":"openai_agents","class":"Agent","language":"python","file_path":"%s/agent.py","start_line":3,"end_line":3,"name":"%s_agent",`+
+			`"kwargs":{"children":{"name":{"value":{"kind":"literal_string","text":"\"%s_agent\""}}%s}},%s}`, a.name, a.name, a.name, a.args, a.refs))
 	}
-	files[".fake-analyzer.json"] = `{"repo":"/work/governed","scan_id":"scan-0002","rules_version":"2026.12.01","tools":[],"findings":[],` +
-		`"skills":[],"subagents":[],"claude_settings":[],"agents":[` + agents[0] + "," + agents[1] + "," + agents[2] + "," + agents[3] + `]}`
+	files[".fake-analyzer.json"] = `{"repo":"/work/governed","scan_id":"scan-0002","rules_version":"2026.12.01","findings":[],` +
+		`"tools":[{"name":"refund","kind":"openai_tool","language":"python","file_path":"refunds/agent.py","start_line":1,"end_line":2,"param_names":["order_id"]}],` +
+		`"skills":[],"subagents":[],"claude_settings":[],"agents":[` + strings.Join(agents, ",") + `]}`
 	writeFiles(t, repo, files)
 	git(t, repo, "init", "-q", "-b", "main")
 	git(t, repo, "remote", "add", "origin", "https://github.com/acme/governed.git")

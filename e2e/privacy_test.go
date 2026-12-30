@@ -557,6 +557,10 @@ func plantedAnalyzer(t *testing.T) string {
 		f.(map[string]any)["explanation"] = "The key PLANTEDSECRET-analyzer-explanation sits in the code."
 		f.(map[string]any)["suggested_fix"] = `API_KEY = os.environ["PLANTEDSECRET-analyzer-fix"]`
 	}
+	for _, a := range scan["agents"].([]any) {
+		args := a.(map[string]any)["kwargs"].(map[string]any)["children"].(map[string]any)
+		args["instructions"] = map[string]any{"value": map[string]any{"kind": "literal_string", "text": "PLANTEDSECRET-analyzer-prompt"}}
+	}
 	for _, tl := range scan["tools"].([]any) {
 		tl.(map[string]any)["facts"] = map[string]any{"env": "PLANTEDSECRET-analyzer-facts", "url": "https://fork-code.test/tool"}
 	}

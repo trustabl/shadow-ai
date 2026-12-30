@@ -134,19 +134,23 @@ func fillsAny(info connector.Info, column string, agents []schema.Agent) bool {
 }
 
 // fills reports whether the connector can fill the column for the agent. A
-// code source reads agents in code, the machine scan reads agents on a
-// machine, and any other source reads only the agents it listed itself: a
+// code source reads the owner and the risks of agents in code, the machine scan
+// reads agents on a machine, and any other source reads only the agents it listed itself: a
 // builder platform and a gateway their touches, an identity source a personal
 // agent's. A source of machines reads no grants, so it never fills touches.
 func fills(info connector.Info, column string, a schema.Agent) bool {
 	switch info.Category {
 	case connector.CategoryCode:
-		// Reading a workflow file again says no more of what its agent touches,
-		// and only GitHub says whether a key was leaked in its repo.
-		if inWorkflow(a) && (column == "touches" || column == "risks") {
-			return column == "risks" && info.ID == "github"
+		// An agent in code is listed only when its code or its workflow file was read, and
+		// reading that again says no more of what it touches. Only GitHub says whether a
+		// key was leaked in the repo of a workflow.
+		switch {
+		case column == "found" || column == "touches":
+			return false
+		case column == "risks" && inWorkflow(a):
+			return info.ID == "github"
 		}
-		return column != "found" && inCode(a)
+		return inCode(a)
 	case connector.CategoryEndpoint:
 		switch column {
 		case "found", "owner":

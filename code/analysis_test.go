@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +121,12 @@ func TestDecodeAnalysis_ToleratesShapes(t *testing.T) {
 	if err != nil || len(a.Agents) != 1 {
 		t.Fatalf("unknown: %+v %v", a, err)
 	}
+	for _, args := range []string{`null`, `[]`, `{"children":[]}`, `{"children":{"tools":5}}`, `{"children":{"tools":{"value":{"kind":5,"list":"x"}}}}`} {
+		a, err = decodeAnalysis([]byte(`{"agents":[{"sdk":"openai_agents","class":"Agent","language":"python","file_path":"a.py","start_line":1,"kwargs":` + args + `}]}`))
+		if err != nil || len(a.Agents) != 1 || a.Agents[0].AllRead {
+			t.Fatalf("arguments %s: %+v %v", args, a, err)
+		}
+	}
 	if _, err = decodeAnalysis([]byte(`not json`)); err == nil {
 		t.Fatal("want error for not json")
 	}
@@ -142,30 +147,6 @@ func TestDecodeAnalysis_ShellInvocationKindIsPrivileged(t *testing.T) {
 	}
 	if !a.Agents[0].Privileged || a.Agents[1].Privileged {
 		t.Fatalf("privileged: %+v", a.Agents)
-	}
-}
-
-// A tool keeps its name, without what it may do. A name that a report cannot hold is
-// left out, and the agent says so.
-func TestDecodeAnalysis_ToolNames(t *testing.T) {
-	for refs, want := range map[string]struct {
-		tools   []string
-		unnamed bool
-	}{
-		`"tool_refs":[{"name":"Look up an order"},{"name":"Bash(git diff:*)"},{"name":"Bash(npm test)"}]`: {tools: []string{"Bash", "Look up an order"}},
-		`"tool_refs":[{"name":"search"},{"name":"a\"b"}]`:                                                 {tools: []string{"search"}, unnamed: true},
-		`"tool_refs":[{"name":"(x)"}]`:                                                                    {unnamed: true},
-		`"hosted_tool_refs":[{"class":"a<b"}]`:                                                            {unnamed: true},
-		`"mcp_server_refs":[{"class":"a\nserver"}]`:                                                       {unnamed: true},
-	} {
-		a, err := decodeAnalysis([]byte(`{"agents":[{"sdk":"s","class":"Agent","file_path":"a.py","start_line":1,` + refs + `}]}`))
-		if err != nil || len(a.Agents) != 1 {
-			t.Fatalf("%s: %+v %v", refs, a, err)
-		}
-		got := a.Agents[0]
-		if !slices.Equal(got.Tools, want.tools) || got.Unnamed != want.unnamed || len(got.HostedTools)+len(got.MCPServers) != 0 {
-			t.Errorf("%s: %+v", refs, got)
-		}
 	}
 }
 

@@ -249,20 +249,16 @@ type agentFacts struct {
 }
 
 // factsOf works out the facts the score reads for one agent, and the columns
-// no source could check. A column is checked when a source that claims its
-// role read one of the agent's observations in full.
+// no source could check. A column is checked when a source that can fill it read
+// the agent in full.
 func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateways map[string]bool) agentFacts {
 	observations, from, machine := g.Observations, g.From, g.Machine
-	roles := map[string]bool{}
 	var codeAgents []code.Agent
 	var fromMachine, throughGateway, workload bool
 	for _, m := range rec.Members {
 		// A cluster's record of a workload names the image it runs.
 		if observations[m].Evidence["kind"] == "workload" {
 			workload = true
-		}
-		for _, role := range read[from[m].ID] {
-			roles[role] = true
 		}
 		if a, ok := g.InCode[observations[m].Fingerprint]; ok {
 			codeAgents = append(codeAgents, a)
@@ -296,8 +292,8 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 
 	// Touches, reach and privileged access. Each source that can see the
 	// agent's touches gives a view; the views are combined. The Analyzer reads the
-	// agents in code. A workflow file is read on its own, so a gap in the scan of
-	// the code says nothing about the agent it starts.
+	// agents in code, and a workflow file is read on its own. Each such agent says how
+	// far it was read, so a gap in the scan of the code takes nothing from the others.
 	var views []view
 	var analyzed, started []code.Agent
 	for _, a := range codeAgents {
@@ -307,7 +303,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 			analyzed = append(analyzed, a)
 		}
 	}
-	if roles[schema.RoleAccess] && len(analyzed) > 0 {
+	if len(analyzed) > 0 {
 		views = append(views, codeView(analyzed))
 	}
 	if len(started) > 0 {
@@ -345,16 +341,17 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	// providers leaked in the agent's repo. A risk that was found is found. With
 	// none, an agent the Analyzer reads needs its findings read, and one in a
 	// workflow file, which the Analyzer does not read, needs the leaked keys.
-	findingsRead := roles[schema.RoleRisk] && len(analyzed) > 0
+	findingsRead := len(analyzed) > 0
+	for _, a := range analyzed {
+		findingsRead = findingsRead && a.RulesRun
+		if sev := worst(a.Findings); sev != "" {
+			f.Risks = append(f.Risks, schema.Risk{Signal: risk.SignalFinding, Severity: sev, Sources: 1})
+		}
+	}
 	leak, leaksRead := g.LeakedKeys[rec.Repo]
 	leaksRead = leaksRead && len(codeAgents) > 0
 	if findingsRead {
 		f.SignalsChecked = append(f.SignalsChecked, risk.SignalFinding)
-		for _, a := range analyzed {
-			if sev := worst(a.Findings); sev != "" {
-				f.Risks = append(f.Risks, schema.Risk{Signal: risk.SignalFinding, Severity: sev, Sources: 1})
-			}
-		}
 	}
 	if leaksRead {
 		f.SignalsChecked = append(f.SignalsChecked, risk.SignalCredentialLeaked)

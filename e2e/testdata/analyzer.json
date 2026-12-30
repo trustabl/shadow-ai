@@ -7,6 +7,11 @@
       "sdk": "openai_agents", "class": "Agent", "language": "python",
       "file_path": "src/agents/support.py", "start_line": 9, "end_line": 13,
       "name": "support_agent",
+      "kwargs": {"children": {
+        "instructions": {"value": {"kind": "literal_string", "text": "\"Answer questions about orders.\""}},
+        "name": {"value": {"kind": "literal_string", "text": "\"support_agent\""}},
+        "tools": {"value": {"kind": "list", "text": "[lookup_order]", "list": [{"kind": "name_ref", "text": "lookup_order"}]}}
+      }},
       "tool_refs": [{"name": "lookup_order", "external": false}],
       "hosted_tool_refs": null, "mcp_server_refs": null, "opaque": false
     },
@@ -14,13 +19,18 @@
       "sdk": "openai_agents", "class": "Agent", "language": "python",
       "file_path": "src/agents/triage.py", "start_line": 3, "end_line": 3,
       "name": "triage_agent",
+      "kwargs": {"children": {
+        "instructions": {"value": {"kind": "literal_string", "text": "\"Send each question to the right team.\""}},
+        "name": {"value": {"kind": "literal_string", "text": "\"triage_agent\""}}
+      }},
       "tool_refs": null, "hosted_tool_refs": null, "mcp_server_refs": null, "opaque": false
     }
   ],
   "tools": [
     {
       "name": "lookup_order", "kind": "openai_tool", "language": "python",
-      "file_path": "src/agents/support.py", "start_line": 4, "end_line": 6
+      "file_path": "src/agents/support.py", "start_line": 4, "end_line": 6,
+      "has_typed_params": true, "param_names": ["order_id"]
     }
   ],
   "findings": [

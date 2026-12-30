@@ -151,7 +151,6 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			NotChecked: []string{"owner", "touches", "risks"}},
 			[]schema.Recommendation{
 				{Column: "owner", Agents: 1, Connectors: []string{"github", "gitlab"}},
-				{Column: "touches", Agents: 1, Connectors: []string{"github", "gitlab"}},
 				{Column: "risks", Agents: 1, Connectors: []string{"github", "gitlab"}},
 			}},
 		{"agent in a workflow file", schema.Agent{
