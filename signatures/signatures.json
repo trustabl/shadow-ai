@@ -7812,6 +7812,16 @@
       ]
     },
     {
+      "client": "devin-cli",
+      "scope": "project",
+      "path": ".devin/config.local.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/cli/extensibility/mcp/configuration.md"
+      ]
+    },
+    {
       "client": "qoder-cli",
       "scope": "user",
       "path": "~/.qoder/settings.json",
@@ -8410,6 +8420,16 @@
       ]
     },
     {
+      "client": "windsurf",
+      "scope": "project",
+      "path": ".devin/mcp_config.local.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.devin.ai/desktop/devin-local/customizations.md"
+      ]
+    },
+    {
       "client": "kilo-code",
       "scope": "user",
       "path": "~/.config/kilo/kilo.jsonc",
@@ -8545,6 +8565,36 @@
     {
       "client": "kilo-code",
       "scope": "user",
+      "path": "~/.kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
       "path": "~/.kilocode/kilo.jsonc",
       "format": "jsonc",
       "key": "mcp",
@@ -8574,6 +8624,36 @@
     },
     {
       "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.kilocode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "user",
+      "path": "~/.kilocode/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
       "scope": "project",
       "path": "kilo.jsonc",
       "format": "jsonc",
@@ -8691,6 +8771,36 @@
     {
       "client": "kilo-code",
       "scope": "project",
+      "path": ".kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
       "path": ".kilocode/kilo.jsonc",
       "format": "jsonc",
       "key": "mcp.servers",
@@ -8735,6 +8845,36 @@
       "client": "kilo-code",
       "scope": "project",
       "path": ".kilocode/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilocode/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-kilo-code.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "project",
+      "path": ".kilocode/opencode.json",
       "format": "jsonc",
       "key": "mcp",
       "types": [
@@ -8754,6 +8894,438 @@
       "key": "mcpServers",
       "sources": [
         "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/kilo.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/kilo.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/opencode.jsonc",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "darwin"
+      ],
+      "path": "/Library/Application Support/kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "linux"
+      ],
+      "path": "/etc/kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp.servers",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
+      ]
+    },
+    {
+      "client": "kilo-code",
+      "scope": "managed",
+      "os": [
+        "windows"
+      ],
+      "path": "%ProgramData%/kilo/opencode.json",
+      "format": "jsonc",
+      "key": "mcp",
+      "types": [
+        "local",
+        "remote"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/enterprise.md"
       ]
     },
     {
