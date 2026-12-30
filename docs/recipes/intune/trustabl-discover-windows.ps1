@@ -22,8 +22,8 @@ Set-Content -LiteralPath $Job -Encoding UTF8 -Value @'
 $ErrorActionPreference = 'Stop'
 
 # The archive's SHA-256 sits beside V. Change both together.
-$V = '1.0.0'
-$SHA = '0000000000000000000000000000000000000000000000000000000000000000'
+$V = '1.0.0-alpha.2'
+$SHA = '6b75e44f818c8abeb8ffa717677581127a69ba4b502a293e94a13304483624b1'
 $Dir = Join-Path $env:ProgramW6432 'Trustabl Discover'
 $Bin = Join-Path $Dir 'trustabl-discover.exe'
 $Report = Join-Path $Dir 'report.json'

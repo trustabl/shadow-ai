@@ -5,8 +5,8 @@ set -eu
 umask 077
 
 # The archive's SHA-256 sits beside V. Change both together.
-V=1.0.0
-SHA=0000000000000000000000000000000000000000000000000000000000000000
+V=1.0.0-alpha.2
+SHA=07415513c44d402531fbb9e3a326a342c12fb0140a08e259f73495bdf5bec52b
 DIR=/opt/trustabl-discover
 BIN="$DIR/trustabl-discover"
 WORK=$(mktemp -d)
