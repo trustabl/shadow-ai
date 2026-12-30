@@ -169,6 +169,7 @@ async function checkFile(name, url) {
   if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
   if (name === 'nothing.html' || name === 'one.html') await checkLeftOut(page, name, data.report.sources, data.page.sources || {});
   if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
+  if (name === 'controls.html') await checkInCode(page, name, agents);
   if (name === 'local.html') await checkRuntime(context, name, url, agents);
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
@@ -375,6 +376,33 @@ async function checkControls(page, name, agents) {
     if (a.agent_type === 'coding_agent') want.push(strength === 2 ? 'one counts as a control' : 'Nothing shows that it blocks a call', 'Its event cannot block a call', 'Control file');
     for (const w of want) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
     const slip = strength < 2 && text.match(/.*(?:\benforce|as a control).*/i);
+    if (slip) problem(where, 'the page says "' + slip[0] + '"');
+  }
+}
+
+// checkInCode: the code of two agents names all they are given, and what a variable gives the
+// other two is not known. Only the pages of the first two say that there is none.
+async function checkInCode(page, name, agents) {
+  const inPart = 'The scan could not see everything its code gives it.';
+  const want = {
+    refunds_agent: ['None found in its one tool, refund', 'None found: it uses no MCP server', 'No MCP server.'],
+    orders_agent: ['No tool found in the code.', 'None found: it uses no MCP server', 'No MCP server.'],
+    search_agent: ['WebSearchTool', 'There can be more. ' + inPart, 'Not checked. ' + inPart],
+    mail_agent: ['The scan could not see all its code gives it', 'Not checked. ' + inPart],
+  };
+  for (const n of Object.keys(want)) {
+    const where = name + ' #agent ' + n;
+    const a = agents.find((x) => x.name === n);
+    if (!a) {
+      problem(where, 'not in the report');
+      continue;
+    }
+    await go(page, 'agent/' + encodeURIComponent(a.id));
+    const text = await page.evaluate(() => document.getElementById('main').textContent);
+    for (const w of want[n]) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
+    const open = a.not_checked.includes('touches') || a.not_checked.includes('sensitive_reach');
+    if (open !== text.includes(inPart)) problem(where, open ? 'does not say that there can be more' : 'says that there can be more');
+    const slip = open && text.match(/No tool found|No MCP server|None found in its|uses no MCP server/);
     if (slip) problem(where, 'the page says "' + slip[0] + '"');
   }
 }

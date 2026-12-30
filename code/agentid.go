@@ -27,14 +27,18 @@ type Agent struct {
 	Tools       []string
 	HostedTools []string
 	MCPServers  []string
-	// Unnamed is true when one of those is left out, because a report cannot hold its
-	// name.
-	Unnamed    bool
+	// AllRead is true when the code names every tool the agent is given and it is known
+	// what each of them is, so that an agent with no MCP server here, or with no tool that
+	// runs commands, has none. False says that there can be more than the lists hold.
+	AllRead    bool
 	Opaque     bool
 	Privileged bool
 	Findings   schema.Findings
-	Rules      []string
-	Owner      OwnerClaim
+	// RulesRun is true when the Analyzer ran every rule it has over every file of the
+	// repo, so that an agent with no finding here has none.
+	RulesRun bool
+	Rules    []string
+	Owner    OwnerClaim
 	// Controls are the policy toolkits that hold the agent. None says that no
 	// toolkit was found, not that nothing holds it.
 	Controls []Control

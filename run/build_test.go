@@ -74,13 +74,27 @@ func TestBuild_RisksAndNotChecked(t *testing.T) {
 		Person: "dana@corp.test", Role: schema.RoleFound,
 		Keys: []string{"repo:github.com/acme/a", fp},
 	}
+	finding := schema.Findings{High: 1}
+	tool := []schema.Touch{{Kind: "tool", Value: "lookup"}}
 	for _, tc := range []struct {
-		name      string
-		status    string
-		wantRisks bool
+		name       string
+		status     string
+		agent      code.Agent
+		risks      bool
+		touches    []schema.Touch
+		notChecked []string
 	}{
-		{"full", connector.StatusUsed, true},
-		{"partial", connector.StatusPartial, false},
+		{"all read", connector.StatusUsed, code.Agent{AllRead: true, RulesRun: true}, false, nil, nil},
+		{"a finding", connector.StatusUsed, code.Agent{AllRead: true, RulesRun: true, Findings: finding}, true, nil, nil},
+		// A gap elsewhere in the scan of the code says nothing of this agent.
+		{"a gap in another repo", connector.StatusPartial, code.Agent{AllRead: true, RulesRun: true, Tools: []string{"lookup"}, Findings: finding}, true, tool, nil},
+		{"rules that did not run", connector.StatusPartial, code.Agent{AllRead: true, Tools: []string{"lookup"}}, false, tool,
+			[]string{"risks"}},
+		{"rules that did not run, and a finding", connector.StatusPartial, code.Agent{AllRead: true, Findings: finding}, true, nil, nil},
+		{"not all it is given", connector.StatusUsed, code.Agent{RulesRun: true}, false, nil,
+			[]string{risk.FactorPrivileged, risk.FactorSensitiveReach, "touches"}},
+		{"a tool, and not all it is given", connector.StatusUsed, code.Agent{RulesRun: true, Tools: []string{"lookup"}}, false, tool,
+			[]string{risk.FactorPrivileged, risk.FactorSensitiveReach}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := Gathered{
@@ -91,7 +105,7 @@ func TestBuild_RisksAndNotChecked(t *testing.T) {
 					Claim: correlate.Claim{Via: "codeowners", Person: "dana@corp.test"}}},
 				Sources: []schema.SourceEntry{report.SourceEntry(codeInfo(),
 					connector.Result{ID: code.ConnectorID, Status: tc.status}, "")},
-				InCode: map[string]code.Agent{fp: {Privileged: true, Findings: schema.Findings{High: 1}}},
+				InCode: map[string]code.Agent{fp: tc.agent},
 			}
 			built, err := Build(g, nil)
 			if err != nil {
@@ -105,21 +119,17 @@ func TestBuild_RisksAndNotChecked(t *testing.T) {
 				t.Fatalf("agents = %d", len(r.Agents))
 			}
 			a := r.Agents[0]
-			if tc.wantRisks {
-				want := []schema.Risk{{Signal: risk.SignalFinding, Severity: risk.SeverityHigh, Sources: 1}}
-				if !slices.Equal(a.Risks, want) {
-					t.Fatalf("risks = %+v", a.Risks)
-				}
-				if slices.Contains(a.NotChecked, "risks") {
-					t.Fatalf("not checked = %v", a.NotChecked)
-				}
-			} else if !slices.Contains(a.NotChecked, "risks") {
-				t.Fatalf("not checked = %v", a.NotChecked)
+			var want []schema.Risk
+			if tc.risks {
+				want = []schema.Risk{{Signal: risk.SignalFinding, Severity: risk.SeverityHigh, Sources: 1}}
 			}
-			// The agent's code was read in full and it reaches nothing, so
-			// touches are checked; a partial scan checks nothing.
-			if got := slices.Contains(a.NotChecked, "touches"); got == tc.wantRisks {
-				t.Fatalf("not checked = %v", a.NotChecked)
+			if !slices.Equal(a.Risks, want) || !slices.Equal(a.Touches, tc.touches) {
+				t.Fatalf("risks %+v, touches %+v", a.Risks, a.Touches)
+			}
+			// A scan of the code reads no signal of a runtime, and here no control.
+			got := slices.DeleteFunc(slices.Clone(a.NotChecked), func(c string) bool { return c == risk.FactorActiveRisk || c == "stage" })
+			if !slices.Equal(got, tc.notChecked) {
+				t.Fatalf("not checked = %v, want %v", got, tc.notChecked)
 			}
 		})
 	}
@@ -131,31 +141,30 @@ func TestBuild_RisksAndNotChecked(t *testing.T) {
 func TestBuild_LeakedKeys(t *testing.T) {
 	b := embeddedBundle(t)
 	at := bundleDay(t, b).AddDate(0, 0, 3)
-	finding := schema.Risk{Signal: risk.SignalFinding, Severity: risk.SeverityHigh, Sources: 1}
+	high, finding := schema.Findings{High: 1}, schema.Risk{Signal: risk.SignalFinding, Severity: risk.SeverityHigh, Sources: 1}
 	leak := func(severity string) schema.Risk {
 		return schema.Risk{Signal: risk.SignalCredentialLeaked, Severity: severity, Sources: 1}
 	}
 	for name, tc := range map[string]struct {
 		workflow bool
-		status   string // of the code scan
+		agent    code.Agent
 		leaked   map[string]string
 		want     []schema.Risk
 		checked  bool
 	}{
-		"a leak and a finding":                 {false, connector.StatusUsed, map[string]string{"github.com/acme/a": "critical"}, []schema.Risk{leak("critical"), finding}, true},
-		"a leak, with the findings not read":   {false, connector.StatusPartial, map[string]string{"github.com/acme/a": "low"}, []schema.Risk{leak("low")}, true},
-		"no leak, with the findings not read":  {false, connector.StatusPartial, map[string]string{"github.com/acme/a": ""}, nil, false},
-		"a leak in another repo":               {false, connector.StatusPartial, map[string]string{"github.com/acme/b": "critical"}, nil, false},
-		"a workflow, with a leak":              {true, connector.StatusUsed, map[string]string{"github.com/acme/a": "high"}, []schema.Risk{leak("high")}, true},
-		"a workflow, with no leak":             {true, connector.StatusUsed, map[string]string{"github.com/acme/a": ""}, nil, true},
-		"a workflow, with no leak looked for":  {true, connector.StatusUsed, nil, nil, false},
-		"a workflow, in a repo not looked at":  {true, connector.StatusUsed, map[string]string{"github.com/acme/b": ""}, nil, false},
-		"a workflow, with a partial code scan": {true, connector.StatusPartial, map[string]string{"github.com/acme/a": ""}, nil, true},
+		"a leak and a finding":                {false, code.Agent{RulesRun: true, Findings: high}, map[string]string{"github.com/acme/a": "critical"}, []schema.Risk{leak("critical"), finding}, true},
+		"a leak, with the findings not read":  {false, code.Agent{}, map[string]string{"github.com/acme/a": "low"}, []schema.Risk{leak("low")}, true},
+		"no leak, with the findings not read": {false, code.Agent{}, map[string]string{"github.com/acme/a": ""}, nil, false},
+		"a leak in another repo":              {false, code.Agent{}, map[string]string{"github.com/acme/b": "critical"}, nil, false},
+		"a workflow, with a leak":             {true, code.Agent{}, map[string]string{"github.com/acme/a": "high"}, []schema.Risk{leak("high")}, true},
+		"a workflow, with no leak":            {true, code.Agent{}, map[string]string{"github.com/acme/a": ""}, nil, true},
+		"a workflow, with no leak looked for": {true, code.Agent{}, nil, nil, false},
+		"a workflow, in a repo not looked at": {true, code.Agent{}, map[string]string{"github.com/acme/b": ""}, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path, agent := "src/a.py", code.Agent{Findings: schema.Findings{High: 1}}
+			path, agent := "src/a.py", tc.agent
 			if tc.workflow {
-				path, agent = ".github/workflows/a.yml", code.Agent{Workflow: &code.Workflow{}}
+				path, agent.Workflow = ".github/workflows/a.yml", &code.Workflow{}
 			}
 			fp := "repo:github.com/acme/a:" + path + "#agt_1"
 			built, err := Build(Gathered{
@@ -170,7 +179,7 @@ func TestBuild_LeakedKeys(t *testing.T) {
 				}},
 				From: []Source{{ID: code.ConnectorID}},
 				Sources: []schema.SourceEntry{report.SourceEntry(codeInfo(),
-					connector.Result{ID: code.ConnectorID, Status: tc.status}, "")},
+					connector.Result{ID: code.ConnectorID, Status: connector.StatusPartial}, "")},
 				InCode: map[string]code.Agent{fp: agent}, LeakedKeys: tc.leaked,
 			}, nil)
 			if err != nil {

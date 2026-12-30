@@ -312,35 +312,46 @@ func TestAccess_GrantView(t *testing.T) {
 }
 
 func TestAccess_CodeView(t *testing.T) {
-	v := codeView([]code.Agent{{Tools: []string{"lookup_order"}, HostedTools: []string{"web_search"}, MCPServers: []string{"stdio"}}})
+	a := code.Agent{Tools: []string{"lookup_order"}, HostedTools: []string{"web_search"}, MCPServers: []string{"stdio"}, AllRead: true}
+	v := codeView([]code.Agent{a})
 	want := []schema.Touch{{Kind: "mcp_server", Value: "stdio"}, {Kind: "tool", Value: "lookup_order"}, {Kind: "tool", Value: "web_search"}}
 	if !slices.Equal(combine([]view{v}).touches, want) || !v.judged || v.reach != risk.Found || v.priv != risk.NoneFound {
 		t.Fatalf("view = %+v", v)
 	}
-	o := codeView([]code.Agent{{Opaque: true}})
-	if o.judged || o.reach != risk.NotChecked || o.priv != risk.NotChecked {
-		t.Fatalf("opaque view = %+v", o)
+	// What was found is found, also when the code does not show all it is given.
+	a.AllRead = false
+	v = codeView([]code.Agent{a})
+	if !slices.Equal(combine([]view{v}).touches, want) || v.judged || v.reach != risk.Found || v.priv != risk.NotChecked {
+		t.Fatalf("view of a part = %+v", v)
 	}
-	if o := codeView([]code.Agent{{Opaque: true, Privileged: true}}); o.priv != risk.Found {
-		t.Fatalf("opaque privileged view = %+v", o)
+	if v := codeView([]code.Agent{{Privileged: true}}); v.judged || v.reach != risk.NotChecked || v.priv != risk.Found {
+		t.Fatalf("privileged view of a part = %+v", v)
+	}
+	all, part := code.Agent{AllRead: true}, code.Agent{}
+	if v := codeView([]code.Agent{all}); !v.judged || v.reach != risk.NoneFound || v.priv != risk.NoneFound {
+		t.Fatalf("view of an agent with nothing = %+v", v)
+	}
+	for _, agents := range [][]code.Agent{{part}, {all, part}, {part, all}} {
+		if v := codeView(agents); v.judged || v.reach != risk.NotChecked || v.priv != risk.NotChecked {
+			t.Fatalf("view of %+v = %+v", agents, v)
+		}
 	}
 }
 
 // A tool in code keeps a name with a space in it. With one that the report cannot show,
 // it is not said that the agent has no tool, server or reach.
 func TestAccess_CodeViewOddNames(t *testing.T) {
-	v := codeView([]code.Agent{{Tools: []string{"Look up an order"}, MCPServers: []string{"GitHub MCP"}}})
+	v := codeView([]code.Agent{{Tools: []string{"Look up an order"}, MCPServers: []string{"GitHub MCP"}, AllRead: true}})
 	want := []schema.Touch{{Kind: "mcp_server", Value: "GitHub-MCP"}, {Kind: "tool", Value: "Look up an order"}}
 	if !slices.Equal(combine([]view{v}).touches, want) || !v.judged || v.reach != risk.Found {
 		t.Fatalf("view = %+v", v)
 	}
 	key := "ghp_" + strings.Repeat("a", 36)
 	for name, a := range map[string]code.Agent{
-		"tool":               {Tools: []string{key}},
-		"tool in a home":     {Tools: []string{"/Users/Dana Reyes/scripts/run.sh"}},
-		"hosted tool":        {HostedTools: []string{key}},
-		"server":             {MCPServers: []string{key}},
-		"left out by a scan": {Unnamed: true},
+		"tool":           {Tools: []string{key}, AllRead: true},
+		"tool in a home": {Tools: []string{"/Users/Dana Reyes/scripts/run.sh"}, AllRead: true},
+		"hosted tool":    {HostedTools: []string{key}, AllRead: true},
+		"server":         {MCPServers: []string{key}, AllRead: true},
 	} {
 		v := codeView([]code.Agent{a})
 		if len(v.touches) != 0 || v.judged {

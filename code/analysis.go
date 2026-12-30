@@ -50,30 +50,8 @@ type analysis struct {
 // The raw shapes below list only the fields the scan reads. Everything else
 // in the Analyzer's output is never decoded, so it cannot reach a report.
 type rawScan struct {
-	Agents []struct {
-		SDK       string `json:"sdk"`
-		Class     string `json:"class"`
-		Language  string `json:"language"`
-		FilePath  string `json:"file_path"`
-		StartLine int    `json:"start_line"`
-		EndLine   int    `json:"end_line"`
-		Name      string `json:"name"`
-		ToolRefs  []struct {
-			Name string `json:"name"`
-		} `json:"tool_refs"`
-		HostedToolRefs []struct {
-			Class string `json:"class"`
-		} `json:"hosted_tool_refs"`
-		MCPServerRefs []struct {
-			Class string `json:"class"`
-		} `json:"mcp_server_refs"`
-		Opaque bool `json:"opaque"`
-	} `json:"agents"`
-	Tools []struct {
-		Name  string          `json:"name"`
-		Kind  string          `json:"kind"`
-		Facts json.RawMessage `json:"facts"`
-	} `json:"tools"`
+	Agents    []rawAgent `json:"agents"`
+	Tools     []rawTool  `json:"tools"`
 	Subagents []struct {
 		Name     string   `json:"name"`
 		Tools    []string `json:"tools"`
@@ -110,18 +88,47 @@ type rawScan struct {
 	RulesSkipped []json.RawMessage `json:"rules_skipped"`
 }
 
+type rawAgent struct {
+	SDK       string `json:"sdk"`
+	Class     string `json:"class"`
+	Language  string `json:"language"`
+	FilePath  string `json:"file_path"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+	Name      string `json:"name"`
+	// Kwargs has the arguments of the call that makes the agent as its parts.
+	Kwargs   argument `json:"kwargs"`
+	ToolRefs []struct {
+		Name string `json:"name"`
+		// External is true for a tool that is not in the code of the repo, or that the
+		// Analyzer does not know there.
+		External bool `json:"external"`
+	} `json:"tool_refs"`
+	HostedToolRefs []struct {
+		Class string `json:"class"`
+	} `json:"hosted_tool_refs"`
+	MCPServerRefs []struct {
+		Class string `json:"class"`
+	} `json:"mcp_server_refs"`
+	Opaque bool `json:"opaque"`
+}
+
+type rawTool struct {
+	Name string `json:"name"`
+	// VarName is the variable that holds a tool made by a call.
+	VarName    string          `json:"var_name"`
+	FilePath   string          `json:"file_path"`
+	Kind       string          `json:"kind"`
+	ParamNames []counted       `json:"param_names"`
+	Facts      json.RawMessage `json:"facts"`
+}
+
 type rawRule struct {
 	Tool    string `json:"tool"`
 	Pattern string `json:"pattern"`
 }
 
 var slugShape = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
-// hostedShell names hosted tools that run commands or act on a machine.
-var hostedShell = map[string]bool{
-	"ShellTool": true, "LocalShellTool": true, "ComputerTool": true,
-	"CodeInterpreterTool": true, "ApplyPatchTool": true,
-}
 
 // cutTool returns the text before the first "(", trimmed.
 func cutTool(s string) string {
@@ -188,19 +195,6 @@ func addCount(f *schema.Findings, sev string) {
 	}
 }
 
-// shellsOut reads the Analyzer's shells_out fact, which may be a string or a bool.
-func shellsOut(raw json.RawMessage) bool {
-	if len(raw) == 0 {
-		return false
-	}
-	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil {
-		return false
-	}
-	v := strings.Trim(strings.TrimSpace(string(m["shells_out"])), `"`)
-	return v == "true"
-}
-
 // decodeAnalysis reads the Analyzer's JSON and keeps only the allow-listed facts.
 func decodeAnalysis(data []byte) (*analysis, error) {
 	var raw rawScan
@@ -214,12 +208,7 @@ func decodeAnalysis(data []byte) (*analysis, error) {
 		RulesSkipped: len(raw.RulesSkipped),
 	}
 
-	privTool := map[string]bool{}
-	for _, t := range raw.Tools {
-		if t.Kind == "shell_invocation" || shellsOut(t.Facts) {
-			privTool[t.Name] = true
-		}
-	}
+	inRepo := toolsOf(raw.Tools)
 
 	type finding struct {
 		rule, scope, tool, path string
@@ -258,38 +247,7 @@ func decodeAnalysis(data []byte) (*analysis, error) {
 			EndLine:   ra.EndLine,
 			Opaque:    ra.Opaque,
 		}
-		refs := map[string]bool{}
-		tools, hosted, mcp := map[string]bool{}, map[string]bool{}, map[string]bool{}
-		for _, r := range ra.ToolRefs {
-			refs[r.Name] = true
-			if privTool[r.Name] {
-				ag.Privileged = true
-			}
-			// A tool can come with what it may do, as in Bash(git:*).
-			if tool := cutTool(r.Name); validLabel(tool, 128) {
-				tools[tool] = true
-			} else {
-				ag.Unnamed = true
-			}
-		}
-		for _, h := range ra.HostedToolRefs {
-			if hostedShell[h.Class] {
-				ag.Privileged = true
-			}
-			if validLabel(h.Class, 128) {
-				hosted[h.Class] = true
-			} else {
-				ag.Unnamed = true
-			}
-		}
-		for _, m := range ra.MCPServerRefs {
-			if validLabel(m.Class, 128) {
-				mcp[m.Class] = true
-			} else {
-				ag.Unnamed = true
-			}
-		}
-		ag.Tools, ag.HostedTools, ag.MCPServers = sortedKeys(tools), sortedKeys(hosted), sortedKeys(mcp)
+		refs := readGiven(&ag, ra, inRepo)
 
 		rules := map[string]bool{}
 		for _, f := range fs {
@@ -304,7 +262,7 @@ func decodeAnalysis(data []byte) (*analysis, error) {
 					}
 				}
 			case "tool":
-				hit = refs[f.tool]
+				hit = refs[toolAt{f.path, f.tool}]
 			}
 			if hit {
 				addCount(&ag.Findings, f.sev)

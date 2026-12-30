@@ -230,7 +230,7 @@ func syntheticOrg(b *signatures.Bundle, at time.Time, units int) run.Gathered {
 				"sdk": "openai_agents", "start_line": 3},
 			Person: person, Role: schema.RoleFound, Keys: []string{"repo:" + repo, fp},
 		}, correlate.Claim{Via: "codeowners", Person: person}, true)
-		a := code.Agent{}
+		a := code.Agent{AllRead: true, RulesRun: true}
 		if i%5 == 0 {
 			a.Findings.High = 1
 		}

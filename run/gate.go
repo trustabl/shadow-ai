@@ -58,6 +58,7 @@ type agentShape struct {
 	Rules       []string        `json:"rules,omitempty"`
 	Privileged  bool            `json:"privileged"`
 	Opaque      bool            `json:"opaque"`
+	AllRead     bool            `json:"all_read"`
 	Events      []string        `json:"events,omitempty"`
 	Writes      []string        `json:"writes,omitempty"`
 	Enforced    []string        `json:"enforced,omitempty"`
@@ -67,7 +68,7 @@ type agentShape struct {
 func shapeOfAgent(a code.Agent) string {
 	s := agentShape{
 		Tools: sortedSet(a.Tools), HostedTools: sortedSet(a.HostedTools), MCPServers: sortedSet(a.MCPServers),
-		Findings: a.Findings, Rules: sortedSet(a.Rules), Privileged: a.Privileged, Opaque: a.Opaque,
+		Findings: a.Findings, Rules: sortedSet(a.Rules), Privileged: a.Privileged, Opaque: a.Opaque, AllRead: a.AllRead,
 	}
 	if w := a.Workflow; w != nil {
 		s.Events, s.Writes = w.Events, w.Writes

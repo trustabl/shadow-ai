@@ -270,20 +270,61 @@ are left out first and `workflow_files_not_read` is named, so that many such
 files cannot push another agent out. When that is not enough, control rows are
 left out, then the rest, and `skipped_cap` is named.
 
-Each agent also has findings counts, a privileged mark, tools and MCP server
-classes (info is not counted). These are in the scan's typed result, not in
-the `code` report, since the version 2 report has no agent field for them
-yet. The discovery run uses them to score each agent. The findings counts
-are the agent-scope findings on its file within its line range, plus the
-tool-scope findings for tools it references by name. An agent is marked
-privileged when it references a tool of kind `shell_invocation`, a tool
-whose `facts.shells_out` is `"true"`, or a hosted `ShellTool`,
-`LocalShellTool`, `ComputerTool`, `CodeInterpreterTool` or
-`ApplyPatchTool`. An agent the Analyzer could not read fully (`opaque`)
-leaves that check incomplete. The run makes the tools, with the hosted
-tools, the agent's touches. An MCP server is named by its class, since the
-Analyzer gives no server names, and an MCP server makes the agent's reach
-found.
+## What an agent has and can do
+
+Each agent also has findings counts, a privileged mark, tools and MCP
+servers. These are in the scan's typed result, not in the `code` report,
+since the version 2 report has no agent field for them yet. The discovery run
+uses them to score each agent.
+
+- **Findings.** The agent-scope findings on its file within its line range,
+  plus the tool-scope findings on its tools. Info is not counted.
+- **Privileged.** It has a tool in the repo that runs commands or code (its
+  kind is `shell_invocation`, or its `facts.shells_out` or `facts.code_exec`
+  is `"true"`), a tool of its framework or provider that does, such as
+  `ShellTool`, `ComputerTool` or `PythonREPLTool`, or `Bash` or `Bash(*)` in the
+  Claude Agent SDK. Or it runs code by what it is, such as AutoGen's
+  `CodeExecutorAgent`, or a CrewAI agent with `allow_code_execution=True`.
+- **Tools and MCP servers.** The run makes them the agent's touches, and an MCP
+  server makes its reach found. The Analyzer gives few server names, so most
+  servers are named by their class or by the variable that holds them. The ones
+  in the `mcpServers` of a TypeScript program's main agent have their names,
+  and a tool `mcp__orders__find` of the Claude Agent SDK names the server
+  `orders`.
+
+A tool made by a call, as in `search = StructuredTool.from_function(find)`, is
+listed by its variable. The Analyzer's findings on it are under its own name,
+and they count for the agent too. When several files of a repo have a tool of
+one name, the agent has the one in its own file. With none there, the findings on
+each of the others count, and the agent is privileged only when all of them run
+commands or code. A tool `mcp__orders__find` is looked up as `find` among the tools
+that the repo makes for MCP servers.
+
+What was found is shown, whatever else could not be read. "None found" says
+more: that the agent has no other tool or server. The Analyzer does not say
+when it leaves one out, so an agent reads "none found" only when its code
+shows it:
+
+- it is a kind of agent whose code can name everything it is given: in Python,
+  `Agent` of the OpenAI Agents SDK, `AgentDefinition` of the Claude Agent SDK,
+  `LlmAgent`, `SequentialAgent`, `ParallelAgent` and `LoopAgent` of Google ADK,
+  and `create_agent`, `create_react_agent` and `AgentExecutor` of LangChain. A
+  CrewAI agent is none of these, because a task can hand it other tools;
+- its tools are written out in a list, not held in a variable or made by a call,
+  and an `AgentDefinition` has such a list, since it gets every tool without one;
+- each of those tools is a function in the repo that the Analyzer read, or one
+  known to only read or to run commands;
+- it is given no MCP server, and nothing else that can bring tools, such as
+  `middleware`, `code_executor` or a prompt kept at the provider.
+
+For any other agent, what was not found is "not checked". That holds for every
+agent in TypeScript, because the Analyzer does not list what `{ tools }` or
+`{ ...options }` gives it.
+
+Two things are not seen: a tool that the code adds after it made the agent
+(`agent.tools.append(...)`), and a command that a tool starts through another
+function. Code that a tool in Python runs with `exec` or `eval` does not make
+the agent privileged; the Analyzer reports it as a finding.
 
 ## Setups and parts
 
@@ -353,7 +394,7 @@ is known of every other agent stays as it is.
 | `analyzer_rules_not_cached` | It has no rules cached. Run `trustabl rules pull`. |
 | `analyzer_wrong_binary` | The program found is the licensed Trustabl CLI, not the Analyzer. |
 | `analyzer_bad_output` | Its output could not be read, or was too big. |
-| `analyzer_files_skipped` | It skipped some files. |
+| `analyzer_files_skipped` | It skipped some files, so finding counts may be low. |
 | `analyzer_rules_stale` | Its cached rules are past their age limit, so finding counts may be low. |
 | `analyzer_rules_skipped` | It skipped the rules it cannot read, because it is older than its rule pack, so finding counts may be low. Update the Analyzer. |
 | `repo_no_remote` | No usable remote origin, or not a git work tree. |
@@ -369,13 +410,21 @@ is known of every other agent stays as it is.
 | `read_denied.repo` | A repo folder could not be read. |
 | `signatures_stale` | The signatures bundle is past its age limit. |
 
+With one of the three gaps that make finding counts low, an agent in that repo
+with no finding reads "not checked", and the findings of the others are shown.
+Their tools and servers are read all the same, and a gap in one repo changes
+nothing for the agents of another.
+
 ## What is read from the Analyzer
 
 Only an allow-listed part of its JSON is decoded: agents (sdk, class,
 language, file path, lines, name, tool references, hosted tool references,
-MCP server class, `opaque`), tools (name, kind, `facts.shells_out`),
-findings (scope, file, lines, severity), skills, subagents, settings files
-and the coverage and rules counts. Unknown fields, nulls and wrong types in
+MCP server class, `opaque`), tools (name, variable, file, kind, how many
+parameters, `facts.shells_out`, `facts.code_exec`), findings (scope, file,
+lines, severity), skills, subagents, settings files and the coverage and rules
+counts. Of the arguments an agent is made with, only their names are read, the
+kind of each value, how many items a list has, and whether a value is `True`. No
+other value is, so no prompt is. Unknown fields, nulls and wrong types in
 fields it does not read are ignored. A row whose values the schema refuses (an
 agent path that climbs out of the repo, for example) is left out and counted
 in `values_left_out`.
@@ -384,7 +433,7 @@ The Analyzer's JSON does not hold:
 
 - its own version (Discover reads it from `trustabl version`);
 - hosts, so no host touches come from code;
-- MCP server names (only class and transport);
+- most MCP server names (only class and transport);
 - single hooks (only `has_hooks`);
 - the parts an SDK agent loads, so no part joins an agent's record and
   `parts_read` stays unset;

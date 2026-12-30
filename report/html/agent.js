@@ -561,6 +561,7 @@ function adTouchesCard(m) {
   }
   if (notChecked(a, 'touches') && adOnMachine(a)) return [NOT_CHECKED, 'The scan does not see every MCP server it can have'];
   if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
+  if (notChecked(a, 'touches') && a.agent_type === 'code_agent') return [NOT_CHECKED, 'The scan could not see all its code gives it'];
   if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) || m.obs.some(adIsTrace) ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
 }
@@ -579,7 +580,7 @@ function adRiskCard(m) {
   }
   if (notChecked(a, 'risks')) {
     return [NOT_CHECKED, m.workflow ? 'Its repo was not checked for leaked AI keys'
-      : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full' : 'No source in this release reads them'];
+      : a.agent_type === 'code_agent' ? 'The Analyzer did not check it in full' : 'No source in this release reads them'];
   }
   return ['None found', m.workflow ? 'No leaked AI key in its repo' : 'No finding from the Analyzer'];
 }
@@ -682,6 +683,7 @@ function adFactorText(m, f) {
             : 'Not checked. Its workflow file gives no write permission, but the repo\u2019s settings or another credential can.';
       }
       if (notChecked(a, f)) {
+        if (a.agent_type === 'code_agent') return 'Not checked. ' + AD_CODE_IN_PART;
         if (a.agent_type !== 'coding_agent') return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can do.';
         if (m.obs.some(adIsTelemetry) && (a.sources || []).indexOf('endpoint') < 0) return 'Not checked. The telemetry that was read shows no session with approvals off, which does not prove that they are always on.';
         return a.parts_read === false ? 'Not checked. No source read what it can do.'
@@ -700,12 +702,13 @@ function adFactorText(m, f) {
         return 'It holds a privileged permission or tool';
       }
       if (m.scopes.length && m.scopes.every((s) => s.access === 'read')) return 'None found: every permission only reads';
-      if (m.tools.length) return m.tools.length === 1 ? 'None found: its one tool, ' + m.tools[0] + ', is not privileged' : 'None found: its ' + m.tools.length + ' tools, ' + list(m.tools) + ', are not privileged';
+      if (m.tools.length) return 'None found in its ' + (m.tools.length === 1 ? 'one tool, ' : m.tools.length + ' tools, ') + list(m.tools);
       return 'None found';
     }
     case 'sensitive_reach': {
       if (notChecked(a, f)) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
+        if (a.agent_type === 'code_agent') return 'Not checked. ' + AD_CODE_IN_PART;
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
         if (adOnMachine(a)) return 'Not checked. The machine scan does not see every MCP server it can have: one can be in a project folder, a plugin or an account.';
@@ -737,7 +740,7 @@ function adFactorText(m, f) {
       if (r.length) return list(r.map((x) => plural(x.sources || 1, x.severity + ' ' + adSignal(x)[0], x.severity + ' ' + adSignal(x)[1]) + ' from ' + adSignal(x)[2]));
       if (notChecked(a, 'risks')) {
         return 'Not checked. ' + (m.workflow ? 'The Analyzer reads no workflow files, and its repo was not checked for leaked AI keys.'
-          : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full.' : 'No source in this release reads risks for ' + aKind(a.agent_type) + '.');
+          : a.agent_type === 'code_agent' ? 'The Analyzer did not check it in full.' : 'No source in this release reads risks for ' + aKind(a.agent_type) + '.');
       }
       if (notChecked(a, f)) return m.workflow ? 'No leaked AI key in its repo. No other risk was checked.' : 'No finding from the Analyzer. Not every other risk was checked.';
       return 'None found';
@@ -800,23 +803,27 @@ function adWorkflowCard(m) {
   ]);
 }
 
+// What the page says of an agent whose code names a tool or a server that the scan does not
+// know, or that gives it some without naming them.
+const AD_CODE_IN_PART = 'The scan could not see everything its code gives it.';
+
 function adToolsCard(m) {
   const a = m.a;
   if (m.workflow) return null;
   if (a.agent_type !== 'code_agent' && !(m.repo && m.tools.length)) return null;
-  const note = [];
-  note.push(m.mcps.length ? '' : 'No MCP server and no hosted tool. ');
-  note.push('The report keeps tool and server names, never their descriptions.');
+  const inPart = ['touches', 'privileged_access', 'sensitive_reach'].some((c) => notChecked(a, c));
+  const none = (inPart ? 'Not checked. ' + AD_CODE_IN_PART : 'No tool found in the code.');
+  const more = inPart && m.tools.length ? 'There can be more. ' + AD_CODE_IN_PART + ' ' : !inPart && !m.mcps.length ? 'No MCP server. ' : '';
   return adSection('Tools in the code', m.path ? h('span', { class: 'mono' }, m.path) : '', [
-    m.tools.length ? adTable([{ label: 'Tool' }], m.tools.map((t) => [h('span', { class: 'tok' }, t)])) : adNote('No tool found in the code.'),
-    h('div', { class: 'card-b ad-note ad-note-top' }, note.join('')),
+    m.tools.length ? adTable([{ label: 'Tool' }], m.tools.map((t) => [h('span', { class: 'tok' }, t)])) : adNote(none),
+    h('div', { class: 'card-b ad-note ad-note-top' }, more + 'The report keeps tool and server names, never their descriptions.'),
   ]);
 }
 
-// adFindingsRead reports whether a source read the agent's code in full, so that
-// no finding means there is none.
-function adFindingsRead(a) {
-  return SOURCES.some((s) => (s.id === 'code' || OV_PROVIDERS.indexOf(s.id) >= 0) && s.status === 'used' && (a.sources || []).indexOf(s.id) >= 0);
+// adRulesRun reports whether the Analyzer ran every rule over all the code of the sources that
+// found the agent. What it left out can be in another repository than the agent's.
+function adRulesRun(a) {
+  return !SOURCES.some((s) => (a.sources || []).indexOf(s.id) >= 0 && (s.gaps || []).some((g) => /^analyzer_(files_skipped|rules_(stale|skipped))$/.test(g)));
 }
 
 function adFindingsCard(m) {
@@ -824,8 +831,11 @@ function adFindingsCard(m) {
   const r = (a.risks || []).filter((x) => x.signal !== 'credential_leaked');
   if (!r.length && (a.agent_type !== 'code_agent' || m.workflow)) return null;
   let body;
+  const inPart = a.agent_type === 'code_agent' && !adRulesRun(a);
   if (!r.length) {
-    body = adNote(notChecked(a, 'risks') || !adFindingsRead(a) ? 'Not checked. What the Analyzer says of this agent was not read in full.' : 'None found.');
+    // With a leaked key and no finding, the report does not say whether the agent was checked.
+    body = adNote(notChecked(a, 'risks') ? 'Not checked. The Analyzer did not check this agent\u2019s code in full.'
+      : (a.risks || []).length && inPart ? 'None raised, but the Analyzer did not check all the code of this run.' : 'None found.');
   } else {
     const count = r.length;
     const srcs = r.reduce((t, x) => t + (x.sources || 0), 0);
@@ -834,7 +844,8 @@ function adFindingsCard(m) {
         adBadge('1 ' + capital(x.severity), x.severity === 'high' || x.severity === 'critical' ? 'badge-warning' : 'badge-medium'),
         h('span', { class: 'ad-strong' }, plural(x.sources ? 1 : 1, x.signal, x.signal + 's') + ', from ' + plural(x.sources || 1, 'source', 'sources')))),
       adPara(['The report keeps how many findings the Analyzer raised and how severe they are, never what they say.',
-        m.repo ? [' Run the Analyzer on ', h('span', { class: 'mono' }, m.repo), ' to read ' + (count === 1 && srcs <= 1 ? 'this one' : 'them') + '.'] : '']));
+        m.repo ? [' Run the Analyzer on ', h('span', { class: 'mono' }, m.repo), ' to read ' + (count === 1 && srcs <= 1 ? 'this one' : 'them') + '.'] : '',
+        inPart ? ' The Analyzer did not check all the code of this run, so there can be more.' : '']));
   }
   return adSection('Analyzer findings', 'Counts only', body);
 }

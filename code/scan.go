@@ -242,6 +242,7 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		r.Agents = slices.Clone(a.Agents)
 		for i := range r.Agents {
 			r.Agents[i].Controls = f.controls(r.Agents[i].Path)
+			r.Agents[i].RulesRun = a.FilesSkipped == 0 && !a.RulesStale && a.RulesSkipped == 0
 		}
 		r.Setups = repoSetups(f, a, opt.Bundle)
 		if a.FilesSkipped > 0 {
