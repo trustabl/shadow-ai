@@ -44,6 +44,18 @@ func TestSummary_Sample(t *testing.T) {
 	}
 }
 
+func TestSummary_Pseudonymized(t *testing.T) {
+	r := sampleReport()
+	r.Run = &schema.Run{ID: strings.Repeat("ab", 16), Part: 1, Parts: 1, Pseudonymized: true}
+	got := summaryOf(t, r, Written{Paths: []string{"out/report.json"}, InWorkTree: true})
+	if !strings.Contains(got, "Pseudonymized: the names of people, accounts and machines in the report are stand-ins.\n") {
+		t.Errorf("the summary does not say so:\n%s", got)
+	}
+	if strings.Contains(got, "names people") || !strings.Contains(got, "keep it out of commits") {
+		t.Errorf("the warning is wrong for a pseudonymized report:\n%s", got)
+	}
+}
+
 func TestSummary_AllRead(t *testing.T) {
 	r := sampleReport()
 	for i := range r.Sources {

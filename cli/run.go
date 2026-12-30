@@ -57,13 +57,15 @@ func addDiscoverFlags(cmd *cobra.Command, f *discoverFlags) {
 	fl.BoolVar(&f.noAnalyze, "no-analyze", false, "do not run the Analyzer; repos are then reported as candidates")
 	fl.StringVar(&f.push, "push", "", "send the report to the Trustabl Console at `URL` (token in "+report.TokenVariable+")")
 	fl.StringVar(&f.collector, "collector", "discover", "collector `NAME` to put in the report and push under")
+	fl.Bool(pseudonymFlag, false, pseudonymUsage)
 	fl.StringVar(&f.failOn, "fail-on", "", "exit 4 when an agent scores at or above `BAND`: high or medium; the score leaves out the time an agent has gone without governance")
 	fl.StringVar(&f.base, "base", "", "with --fail-on, count only agents in local repos that are new or changed since `REF`")
 }
 
 // runDiscovery is the whole run: it checks the flags, detects the sources,
-// reads them, writes the report and sends it.
-func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d deps) error {
+// reads them, writes the report and sends it. With --pseudonymize, the report
+// that leaves the run is the one n gives; the state keeps the real one's ids.
+func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d deps, n *names) error {
 	stdout, stderr := cmd.OutOrStdout(), cmd.ErrOrStderr()
 
 	// 1. Every flag, before anything is read or written.
@@ -155,11 +157,20 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	if d.client != nil {
 		clientOpts = *d.client
 	}
+	if n != nil {
+		clientOpts.Heard = n.r.Hear
+	}
 	term := d.terminal(stderr)
+	ring := d.keyring(!f.src.yes && term.Interactive())
+	known := catalog(reg)
+	n.keep(bundle, known)
+	if err := n.findKey(stderr, ring, stateDir, st); err != nil {
+		return err
+	}
 	plan, err := detect.Prepare(cmd.Context(), detect.Options{
 		Registry: reg,
 		Machine:  withOrgs(d.machine(), orgs),
-		Keyring:  d.keyring(!f.src.yes && term.Interactive()),
+		Keyring:  ring,
 		Store:    st,
 		Terminal: term,
 		Yes:      f.src.yes,
@@ -185,7 +196,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	// 3. The run.
 	opts := discover.Options{
 		Now: at, RunID: runID, Collector: f.collector, ToolVersion: toolVersion(),
-		Bundle: bundle, State: st, Catalog: catalog(reg),
+		Bundle: bundle, State: st, Catalog: known,
 		Jobs: plan.Jobs(), Skips: planSkips(plan),
 		Client: clientOpts, Endpoints: d.endpoints, Hosts: d.hosts,
 		MachineDeadline: d.machineDeadline, MachineClock: d.machineClock,
@@ -198,13 +209,17 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 			opts.MachineErr = err
 		} else {
 			opts.Machine = &env
+			n.learnEnv(env)
 		}
 	}
 	res, err := discover.Discover(cmd.Context(), opts)
 	if err != nil {
 		return err
 	}
-	final := res.Report
+	// The run joined and scored with the real names. From here on, everything
+	// that is written, printed or sent comes from final.
+	n.learnRun(res)
+	final := n.report(res.Report)
 
 	// What each pass sent is kept for the feedback command.
 	version := toolVersion()
@@ -233,13 +248,14 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		if met, err = report.FailOn(f.failOn, counted); err != nil {
 			return err
 		}
+		met = n.agents(met, final)
 	}
 
 	// 4. Write, summarize and send.
-	page := pageFacts{
+	page := n.page(pageFacts{
 		res: res, plan: plan, catalog: opts.Catalog, bundle: bundle, env: opts.Machine,
 		took: time.Since(runStart), push: f.push,
-	}.page()
+	}.page())
 	written, err := report.Write(final, report.Options{Dir: f.out, Formats: formats, Schema: f.schema, Now: at, Page: page})
 	if err != nil {
 		return usageError("the report could not be written: %v", err)
@@ -278,7 +294,8 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	}
 	pushFailed := false
 	if f.push != "" {
-		line, err := sendReport(cmd, final, target, "", at)
+		// Under the name as given: the Console knows the collector by it.
+		line, err := sendReport(cmd, final, target, f.collector, at)
 		if err != nil {
 			pushFailed = true
 			fmt.Fprintln(stderr, err)

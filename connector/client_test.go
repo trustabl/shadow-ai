@@ -300,6 +300,32 @@ func TestClient_WithDialer(t *testing.T) {
 	}
 }
 
+// Heard gets the body of every answer: also of a refusal, and also from a copy
+// that has a transport of its own.
+func TestClient_Heard(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/refused" {
+			w.WriteHeader(http.StatusForbidden)
+		}
+		io.WriteString(w, "answer to "+r.URL.Path)
+	}))
+	defer srv.Close()
+	var heard []string
+	c := plainClient(ClientOptions{MaxBody: 40, Heard: func(body []byte) { heard = append(heard, string(body)) }})
+	if _, err := get(c, srv.URL+"/x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := get(c, srv.URL+"/refused"); err == nil {
+		t.Fatal("the refusal was no error")
+	}
+	if _, err := get(c.WithRoots(x509.NewCertPool()), srv.URL+"/copy"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "answer to /x, answer to /refused, answer to /copy"; strings.Join(heard, ", ") != want {
+		t.Errorf("heard %q, want %q", heard, want)
+	}
+}
+
 func TestClient_SendsFormAndJSON(t *testing.T) {
 	type seen struct{ method, ctype, accept, body string }
 	got := make(chan seen, 4)

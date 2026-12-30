@@ -33,6 +33,11 @@ func packagedError(dir string) error {
 		"Pass --state-dir with a folder outside AppData, and the same one each time", dir)
 }
 
+// lockedError says what to do when another run has the state folder.
+func lockedError(dir string) error {
+	return fmt.Errorf("another run is using the state folder %s. Wait for it to end, or pass --state-dir with another folder", dir)
+}
+
 // openState opens the state folder named by --state-dir, or the default one,
 // and takes its lock. The caller closes it.
 func openState(cmd *cobra.Command, d deps) (*state.State, error) {
@@ -42,7 +47,7 @@ func openState(cmd *cobra.Command, d deps) (*state.State, error) {
 	}
 	st, err := state.Open(dir)
 	if errors.Is(err, state.ErrLocked) {
-		return nil, fmt.Errorf("another run is using the state folder %s. Wait for it to end, or pass --state-dir with another folder", dir)
+		return nil, lockedError(dir)
 	}
 	if errors.Is(err, state.ErrPackaged) {
 		return nil, packagedError(dir)

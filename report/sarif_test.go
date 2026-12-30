@@ -390,4 +390,12 @@ func TestSARIF_RunPropertiesHoldSourcesAndRecommendations(t *testing.T) {
 	if first["id"] != "code" || first["status"] != "used" || first["tested"] != "live" {
 		t.Errorf("source field names = %v", first)
 	}
+	if props["pseudonymized"] != nil {
+		t.Errorf("pseudonymized = %v in a report that holds the names", props["pseudonymized"])
+	}
+	r.Run = &schema.Run{ID: strings.Repeat("ab", 16), Part: 1, Parts: 1, Pseudonymized: true}
+	run, _ = sarifRunOf(t, sarifOf(t, r))
+	if got := runProps(run)["pseudonymized"]; got != true {
+		t.Errorf("pseudonymized = %v, want true", got)
+	}
 }

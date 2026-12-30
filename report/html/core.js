@@ -5,6 +5,8 @@
 
 const DATA = JSON.parse(document.getElementById('report-data').textContent);
 const REPORT = DATA.report || {};
+// The names of people, accounts and machines in the report are stand-ins.
+const PSEUDONYMIZED = (REPORT.run || {}).pseudonymized === true;
 const PAGE = DATA.page || {};
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -454,6 +456,7 @@ function header() {
   if (PAGE.run_by && PAGE.machine) add(meta, h('span', null, 'Run by ' + PAGE.run_by + ' on ' + PAGE.machine));
   else if (PAGE.run_by) add(meta, h('span', null, 'Run by ' + PAGE.run_by));
   else if (PAGE.machine) add(meta, h('span', null, 'Run on ' + PAGE.machine));
+  if (PSEUDONYMIZED) add(meta, h('span', null, 'Names of people, accounts and machines are stand-ins'));
   const age = signatureAge();
   if (age != null) {
     const stale = age > 120;

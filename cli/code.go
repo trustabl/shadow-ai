@@ -29,23 +29,24 @@ const (
 	noteRulesSkipped = "note: the Analyzer is older than its rule pack, so it skipped the rules it cannot read and finding counts may be low; update the Analyzer (trustabl), then scan again."
 )
 
-func newCodeCommand(now func() time.Time) *cobra.Command {
+func newCodeCommand(now func() time.Time, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "code",
 		Short: "Scan local repos for AI agents and print one report",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runCode(cmd, now)
+			return withNames(cmd, d, func(n *names) error { return runCode(cmd, now, d, n) })
 		},
 	}
 	cmd.Flags().StringArray("repo", []string{"."}, "local repo to scan (repeatable)")
 	cmd.Flags().Bool("no-analyze", false, "do not run the Analyzer; repos are then reported as candidates")
 	cmd.Flags().String("collector", "discover", "collector name to put in the report and push under")
+	cmd.Flags().Bool(pseudonymFlag, false, pseudonymUsage)
 	cmd.Flags().String("push", "", "send the report to the Trustabl Console at `URL` (token in TRUSTABL_COLLECTOR_TOKEN)")
 	return cmd
 }
 
-func runCode(cmd *cobra.Command, now func() time.Time) error {
+func runCode(cmd *cobra.Command, now func() time.Time, d deps, n *names) error {
 	paths, err := cmd.Flags().GetStringArray("repo")
 	if err != nil {
 		return err
@@ -72,6 +73,9 @@ func runCode(cmd *cobra.Command, now func() time.Time) error {
 	t := now().UTC().Truncate(time.Second)
 	warnIfStale(cmd.ErrOrStderr(), bundle, t)
 	info := codeScanInfo()
+	if err := n.prepare(cmd, d, bundle); err != nil {
+		return err
+	}
 
 	repos := make([]code.RepoInput, 0, len(paths))
 	for _, p := range paths {
@@ -106,11 +110,12 @@ func runCode(cmd *cobra.Command, now func() time.Time) error {
 	if err != nil {
 		return err
 	}
+	report = n.report(report)
 	raw, err := report.Canonical()
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\n", raw); err != nil {
+	if _, err := fmt.Fprintf(n.stdout(cmd), "%s\n", raw); err != nil {
 		return err
 	}
 
@@ -119,7 +124,7 @@ func runCode(cmd *cobra.Command, now func() time.Time) error {
 		fmt.Fprintln(cmd.ErrOrStderr(), note)
 	}
 	if cmd.Flags().Changed("push") {
-		line, err := sendReport(cmd, report, target, "", t)
+		line, err := sendReport(cmd, report, target, collector, t)
 		if err != nil {
 			return &exitError{code: ExitPushFailed, msg: err.Error()}
 		}

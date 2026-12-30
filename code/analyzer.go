@@ -9,9 +9,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trustabl/shadow-ai/pseudonym"
 )
 
 const (
@@ -79,9 +82,14 @@ func versionParts(v string) [3]int {
 	return out
 }
 
-// analyzerEnv is the environment of every Analyzer call.
+// analyzerEnv is the environment of every Analyzer call. The key of the
+// stand-ins is this tool's own, so the Analyzer does not get it.
 func analyzerEnv() []string {
-	return append(os.Environ(), "CI=1", "TRUSTABL_TELEMETRY=disabled")
+	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return strings.EqualFold(name, pseudonym.KeyVariable)
+	})
+	return append(env, "CI=1", "TRUSTABL_TELEMETRY=disabled")
 }
 
 // capWriter keeps at most max bytes and records when more arrived, dropping
