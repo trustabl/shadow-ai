@@ -222,7 +222,9 @@ const OV_LATER = {
   other_browsers: 'extensions in browsers it does not know',
   safari_extensions: 'Safari extensions',
 };
-const OV_LATER_PARTS = { cursor: 'Cursor', 'gemini-cli': 'Gemini CLI', vscode: 'VS Code', 'codex-hooks': 'Codex hooks' };
+// The coding agents a gap can name: one part of them, or as a report of an
+// earlier version does, all of them.
+const OV_PARTS = { codex: 'Codex', cursor: 'Cursor', 'gemini-cli': 'Gemini CLI', 'github-copilot': 'GitHub Copilot', vscode: 'VS Code' };
 
 // ovGap is the sentence of one gap code. An unknown code gets a general
 // sentence that names it.
@@ -235,19 +237,24 @@ function ovGap(code) {
 }
 
 // ovGapLines are the sentences of a source's gaps. What a later release will
-// read goes in one sentence.
+// read goes in one sentence, and what is not read of a coding agent in one for
+// each agent.
 function ovGapLines(src) {
   const items = [];
-  const parts = [];
+  const whole = [];
+  const some = {};
   const out = [];
   (src.gaps || []).forEach((c) => {
+    const part = c.indexOf('parts.') === 0 ? c.slice(6) : '';
+    const agent = Object.keys(OV_PARTS).find((k) => part.indexOf(k + '-') === 0);
     if (OV_LATER[c]) items.push(OV_LATER[c]);
-    else if (c.indexOf('parts.') === 0) parts.push(OV_LATER_PARTS[c.slice(6)] || c.slice(6));
+    else if (agent) (some[agent] = some[agent] || []).push(part.slice(agent.length + 1).replace(/-/g, ' '));
+    else if (part) whole.push(OV_PARTS[part] || part);
     else out.push(ovGap(c));
   });
-  if (parts.length) items.push('the parts of ' + list(parts));
-  if (items.length) out.unshift('Not read in this release: ' + list(items) + '.');
-  return out;
+  if (whole.length) items.push('the parts of ' + list(whole));
+  const later = items.length ? ['Not read in this release: ' + list(items) + '.'] : [];
+  return later.concat(Object.keys(some).map((k) => 'Not read of ' + OV_PARTS[k] + ': its ' + list(some[k]) + '.'), out);
 }
 
 // The words that start a sentence and may start a clause when it follows

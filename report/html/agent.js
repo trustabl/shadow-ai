@@ -47,7 +47,7 @@ const AD_FLAG_SENTENCE = {
   sandbox_off: 'turn the sandbox off',
   auto_approve: 'approve its actions on their own',
 };
-const AD_MODE = { bypasspermissions: 'bypassPermissions', acceptedits: 'acceptEdits', plan: 'plan', default: 'default', dontask: 'dontAsk' };
+const AD_MODE = { bypasspermissions: 'bypassPermissions', acceptedits: 'acceptEdits', plan: 'plan', default: 'default', dontask: 'dontAsk', 'auto-edit': 'auto_edit' };
 
 const AD_LEVELS = [
   { n: 1, label: 'Found' },
@@ -211,7 +211,7 @@ function adPartsOf(a, obs) {
     list.push({
       type: at.part_type, name: at.name, scope: at.scope, plugin: at.plugin, tools: at.tools, flags: at.flags,
       marketplace: at.marketplace, marketplace_source: at.marketplace_source, version: at.version,
-      enabled: at.enabled, event: at.event, matcher: at.matcher, program: at.program,
+      enabled: at.enabled, event: at.event, matcher: at.matcher, program: at.program, handler: at.handler, control: at.control,
       managed_source: at.managed_source, rules: at.rules, default_mode: at.default_mode,
       path: (o.evidence || {}).path, source: o.source, connector: o.connector,
     });
@@ -902,6 +902,12 @@ function adToolList(tools, none) {
   return h('span', { class: 'fills' }, tools.map((t) => h('span', { class: 'tok' }, t)));
 }
 
+// adPartName is the name of a part, and whether it is turned off.
+function adPartName(p) {
+  const name = h('span', { class: 'tok' }, p.name || NOT_CHECKED);
+  return p.enabled === false ? h('div', null, name, h('div', { class: 'hint' }, 'Turned off')) : name;
+}
+
 function adPartsBody(m) {
   const P = (t) => m.parts.filter((p) => p.type === t);
   const cards = [];
@@ -916,8 +922,8 @@ function adPartsBody(m) {
           if (n) brings.push(plural(n, t, t + 's'));
         });
         return [
-          h('span', { class: 'tok' }, p.name || NOT_CHECKED),
-          p.marketplace ? h('div', null, h('div', null, p.marketplace), p.marketplace_source ? h('div', { class: 'hint' }, p.marketplace_source) : null) : h('span', { class: 'c3' }, NOT_CHECKED),
+          adPartName(p),
+          p.marketplace ? h('div', null, h('div', null, p.marketplace), p.marketplace_source ? h('div', { class: 'hint' }, p.marketplace_source) : null) : h('span', { class: 'c3' }, 'Not given'),
           h('span', { class: 'c2' }, p.version || NOT_CHECKED),
           h('span', { class: brings.length ? 'c2' : 'c3' }, brings.length ? list(brings) : 'Nothing'),
         ];
@@ -941,32 +947,38 @@ function adPartsBody(m) {
   if (skills.length) {
     cards.push(adSection('Skills', skills.length + '. Tool names are cut at their first \u201c(\u201d',
       adTable([{ label: 'Skill' }, { label: 'From' }, { label: 'Runs without asking' }], skills.map((p) => [
-        h('span', { class: 'tok' }, p.name), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Nothing, it asks as usual')])), 'h3'));
+        adPartName(p), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Nothing, it asks as usual')])), 'h3'));
   }
   const subs = P('subagent');
   if (subs.length) {
     cards.push(adSection('Subagents', String(subs.length),
       adTable([{ label: 'Subagent' }, { label: 'From' }, { label: 'Tools' }], subs.map((p) => [
-        h('span', { class: 'tok' }, p.name), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Not listed')])), 'h3'));
+        adPartName(p), h('span', { class: 'c2' }, adFrom(p)), adToolList(p.tools, 'Not listed')])), 'h3'));
+  }
+  const texts = P('instructions');
+  if (texts.length) {
+    cards.push(adSection('Instructions', plural(texts.length, 'file', 'files') + ' it reads by itself. Names only, never opened',
+      adTable([{ label: 'File' }, { label: 'From' }], texts.map((p) => [
+        h('div', null, adPartName(p), p.path ? h('div', { class: 'hint mono' }, p.path) : null), h('span', { class: 'c2' }, adFrom(p))])), 'h3'));
   }
   const hooks = P('hook');
   if (hooks.length) {
-    const ctl = hooks.filter((p) => p.scope === 'managed').length;
+    const ctl = hooks.filter((p) => p.control).length;
     const who = m.a.owner && m.a.owner.person ? m.a.owner.person.split('@')[0] : 'The user';
     cards.push(adSection('Hooks', hooks.length + (ctl ? ', and ' + (ctl === 1 ? 'it counts' : ctl + ' count') + ' as a control' : ''),
       adTable([{ label: 'Event' }, { label: 'Matcher' }, { label: 'Set by' }, { label: 'Program' }, { label: 'Control' }], hooks.map((p) => [
-        h('span', { class: 'tok ad-nowrap' }, p.event || p.name || NOT_CHECKED),
+        h('div', null, h('span', { class: 'tok ad-nowrap' }, p.event || p.name || NOT_CHECKED), p.enabled === false ? h('div', { class: 'hint' }, 'Turned off') : null),
         p.matcher ? h('span', { class: 'tok' }, p.matcher) : h('span', { class: 'c3' }, 'Any'),
         h('span', { class: 'c2' }, adSetBy(p)),
-        p.program ? h('span', { class: 'tok' }, displayName(p.program)) : h('span', { class: 'c3' }, NOT_CHECKED),
-        p.scope === 'managed'
+        p.program ? h('span', { class: 'tok' }, displayName(p.program)) : h('span', { class: 'c3' }, p.handler && p.handler !== 'command' ? 'None' : NOT_CHECKED),
+        p.control
           ? h('div', null, adBadge('Yes', 'badge-success'), h('div', { class: 'hint' }, who + ' cannot change it'))
-          : h('div', null, adBadge('No', 'badge-neutral'), h('div', { class: 'hint' }, 'The user can change it')),
+          : h('div', null, adBadge('No', 'badge-neutral'), h('div', { class: 'hint' }, p.scope === 'managed' ? 'Managed, but not known to stop anything' : 'The user can change it')),
       ])), 'h3'));
   }
   const sets = P('settings');
   if (sets.length) {
-    cards.push(adSection('Permission settings', 'Managed settings win where they conflict; rule contents are not read',
+    cards.push(adSection('Permission settings', 'Managed settings win where they conflict, system defaults do not; rule contents are not read',
       adTable([{ label: 'Settings source' }, { label: 'Rules' }, { label: 'Default mode and flags' }], sets.map((p) => {
         const src = p.managed_source ? 'From ' + (p.managed_source === 'mdm' ? 'MDM' : p.managed_source) : '';
         const r = p.rules;
@@ -992,23 +1004,22 @@ function adPartsSection(m) {
   const devs = m.devices.length ? ' on ' + list(m.devices) : '';
   const head = h('div', { class: 'ad-parts-head' },
     h('h2', { id: 'ad-parts-h', class: 'ad-h2' }, 'What it runs with'),
-    h('p', { class: 'ad-p c2' }, 'Read from its settings, plugins and managed preferences files' + devs + '. Names and declared settings only: Discover never keeps what a skill or subagent says, and reads a hook\u2019s command only to recognize its program.'));
+    h('p', { class: 'ad-p c2' }, 'Read from its settings, plugins and managed preferences files' + devs + '. Names and declared settings only: Discover never keeps what a skill or subagent says, never opens an instruction file, and reads a hook\u2019s command only to recognize its program.'));
   const gaps = m.partsGaps;
-  const notRead = a.parts_read === false || gaps.length > 0;
+  const none = a.parts_read === false || (!m.parts.length && gaps.some((g) => g.what === 'its parts'));
   const body = adPartsBody(m);
   const note = [];
-  if (a.parts_read === false || (gaps.length && !m.parts.length)) {
+  if (none) {
     const why = gaps.length ? ' ' + list(gaps.map((g) => sourceName(g.source))) + ' did not read ' + list(gaps.map((g) => g.what).filter((w, i, arr) => arr.indexOf(w) === i)) + '.' : '';
-    note.push('Not checked. Discover did not read what ' + a.name + ' runs with' + devs + ', so its plugins, MCP servers, skills, subagents, hooks and permission settings are not listed.' + why);
+    note.push('Not checked. Discover did not read what ' + a.name + ' runs with' + devs + ', so its plugins, MCP servers, skills, subagents, instructions, hooks and permission settings are not listed.' + why);
   } else if (gaps.length) {
     note.push('Not everything was read: ' + list(gaps.map((g) => sourceName(g.source))) + ' did not read ' + list(gaps.map((g) => g.what).filter((w, i, arr) => arr.indexOf(w) === i)) + ', so those are not listed.');
   }
-  const showTables = !(a.parts_read === false || (gaps.length && !m.parts.length)) && body.length;
   return h('section', { class: 'ad-parts', 'aria-labelledby': 'ad-parts-h' },
     head,
     note.length ? h('div', { class: 'alert ad-alert', role: 'note' }, h('p', null, h('span', { class: 't' }, 'Not checked'), h('span', { class: 'd ad-block' }, note[0].replace(/^Not checked\. /, '')))) : null,
-    showTables ? h('div', { class: 'ad-parts-grid' }, body) : null,
-    !notRead && !body.length ? adNote('No plugins, MCP servers, skills, subagents, hooks or permission settings were found.') : null);
+    !none && body.length ? h('div', { class: 'ad-parts-grid' }, body) : null,
+    !none && !body.length ? adNote('No plugins, MCP servers, skills, subagents, instructions, hooks or permission settings were found' + (gaps.length ? ' in what was read.' : '.')) : null);
 }
 
 // ------------------------------------------------------------ the side column
