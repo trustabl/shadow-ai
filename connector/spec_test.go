@@ -155,3 +155,30 @@ func TestCheckSettings_Ambient(t *testing.T) {
 		}
 	}
 }
+
+// A source that knows two ways to say what it reads needs one of them, whole.
+func TestCheckSettings_Ways(t *testing.T) {
+	spec := Spec{
+		Settings: []Field{{Name: "name"}, {Name: "address"}, {Name: "token_file"}, {Name: "ca_file"}, {Name: "config"}, {Name: "context"}},
+		Ways:     []Way{{Needs: []string{"address", "token_file"}, Takes: []string{"ca_file"}}, {Needs: []string{"config"}, Takes: []string{"context"}}},
+	}
+	for name, c := range map[string]struct {
+		settings      map[string]string
+		field, reason string
+	}{
+		"none":                {nil, "settings", "need address with token_file, or config"},
+		"none, but a name":    {map[string]string{"name": "x", "config": " "}, "settings", "need address with token_file, or config"},
+		"the first":           {map[string]string{"address": "x", "token_file": "x"}, "", ""},
+		"the first, with all": {map[string]string{"address": "x", "token_file": "x", "ca_file": "x", "name": "x"}, "", ""},
+		"half of the first":   {map[string]string{"address": "x"}, "settings.token_file", "is required"},
+		"what may go with it": {map[string]string{"ca_file": "x"}, "settings.address", "is required"},
+		"the second":          {map[string]string{"config": "x"}, "", ""},
+		"half of the second":  {map[string]string{"context": "x"}, "settings.config", "is required"},
+		"both":                {map[string]string{"address": "x", "token_file": "x", "config": "x"}, "settings.config", "cannot be combined with address"},
+		"parts of both":       {map[string]string{"ca_file": "x", "context": "x"}, "settings.context", "cannot be combined with ca_file"},
+	} {
+		if field, reason := CheckSettings(spec, c.settings, nil); field != c.field || reason != c.reason {
+			t.Errorf("%s: got %q, %q, want %q, %q", name, field, reason, c.field, c.reason)
+		}
+	}
+}

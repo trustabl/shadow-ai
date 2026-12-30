@@ -75,13 +75,15 @@ func (p *prompter) run(ctx context.Context) {
 			return
 		}
 		src := &p.plan.Sources[i]
-		if !src.Detected || src.Status == StatusNoHosts {
+		// A source that needs no identity has nothing to connect, so it is told
+		// about once it can run.
+		plain := len(src.Info.Spec.Credentials) == 0 && src.Info.Spec.Ambient == ""
+		if !src.Detected || src.Status == StatusNoHosts || plain && src.Status != StatusReady {
 			continue
 		}
 		if p.o.Store == nil || !p.o.Store.Announced(src.ID) {
-			// A source that needs no identity has nothing to connect.
 			verb := "Connecting it adds "
-			if len(src.Info.Spec.Credentials) == 0 && src.Info.Spec.Ambient == "" {
+			if plain {
 				verb = "It adds "
 			}
 			line := "New: " + src.Info.Name + " detected. " + verb + roleList(src.Info.Roles) + "."

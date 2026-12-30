@@ -1,6 +1,7 @@
 package all_test
 
 import (
+	"errors"
 	"os"
 	"reflect"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/connectors/internal/awsread"
+	"github.com/trustabl/shadow-ai/connectors/kubernetes/kubetest"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 )
@@ -237,4 +239,48 @@ func sameValue(a, b connector.Connector) bool {
 		return false
 	}
 	return va.Pointer() == vb.Pointer()
+}
+
+// A source that takes no credential is set up by its variables, so they are enough on
+// a machine that shows no other sign of it, such as a container.
+func TestConnectors_VariablesAloneSetASourceUp(t *testing.T) {
+	config := kubetest.File(t, "config", []byte("current-context: lab\n"+
+		"contexts:\n- name: lab\n  context:\n    cluster: lab\n    user: reader\n"+
+		"clusters:\n- name: lab\n  cluster:\n    server: https://k8s.corp.test:6443\n"+
+		"users:\n- name: reader\n  user:\n    token: "+kubetest.SampleToken+"\n"))
+	setups := map[string][]map[string]string{
+		"a2a-cards": {{"hosts": "agents.corp.test"}},
+		"cluster-kubernetes": {
+			{"api_url": "https://k8s.corp.test:6443", "token_file": kubetest.TokenFile(t, kubetest.SampleToken)},
+			{"kubeconfig": config},
+		},
+		"opentelemetry": {{"path": t.TempDir()}},
+	}
+	for _, c := range all.Connectors() {
+		info := c.Info()
+		if len(info.Spec.Credentials) > 0 || info.Spec.Ambient != "" || len(info.Spec.Settings) == 0 {
+			continue
+		}
+		if got, want := len(setups[info.ID]), max(1, len(info.Spec.Ways)); got != want {
+			t.Errorf("%s: %d ways to set it up are tried here, want %d", info.ID, got, want)
+		}
+		reg, err := connector.NewRegistry(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, settings := range setups[info.ID] {
+			vars := map[string]string{}
+			for name, value := range settings {
+				vars[detect.VarName(info.ID, name)] = value
+			}
+			p, err := detect.Survey(t.Context(), detect.Options{Registry: reg, Machine: detecttest.Machine{GOOS: "linux", Vars: vars}.Machine(),
+				Keyring: detecttest.BrokenKeyring(t, errors.New("no keychain"))})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := p.Sources[0]; s.Status != detect.StatusReady {
+				t.Errorf("%s with %v: %s (%s)", info.ID, settings, s.Status, s.Why)
+			}
+		}
+	}
 }

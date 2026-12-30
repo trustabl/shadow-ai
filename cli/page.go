@@ -103,7 +103,14 @@ func (f pageFacts) page() report.Page {
 				ps.Setup = src.Why + "."
 			case entry.Status == "skipped" || entry.Status == connector.StatusNotConnected:
 				ps.Setup = roleSetup(info)
-				if ps.Setup == "" && f.plan != nil && !f.plan.Keychain {
+				switch {
+				case ps.Setup != "":
+				case src != nil && src.Status == detect.StatusIncomplete && (src.Unusable || len(info.Spec.Ways) > 0):
+					ps.Setup = sentence(src.Why)
+				case len(info.Spec.Ways) > 0:
+					// The page has a command of its own for a source with one thing to set.
+					ps.Setup = settingsSetup(info)
+				case f.plan != nil && !f.plan.Keychain:
 					ps.Setup = variableSetup(info)
 				}
 			}
@@ -126,6 +133,14 @@ func (f pageFacts) runBy() string {
 		}
 	}
 	return cur.Account
+}
+
+// sentence is a reason as a sentence of its own.
+func sentence(why string) string {
+	if why == "" {
+		return ""
+	}
+	return strings.ToUpper(why[:1]) + why[1:] + "."
 }
 
 // variableSetup says how to set up a source where the OS keychain cannot be

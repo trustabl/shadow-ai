@@ -21,7 +21,11 @@ import (
 const maxFile = 1 << 20
 
 // hint is what a refusal of a kubeconfig's login method tells the user to do.
-const hint = "pass a token file (token_file) or use a context with a token or client certificate"
+const hint = "set TRUSTABL_CLUSTER_KUBERNETES_API_URL and TRUSTABL_CLUSTER_KUBERNETES_TOKEN_FILE, " +
+	"or use a context with a token or a client certificate"
+
+// pickOne is what to do about a kubeconfig that picks none of its contexts.
+const pickOne = "set TRUSTABL_CLUSTER_KUBERNETES_CONTEXT to one of its contexts"
 
 var clusterName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?$`)
 
@@ -200,14 +204,14 @@ func pick(root map[string]any, ctxName string) (kubeContext, error) {
 		ctxName = asString(root["current-context"])
 	}
 	if ctxName == "" {
-		return kubeContext{}, refuse("the kubeconfig names no current-context: set the context setting")
+		return kubeContext{}, refuse("the kubeconfig names no current-context: %s", pickOne)
 	}
 	c, ok := entry(root, "contexts", ctxName, "context")
 	if !ok {
 		if given {
 			return kubeContext{}, refuse("the context setting names no context the kubeconfig holds")
 		}
-		return kubeContext{}, refuse("the kubeconfig's current-context names no context it holds")
+		return kubeContext{}, refuse("the kubeconfig's current-context names no context it holds: %s", pickOne)
 	}
 	out := kubeContext{clusterName: asString(c["cluster"]), userName: asString(c["user"])}
 	cluster, ok := entry(root, "clusters", out.clusterName, "cluster")
@@ -248,7 +252,7 @@ func fromKubeconfig(path, ctxName string) (target, error) {
 	dir := filepath.Dir(path)
 
 	if v := strings.ToLower(asString(kc.cluster["insecure-skip-tls-verify"])); v != "" && v != "false" {
-		return target{}, refuse("the kubeconfig's cluster skips TLS verification, which this pass will not do: %s", hint)
+		return target{}, refuse("the kubeconfig's cluster skips TLS verification, which Discover never does: %s", hint)
 	}
 	t := target{server: asString(kc.cluster["server"]), name: sanitizeName(kc.clusterName)}
 	if t.server == "" {
@@ -261,11 +265,11 @@ func fromKubeconfig(path, ctxName string) (target, error) {
 	}
 	for _, field := range []string{"exec", "auth-provider"} {
 		if v, ok := user[field]; ok && v != nil {
-			return target{}, refuse("the kubeconfig's user logs in through %s, which this pass never runs: %s", field, hint)
+			return target{}, refuse("the kubeconfig's user logs in through %s, which Discover never runs: %s", field, hint)
 		}
 	}
 	if asString(user["username"]) != "" || asString(user["password"]) != "" {
-		return target{}, refuse("the kubeconfig's user logs in with a password, which this pass will not use: %s", hint)
+		return target{}, refuse("the kubeconfig's user logs in with a password, which Discover does not use: %s", hint)
 	}
 
 	pem, err := dataOrFile(kc.cluster, "certificate-authority", dir)

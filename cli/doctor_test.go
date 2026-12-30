@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -130,6 +131,10 @@ func TestDoctor_PlainHTTPInAList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		id, setting, list string
 		// others are what the source needs besides the list.
@@ -138,7 +143,7 @@ func TestDoctor_PlainHTTPInAList(t *testing.T) {
 		{"a2a-cards", "hosts", "agents.corp.test,%s://cards.corp.test", nil},
 		{"cloud-ecs", "registries", "ghcr.io,%s://registry.corp.test", map[string]string{"regions": "us-east-1"}},
 		{"cluster-kubernetes", "registries", "ghcr.io,%s://registry.corp.test",
-			map[string]string{"api_url": "https://k8s.corp.test", "token_file": "/home/dana/token"}},
+			map[string]string{"api_url": "https://k8s.corp.test", "token_file": token}},
 		{"copilot-studio", "dataverse", "env1=%s://acme.crm.corp.test", map[string]string{
 			"tenant_id": "11111111-1111-1111-1111-111111111111", "client_id": "app", "client_secret": planted()}},
 	} {
@@ -156,7 +161,7 @@ func TestDoctor_PlainHTTPInAList(t *testing.T) {
 			if !regexp.MustCompile(`(?m)^` + tc.id + ` +` + want + ` `).MatchString(out) {
 				t.Errorf("%s with an %s address in %s is not %q:\n%s", tc.id, scheme, tc.setting, want, out)
 			}
-			why := tc.id + ": settings." + tc.setting + " must hold no http:// address, because a run reads over https only\n"
+			why := tc.id + ": " + detect.VarName(tc.id, tc.setting) + " must hold no http:// address, because a run reads over https only\n"
 			if (scheme == "http") != strings.Contains(out, why) {
 				t.Errorf("%s, %s: doctor gives the wrong reason:\n%s", tc.id, scheme, out)
 			}
@@ -481,6 +486,75 @@ func TestDoctor_AWSDefaultChain(t *testing.T) {
 		code, out, errOut := runDeps(testDeps(t, registryOf(t, ecs.New()), m), append([]string{"doctor"}, c.args...)...)
 		if code != 0 || !strings.Contains(out, c.want) {
 			t.Errorf("%s: exit %d %s\n%s", name, code, errOut, out)
+		}
+	}
+}
+
+// What doctor says of a cluster is what the run says and what its page says: that it
+// is not connected, and why. The run asks nobody anything to find that out.
+func TestDoctor_AgreesWithTheRunAboutACluster(t *testing.T) {
+	const id, prefix = "cluster-kubernetes", "TRUSTABL_CLUSTER_KUBERNETES_"
+	const text = "contexts:\n- name: prod\n  context:\n    cluster: prod\n    user: dana\n" +
+		"clusters:\n- name: prod\n  cluster:\n    server: https://k8s.corp.test\nusers:\n- name: dana\n  user:\n    exec:\n      command: cloud\n"
+	withConfig := func(text string) detecttest.Machine {
+		home := t.TempDir()
+		config := filepath.Join(home, ".kube", "config")
+		if err := os.Mkdir(filepath.Dir(config), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(config, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return detecttest.Machine{GOOS: "linux", Home: home, Files: map[string][]byte{config: []byte(text)}}
+	}
+	const how = "set " + prefix + "API_URL and " + prefix + "TOKEN_FILE, or "
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	address := func(url string, more ...string) detecttest.Machine {
+		vars := map[string]string{prefix + "API_URL": url, prefix + "TOKEN_FILE": token}
+		for i := 0; i+1 < len(more); i += 2 {
+			vars[prefix+more[i]] = more[i+1]
+		}
+		return detecttest.Machine{GOOS: "linux", Vars: vars}
+	}
+	for _, c := range []struct {
+		name string
+		m    detecttest.Machine
+		why  string
+		note bool // the run says it too: a tool that is only installed is not worth a line
+	}{
+		{"only kubectl", detecttest.Machine{GOOS: "linux", Path: map[string]string{"kubectl": "/usr/bin/kubectl"}}, how + prefix + "KUBECONFIG", false},
+		{"half of an address", detecttest.Machine{GOOS: "linux", Vars: map[string]string{prefix + "API_URL": "https://k8s.corp.test"}}, "set " + prefix + "TOKEN_FILE", true},
+		{"a login through a command", withConfig("current-context: prod\n" + text),
+			"the kubeconfig's user logs in through exec, which Discover never runs: " + how + "use a context with a token or a client certificate", true},
+		{"a kubeconfig that picks no context", withConfig(text), "the kubeconfig names no current-context: set " + prefix + "CONTEXT to one of its contexts", true},
+		{"an address with no https", address("k8s.corp.test:6443"), prefix + "API_URL must start with https://", true},
+		{"an address over plain http", address("http://k8s.corp.test"), prefix + "API_URL must start with https://, because a credential is never sent over plain http", true},
+		{"a registry with a path", address("https://k8s.corp.test", "REGISTRIES", "ghcr.io/acme"), "the registries setting names a registry that cannot be read", true},
+	} {
+		reg, err := all.Registry()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := testDeps(t, reg, c.m)
+		_, out, _ := runDeps(d, "doctor")
+		if !regexp.MustCompile(`(?m)^`+id+` +incomplete `).MatchString(out) || !strings.Contains(out, id+": "+c.why+"\n") {
+			t.Errorf("%s: doctor says\n%s", c.name, out)
+		}
+		dir := filepath.Join(t.TempDir(), "r")
+		_, out, errOut := runDeps(d, "--no-endpoint", "--yes", "--out", dir)
+		if !regexp.MustCompile(`(?m)^Sources not connected: .*\b` + id + `\b`).MatchString(out) {
+			t.Errorf("%s: the run says\n%s", c.name, out)
+		}
+		if got := strings.Contains(errOut, "note: "+id+" is not connected: "+c.why+"\n"); got != c.note || strings.Contains(errOut, "note: "+id) != c.note {
+			t.Errorf("%s: the run notes\n%s", c.name, errOut)
+		}
+		sources, _ := pageData(t, dir)["sources"].(map[string]any)
+		src, _ := sources[id].(map[string]any)
+		if got, want := src["setup"], strings.ToUpper(c.why[:1])+c.why[1:]+"."; got != want {
+			t.Errorf("%s: the page says %v, want %s", c.name, got, want)
 		}
 	}
 }

@@ -70,6 +70,12 @@ func TestCheckURL(t *testing.T) {
 			t.Errorf("CheckURL(%q) repeats its input: %q", v, why)
 		}
 	}
+	// A host with its port is the likeliest slip, and no URL at all.
+	for _, v := range []string{"server.corp.test", "server.corp.test:6443", "10.0.0.1:6443"} {
+		if why := CheckURL(v); why != "must start with https://" {
+			t.Errorf("CheckURL(%q) = %q", v, why)
+		}
+	}
 }
 
 func TestCheckToken(t *testing.T) {

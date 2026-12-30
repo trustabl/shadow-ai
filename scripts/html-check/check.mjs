@@ -372,7 +372,6 @@ async function checkSetup(page, name, sources) {
     if (text.includes('trustabl-discover connect')) problem(where, 'offers to store a credential');
     if (/doctor\W* shows what it needs/.test(text)) problem(where, 'a source does not say how it is set up');
   }
-  await checkSays(page, name, 'sources', 'TRUSTABL_CLUSTER_KUBERNETES_KUBECONFIG=FILE trustabl-discover');
 }
 
 // checkLeftOut: a source that a flag left out names the flag, and no screen counts

@@ -2,6 +2,7 @@ package connector
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -18,6 +19,10 @@ type Spec struct {
 	// FormSettings names the settings a credential form needs on top of the
 	// required ones: a private key needs its client id, a token does not.
 	FormSettings map[string][]string
+	// Ways are the ways to say what to read, for a source that knows more than
+	// one, such as a cluster by its address or by a kubeconfig. One of them has
+	// to be whole, and settings of two never go together.
+	Ways []Way
 	// AddressSettings name where the credential is sent, such as a domain or
 	// a tenant. Changing one needs the credential given again, so a stored
 	// credential never follows an address it was not given for.
@@ -49,6 +54,38 @@ type Refusal struct {
 	// Why says how the connector reads instead, for a person, as a sentence
 	// with no capital and no full stop.
 	Why string
+}
+
+// Way is one way to say what a source reads.
+type Way struct {
+	// Needs are the settings it takes, all of them.
+	Needs []string
+	// Takes are the settings that may be given beside them.
+	Takes []string
+}
+
+// Settings are all the settings of the way.
+func (w Way) Settings() []string { return slices.Concat(w.Needs, w.Takes) }
+
+// WaysIn lists the ways of the Spec that settings hold a value of.
+func (s Spec) WaysIn(settings map[string]string) []Way {
+	var in []Way
+	for _, w := range s.Ways {
+		if firstSet(w.Settings(), settings) != "" {
+			in = append(in, w)
+		}
+	}
+	return in
+}
+
+// firstSet is the first of the names that settings hold a value of, or "".
+func firstSet(names []string, settings map[string]string) string {
+	for _, name := range names {
+		if strings.TrimSpace(settings[name]) != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // CredentialForm is one way to give a connector its credential.
@@ -92,6 +129,9 @@ func CheckSettings(spec Spec, settings, credential map[string]string) (field, re
 	if f, r := checkFields("settings", spec.Settings, settings); r != "" {
 		return f, r
 	}
+	if f, r := checkWays(spec, settings); r != "" {
+		return f, r
+	}
 	if credential == nil {
 		return "", ""
 	}
@@ -120,6 +160,31 @@ func CheckSettings(spec Spec, settings, credential map[string]string) (field, re
 		return "credential", "this connector takes no credential"
 	}
 	return first[0], first[1]
+}
+
+// checkWays checks that settings hold one of the Spec's ways, whole, and nothing
+// of another one.
+func checkWays(spec Spec, settings map[string]string) (field, reason string) {
+	if len(spec.Ways) == 0 {
+		return "", ""
+	}
+	in := spec.WaysIn(settings)
+	switch len(in) {
+	case 0:
+		ways := make([]string, len(spec.Ways))
+		for i, w := range spec.Ways {
+			ways[i] = strings.Join(w.Needs, " with ")
+		}
+		return "settings", "need " + strings.Join(ways, ", or ")
+	case 1:
+		for _, name := range in[0].Needs {
+			if strings.TrimSpace(settings[name]) == "" {
+				return "settings." + name, "is required"
+			}
+		}
+		return "", ""
+	}
+	return "settings." + firstSet(in[1].Settings(), settings), "cannot be combined with " + firstSet(in[0].Settings(), settings)
 }
 
 func allBlank(values map[string]string) bool {

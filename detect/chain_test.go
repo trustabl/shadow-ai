@@ -2,6 +2,7 @@ package detect
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -107,7 +108,7 @@ func TestResolve_FoundForAnotherAddress(t *testing.T) {
 func TestResolve_IncompleteVariablesDoNotFallThrough(t *testing.T) {
 	item := &Item{Form: "token", Settings: map[string]string{"domain": "acme.okta.com"}, Credential: Secret{"token": "stored"}}
 	r := resolve(oktaInfo(), vars("TRUSTABL_OKTA_DOMAIN", "acme.okta.com", "TRUSTABL_OKTA_KEY_ID", "i"), item, nil, connector.Availability{Detected: true})
-	if r.status != StatusIncomplete || !strings.Contains(r.why, "credential.private_key") || r.origin != OriginEnv {
+	if r.status != StatusIncomplete || r.why != "set TRUSTABL_OKTA_PRIVATE_KEY" || r.origin != OriginEnv {
 		t.Fatalf("status %q why %q origin %q", r.status, r.why, r.origin)
 	}
 	if r.credential["token"] != "" {
@@ -117,7 +118,7 @@ func TestResolve_IncompleteVariablesDoNotFallThrough(t *testing.T) {
 
 func TestResolve_MissingSetting(t *testing.T) {
 	r := resolve(oktaInfo(), vars("TRUSTABL_OKTA_TOKEN", planted()), nil, nil, connector.Availability{})
-	if r.status != StatusIncomplete || !strings.Contains(r.why, "settings.domain") || strings.Contains(r.why, planted()) {
+	if r.status != StatusIncomplete || r.why != "set TRUSTABL_OKTA_DOMAIN" {
 		t.Fatalf("status %q why %q", r.status, r.why)
 	}
 }
@@ -183,5 +184,91 @@ func TestResolve_VariablesReadyWithoutDetection(t *testing.T) {
 	r := resolve(oktaInfo(), vars("TRUSTABL_OKTA_DOMAIN", "acme.okta.com", "TRUSTABL_OKTA_TOKEN", "x"), nil, nil, connector.Availability{})
 	if r.status != StatusReady {
 		t.Fatalf("status %q", r.status)
+	}
+}
+
+// clusterInfo is a source that is pointed at a cluster by its address or by a
+// config file, as Kubernetes is.
+func clusterInfo() connector.Info {
+	return connector.Info{ID: "cluster", Name: "Cluster", Spec: connector.Spec{
+		Settings:        []connector.Field{{Name: "name"}, {Name: "address"}, {Name: "token_file"}, {Name: "ca_file"}, {Name: "config"}, {Name: "context"}},
+		Ways:            []connector.Way{{Needs: []string{"address", "token_file"}, Takes: []string{"ca_file"}}, {Needs: []string{"config"}, Takes: []string{"context"}}},
+		AddressSettings: []string{"address", "token_file", "config", "context"},
+	}}
+}
+
+// A wrong setting is named by its variable only when that is where it came from.
+func TestResolve_NamesWhereAWrongSettingIs(t *testing.T) {
+	info := connector.Info{ID: "cluster", Spec: connector.Spec{Settings: []connector.Field{
+		{Name: "address", Required: true, Check: func(v string) string {
+			if v == "bad" {
+				return "must start with https://"
+			}
+			return ""
+		}},
+	}}}
+	bad := map[string]string{"address": "bad"}
+	for _, c := range []struct {
+		what  string
+		own   []string
+		item  *Item
+		found map[string]string
+		why   string
+	}{
+		{"by variable", []string{"TRUSTABL_CLUSTER_ADDRESS", "bad"}, nil, map[string]string{"address": "https://a"}, "TRUSTABL_CLUSTER_ADDRESS must start with https://"},
+		{"in the keychain", nil, &Item{Settings: bad}, nil, "settings.address must start with https://"},
+		{"found", nil, nil, bad, "settings.address must start with https://"},
+	} {
+		itemErr := ErrNotStored
+		if c.item != nil {
+			itemErr = nil
+		}
+		r := resolve(info, vars(c.own...), c.item, itemErr, connector.Availability{Detected: true, Settings: c.found})
+		if r.status != StatusIncomplete || r.why != c.why {
+			t.Errorf("%s: %s (%s), want %s", c.what, r.status, r.why, c.why)
+		}
+	}
+}
+
+// What was found on a machine never joins the other way somebody set, and what is
+// said of a cluster that was found, such as its name, never names another one.
+func TestResolve_Ways(t *testing.T) {
+	const address, token, ca, config, context, name = "TRUSTABL_CLUSTER_ADDRESS", "TRUSTABL_CLUSTER_TOKEN_FILE", "TRUSTABL_CLUSTER_CA_FILE", "TRUSTABL_CLUSTER_CONFIG", "TRUSTABL_CLUSTER_CONTEXT", "TRUSTABL_CLUSTER_NAME"
+	none := map[string]string{}
+	home := map[string]string{"config": "/home/dana/config", "name": "lab"}
+	pod := map[string]string{"address": "https://10.0.0.1", "token_file": "/run/token", "ca_file": "/run/ca", "name": "in-cluster"}
+	for _, c := range []struct {
+		what  string
+		own   []string
+		found map[string]string
+		want  map[string]string // the settings of a source that is read
+		why   string            // of one that is not
+	}{
+		{"only the tool is here", nil, none, nil, "set " + address + " and " + token + ", or " + config},
+		{"found by its config", nil, home, home, ""},
+		{"found from inside", nil, pod, pod, ""},
+		{"an address and a config that is here", []string{address, "https://a", token, "/t"}, home, map[string]string{"address": "https://a", "token_file": "/t"}, ""},
+		{"half an address and a config that is here", []string{address, "https://a"}, home, nil, "set " + token},
+		{"a token and a config that is here", []string{token, "/t"}, home, nil, "set " + address},
+		{"an authority and a config that is here", []string{ca, "/ca"}, home, nil, "set " + address},
+		{"a config, from inside", []string{config, "/c"}, pod, map[string]string{"config": "/c"}, ""},
+		{"another config", []string{config, "/c"}, home, map[string]string{"config": "/c"}, ""},
+		{"another address, from inside", []string{address, "https://a", token, "/t"}, pod, map[string]string{"address": "https://a", "token_file": "/t"}, ""},
+		{"another context", []string{context, "prod"}, home, map[string]string{"config": "/home/dana/config", "context": "prod"}, ""},
+		{"another context, from inside", []string{context, "prod"}, pod, nil, "set " + config},
+		{"a name", []string{name, "mine"}, home, map[string]string{"config": "/home/dana/config", "name": "mine"}, ""},
+		{"an authority, from inside", []string{ca, "/ca"}, pod, map[string]string{"address": "https://10.0.0.1", "token_file": "/run/token", "ca_file": "/ca", "name": "in-cluster"}, ""},
+		{"both", []string{address, "https://a", token, "/t", config, "/c"}, none, nil, config + " cannot be combined with " + address},
+	} {
+		r := resolve(clusterInfo(), vars(c.own...), nil, ErrNotStored, connector.Availability{Detected: true, Settings: c.found})
+		if c.want == nil {
+			if r.status != StatusIncomplete || r.why != c.why {
+				t.Errorf("%s: %s (%s), want %s (%s)", c.what, r.status, r.why, StatusIncomplete, c.why)
+			}
+			continue
+		}
+		if r.status != StatusReady || !maps.Equal(r.settings, c.want) {
+			t.Errorf("%s: %s (%s) with %v, want %v", c.what, r.status, r.why, r.settings, c.want)
+		}
 	}
 }

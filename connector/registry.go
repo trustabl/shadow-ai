@@ -200,7 +200,46 @@ func checkSpec(spec Spec) string {
 			return "names the address setting " + n + ", which is not a setting"
 		}
 	}
+	if why := checkSpecWays(spec, settings); why != "" {
+		return why
+	}
 	return checkRefusal(spec, settings)
+}
+
+// checkSpecWays checks Spec.Ways: two or more, for a source that takes no
+// credential, each with settings it needs, and no setting in two of them or
+// required whatever the way.
+func checkSpecWays(spec Spec, settings map[string]bool) string {
+	switch {
+	case len(spec.Ways) == 0:
+		return ""
+	case len(spec.Ways) == 1:
+		return "holds one way to say what to read: make its settings required"
+	case len(spec.Credentials) > 0 || spec.Ambient != "":
+		return "holds ways to say what to read beside a credential"
+	}
+	required := map[string]bool{}
+	for _, f := range spec.Settings {
+		required[f.Name] = f.Required
+	}
+	seen := map[string]bool{}
+	for _, w := range spec.Ways {
+		if len(w.Needs) == 0 {
+			return "holds a way to say what to read that needs no setting"
+		}
+		for _, n := range w.Settings() {
+			switch {
+			case !settings[n]:
+				return "names the setting " + n + " for a way to say what to read, which is not a setting"
+			case required[n]:
+				return "requires the setting " + n + ", which only one way to say what to read has"
+			case seen[n]:
+				return "names the setting " + n + " twice in the ways to say what to read"
+			}
+			seen[n] = true
+		}
+	}
+	return ""
 }
 
 // checkRefusal checks Spec.Refuses: each field has a valid name and is not one

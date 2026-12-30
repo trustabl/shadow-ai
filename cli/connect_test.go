@@ -225,12 +225,22 @@ func TestConnect_NoConnectors(t *testing.T) {
 	}
 }
 
+// A source without a credential is set up by its variables, so connect names them.
 func TestConnect_NoCredentialSource(t *testing.T) {
-	f := connectortest.NewFake("plain")
-	d, _ := connectDeps(t, registryOf(t, f))
-	code, out, errOut := runDeps(d, "connect", "plain")
-	if code != 0 || out != "plain takes no credential.\n" {
-		t.Errorf("exit %d: %q %s", code, out, errOut)
+	for want, spec := range map[string]connector.Spec{
+		"plain takes no credential.\n":                          {Settings: []connector.Field{{Name: "hosts", List: true}}},
+		"plain takes no credential. Set TRUSTABL_PLAIN_PATH.\n": {Settings: []connector.Field{{Name: "path", Required: true}}},
+		"plain takes no credential. Set TRUSTABL_PLAIN_URL and TRUSTABL_PLAIN_FILE, or TRUSTABL_PLAIN_CONFIG.\n": {
+			Settings: []connector.Field{{Name: "url"}, {Name: "file"}, {Name: "config"}},
+			Ways:     []connector.Way{{Needs: []string{"url", "file"}}, {Needs: []string{"config"}}},
+		},
+	} {
+		f := connectortest.NewFake("plain")
+		f.Meta.Spec = spec
+		d, _ := connectDeps(t, registryOf(t, f))
+		if code, out, errOut := runDeps(d, "connect", "plain"); code != 0 || out != want {
+			t.Errorf("exit %d: %q %s, want %q", code, out, errOut, want)
+		}
 	}
 }
 

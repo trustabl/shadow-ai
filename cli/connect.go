@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -36,7 +37,7 @@ func newConnectCommand(d deps) *cobra.Command {
 			spec := info.Spec
 			if len(spec.Credentials) == 0 {
 				line := info.ID + " takes no credential."
-				if how := roleSetup(info); how != "" {
+				if how := cmp.Or(roleSetup(info), settingsSetup(info)); how != "" {
 					line += " " + how
 				}
 				fmt.Fprintln(cmd.OutOrStdout(), line)

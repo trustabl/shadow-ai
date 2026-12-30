@@ -48,6 +48,17 @@ func roleSetup(info connector.Info) string {
 	return ambientSetup(info)
 }
 
+// settingsSetup says how to set up a source that takes no credential and reads as
+// nobody: only its variables do, since connect stores a credential. It is empty
+// for any other source, and for one that needs no setting.
+func settingsSetup(info connector.Info) string {
+	vars := detect.RequiredVars(info.ID, info.Spec)
+	if len(info.Spec.Credentials) > 0 || info.Spec.Ambient != "" || vars == "" {
+		return ""
+	}
+	return "Set " + vars + "."
+}
+
 // ambientSetup names the identity a source finds by itself, and the variables
 // of the settings it needs beside it.
 func ambientSetup(info connector.Info) string {

@@ -617,9 +617,10 @@ func passNotes(passes []connector.Result) []string {
 }
 
 // planNotes say in words why the run did not try a source: one that failed
-// while it was detected, and one that somebody asked for and that is not
-// connected. A tool that is only installed has no note, so a run with nothing
-// set up stays quiet. Neither a Why nor a note of a source holds a value.
+// while it was detected, and one that is not connected though somebody asked for
+// it, or though it is set up here in a way its connector does not read with. A tool
+// that is only installed has no note, so a run with nothing set up stays quiet.
+// Neither a Why nor a note of a source holds a value.
 func planNotes(p *detect.Plan) []string {
 	var out []string
 	for _, s := range p.Sources {
@@ -633,7 +634,7 @@ func planNotes(p *detect.Plan) []string {
 			if why == "" {
 				why = strings.Join(s.Notes, "; ")
 			}
-			if s.Asked && why != "" {
+			if (s.Asked || s.Unusable) && why != "" {
 				out = append(out, "note: "+s.ID+" is not connected: "+why)
 			}
 		}

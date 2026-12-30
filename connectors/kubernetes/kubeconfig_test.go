@@ -17,7 +17,6 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes/kubetest"
 	"github.com/trustabl/shadow-ai/detect"
-	"github.com/trustabl/shadow-ai/detect/detecttest"
 )
 
 func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
@@ -85,20 +84,8 @@ func TestSync_KubeconfigToken(t *testing.T) {
 	if got := out.Observations[0].Source; got != "cluster:prod-1" {
 		t.Errorf("source = %q", got)
 	}
-
-	// A cluster name that does not fit is made to.
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	odd := strings.ReplaceAll(string(data), "lab-cluster", "arn:aws:eks:us-east-1:123456789012:cluster/Prod_One")
-	out = mustSync(t, kubeSettings(writeKubeconfig(t, odd)), nil)
-	if got := out.Observations[0].Source; got != "cluster:arn-aws-eks-us-east-1-123456789012-cluster-prod-one" {
-		t.Errorf("source = %q", got)
-	}
 }
 
-// A tokenFile is relative to the kubeconfig's folder, and read each pass.
 // The read says which cluster it was, also when no agent is in it.
 func TestSync_SaysWhichClusterItRead(t *testing.T) {
 	s := kubetest.NewServer(kubetest.Fixture{Token: kubetest.SampleToken})
@@ -113,6 +100,7 @@ func TestSync_SaysWhichClusterItRead(t *testing.T) {
 	}
 }
 
+// A tokenFile is relative to the kubeconfig's folder, and read each pass.
 func TestSync_KubeconfigTokenFile(t *testing.T) {
 	s := kubetest.NewServer(kubetest.Sample())
 	defer s.Close()
@@ -215,7 +203,7 @@ func TestSync_ExecPluginIsRefusedWithAHint(t *testing.T) {
 		t.Fatalf("code = %s", code)
 	}
 	msg := connector.ProblemOf(err).Message
-	if !strings.Contains(msg, "token_file") || strings.Contains(msg, exe) {
+	if !strings.Contains(msg, detect.VarName(kubernetes.ID, "api_url")+" and "+detect.VarName(kubernetes.ID, "token_file")) || strings.Contains(msg, exe) {
 		t.Errorf("message = %q", msg)
 	}
 	if _, statErr := os.Stat(marker); statErr == nil {
@@ -240,7 +228,7 @@ func TestSync_AuthProviderIsRefused(t *testing.T) {
 	if code := problemCode(t, err); code != connector.CodeNotConnected {
 		t.Fatalf("code = %s", code)
 	}
-	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "token_file") || strings.Contains(msg, "fake-id-token-value") {
+	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "TOKEN_FILE") || strings.Contains(msg, "fake-id-token-value") {
 		t.Errorf("message = %q", msg)
 	}
 }
@@ -266,7 +254,7 @@ func TestSync_InsecureSkipVerifyIsRefused(t *testing.T) {
 	if code := problemCode(t, err); code != connector.CodeNotConnected {
 		t.Fatalf("code = %s", code)
 	}
-	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "token_file") {
+	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "TOKEN_FILE") {
 		t.Errorf("message = %q", msg)
 	}
 	// An explicit false is not a refusal.
@@ -429,8 +417,7 @@ func TestDetect_CurrentContext(t *testing.T) {
 	if err != nil || !av.Detected {
 		t.Fatalf("detect = %+v, %v", av, err)
 	}
-	// Only the file: the read names the cluster, after the context it uses.
-	if want := map[string]string{"kubeconfig": homeConfig(), "api_url": "", "token_file": ""}; !maps.Equal(av.Settings, want) {
+	if av.Settings["kubeconfig"] != homeConfig() || av.Settings["name"] != "lab-cluster" || len(av.Settings) != 2 {
 		t.Errorf("settings = %v", av.Settings)
 	}
 	if len(av.Credential) != 0 || strings.Contains(av.From+fmt.Sprint(av.Settings), "fake-token-in-file") {
@@ -454,16 +441,47 @@ func TestDetect_CurrentContext(t *testing.T) {
 		t.Errorf("detect = %+v", av)
 	}
 
+	// A cluster name that does not fit is made to.
+	odd := strings.ReplaceAll(text, "lab-cluster", "arn:aws:eks:us-east-1:123456789012:cluster/Prod_One")
+	av, _ = c.Detect(ctx(), detectEnv(map[string][]byte{homeConfig(): []byte(odd)}, nil))
+	if got := av.Settings["name"]; got != "arn-aws-eks-us-east-1-123456789012-cluster-prod-one" {
+		t.Errorf("name = %q", got)
+	}
 	info := c.Info()
 	if field, why := connector.CheckSettings(info.Spec, av.Settings, nil); field != "" {
 		t.Errorf("the detected settings fail the spec: %s %s", field, why)
 	}
 
-	// No current context, a broken file, nothing at all: not detected, no error.
+	// A file whose current context leads nowhere is what is left to name, so that the
+	// context can be set. One that leads somewhere, or a pod's own account, comes first.
+	open := []byte(strings.Replace(text, "current-context: lab\n", "", 1))
+	account := map[string]string{"KUBERNETES_SERVICE_HOST": "10.96.0.1", "KUBERNETES_SERVICE_PORT": "443"}
+	const token, authority = "/var/run/secrets/kubernetes.io/serviceaccount/token", "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+	for name, w := range map[string]struct {
+		files map[string][]byte
+		vars  map[string]string
+		want  map[string]string
+	}{
+		"no current context": {map[string][]byte{homeConfig(): open}, nil, map[string]string{"kubeconfig": homeConfig()}},
+		"a current context that is not there": {map[string][]byte{homeConfig(): []byte(strings.Replace(text, "current-context: lab", "current-context: gone", 1))}, nil,
+			map[string]string{"kubeconfig": homeConfig()}},
+		"none in the first file, one in the home file": {map[string][]byte{"/a": open, homeConfig(): []byte(text)}, map[string]string{"KUBECONFIG": "/a"},
+			map[string]string{"kubeconfig": homeConfig(), "name": "lab-cluster"}},
+		"none in either file": {map[string][]byte{"/a": open, homeConfig(): open}, map[string]string{"KUBECONFIG": "/a"}, map[string]string{"kubeconfig": "/a"}},
+		"none, in a pod": {map[string][]byte{homeConfig(): open, token: []byte("x"), authority: []byte("x")}, account,
+			map[string]string{"name": "in-cluster", "api_url": "https://10.96.0.1:443", "token_file": token, "ca_file": authority}},
+	} {
+		av, err := c.Detect(ctx(), detectEnv(w.files, w.vars))
+		if err != nil || !av.Detected || !maps.Equal(av.Settings, w.want) {
+			t.Errorf("%s: detect = %+v, %v; want %v", name, av, err, w.want)
+		}
+	}
+
+	// A file without contexts, a broken file, nothing at all: not detected, no error.
 	for name, files := range map[string]map[string][]byte{
-		"no current context": {homeConfig(): []byte(strings.Replace(text, "current-context: lab\n", "", 1))},
-		"broken":             {homeConfig(): []byte("a: &x\nb: *x\n")},
-		"nothing":            nil,
+		"no contexts": {homeConfig(): []byte("apiVersion: v1\nkind: Config\ncontexts: []\ncurrent-context: \"\"\n")},
+		"broken":      {homeConfig(): []byte("a: &x\nb: *x\n")},
+		"nothing":     nil,
 	} {
 		av, err := c.Detect(ctx(), detectEnv(files, nil))
 		if err != nil || av.Detected {
@@ -496,6 +514,13 @@ func TestDetect_InCluster(t *testing.T) {
 	if len(av.Credential) != 0 || strings.Contains(av.From+fmt.Sprint(av.Settings), "fake-sa-token") {
 		t.Errorf("a credential value was returned: %+v", av)
 	}
+	// In a pod both names are links into the folder ..data, and Env reads no link. The
+	// settings still name the links, which follow a new token.
+	const account = "/var/run/secrets/kubernetes.io/serviceaccount/"
+	linked, _ := kubernetes.New().Detect(ctx(), detectEnv(map[string][]byte{account + "..data/token": []byte("x"), account + "..data/ca.crt": []byte("x")}, vars))
+	if !linked.Detected || !maps.Equal(linked.Settings, av.Settings) {
+		t.Errorf("from links: %+v, want the settings %v", linked, av.Settings)
+	}
 	if field, why := connector.CheckSettings(kubernetes.New().Info().Spec, av.Settings, nil); field != "" {
 		t.Errorf("the detected settings fail the spec: %s %s", field, why)
 	}
@@ -511,108 +536,5 @@ func TestDetect_InCluster(t *testing.T) {
 	av, _ = kubernetes.New().Detect(ctx(), detectEnv(files, vars))
 	if av.Settings["kubeconfig"] == "" {
 		t.Errorf("settings = %v", av.Settings)
-	}
-}
-
-func survey(t *testing.T, m detecttest.Machine) *detect.Plan {
-	t.Helper()
-	reg, err := connector.NewRegistry(kubernetes.New())
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := detect.Survey(t.Context(), detect.Options{Registry: reg, Machine: m.Machine(), Keyring: detecttest.MockKeyring(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return plan
-}
-
-// A cluster that this tool's own variables name is the one that is read. Nothing else
-// has to be on the machine, and a cluster found there is not mixed in.
-func TestSurvey_OwnVariables(t *testing.T) {
-	const file, address, token = "/kube/config", "https://k8s.corp.test:6443", "/kube/token"
-	bare := detecttest.Machine{GOOS: "linux", Home: "/home/dana"}
-	home, pod := bare, bare
-	home.Files = map[string][]byte{homeConfig(): []byte(kubeconfigText("https://10.0.0.1:6443", "x", "", "    token: t"))}
-	pod.Vars = map[string]string{"KUBERNETES_SERVICE_HOST": "10.96.0.1", "KUBERNETES_SERVICE_PORT": "443"}
-	pod.Files = map[string][]byte{
-		"/var/run/secrets/kubernetes.io/serviceaccount/token":  []byte("fake-sa-token"),
-		"/var/run/secrets/kubernetes.io/serviceaccount/ca.crt": []byte("fake-ca"),
-	}
-	type settings = map[string]string
-	for name, c := range map[string]struct {
-		on   detecttest.Machine
-		own  settings
-		want settings // nil when the source is not detected
-	}{
-		"a kubeconfig":                      {bare, settings{"kubeconfig": file}, settings{"kubeconfig": file}},
-		"an address":                        {bare, settings{"api_url": address, "token_file": token}, settings{"api_url": address, "token_file": token}},
-		"an address, a kubeconfig found":    {home, settings{"api_url": address, "token_file": token}, settings{"api_url": address, "token_file": token}},
-		"a kubeconfig, another found":       {home, settings{"kubeconfig": file}, settings{"kubeconfig": file}},
-		"a kubeconfig, in a pod":            {pod, settings{"kubeconfig": file}, settings{"kubeconfig": file}},
-		"a context of the kubeconfig found": {home, settings{"context": "prod"}, settings{"context": "prod", "kubeconfig": homeConfig()}},
-		// Half of a way: the read then says what is missing. A token file alone names no
-		// cluster, so something else has to show that there is one.
-		"an address with no token file": {bare, settings{"api_url": address}, settings{"api_url": address}},
-		"a token file, one found":       {home, settings{"token_file": token}, settings{"token_file": token}},
-		"nothing that names a cluster":  {bare, settings{"name": "lab", "context": "prod", "token_file": token, "registries": "ghcr.io"}, nil},
-		"a blank kubeconfig":            {bare, settings{"kubeconfig": "  "}, nil},
-		"no variable":                   {bare, nil, nil},
-		"no variable, one found":        {home, nil, settings{"kubeconfig": homeConfig()}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := c.on
-			m.Vars = map[string]string{}
-			maps.Copy(m.Vars, c.on.Vars)
-			for k, v := range c.own {
-				m.Vars[detect.VarName(kubernetes.ID, k)] = v
-			}
-			plan := survey(t, m)
-			status, jobs := plan.Sources[0].Status, plan.Jobs()
-			if c.want == nil {
-				if len(jobs) != 0 || status != detect.StatusNotDetected {
-					t.Errorf("status = %s, jobs = %+v", status, jobs)
-				}
-				return
-			}
-			if len(jobs) != 1 {
-				t.Fatalf("status = %s, %d jobs", status, len(jobs))
-			}
-			if got := jobs[0].Settings; !maps.Equal(got, c.want) {
-				t.Errorf("settings = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-// With only the context given, the kubeconfig found is read by that context. The cluster
-// is then named after it, not after the file's current context.
-func TestSurvey_AnotherContextNamesItsOwnCluster(t *testing.T) {
-	s := kubetest.NewServer(kubetest.Sample())
-	defer s.Close()
-	text := kubeconfigText(s.URL, string(s.CAPEM()), "", "    token: "+kubetest.SampleToken)
-	text = strings.Replace(text, "contexts:\n", "contexts:\n- name: prod\n  context:\n    cluster: prod-cluster\n    user: reader\n", 1)
-	text = strings.Replace(text, "clusters:\n", "clusters:\n- name: prod-cluster\n  cluster:\n    server: "+s.URL+"\n    certificate-authority-data: "+b64(s.CAPEM())+"\n", 1)
-	home := t.TempDir()
-	path := filepath.Join(home, ".kube", "config")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for name, want := range map[string]string{"": "cluster:lab-cluster", "prod": "cluster:prod-cluster"} {
-		jobs := survey(t, detecttest.Machine{
-			GOOS: "linux", Home: home,
-			Vars:  map[string]string{detect.VarName(kubernetes.ID, "context"): name},
-			Files: map[string][]byte{path: []byte(text)},
-		}).Jobs()
-		if len(jobs) != 1 {
-			t.Fatalf("context %q: %d jobs", name, len(jobs))
-		}
-		out := mustSync(t, jobs[0].Settings, nil)
-		if got := out.Observations[0].Source; got != want {
-			t.Errorf("context %q: source = %q, want %q", name, got, want)
-		}
 	}
 }

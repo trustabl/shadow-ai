@@ -55,6 +55,10 @@ type Source struct {
 	// NotAllowed names what was given that its connector does not use: a
 	// variable, a file or the keychain, and never a value.
 	NotAllowed []string
+	// Unusable is true when the source is set up, by somebody or by another tool,
+	// in a way its connector does not read with (connector.Checker). Why holds the
+	// connector's words, and a run says them whoever set it up.
+	Unusable bool
 	// Detected is true when a probe matched or Detect said so.
 	Detected bool
 	// Asked is true when somebody asked for this source: they gave this tool a
@@ -435,8 +439,14 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		}
 		r := resolve(info, getenv, item, itemErr, found)
 		if field, why := client.CheckAddresses(info.Spec, r.settings); why != "" && r.status == StatusReady {
-			r.status, r.why = StatusIncomplete, field+" "+why
+			r.status, r.why = StatusIncomplete, r.say(id, field, why)
 			r.form, r.credential = "", nil
+		}
+		if r.status == StatusReady {
+			if why := refusal(c, connector.Input{Settings: maps.Clone(r.settings), Client: client, Log: log}); why != "" {
+				r.status, r.why, src.Unusable = StatusIncomplete, why, true
+				r.form, r.credential = "", nil
+			}
 		}
 
 		src.Status, src.Why = r.status, r.why
@@ -484,24 +494,42 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 }
 
 // askedFor is true for a source with no credential whose required settings are
-// all in variables. Nothing on a machine gives such a source away, so setting it
-// up is how somebody asks for it. One that finds an identity by itself
+// all in variables, or that a variable points at something in one of its ways
+// (connector.Spec.Ways). Nothing on a machine has to give such a source away, so
+// setting it up is how somebody asks for it. One that finds an identity by itself
 // (connector.Spec.Ambient) says so in Detect.
 func askedFor(info connector.Info, getenv func(string) (string, bool)) bool {
 	if len(info.Spec.Credentials) > 0 || info.Spec.Ambient != "" || getenv == nil {
 		return false
 	}
+	set := map[string]string{}
 	required := false
 	for _, f := range info.Spec.Settings {
-		if !f.Required {
-			continue
-		}
-		required = true
-		if v, ok := getenv(VarName(info.ID, f.Name)); !ok || blank(v) {
-			return false
+		v, _ := getenv(VarName(info.ID, f.Name))
+		set[f.Name] = v
+		if f.Required {
+			required = true
+			if blank(v) {
+				return false
+			}
 		}
 	}
-	return required
+	return required || len(info.Spec.WaysIn(set)) > 0
+}
+
+// refusal asks a connector whether it would read with in (connector.Checker), and
+// returns its words when it would not. One that panics is left for its pass to
+// report.
+func refusal(c connector.Connector, in connector.Input) (why string) {
+	k, ok := c.(connector.Checker)
+	if !ok {
+		return ""
+	}
+	defer func() { _ = recover() }()
+	if err := k.Check(in); err != nil {
+		return connector.ProblemOf(err).Message
+	}
+	return ""
 }
 
 // settleHosts marks each connected source that reads only hosts
