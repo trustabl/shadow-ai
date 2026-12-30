@@ -180,6 +180,8 @@ const OV_GAPS = {
   'lead_without_person': 'Some installed apps have no person to name.',
   'registry_unloaded': 'Some account settings were not loaded, so their apps are not seen.',
   'server_managed_policy': 'A policy a vendor’s server sets is not visible from here.',
+  'snap_settings': 'An agent installed as a snap keeps its settings in a folder of its own, which is not read.',
+  'wsl': 'The files inside a WSL distribution are not read, because that takes a scan inside it.',
   'signatures_stale': 'The detection data is out of date.',
   // This machine, later releases, and Fleet
   'agent-parts': 'Fleet cannot see an agent’s parts.',
@@ -225,11 +227,6 @@ const OV_LATER = {
   jetbrains_bundled: 'plugins that come with a JetBrains editor',
   other_browsers: 'extensions in browsers it does not know',
   safari_extensions: 'Safari extensions',
-  msix: 'MSIX packages',
-  wsl: 'Windows Subsystem for Linux',
-  rpm: 'RPM packages',
-  snap: 'Snap packages',
-  flatpak: 'Flatpak packages',
 };
 const OV_LATER_PARTS = { cursor: 'Cursor', 'gemini-cli': 'Gemini CLI', vscode: 'VS Code', 'codex-hooks': 'Codex hooks' };
 
@@ -238,6 +235,7 @@ const OV_LATER_PARTS = { cursor: 'Cursor', 'gemini-cli': 'Gemini CLI', vscode: '
 function ovGap(code) {
   if (OV_GAPS[code]) return OV_GAPS[code];
   if (code.indexOf('read_denied.') === 0) return 'It was not allowed to read ' + code.slice(12).replace(/[_-]/g, ' ').replace('jetbrains', 'JetBrains') + '.';
+  if (code.indexOf('wsl.') === 0) return 'The files inside the WSL distribution ' + code.slice(4) + ' were not read, because that takes a scan inside it.';
   if (code.indexOf('key_conflict.') === 0) return 'Two records disagreed on one ' + code.slice(13) + ' key.';
   return 'This source named a gap, ' + code + ', that this page has no wording for.';
 }

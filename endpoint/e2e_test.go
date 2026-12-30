@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -219,6 +220,24 @@ func checkFixtureReport(t *testing.T, osName string, res *Result, out Output, ca
 	}
 }
 
+// checkApps holds that the report has an installed app with each product name,
+// app name and version.
+func checkApps(t *testing.T, out Output, want ...string) {
+	t.Helper()
+	var got []string
+	for _, o := range out.Report.Observations {
+		if o.Evidence["kind"] == "installed_app" {
+			version, _ := o.Evidence["version"].(string)
+			got = append(got, fmt.Sprintf("%s %s %s", o.Name, o.Evidence["app"], version))
+		}
+	}
+	for _, w := range want {
+		if !slices.Contains(got, w) {
+			t.Errorf("no app %q: %q", w, got)
+		}
+	}
+}
+
 func formatMCP(uses []MCPUse) string {
 	b, _ := json.Marshal(uses)
 	return string(b)
@@ -228,6 +247,8 @@ func TestEndToEnd_Linux(t *testing.T) {
 	env := fixtureEnv(t, "linux", filepath.Join("testdata", "linux"))
 	res, out, canon := scanFixture(t, env, "")
 	checkFixtureReport(t, "linux", res, out, canon)
+	checkApps(t, out, "Cursor cursor 3.36.19", "Claude Code claude-code 2.1.352", // rpm
+		"Gemini CLI gemini-cli 0.73.0", "OpenCode ai.opencode.opencode ") // snap, Flatpak
 	if out.Summary.Gaps[GapLeadNoPerson] == 0 {
 		t.Errorf("the machine-wide lead should have been dropped: %v", out.Summary.Gaps)
 	}
@@ -255,4 +276,8 @@ func TestEndToEnd_Windows(t *testing.T) {
 	env := fixtureEnv(t, "windows", filepath.Join("testdata", "windows"))
 	res, out, canon := scanFixture(t, env, "")
 	checkFixtureReport(t, "windows", res, out, canon)
+	checkApps(t, out, "Claude desktop app Claude 0.9.1", "ChatGPT desktop app OpenAI.Codex 26.1218.14179.0") // uninstall key, MSIX
+	if nc := *out.Report.NotCovered; !slices.Contains(nc, "wsl.ubuntu") {
+		t.Errorf("not_covered lacks the WSL distribution: %v", nc)
+	}
 }

@@ -41,17 +41,18 @@ func TestValidLabel(t *testing.T) {
 
 func TestLaterGaps(t *testing.T) {
 	want := []string{"browser_builtin_ai", "jetbrains_bundled", "other_browsers", "parts.gemini-cli", "parts.vscode",
-		"parts.cursor", "parts.codex-hooks", "rpm", "snap", "flatpak"}
+		"parts.cursor", "parts.codex-hooks"}
 	sort.Strings(want)
 	if got := LaterGaps("linux"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
-	if len(LaterGaps("windows")) != 9 || len(LaterGaps("darwin")) != 8 {
+	if len(LaterGaps("windows")) != 7 || len(LaterGaps("darwin")) != 8 {
 		t.Error("counts")
 	}
 }
 
-// A push names the same gaps from every machine: each OS's later-release gaps, once.
+// A push names the same gaps from every machine: each OS's later-release gaps
+// and WSL, once.
 func TestCollectorGaps(t *testing.T) {
 	got := CollectorGaps()
 	if !sort.StringsAreSorted(got) {
@@ -74,8 +75,8 @@ func TestCollectorGaps(t *testing.T) {
 			}
 		}
 	}
-	if len(got) != 13 {
-		t.Errorf("got %d gaps, want 13: %v", len(got), got)
+	if len(got) != 9 || !seen[GapWSL] {
+		t.Errorf("got %d gaps, want 9 with %q: %v", len(got), GapWSL, got)
 	}
 }
 
