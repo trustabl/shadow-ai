@@ -361,8 +361,9 @@ function ovApp(app) {
 }
 
 // ovMaybe says what may hold or be an agent the report does not list: each repository that
-// uses an agent framework, with the file that shows it, one whose name is not known, and
-// each app that people sign in to, on this machine or on those a source lists.
+// uses an agent framework or holds an agent card, with the file that shows it, one whose
+// name is not known, and each app that people sign in to, on this machine or on those a
+// source lists.
 function ovMaybe() {
   const files = new Map();
   OBS.forEach((o) => {
