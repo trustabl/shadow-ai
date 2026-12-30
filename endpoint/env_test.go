@@ -3,6 +3,7 @@ package endpoint
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -25,6 +26,13 @@ func TestLocalEnv(t *testing.T) {
 		}
 		if strings.Contains(e.ProgramFiles, `\`) || strings.Contains(e.Current.Path, `\`) {
 			t.Fatalf("backslashes in %q %q", e.ProgramFiles, e.Current.Path)
+		}
+	}
+	if runtime.GOOS == "darwin" {
+		serial, id, err := e.Firmware()
+		if err != nil || serial != "" || !regexp.MustCompile(`^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$`).MatchString(id) ||
+			strings.Trim(id, "0-") == "" {
+			t.Errorf("the hardware id does not have the form of one: %d characters, %v", len(id), err)
 		}
 	}
 	procs, err := e.Processes()

@@ -16,7 +16,7 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 |---|---|
 | Machine | The device name, the operating system and its version, and a hashed serial number and hardware id where the system gives them (see "Device ids"). |
 | Homes | Which accounts have a home folder. On Windows the profile list in the registry; elsewhere the home folders. |
-| Applications | macOS app bundles and their `Info.plist`, the Windows uninstall keys (machine-wide and for each loaded profile), and Debian package records on Linux. |
+| Applications | The record each installer leaves of an app: macOS app bundles, Windows uninstall keys and MSIX packages, and dpkg, rpm, snap and Flatpak packages on Linux (see "Installed apps"). |
 | Packages | Global npm packages, Python packages, pipx and uv tools, Homebrew formulae and casks, and scoop apps. |
 | Extensions | Editor extension folders in each home. |
 | Browser extensions | The names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile (see "Browsers and JetBrains editors"). |
@@ -28,6 +28,29 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 | Owner | The git email of each home, from the files the bundle names. |
 
 Product names and the paths of their config files come from the signatures file, not from the program. The program holds only a few fixed facts: the folders it walks for packages, editor extensions, browser profiles and editor plugins. Kernel files under `/proc` and `/sys` are read directly, because no user can change them (and `/proc/<pid>/exe` is a link by design).
+
+## Installed apps
+
+The scan goes by what an installer leaves behind. It starts no package manager. An app the bundle does not know is not named and not counted.
+
+| System | What is read | What it says |
+|---|---|---|
+| macOS | `Info.plist` in each app bundle. | The app, its version, and the account when it is in a home. |
+| Windows | The uninstall keys in the registry, machine-wide and for each loaded profile. | The app, its version, and the account when it is that account's own. |
+| Windows, MSIX packages (how the Microsoft Store installs) | The list of packages Windows keeps for each account in the registry. A package's full name holds its name, its version and an id of its publisher, so no manifest is opened. The folder the list names must still exist. | The app, its version and the account. |
+| Linux, dpkg | `/var/lib/dpkg/status`. | The package and its version. |
+| Linux, rpm | rpm's own database, in `/usr/lib/sysimage/rpm` or `/var/lib/rpm`, in all three of its forms (SQLite, ndb and Berkeley DB). Only the names and versions of packages the bundle knows are taken from it. | The package and its version. |
+| Linux, snap | The folders in `/snap` or `/var/lib/snapd/snap`, and two lines of each AI app's `snap.yaml`: its version and its confinement. | The snap and its version, when it is turned on. |
+| Linux, Flatpak | The folders in `/var/lib/flatpak/app` and `~/.local/share/flatpak/app`. | The app, and the account when it is that account's own. Flatpak keeps no version there. |
+
+What this does not see:
+
+- An MSIX package that is on the machine but that no account the scan read has. For an account that is not signed in, Windows keeps a second list, which can be shorter. `registry_unloaded` is then in the report.
+- The settings of a snap. A snap keeps them in a folder of its own, `~/snap/<name>`, so its parts and MCP servers are not read. The report names that as `snap_settings`. A snap with classic confinement uses the usual places, and those are read.
+- A Flatpak app that is installed in any other folder.
+- What an rpm install that runs during the scan is changing. With the SQLite form of the database it is counted as `skipped_unparsed`. The other two forms do not show that an install is running.
+
+A WSL distribution is a Linux system of its own on a Windows machine. Most keep their files in a disk image that only a running distribution can open, and the scan never starts one. So it reads nothing inside, and names each distribution of a signed-in account in the report as `wsl.<name>`. To see what is in one, run the scan inside it, with a `--machine` name of its own, because a distribution takes the name of the Windows machine.
 
 ## Browsers and JetBrains editors
 
@@ -98,16 +121,18 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_link` | A link was not followed. Links are skipped at the last part of every path, and at every part below a home. The home folder itself may be a link, and so may the folder that holds the homes (`/home` or `/Users`): that one is followed, and each home path is taken from where it ends. |
 | `skipped_special_file` | A pipe, socket or device was not read. |
 | `skipped_placeholder` | A file that is only a cloud placeholder (not on disk) was not read. |
-| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. |
+| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. So has an rpm database (64 MiB read from it) and the registry (20,000 keys in one list, and 1 MiB for one value). |
 | `skipped_outside` | An installed plugin listed a folder outside the home it belongs to, so it was not read. |
-| `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once. |
+| `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once, and so is an rpm database that is damaged, or an SQLite one that an install is changing. What could be read before the damage is still reported. |
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. |
 | `skipped_invalid` | An observation could not be made valid and was dropped. |
 | `read_denied.<class>` | The account running the scan was not allowed to read part of a class of places: `home`, `config`, `managed`, `plugins`, `apps`, `packages`, `extensions`, `browser_extensions`, `jetbrains_plugins`, `registry` or `processes`. |
 | `scan_deadline` | The scan reached its time limit (5 minutes) and reports what it had. |
 | `other_accounts` | Accounts that were not read: other accounts when the scan was not elevated, and Windows profiles that sit on a network share. |
 | `lead_without_person` | A personal-agent app was found but no person could be named, so it was left out. Pass `--person` or `--person-domain`. |
-| `registry_unloaded` | Windows only: a profile whose registry hive is not loaded was not read through the registry. |
+| `registry_unloaded` | Windows only: a profile whose registry hive is not loaded, as when its account is not signed in. Its uninstall keys and WSL distributions were not read. |
+| `snap_settings` | Linux only: an AI app installed as a snap keeps its settings in `~/snap/<name>`, which is not read. |
+| `wsl.<name>` | Windows only: a WSL distribution on the machine. Nothing inside it was read (see "Installed apps"). One whose name does not fit here, and every one after the first 16, is counted as `wsl`. |
 | `server_managed_policy` | Claude Code is on the machine but no local managed policy was found. Policy that only a server holds cannot be seen from here. |
 | `signatures_stale` | The detection data is old. |
 | `browser_builtin_ai` | AI that is built into a browser, such as Gemini in Chrome or Copilot in Edge. Not read in this release. |
@@ -115,10 +140,8 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `jetbrains_bundled` | Plugins that come with a JetBrains editor, in the editor's own program folder. Not read in this release. |
 | `safari_extensions` | Safari extensions. Not read in this release (macOS). |
 | `parts.gemini-cli`, `parts.vscode`, `parts.cursor`, `parts.codex-hooks` | Not read in this release. |
-| `msix`, `wsl` | Not read in this release (Windows). |
-| `rpm`, `snap`, `flatpak` | Not read in this release (Linux). |
 
-Which of these make the exit code 5: `scan_deadline`, `skipped_cap` and every `read_denied.<class>`. A link, a special file, a placeholder, a file that does not parse, another account, and anything "not read in this release" do not.
+Which of these make the exit code 5: `scan_deadline`, `skipped_cap` and every `read_denied.<class>`. A link, a special file, a placeholder, a file that does not parse, another account, a WSL distribution, a snap's settings, and anything "not read in this release" do not.
 
 ## Who owns what
 
@@ -143,11 +166,12 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 
 ## Known limits
 
-- On macOS, a process row carries a name only (no program path), and no serial number or hardware id is read. So a Mac that a device management source such as Fleet also lists stays two devices in a run, and each tool on it shows once for each.
-- On Windows, a profile whose registry hive is not loaded is not read through the registry. The files in its home are still read, and `registry_unloaded` is named.
+- On macOS, a process row carries a name only (no program path), and no serial number is read, because it takes a system library this build does not load. The hardware id is read, with the system call osquery uses. So a Mac that Fleet also lists is one device in a run. A source that lists a Mac by its serial number alone gives a second one. This has not been checked on a real Mac yet.
+- On Windows, a profile whose registry hive is not loaded gives no uninstall keys and no WSL distributions. Its MSIX packages and the files in its home are still read, and `registry_unloaded` is named.
+- Inside a WSL distribution there is no serial number or hardware id, so the scan there has only the name you give it.
 - On macOS, managed preferences are read at the device level only (`/Library/Managed Preferences/<domain>.plist`). The per-user folders under it name an account, so they are not read.
 - A signed-in command line tool's address is not read. The owner fields in the bundle hold git only.
-- Parts for Gemini CLI, VS Code and Cursor, and Codex hooks, Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, MSIX and WSL apps, and rpm, snap and flatpak packages are not read in this release.
+- Parts for Gemini CLI, VS Code and Cursor, and Codex hooks, Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, and what is inside a WSL distribution are not read in this release.
 - What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
 
 ## Moving from the V1 endpoint collector

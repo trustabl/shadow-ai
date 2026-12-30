@@ -269,7 +269,7 @@ func TestReport_ValidAgainstSchema(t *testing.T) {
 		t.Errorf("roles %s", got)
 	}
 	nc := strings.Join(*rep.NotCovered, ",")
-	if !strings.Contains(nc, "jetbrains_bundled") || !strings.Contains(nc, "parts.cursor") || !strings.Contains(nc, "flatpak") {
+	if !strings.Contains(nc, "jetbrains_bundled") || !strings.Contains(nc, "parts.cursor") {
 		t.Errorf("not_covered %s", nc)
 	}
 	// A clean build names no count it never made.
