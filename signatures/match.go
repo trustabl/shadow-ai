@@ -380,6 +380,14 @@ func (b *Bundle) EnforcementProgramFor(command string) (*EnforcementProgram, boo
 	}
 	prog := baseProgram(words[0])
 	switch prog {
+	case "node":
+		// node runs the first word after its own flags.
+		for _, w := range words[1:] {
+			if !strings.HasPrefix(w, "-") {
+				return b.programByScript(w)
+			}
+		}
+		return nil, false
 	case "npx", "bunx", "pnpx", "uvx":
 		prog = ""
 		for _, w := range words[1:] {
@@ -396,8 +404,63 @@ func (b *Bundle) EnforcementProgramFor(command string) (*EnforcementProgram, boo
 	if prog == "" {
 		return nil, false
 	}
-	e := b.programs[prog]
-	return e, e != nil
+	if e := b.programs[prog]; e != nil {
+		return e, true
+	}
+	return b.programByScript(words[0])
+}
+
+// programByScript finds the enforcement program that the script at path is. A
+// script is known by the end of its path, compared without regard to case or
+// slash direction.
+func (b *Bundle) programByScript(path string) (*EnforcementProgram, bool) {
+	p := "/" + strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+	for i := range b.EnforcementPrograms {
+		for _, end := range b.EnforcementPrograms[i].Scripts {
+			if strings.HasSuffix(p, "/"+strings.ToLower(end)) {
+				return &b.EnforcementPrograms[i], true
+			}
+		}
+	}
+	return nil, false
+}
+
+// ToolkitForFramework returns the policy toolkit that a framework entry is.
+func (b *Bundle) ToolkitForFramework(id string) (*PolicyToolkit, bool) {
+	for i := range b.PolicyToolkits {
+		if b.PolicyToolkits[i].Framework == id {
+			return &b.PolicyToolkits[i], true
+		}
+	}
+	return nil, false
+}
+
+// Effects lists, in order and once each, what the toolkit's calls on one line of
+// code do. The caller gives lines of files that import the toolkit. Only the first
+// 4096 bytes are read.
+func (k *PolicyToolkit) Effects(language, line string) []string {
+	if len(line) > maxImportLine {
+		line = line[:maxImportLine]
+	}
+	var out []string
+	for i := range k.Calls {
+		c := &k.Calls[i]
+		if c.Language == language && !slices.Contains(out, c.Effect) && c.re.MatchString(line) {
+			out = append(out, c.Effect)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Client returns how the toolkit runs in one coding agent.
+func (k *PolicyToolkit) Client(productID string) (*ToolkitClient, bool) {
+	for i := range k.Clients {
+		if k.Clients[i].Client == productID {
+			return &k.Clients[i], true
+		}
+	}
+	return nil, false
 }
 
 // isAssignment reports whether a word looks like NAME=value.

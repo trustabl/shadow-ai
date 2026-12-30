@@ -43,6 +43,64 @@ func act(id string, extra map[string]any) map[string]any {
 
 func src() []any { return []any{"https://example.com/x"} }
 
+// with is a copy of m with the keys of extra put over it. A nil value leaves the
+// key out.
+func with(m, extra map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, from := range []map[string]any{m, extra} {
+		for k, v := range from {
+			if v == nil {
+				delete(out, k)
+				continue
+			}
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func toolkitCall(extra map[string]any) map[string]any {
+	return with(map[string]any{"language": "python", "effect": "blocks", "pattern": `\bhold\s*\(`, "sources": src()}, extra)
+}
+
+func toolkitPolicy(extra map[string]any) map[string]any {
+	return with(map[string]any{
+		"key": "apiVersion", "values": []any{"kit/v1"}, "default_key": "default_action", "rules_key": "rules",
+		"action_keys": []any{"effect", "action"}, "passes": []any{"allow", "log"}, "limit_key": "limit",
+		"enabled_key": "enabled", "extends_key": "extends", "sources": src(),
+	}, extra)
+}
+
+func toolkitClient(extra map[string]any) map[string]any {
+	return with(map[string]any{
+		"client": "claude", "program": "kit", "plugin": "kit-guard@kit-market", "policy": "~/.claude/kit/policy.json",
+		"policy_env": "KIT_POLICY", "mode_key": "mode", "log_modes": []any{"advisory"}, "sources": src(),
+	}, extra)
+}
+
+func toolkit(extra map[string]any) map[string]any {
+	return with(map[string]any{
+		"mechanism": "agt", "framework": "kit",
+		"calls": []any{toolkitCall(nil)}, "policies": []any{toolkitPolicy(nil)}, "clients": []any{toolkitClient(nil)},
+	}, extra)
+}
+
+// addKit gives m the framework and the program the test toolkits name.
+func addKit(m map[string]any, kits ...map[string]any) {
+	m["frameworks"] = []any{map[string]any{
+		"id": "kit", "name": "Kit", "kind": "agent_framework",
+		"packages": map[string]any{"pypi": []any{"kit"}}, "imports": map[string]any{"python": []any{`^import\s+kit\b`}}, "sources": src(),
+	}}
+	m["enforcement_programs"] = []any{map[string]any{
+		"id": "kit", "name": "Kit", "scripts": []any{"kit-guard/hooks/pre.mjs"}, "agents": []any{"claude"}, "sources": src(),
+	}}
+	list := []any{}
+	for _, k := range kits {
+		list = append(list, k)
+	}
+	m["policy_toolkits"] = list
+}
+
 func marshal(t *testing.T, m map[string]any) []byte {
 	t.Helper()
 	raw, err := json.Marshal(m)
@@ -105,6 +163,21 @@ func TestParse_Refuses(t *testing.T) {
 	}
 	pa := func(lead string) map[string]any {
 		return map[string]any{"id": "pa-" + lead, "name": "A " + lead, "lead_signatures": []any{lead}, "sources": src()}
+	}
+	kits := func(list ...map[string]any) func(m map[string]any) {
+		return func(m map[string]any) { addKit(m, list...) }
+	}
+	call := func(extra map[string]any) func(m map[string]any) {
+		return kits(toolkit(map[string]any{"calls": []any{toolkitCall(extra)}}))
+	}
+	policy := func(extra map[string]any) func(m map[string]any) {
+		return kits(toolkit(map[string]any{"policies": []any{toolkitPolicy(extra)}}))
+	}
+	client := func(extra map[string]any) func(m map[string]any) {
+		return kits(toolkit(map[string]any{"clients": []any{toolkitClient(extra)}}))
+	}
+	program := func(extra map[string]any) func(m map[string]any) {
+		return set("enforcement_programs", []any{with(map[string]any{"id": "a", "name": "A", "sources": src()}, extra)})
 	}
 	cases := []struct {
 		name   string
@@ -176,6 +249,39 @@ func TestParse_Refuses(t *testing.T) {
 			map[string]any{"id": "a", "name": "A", "programs": []any{"tool"}, "sources": src()},
 			map[string]any{"id": "b", "name": "B", "programs": []any{"tool"}, "sources": src()},
 		}), "enforcement_programs[1].programs[0]"},
+		{"program with nothing to run", program(nil), "enforcement_programs[0]"},
+		{"script with a backslash", program(map[string]any{"scripts": []any{`a\hooks\pre.mjs`}}), "enforcement_programs[0].scripts[0]"},
+		{"script from the root", program(map[string]any{"scripts": []any{"/a/pre.mjs"}}), "enforcement_programs[0].scripts[0]"},
+		{"script with no folder", program(map[string]any{"scripts": []any{"pre.mjs"}}), "enforcement_programs[0].scripts[0]"},
+		{"scripts shared", set("enforcement_programs", []any{
+			map[string]any{"id": "a", "name": "A", "scripts": []any{"a/pre.mjs"}, "sources": src()},
+			map[string]any{"id": "b", "name": "B", "scripts": []any{"A/Pre.mjs"}, "sources": src()},
+		}), "enforcement_programs[1].scripts[0]"},
+		{"toolkit mechanism", kits(toolkit(map[string]any{"mechanism": "luck"})), "policy_toolkits[0].mechanism"},
+		{"toolkit twice", kits(toolkit(nil), toolkit(nil)), "policy_toolkits[1].mechanism"},
+		{"toolkit framework", kits(toolkit(map[string]any{"framework": "nope"})), "policy_toolkits[0].framework"},
+		{"toolkit empty", kits(toolkit(map[string]any{"calls": nil, "policies": nil, "clients": nil})), "policy_toolkits[0]"},
+		{"toolkit call language", call(map[string]any{"language": "cobol"}), "policy_toolkits[0].calls[0].language"},
+		{"toolkit call no import", call(map[string]any{"language": "javascript"}), "policy_toolkits[0].calls[0].language"},
+		{"toolkit call effect", call(map[string]any{"effect": "hopes"}), "policy_toolkits[0].calls[0].effect"},
+		{"toolkit call pattern", call(map[string]any{"pattern": "("}), "policy_toolkits[0].calls[0].pattern"},
+		{"toolkit call sources", call(map[string]any{"sources": nil}), "policy_toolkits[0].calls[0].sources"},
+		{"toolkit policy key", policy(map[string]any{"key": "a b"}), "policy_toolkits[0].policies[0].key"},
+		{"toolkit policy value", policy(map[string]any{"values": []any{""}}), "policy_toolkits[0].policies[0].values[0]"},
+		{"toolkit policy action keys", policy(map[string]any{"action_keys": nil}), "policy_toolkits[0].policies[0].action_keys"},
+		{"toolkit policy passes", policy(map[string]any{"passes": nil}), "policy_toolkits[0].policies[0].passes"},
+		{"toolkit policy default", policy(map[string]any{"default_key": nil}), "policy_toolkits[0].policies[0].default_key"},
+		{"toolkit policy with no rules", policy(map[string]any{"rules_key": nil}), "policy_toolkits[0].policies[0].rules_key"},
+		{"toolkit policy sources", policy(map[string]any{"sources": nil}), "policy_toolkits[0].policies[0].sources"},
+		{"toolkit client", client(map[string]any{"client": "nope"}), "policy_toolkits[0].clients[0].client"},
+		{"toolkit client twice", kits(toolkit(map[string]any{"clients": []any{toolkitClient(nil), toolkitClient(nil)}})), "policy_toolkits[0].clients[1].client"},
+		{"toolkit client program", client(map[string]any{"program": "nope"}), "policy_toolkits[0].clients[0].program"},
+		{"toolkit client plugin", client(map[string]any{"plugin": "kit-guard"}), "policy_toolkits[0].clients[0].plugin"},
+		{"toolkit client policy", client(map[string]any{"policy": "/etc/kit.json"}), "policy_toolkits[0].clients[0].policy"},
+		{"toolkit client env", client(map[string]any{"policy_env": "KIT POLICY"}), "policy_toolkits[0].clients[0].policy_env"},
+		{"toolkit client mode", client(map[string]any{"mode_key": nil}), "policy_toolkits[0].clients[0].mode_key"},
+		{"toolkit client log modes", client(map[string]any{"log_modes": nil}), "policy_toolkits[0].clients[0].log_modes"},
+		{"toolkit client sources", client(map[string]any{"sources": nil}), "policy_toolkits[0].clients[0].sources"},
 		{"key cap 0", set("correlation", map[string]any{"junk_values": []any{"0"}, "key_cap": 0}), "correlation.key_cap"},
 		{"owner file", set("owner_fields", []any{map[string]any{"id": "git", "files": []any{"/etc/gitconfig"}, "format": "gitconfig", "key": "email", "sources": src()}}), "owner_fields[0].files[0]"},
 	}

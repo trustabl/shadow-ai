@@ -28,6 +28,7 @@ type Bundle struct {
 	AIHosts             []AIHost             `json:"ai_hosts"`
 	SecretTypes         []SecretType         `json:"secret_types"`
 	EnforcementPrograms []EnforcementProgram `json:"enforcement_programs"`
+	PolicyToolkits      []PolicyToolkit      `json:"policy_toolkits"`
 	Correlation         Correlation          `json:"correlation"`
 	OwnerFields         []OwnerField         `json:"owner_fields"`
 
@@ -193,7 +194,86 @@ type EnforcementProgram struct {
 	Vendor   string   `json:"vendor"`
 	Trustabl bool     `json:"trustabl"`
 	Programs []string `json:"programs"`
-	Agents   []string `json:"agents"`
+	// Scripts are the ends of the paths of the scripts it is, for a program that
+	// node runs.
+	Scripts []string `json:"scripts"`
+	Agents  []string `json:"agents"`
+	Sources []string `json:"sources"`
+}
+
+// PolicyToolkit is a toolkit that holds agents to a policy from the inside: a team
+// calls it in an agent's code, or adds it to a coding agent. Having it is no
+// control. A call that uses it, a policy file or a client that runs it is.
+type PolicyToolkit struct {
+	// Mechanism is the control it is, by the name a report has for it.
+	Mechanism string `json:"mechanism"`
+	// Framework is the entry whose packages and imports show that code has it.
+	Framework string          `json:"framework"`
+	Calls     []ToolkitCall   `json:"calls"`
+	Policies  []ToolkitPolicy `json:"policies"`
+	Clients   []ToolkitClient `json:"clients"`
+}
+
+// What a toolkit's call does with the policy's answer.
+const (
+	// EffectBlocks is a call that stops what the policy denies.
+	EffectBlocks = "blocks"
+	// EffectDecides is a call that returns the answer. Only the code around it can
+	// stop anything.
+	EffectDecides = "decides"
+	// EffectLogs is a call that puts the toolkit in a mode that stops nothing.
+	EffectLogs = "logs"
+)
+
+// ToolkitCall is a call in code that imports the toolkit. Its pattern is compared
+// with one line.
+type ToolkitCall struct {
+	Language string   `json:"language"`
+	Effect   string   `json:"effect"`
+	Pattern  string   `json:"pattern"`
+	Sources  []string `json:"sources"`
+
+	re *regexp.Regexp
+}
+
+// ToolkitPolicy is a policy file, known by a key at its top level. Without
+// RulesKey the file shows that there is a policy, and not what it does.
+type ToolkitPolicy struct {
+	Key string `json:"key"`
+	// Values are the values Key takes in a policy file. With none listed, any does.
+	Values []string `json:"values"`
+	// DefaultKey is what happens to a call that no rule matches. A policy without
+	// it denies the call.
+	DefaultKey string `json:"default_key"`
+	RulesKey   string `json:"rules_key"`
+	// ActionKeys are the keys that can hold a rule's action. The first one a rule
+	// has counts, and a rule with none denies.
+	ActionKeys []string `json:"action_keys"`
+	// Passes are the actions that let a call through.
+	Passes []string `json:"passes"`
+	// LimitKey is a rule's rate limit, which can stop a call whatever its action is.
+	LimitKey string `json:"limit_key"`
+	// EnabledKey turns a rule off when it is false.
+	EnabledKey string `json:"enabled_key"`
+	// ExtendsKey names other policies that this one adds to.
+	ExtendsKey string   `json:"extends_key"`
+	Sources    []string `json:"sources"`
+}
+
+// ToolkitClient is how the toolkit runs in one coding agent.
+type ToolkitClient struct {
+	Client string `json:"client"`
+	// Program is the enforcement program a hook of the client runs.
+	Program string `json:"program"`
+	// Plugin is the client's plugin that brings the hooks, as plugin@marketplace.
+	Plugin string `json:"plugin"`
+	// Policy is the policy file in a home, and PolicyEnv the variable that names
+	// another one. Without a file the toolkit enforces the policy it comes with.
+	Policy    string `json:"policy"`
+	PolicyEnv string `json:"policy_env"`
+	// ModeKey is the policy file's mode, and LogModes the modes that stop nothing.
+	ModeKey  string   `json:"mode_key"`
+	LogModes []string `json:"log_modes"`
 	Sources  []string `json:"sources"`
 }
 
@@ -227,6 +307,8 @@ var (
 	secretShape   = regexp.MustCompile(`^[a-z0-9]+(?:_[a-z0-9]+)*$`)
 	programShape  = regexp.MustCompile(`^[a-z0-9@][a-z0-9@/._+-]{0,127}$`)
 	ownerKeyShape = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+	envShape      = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
+	pluginShape   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 	hostLabel     = regexp.MustCompile(`^[a-z0-9*-]+$`)
 	pep503Runs    = regexp.MustCompile(`[-_.]+`)
 	spaceRuns     = regexp.MustCompile(`\s+`)
@@ -235,10 +317,12 @@ var (
 var (
 	capabilityNames  = []string{"shell", "file_write", "network", "browser", "mcp_client", "computer_use"}
 	enforcementNames = []string{"hooks", "mcp_gateway", "agt", "identity"}
-	osNames          = []string{"darwin", "linux", "windows"}
-	exactFields      = []string{"npm", "python", "brew", "packages", "extensions", "mac_apps", "jetbrains", "browser"}
-	packageSystems   = []string{"npm", "pypi", "go", "maven", "nuget"}
-	importLanguages  = []string{"python", "javascript", "go", "java", "csharp"}
+	// toolkitMechanisms are the controls a toolkit can be, as a report names them.
+	toolkitMechanisms = []string{"agt"}
+	osNames           = []string{"darwin", "linux", "windows"}
+	exactFields       = []string{"npm", "python", "brew", "packages", "extensions", "mac_apps", "jetbrains", "browser"}
+	packageSystems    = []string{"npm", "pypi", "go", "maven", "nuget"}
+	importLanguages   = []string{"python", "javascript", "go", "java", "csharp"}
 )
 
 // perr is a problem with the bundle at one location.
@@ -595,6 +679,9 @@ func (b *Bundle) validate() error {
 		return err
 	}
 	if err := b.validatePrograms(productIDs); err != nil {
+		return err
+	}
+	if err := b.validateToolkits(productIDs); err != nil {
 		return err
 	}
 	if err := b.validateCorrelation(); err != nil {
@@ -1099,8 +1186,8 @@ func (b *Bundle) validatePrograms(productIDs map[string]bool) error {
 		if err := checkLabel(field(loc, "vendor"), e.Vendor, false); err != nil {
 			return err
 		}
-		if len(e.Programs) < 1 || len(e.Programs) > 8 {
-			return perr(field(loc, "programs"), "needs 1 to 8 programs")
+		if n := len(e.Programs) + len(e.Scripts); n < 1 || n > 8 {
+			return perr(loc, "needs 1 to 8 programs and scripts")
 		}
 		for j, p := range e.Programs {
 			l := at(field(loc, "programs"), j)
@@ -1113,6 +1200,20 @@ func (b *Bundle) validatePrograms(productIDs map[string]bool) error {
 			owner[p] = e.ID
 			b.programs[p] = e
 		}
+		for j, p := range e.Scripts {
+			l := at(field(loc, "scripts"), j)
+			if err := checkPathTemplate(l, p, "project"); err != nil {
+				return err
+			}
+			if !strings.Contains(p, "/") || strings.Contains(p, "*") {
+				return perr(l, "must name a folder and a file, without *")
+			}
+			key := strings.ToLower(p)
+			if other, ok := owner[key]; ok {
+				return perr(l, "%q is already listed by %q", p, other)
+			}
+			owner[key] = e.ID
+		}
 		for j, a := range e.Agents {
 			if !productIDs[a] {
 				return perr(at(field(loc, "agents"), j), "%q is not a product id", a)
@@ -1123,6 +1224,126 @@ func (b *Bundle) validatePrograms(productIDs map[string]bool) error {
 		}
 	}
 	return nil
+}
+
+func (b *Bundle) validateToolkits(productIDs map[string]bool) error {
+	seen := map[string]bool{}
+	for i := range b.PolicyToolkits {
+		k := &b.PolicyToolkits[i]
+		loc := at("policy_toolkits", i)
+		if err := checkEnum(field(loc, "mechanism"), k.Mechanism, toolkitMechanisms...); err != nil {
+			return err
+		}
+		if seen[k.Mechanism] {
+			return perr(field(loc, "mechanism"), "%q is used by an earlier toolkit", k.Mechanism)
+		}
+		seen[k.Mechanism] = true
+		fw, ok := b.FrameworkByID(k.Framework)
+		if !ok {
+			return perr(field(loc, "framework"), "%q is not a framework id", k.Framework)
+		}
+		if len(k.Calls)+len(k.Policies)+len(k.Clients) == 0 {
+			return perr(loc, "needs at least one call, policy or client")
+		}
+		for j := range k.Calls {
+			if err := validateToolkitCall(at(field(loc, "calls"), j), &k.Calls[j], fw); err != nil {
+				return err
+			}
+		}
+		for j := range k.Policies {
+			if err := validateToolkitPolicy(at(field(loc, "policies"), j), &k.Policies[j]); err != nil {
+				return err
+			}
+		}
+		clients := map[string]bool{}
+		for j := range k.Clients {
+			c := &k.Clients[j]
+			l := at(field(loc, "clients"), j)
+			if !productIDs[c.Client] {
+				return perr(field(l, "client"), "%q is not a product id", c.Client)
+			}
+			if clients[c.Client] {
+				return perr(field(l, "client"), "%q is listed twice", c.Client)
+			}
+			clients[c.Client] = true
+			if err := b.validateToolkitClient(l, c); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateToolkitCall(loc string, c *ToolkitCall, fw *Framework) error {
+	if err := checkEnum(field(loc, "language"), c.Language, importLanguages...); err != nil {
+		return err
+	}
+	// A call counts only in a file that imports the toolkit.
+	if len(fw.Imports[c.Language]) == 0 {
+		return perr(field(loc, "language"), "framework %q has no %s import", fw.ID, c.Language)
+	}
+	if err := checkEnum(field(loc, "effect"), c.Effect, EffectBlocks, EffectDecides, EffectLogs); err != nil {
+		return err
+	}
+	re, err := compilePattern(field(loc, "pattern"), c.Pattern)
+	if err != nil {
+		return err
+	}
+	c.re = re
+	return checkSources(field(loc, "sources"), c.Sources)
+}
+
+func validateToolkitPolicy(loc string, p *ToolkitPolicy) error {
+	if !ownerKeyShape.MatchString(p.Key) {
+		return perr(field(loc, "key"), "%q must match %s", p.Key, ownerKeyShape)
+	}
+	for j, v := range p.Values {
+		if err := checkLabel(at(field(loc, "values"), j), v, true); err != nil {
+			return err
+		}
+	}
+	rules := []struct {
+		name string
+		set  bool
+	}{
+		{"default_key", p.DefaultKey != ""}, {"action_keys", len(p.ActionKeys) > 0}, {"passes", len(p.Passes) > 0},
+	}
+	for _, r := range rules {
+		switch {
+		case p.RulesKey == "" && r.set:
+			return perr(field(loc, "rules_key"), "is needed to read %s", r.name)
+		case p.RulesKey != "" && !r.set:
+			return perr(field(loc, r.name), "is needed to read the rules")
+		}
+	}
+	return checkSources(field(loc, "sources"), p.Sources)
+}
+
+func (b *Bundle) validateToolkitClient(loc string, c *ToolkitClient) error {
+	if c.Program == "" && c.Plugin == "" {
+		return perr(loc, "needs a program or a plugin")
+	}
+	if c.Program != "" && !slices.ContainsFunc(b.EnforcementPrograms, func(e EnforcementProgram) bool { return e.ID == c.Program }) {
+		return perr(field(loc, "program"), "%q is not the id of an enforcement program", c.Program)
+	}
+	if c.Plugin != "" && !pluginShape.MatchString(c.Plugin) {
+		return perr(field(loc, "plugin"), "%q must match %s", c.Plugin, pluginShape)
+	}
+	if c.Policy != "" {
+		if err := checkPathTemplate(field(loc, "policy"), c.Policy, "user"); err != nil {
+			return err
+		}
+	}
+	if c.PolicyEnv != "" && !envShape.MatchString(c.PolicyEnv) {
+		return perr(field(loc, "policy_env"), "%q must match %s", c.PolicyEnv, envShape)
+	}
+	if c.ModeKey != "" && len(c.LogModes) == 0 {
+		return perr(field(loc, "log_modes"), "is needed to read the mode")
+	}
+	if len(c.LogModes) > 0 && !ownerKeyShape.MatchString(c.ModeKey) {
+		return perr(field(loc, "mode_key"), "%q must match %s", c.ModeKey, ownerKeyShape)
+	}
+	return checkSources(field(loc, "sources"), c.Sources)
 }
 
 func (b *Bundle) validateCorrelation() error {

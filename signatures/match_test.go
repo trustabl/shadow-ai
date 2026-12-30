@@ -93,6 +93,7 @@ func matchBundle(t *testing.T) *Bundle {
 	m["enforcement_programs"] = []any{
 		map[string]any{"id": "cupcake", "name": "Cupcake", "programs": a("cupcake"), "sources": src()},
 		map[string]any{"id": "scoped", "name": "Scoped", "programs": a("@scope/tool"), "sources": src()},
+		map[string]any{"id": "kit", "name": "Kit", "scripts": a("kit-guard/hooks/pre.mjs"), "sources": src()},
 	}
 	m["correlation"] = map[string]any{"junk_values": a("Default string", "0"), "key_cap": 20}
 	b, err := Parse(marshal(t, m))
@@ -361,6 +362,16 @@ func TestEnforcementProgramFor(t *testing.T) {
 		{`"C:\Program Files\x\cupcake.exe" eval`, "cupcake"},
 		{`npx -y @scope/tool@1.2.0 check`, "scoped"},
 		{`uvx cupcake@1.0`, "cupcake"},
+		{`node /opt/kit-guard/hooks/pre.mjs`, "kit"},
+		{`"C:\Program Files\nodejs\node.exe" "C:\Kit Tools\Kit-Guard\hooks\pre.mjs"`, "kit"},
+		{`node --no-warnings /opt/kit-guard/hooks/pre.mjs --quiet`, "kit"},
+		{`node kit-guard/hooks/pre.mjs`, "kit"},
+		{`/opt/kit-guard/hooks/pre.mjs`, "kit"},
+		{`node /opt/my-kit-guard/hooks/pre.mjs`, ""},
+		{`node /opt/kit-guard/hooks/post.mjs`, ""},
+		{`node wrap.mjs /opt/kit-guard/hooks/pre.mjs`, ""},
+		{`cat /opt/kit-guard/hooks/pre.mjs`, ""},
+		{`node`, ""},
 		{`npx -y`, ""},
 		{`echo hi`, ""},
 		{``, ""},
@@ -377,6 +388,48 @@ func TestEnforcementProgramFor(t *testing.T) {
 		if !ok || e.ID != tc.id {
 			t.Errorf("%q: %v %v", tc.cmd, e, ok)
 		}
+	}
+}
+
+func TestPolicyToolkits(t *testing.T) {
+	m := minimal()
+	addKit(m, toolkit(map[string]any{"calls": []any{
+		toolkitCall(nil),
+		toolkitCall(map[string]any{"effect": "decides", "pattern": `\bask\s*\(`}),
+		toolkitCall(map[string]any{"effect": "logs", "pattern": `\bDRY_RUN\b`}),
+	}}))
+	b, err := Parse(marshal(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit, ok := b.ToolkitForFramework("kit")
+	if !ok || kit.Mechanism != "agt" || len(kit.Policies) != 1 || len(kit.Clients) != 1 {
+		t.Fatalf("the toolkit of kit: %+v %v", kit, ok)
+	}
+	if _, ok := b.ToolkitForFramework("claude"); ok {
+		t.Error("a framework with no toolkit has one")
+	}
+	for line, want := range map[string]string{
+		"safe = hold(tool)":                 "blocks",
+		"if ask(tool):":                     "decides",
+		"safe = hold(tool, mode=DRY_RUN)":   "blocks logs",
+		"withhold(tool)":                    "",
+		"hold = 1":                          "",
+		strings.Repeat(" ", 5000) + "ask()": "",
+	} {
+		if got := strings.Join(kit.Effects("python", line), " "); got != want {
+			t.Errorf("%.40q: effects %q, want %q", line, got, want)
+		}
+	}
+	if got := kit.Effects("javascript", "hold(tool)"); len(got) != 0 {
+		t.Errorf("another language: %v", got)
+	}
+	c, ok := kit.Client("claude")
+	if !ok || c.Plugin != "kit-guard@kit-market" {
+		t.Errorf("client claude: %+v %v", c, ok)
+	}
+	if _, ok := kit.Client("codex"); ok {
+		t.Error("a client the toolkit does not list")
 	}
 }
 

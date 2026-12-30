@@ -2787,6 +2787,51 @@
       "want": "agent-governance-toolkit"
     },
     {
+      "ecosystem": "npm",
+      "name": "agent-control-specification",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agent-governance-toolkit-core",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agent-governance-toolkit-integrations",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agent-governance-toolkit-cli",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agent-os-kernel",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agentmesh-platform",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agent_control_specification",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "Microsoft.AgentGovernance.Extensions.Microsoft.Agents",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "AgentControlSpecification",
+      "want": "agent-governance-toolkit"
+    },
+    {
       "ecosystem": "pypi",
       "name": "mcp",
       "want": "mcp-python"
@@ -3190,6 +3235,21 @@
     },
     {
       "language": "python",
+      "line": "from agent_control_specification import AgentControl, HostSession",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "language": "javascript",
+      "line": "} = require(\"agent-control-specification\");",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "language": "csharp",
+      "line": "using AgentControlSpecification;",
+      "want": "agent-governance-toolkit"
+    },
+    {
+      "language": "python",
       "line": "from mcp.server import MCPServer",
       "want": "mcp-python"
     },
@@ -3586,6 +3646,18 @@
     {
       "command": "numbat hook install --agent codex --emit all --enforce",
       "want": "numbat"
+    },
+    {
+      "command": "node /opt/agt/node_modules/@microsoft/agent-governance-claude-code/hooks/pre-tool-use.mjs",
+      "want": "agt"
+    },
+    {
+      "command": "\"C:\\Program Files\\nodejs\\node.exe\" C:\\agt\\agent-governance-claude-code\\hooks\\user-prompt-submit.mjs",
+      "want": "agt"
+    },
+    {
+      "command": "node /opt/agt/node_modules/@microsoft/agent-governance-claude-code/hooks/session-start.mjs",
+      "want": "agt"
     }
   ],
   "negative_imports": [
@@ -3644,6 +3716,10 @@
     {
       "language": "go",
       "line": "\t\"github.com/github/copilot-sdk/gopher\""
+    },
+    {
+      "language": "python",
+      "line": "from agent_control_spec import Interceptor"
     }
   ],
   "negative_packages": [
@@ -3658,6 +3734,14 @@
     {
       "ecosystem": "npm",
       "name": "@microsoft/copilot-studio-client"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agent-control-spec"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "agent-governance"
     }
   ],
   "workflow_steps": [
@@ -3831,5 +3915,149 @@
     "claude-code-action@v1",
     "anthropics",
     ""
+  ],
+  "toolkit_calls": [
+    {
+      "mechanism": "agt",
+      "language": "python",
+      "effect": "blocks",
+      "lines": [
+        "safe_tool = govern(my_tool, policy=\"my-policy.yaml\")",
+        "safe_send = govern(",
+        "kernel = AnthropicKernel(runtime=runtime)",
+        "kernel = AutoGenKernel(runtime=runtime)",
+        "kernel = BedrockKernel(runtime=runtime)",
+        "kernel = CrewAIKernel(runtime=runtime)",
+        "kernel = GeminiKernel(runtime=runtime)",
+        "kernel = GoogleADKKernel(runtime=runtime)",
+        "kernel = GuardrailsKernel(runtime=runtime)",
+        "kernel = LangChainKernel(runtime=runtime)",
+        "kernel = LangGraphKernel(runtime=runtime)",
+        "kernel = LlamaIndexKernel(runtime=runtime)",
+        "kernel = MistralKernel(runtime=runtime)",
+        "kernel = OpenAIKernel(runtime=runtime)",
+        "kernel = OpenAIAgentsKernel(runtime=runtime)",
+        "kernel = PydanticAIKernel(runtime=runtime)",
+        "kernel = SmolagentsKernel(runtime=runtime)",
+        "governed = OpenAIAgentsSDKKernel().wrap(agent)",
+        "shield = AgentShieldKernel(agt_runtime=runtime)",
+        "governed = SemanticKernelWrapper().wrap(sk_kernel)",
+        "governed = GovernedSemanticKernel(kernel, runtime)",
+        "middleware = LangChainGovernanceMiddleware(runtime=runtime)",
+        "middleware = MAFRuntimeGovernanceMiddleware(runtime=runtime)",
+        "stack = maf_create_governance_middleware(runtime=runtime)",
+        "adapter = A2AGovernanceAdapter(runtime=runtime)",
+        "guarded = guard_run(control, run)",
+        "guarded = guard_model_call(control, call)",
+        "guarded = guard_tool(control, tool)",
+        "guarded = guard_mcp_tool(control, tool)",
+        "provider = guard_mcp_server(control, provider)",
+        "app = guard_litellm_proxy(control, fake_openai_app)",
+        "agent = guard_foundry_agent(control, client)",
+        "agent = guard_azure_ai_agents(control, client)",
+        "guarded_chain = guard_langchain_runnable(control, chain)",
+        "guarded_tool = guard_langchain_tool(",
+        "client = guard_openai_client(control, client)",
+        "runner = guard_openai_agents_runner(control, Runner)",
+        "client = guard_anthropic_client(control, client)",
+        "agent = guard_autogen_agent(control, agent)",
+        "crew = guard_crewai_crew(control, crew)",
+        "fn = guard_semantic_kernel_function(control, fn)",
+        "flt = guard_semantic_kernel_filter(control)",
+        "safe = control.protect_tool(\"send_email\", send_email)",
+        "allowed = await control.run_tool(",
+        "result = await self.agent_control.run(prompt, run)"
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "python",
+      "effect": "decides",
+      "lines": [
+        "session = HostSession(",
+        "kernel = StatelessKernel()",
+        "engine = PolicyEngine(conflict_strategy=\"deny_overrides\")",
+        "evaluator = PolicyEvaluator()"
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "python",
+      "effect": "logs",
+      "lines": [
+        "    mode=EnforcementMode.EVALUATE_ONLY,",
+        "result = await control.evaluate(point, snapshot, mode=\"evaluate_only\")",
+        "dry_run = DryRunPolicy(kernel)"
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "python",
+      "effect": "",
+      "lines": [
+        "from agentmesh.governance import govern",
+        "from agent_os import StatelessKernel, ExecutionContext",
+        "audit = AuditLogger(chain=True)",
+        "kernel = Kernel()",
+        "self.controller.run(task)",
+        "result = runner.run_tool(name, args)",
+        "result = client.guard_tools(args)"
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "javascript",
+      "effect": "blocks",
+      "lines": [
+        "const send = control.protectTool(\"send_email\", sendEmail);",
+        "const result = await control.runTool(\"send_email\", args, sendEmail);",
+        "await agentControl.run(input, runAgent);",
+        "const chain = guardLangChainRunnable(control, runnable);",
+        "const tool = guardLangChainTool(control, retriever);",
+        "const adapter = createLangChainAdapter(control);",
+        "const agent = guardOpenAIAgent(control, runner, base);",
+        "const runner = wrapOpenAIRunner(control, base);",
+        "const tool = wrapOpenAITool(control, base);",
+        "const adapter = createOpenAIAgentsAdapter(control);",
+        "const client = wrapAnthropicClient(control, anthropic);",
+        "const tool = wrapAnthropicTool(control, base);",
+        "const adapter = createAnthropicAdapter(control);",
+        "const wrapped = wrapMcpToolProvider(control, provider, {",
+        "const adapter = createMcpToolProviderAdapter(control);",
+        "const call = protectModel(control, complete);",
+        "const model = wrapModel(control, base);",
+        "const middleware = createModelMiddleware(control);"
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "javascript",
+      "effect": "decides",
+      "lines": [
+        "const result = await client.executeWithGovernance('data.read');",
+        "const result = engine.evaluatePolicy(",
+        "const engine = new PolicyEngine(["
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "javascript",
+      "effect": "logs",
+      "lines": [
+        "  mode: EnforcementMode.EvaluateOnly,",
+        "  mode: \"evaluate_only\","
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "javascript",
+      "effect": "",
+      "lines": [
+        "import { PolicyEngine, AgentMeshClient } from '@microsoft/agent-governance-sdk';",
+        "const audit = new AuditLogger();",
+        "controller.run(task);",
+        "const model = wrapModelName(base);"
+      ]
+    }
   ]
 }

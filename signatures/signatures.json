@@ -3437,35 +3437,45 @@
       "kind": "agent_framework",
       "packages": {
         "npm": [
-          "@microsoft/agent-governance-sdk"
+          "@microsoft/agent-governance-sdk",
+          "agent-control-specification"
         ],
         "pypi": [
-          "agent-governance-toolkit"
+          "agent-governance-toolkit",
+          "agent-governance-toolkit-core",
+          "agent-governance-toolkit-integrations",
+          "agent-governance-toolkit-cli",
+          "agent-os-kernel",
+          "agentmesh-platform",
+          "agent-control-specification"
         ],
         "go": [
           "github.com/microsoft/agent-governance-toolkit/agent-governance-golang"
         ],
         "nuget": [
           "Microsoft.AgentGovernance",
-          "Microsoft.AgentGovernance.Extensions.ModelContextProtocol"
+          "Microsoft.AgentGovernance.Extensions.Microsoft.Agents",
+          "Microsoft.AgentGovernance.Extensions.ModelContextProtocol",
+          "AgentControlSpecification"
         ]
       },
       "imports": {
         "python": [
-          "^\\s*(?:from|import)\\s+(?:agentmesh|agent_os)\\b"
+          "^\\s*(?:from|import)\\s+(?:agentmesh|agent_os|agent_control_specification)\\b"
         ],
         "javascript": [
-          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:@microsoft/agent-governance-[\\w.-]+)(?:/[^'\"]*)?['\"]"
+          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:@microsoft/agent-governance-[\\w.-]+|agent-control-specification)(?:/[^'\"]*)?['\"]"
         ],
         "go": [
           "\"(?:github\\.com/microsoft/agent-governance-toolkit)(?:/[^\"]*)?\""
         ],
         "csharp": [
-          "^\\s*(?:global\\s+)?using\\s+(?:static\\s+)?(?:AgentGovernance)\\b"
+          "^\\s*(?:global\\s+)?using\\s+(?:static\\s+)?(?:AgentGovernance|AgentControlSpecification)\\b"
         ]
       },
       "sources": [
-        "https://github.com/microsoft/agent-governance-toolkit"
+        "https://github.com/microsoft/agent-governance-toolkit",
+        "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/packages/agent-control-specification.md"
       ],
       "note": "Microsoft governance toolkit for agents. The agent_os module is deprecated."
     },
@@ -4964,6 +4974,194 @@
       ],
       "sources": [
         "https://github.com/perplexityai/numbat"
+      ]
+    },
+    {
+      "id": "agt",
+      "name": "Microsoft Agent Governance Toolkit (AGT)",
+      "vendor": "Microsoft",
+      "trustabl": false,
+      "scripts": [
+        "agent-governance-claude-code/hooks/pre-tool-use.mjs",
+        "agent-governance-claude-code/hooks/user-prompt-submit.mjs",
+        "agent-governance-claude-code/hooks/session-start.mjs"
+      ],
+      "agents": [
+        "claude"
+      ],
+      "sources": [
+        "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-claude-code/README.md",
+        "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-claude-code/hooks/hooks.json"
+      ]
+    }
+  ],
+  "policy_toolkits": [
+    {
+      "mechanism": "agt",
+      "framework": "agent-governance-toolkit",
+      "calls": [
+        {
+          "language": "python",
+          "effect": "blocks",
+          "pattern": "\\bgovern\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/tutorials/36-govern-quickstart.md"
+          ]
+        },
+        {
+          "language": "python",
+          "effect": "blocks",
+          "pattern": "\\b(?:Anthropic|AutoGen|Bedrock|CrewAI|Gemini|GoogleADK|Guardrails|LangChain|LangGraph|LlamaIndex|Mistral|OpenAI|OpenAIAgents|OpenAIAgentsSDK|PydanticAI|Smolagents|AgentShield)Kernel\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/tutorials/03-framework-integrations.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/packages/agent-os.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-python/agent-os/src/agent_os/integrations/__init__.py"
+          ]
+        },
+        {
+          "language": "python",
+          "effect": "blocks",
+          "pattern": "\\b(?:SemanticKernelWrapper|GovernedSemanticKernel|LangChainGovernanceMiddleware|MAFRuntimeGovernanceMiddleware|maf_create_governance_middleware|A2AGovernanceAdapter)\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/packages/agent-os.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-python/agent-os/src/agent_os/integrations/__init__.py"
+          ]
+        },
+        {
+          "language": "python",
+          "effect": "blocks",
+          "pattern": "\\bguard_(?:run|model_call|tool|mcp_tool|mcp_server|litellm_proxy|foundry_agent|azure_ai_agents|langchain_runnable|langchain_tool|openai_client|openai_agents_runner|anthropic_client|autogen_agent|crewai_crew|semantic_kernel_function|semantic_kernel_filter)\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/sdk/python/README.md"
+          ]
+        },
+        {
+          "language": "python",
+          "effect": "blocks",
+          "pattern": "\\.protect_tool\\s*\\(|\\w*control\\.run(?:_tool)?\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/sdk/python/README.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/tutorials/55-agent-control-specification.md"
+          ]
+        },
+        {
+          "language": "python",
+          "effect": "decides",
+          "pattern": "\\b(?:HostSession|StatelessKernel|PolicyEngine|PolicyEvaluator)\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/quickstart.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/packages/agent-os.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/tutorials/36-govern-quickstart.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/v4-removal.md"
+          ]
+        },
+        {
+          "language": "python",
+          "effect": "logs",
+          "pattern": "\\bevaluate_only\\b",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/spec/SPECIFICATION.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/sdk/python/agent_control_specification/_types.py"
+          ]
+        },
+        {
+          "language": "python",
+          "effect": "logs",
+          "pattern": "\\bDryRunPolicy\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-python/agent-os/src/agent_os/integrations/dry_run.py"
+          ]
+        },
+        {
+          "language": "javascript",
+          "effect": "blocks",
+          "pattern": "\\.protectTool\\s*\\(|\\w*control\\.run(?:Tool)?\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/sdk/node/README.md"
+          ]
+        },
+        {
+          "language": "javascript",
+          "effect": "blocks",
+          "pattern": "\\b(?:guardLangChainRunnable|guardLangChainTool|createLangChainAdapter|guardOpenAIAgent|wrapOpenAIRunner|wrapOpenAITool|createOpenAIAgentsAdapter|wrapAnthropicClient|wrapAnthropicTool|createAnthropicAdapter|wrapMcpToolProvider|createMcpToolProviderAdapter|protectModel|wrapModel|createModelMiddleware)\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/sdk/node/README.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/sdk/node/src/adapters.ts"
+          ]
+        },
+        {
+          "language": "javascript",
+          "effect": "decides",
+          "pattern": "\\b(?:executeWithGovernance|evaluatePolicy)\\s*\\(|\\bnew\\s+PolicyEngine\\s*\\(",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/tutorials/20-typescript-sdk.md"
+          ]
+        },
+        {
+          "language": "javascript",
+          "effect": "logs",
+          "pattern": "\\bevaluate_?only\\b",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/spec/SPECIFICATION.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/sdk/node/src/index.ts"
+          ]
+        }
+      ],
+      "policies": [
+        {
+          "key": "apiVersion",
+          "values": [
+            "governance.toolkit/v1"
+          ],
+          "default_key": "default_action",
+          "rules_key": "rules",
+          "action_keys": [
+            "ruleAction",
+            "effect",
+            "action"
+          ],
+          "passes": [
+            "allow",
+            "warn",
+            "log"
+          ],
+          "limit_key": "limit",
+          "enabled_key": "enabled",
+          "extends_key": "extends",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/tutorials/36-govern-quickstart.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/tutorials/20-typescript-sdk.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-python/agent-mesh/src/agentmesh/governance/policy.py",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-typescript/src/policy.ts"
+          ]
+        },
+        {
+          "key": "agent_control_specification_version",
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/packages/agent-control-specification.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/quickstart.md"
+          ]
+        }
+      ],
+      "clients": [
+        {
+          "client": "claude",
+          "program": "agt",
+          "plugin": "agt-governance@agent-governance-toolkit",
+          "policy": "~/.claude/agt/policy.json",
+          "policy_env": "AGT_CLAUDE_POLICY_PATH",
+          "mode_key": "mode",
+          "log_modes": [
+            "advisory"
+          ],
+          "sources": [
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/docs/packages/claude-code-governance.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-claude-code/README.md",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/agent-governance-claude-code/lib/policy.mjs",
+            "https://github.com/microsoft/agent-governance-toolkit/blob/main/.claude-plugin/marketplace.json",
+            "https://code.claude.com/docs/en/settings-reference#enabledplugins"
+          ]
+        }
       ]
     }
   ],

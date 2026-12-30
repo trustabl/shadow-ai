@@ -72,6 +72,15 @@ type fixtures struct {
 	// NegativeWorkflowSteps are uses values no workflow action may claim, such as
 	// a helper action in the same repo as a listed one.
 	NegativeWorkflowSteps []string `json:"negative_workflow_steps"`
+	// ToolkitCalls are lines of code that call a policy toolkit, as its documents
+	// write them, with what each call does. Lines with no effect call it for
+	// something else, or only look like a call.
+	ToolkitCalls []struct {
+		Mechanism string   `json:"mechanism"`
+		Language  string   `json:"language"`
+		Effect    string   `json:"effect"`
+		Lines     []string `json:"lines"`
+	} `json:"toolkit_calls"`
 }
 
 func loadData(t *testing.T) (*Bundle, fixtures) {
@@ -133,6 +142,17 @@ func TestData_EveryEntryNamesASource(t *testing.T) {
 	for _, e := range b.EnforcementPrograms {
 		check("enforcement program "+e.ID, e.Sources)
 	}
+	for _, k := range b.PolicyToolkits {
+		for i, c := range k.Calls {
+			check("toolkit "+k.Mechanism+" call "+strconv.Itoa(i), c.Sources)
+		}
+		for i, p := range k.Policies {
+			check("toolkit "+k.Mechanism+" policy "+strconv.Itoa(i), p.Sources)
+		}
+		for _, c := range k.Clients {
+			check("toolkit "+k.Mechanism+" client "+c.Client, c.Sources)
+		}
+	}
 	for _, o := range b.OwnerFields {
 		check("owner field "+o.ID, o.Sources)
 	}
@@ -159,6 +179,11 @@ func TestData_EveryPatternCompiles(t *testing.T) {
 			for _, pat := range pats {
 				compile(fw.ID+" imports "+lang, pat)
 			}
+		}
+	}
+	for _, k := range b.PolicyToolkits {
+		for _, c := range k.Calls {
+			compile(k.Mechanism+" calls "+c.Language, c.Pattern)
 		}
 	}
 }
@@ -297,6 +322,58 @@ func TestData_EveryEntryMatchesAFixtureRow(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Every call pattern matches a line from the toolkit's documents, and every such
+// line has the one effect its fixture names.
+func TestData_ToolkitCalls(t *testing.T) {
+	b, f := loadData(t)
+	for _, k := range b.PolicyToolkits {
+		for _, c := range k.Calls {
+			re := regexp.MustCompile("(?i)" + c.Pattern)
+			found := false
+			for _, fx := range f.ToolkitCalls {
+				if fx.Mechanism == k.Mechanism && fx.Language == c.Language && fx.Effect == c.Effect {
+					found = found || slices.ContainsFunc(fx.Lines, re.MatchString)
+				}
+			}
+			if !found {
+				t.Errorf("toolkit %s: %s call %q matches no fixture line", k.Mechanism, c.Language, c.Pattern)
+			}
+		}
+		for _, fx := range f.ToolkitCalls {
+			if fx.Mechanism != k.Mechanism {
+				continue
+			}
+			for _, line := range fx.Lines {
+				if got := strings.Join(k.Effects(fx.Language, line), " "); got != fx.Effect {
+					t.Errorf("toolkit %s: %s line %q: effects %q, want %q", k.Mechanism, fx.Language, line, got, fx.Effect)
+				}
+			}
+		}
+	}
+}
+
+// AGT is known as a control by its own calls, policies and clients. That a
+// framework could be held by it is a different list, and neither follows from the
+// other.
+func TestData_GovernanceToolkit(t *testing.T) {
+	b, _ := loadData(t)
+	k, ok := b.ToolkitForFramework("agent-governance-toolkit")
+	if !ok || k.Mechanism != "agt" {
+		t.Fatalf("no toolkit for the framework entry: %+v %v", k, ok)
+	}
+	fw, _ := b.FrameworkByID(k.Framework)
+	if len(fw.Enforcement) != 0 {
+		t.Errorf("the toolkit itself reads as something that could be held: %v", fw.Enforcement)
+	}
+	c, ok := k.Client("claude")
+	if !ok {
+		t.Fatal("no entry for claude")
+	}
+	if e, ok := b.EnforcementProgramFor("node /opt/agent-governance-claude-code/hooks/pre-tool-use.mjs"); !ok || e.ID != c.Program || e.Trustabl {
+		t.Errorf("its hook runs %+v %v, want %s", e, ok, c.Program)
 	}
 }
 
@@ -495,8 +572,27 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 		}
 	}
 	for _, e := range b.EnforcementPrograms {
-		for _, s := range e.Programs {
-			add(s)
+		for _, list := range [][]string{e.Programs, e.Scripts} {
+			for _, s := range list {
+				add(s)
+			}
+		}
+	}
+	for _, k := range b.PolicyToolkits {
+		for _, p := range k.Policies {
+			// A key that needs a value is a common word, such as one that every
+			// Kubernetes file has.
+			if len(p.Values) == 0 {
+				add(p.Key)
+			}
+			for _, s := range p.Values {
+				add(s)
+			}
+		}
+		for _, c := range k.Clients {
+			for _, s := range []string{c.Plugin, c.Policy, c.PolicyEnv} {
+				add(s)
+			}
 		}
 	}
 	for _, fw := range b.Frameworks {
