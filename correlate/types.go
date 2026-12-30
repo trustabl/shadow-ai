@@ -40,10 +40,12 @@ type Record struct {
 	DeviceAliases                                               []string // other names of its machines, sorted; Devices has one for each
 	Layer, Confidence                                           int
 	Owner                                                       *schema.Owner
-	OwnerFrom                                                   []int // indexes of the inputs that name Owner, ascending; they need not be members
-	OwnerChecked                                                bool
-	FirstSeen                                                   time.Time
-	Members                                                     []int // input indexes, ascending
+	// OwnerFrom are the indexes of the inputs that name Owner, or that looked for
+	// one when there is none, ascending. They need not be members.
+	OwnerFrom    []int
+	OwnerChecked bool
+	FirstSeen    time.Time
+	Members      []int // input indexes, ascending
 }
 
 // Result is what a run found.

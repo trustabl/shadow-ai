@@ -93,19 +93,27 @@ func TestDeviceOwnerBeatsHome(t *testing.T) {
 }
 
 // OwnerFrom is every input that names the owner of an agent, whatever it says they
-// are to it. While one of them still does, the agent has not lost its owner.
+// are to it. While one of them still does, the agent has not lost its owner. When
+// nobody owns it, it is every input that looked.
 func TestOwnerFrom(t *testing.T) {
 	serial := serialKey("C02ABC123XYZ")
 	home := func(source, person, account string) Input {
 		return withClaim(installOn(source, "dev-0142", "claude", serial), Claim{Via: "home_account", Person: person, Account: account})
 	}
 	device := func(source, owner string) Input { return deviceObs(source, "dev-0142", owner, serial) }
+	looked := func(in Input) Input {
+		in.OwnerLooked = true
+		return in
+	}
 	for _, c := range []struct {
 		name   string
 		inputs []Input
 		want   []int // of the first agent that is not code
 	}{
-		{"nobody is known", []Input{agentOn("okta", "x", "resource:acme:wf-1")}, nil},
+		{"nobody looked", []Input{agentOn("okta", "x", "resource:acme:wf-1")}, nil},
+		{"two looked and found nobody", []Input{looked(agentOn("okta", "x", "resource:acme:wf-1")), agentOn("n8n", "x", "resource:acme:wf-1"), looked(agentOn("entra", "x", "resource:acme:wf-1"))}, []int{0, 2}},
+		{"nobody in the code it runs", []Input{workload(imageKey, "resource:acme:wf-1"), codeRow("", imageKey), looked(codeRow("", imageKey))}, []int{2}},
+		{"one found somebody", []Input{looked(agentOn("okta", "x", imageKey, "resource:acme:wf-1")), codeRow("dana@corp.test", imageKey)}, []int{1}},
 		{"two agree and one does not", []Input{home("endpoint", "", "dana"), home("fleet", "", "lee"), home("santa", "", "dana")}, []int{0, 2}},
 		{"the records of its machine", []Input{device("jamf", "dana@corp.test"), home("endpoint", "", "lee"), device("fleet", "lee@corp.test"), device("intune", "dana@corp.test")}, []int{0, 3}},
 		{"its machine and itself", []Input{home("endpoint", "dana@corp.test", "dana"), device("jamf", "dana@corp.test")}, []int{0, 1}},
@@ -119,7 +127,7 @@ func TestOwnerFrom(t *testing.T) {
 				if r.Layer == 1 {
 					continue
 				}
-				if (r.Owner == nil) != (c.want == nil) || !slices.Equal(r.OwnerFrom, c.want) {
+				if !slices.Equal(r.OwnerFrom, c.want) || r.Owner == nil && r.OwnerChecked != (c.want != nil) {
 					t.Errorf("owner %+v from %v, want it from %v", r.Owner, r.OwnerFrom, c.want)
 				}
 				return
