@@ -1130,11 +1130,11 @@ function adPartsSection(m) {
   const wants = a.agent_type === 'coding_agent' || m.parts.length || a.parts_read === false;
   if (!wants) return null;
   const devs = m.devices.length ? ' on ' + list(m.devices) : '';
-  const head = h('div', { class: 'ad-parts-head' },
-    h('h2', { id: 'ad-parts-h', class: 'ad-h2' }, 'What it runs with'),
-    h('p', { class: 'ad-p c2' }, 'Read from its settings, plugins and managed preferences files' + devs + '. Names and declared settings only: Discover never keeps what a skill or subagent says, never opens an instruction file, and reads a hook\u2019s command only to recognize its program.'));
   const gaps = m.partsGaps;
   const none = a.parts_read === false || (!m.parts.length && gaps.some((g) => g.what === 'its parts'));
+  const head = h('div', { class: 'ad-parts-head' },
+    h('h2', { id: 'ad-parts-h', class: 'ad-h2' }, 'What it runs with'),
+    none ? null : h('p', { class: 'ad-p c2' }, 'Read from its settings, plugins and managed preferences files' + devs + '. Names and declared settings only: Discover never keeps what a skill or subagent says, never opens an instruction file, and reads a hook\u2019s command only to recognize its program.'));
   const body = adPartsBody(m);
   const note = [];
   if (none) {
