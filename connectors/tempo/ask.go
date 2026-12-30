@@ -1,0 +1,268 @@
+package tempo
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"iter"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces"
+	"github.com/trustabl/shadow-ai/connectors/internal/tracestore"
+)
+
+// The paths this connector reads, all with GET.
+const (
+	pathValues = "/api/v2/search/tag/{tag}/values"
+	pathSearch = "/api/search"
+	pathTrace  = "/api/v2/traces/{id}"
+)
+
+// oneQuestion is the longest time a question may cover, unless Tempo is set up
+// otherwise.
+const oneQuestion = 7 * 24 * time.Hour
+
+var errNoAPI = connector.Problemf(connector.CodeProviderError, "there is no Tempo API at the url setting. "+
+	"Check its host and path, and that Tempo is version 2.6 or later")
+
+// explain words what Tempo refuses because of a setting.
+func explain(status int, answer string) *connector.Problem {
+	switch {
+	case strings.Contains(answer, "no org id"):
+		return connector.Problemf(connector.CodeNotConnected, "the server keeps traces by tenant and none is set. Give its id in the tenant setting")
+	case status == http.StatusBadRequest && strings.Contains(answer, "range specified by start and end exceeds"):
+		return connector.Problemf(connector.CodeNotConnected, "the server does not let a question cover this many days. Give a smaller number in the days setting")
+	}
+	return nil
+}
+
+const serviceName = "resource.service.name"
+
+func equals(attribute, value string) string { return attribute + " = " + strconv.Quote(value) }
+
+// question asks for the traces of one agent in one service, or of the runs in a
+// service that need not have a name.
+type question struct {
+	where []string // what a span must meet, all of it
+	turn  int      // its place among the questions about its service
+	found []found  // the traces to read, the newest first
+	more  bool     // there are others
+}
+
+// found is a trace that a search gave.
+type found struct {
+	id   string
+	last time.Time // when it ended, as far as the search knows
+}
+
+// questions are one for each agent, by its service and its name. When nothing in the
+// store names an agent, there is one for any trace, which tells an empty store from
+// one with no agents.
+func (p *pass) questions(ctx context.Context) []*question {
+	var all []*question
+	services := 0
+	for _, sign := range traces.Signs {
+		scope, names := "span.", sign.Names
+		if sign.Resource {
+			scope = "resource."
+		}
+		is := scope + sign.Attribute + ` =~ ".+"`
+		if sign.Value != "" {
+			is = equals(scope+sign.Attribute, sign.Value)
+		} else {
+			names = []string{sign.Attribute}
+		}
+		for _, service := range p.values(ctx, serviceName, is) {
+			if services++; services > p.limits.asks {
+				p.out.AddGap(GapAgentsOverLimit, connector.CodeLimitReached)
+				break
+			}
+			where, turn := []string{equals(serviceName, service)}, 0
+			if sign.Value != "" {
+				where = append(where, is)
+			}
+			for _, attribute := range names {
+				for _, name := range p.values(ctx, scope+attribute, where...) {
+					all = append(all, &question{where: slices.Concat(where, []string{equals(scope+attribute, name)}), turn: turn})
+					turn++
+				}
+			}
+			if sign.Value != "" {
+				all = append(all, &question{where: where, turn: turn})
+			}
+		}
+	}
+	if len(all) == 0 {
+		return []*question{{}}
+	}
+	// The first of each service come first, so a service with many does not keep
+	// those of another out.
+	slices.SortStableFunc(all, func(a, b *question) int { return cmp.Compare(a.turn, b.turn) })
+	if len(all) > p.limits.asks {
+		all = all[:p.limits.asks]
+		p.out.AddGap(GapAgentsOverLimit, connector.CodeLimitReached)
+	}
+	return all
+}
+
+// stretches cuts the time to read into pieces, the newest first. They are as long as
+// those given, and after that as long as a question may be.
+func (p *pass) stretches(long ...time.Duration) iter.Seq2[time.Time, time.Time] {
+	return func(yield func(from, to time.Time) bool) {
+		for to := p.to; to.After(p.from); {
+			long = append(long, oneQuestion)
+			from := to.Add(-long[0])
+			if long = long[1:]; from.Before(p.from) {
+				from = p.from
+			}
+			if !yield(from, to) {
+				return
+			}
+			to = from
+		}
+	}
+}
+
+func about(where []string, from, to time.Time) url.Values {
+	return url.Values{
+		"q":     {"{ " + strings.Join(where, " && ") + " }"},
+		"start": {strconv.FormatInt(from.Unix(), 10)},
+		"end":   {strconv.FormatInt(to.Unix(), 10)},
+	}
+}
+
+// values lists what an attribute holds on the spans that meet the conditions. Tempo
+// gives what it holds on any span when it cannot read them, so a value in the list
+// may be of none.
+func (p *pass) values(ctx context.Context, attribute string, where ...string) []string {
+	var all []string
+	for from, to := range p.stretches() {
+		if p.over {
+			break
+		}
+		var answer struct {
+			Values []struct {
+				Value string `json:"value"`
+			} `json:"tagValues"`
+		}
+		err := p.server.Get(ctx, strings.Replace(pathValues, "{tag}", attribute, 1), pathValues, about(where, from, to), &answer)
+		if p.out.Read == 0 && (errors.Is(err, tracestore.ErrNotJSON) || connector.IsStatus(err, http.StatusNotFound)) {
+			err = errNoAPI
+		}
+		if err != nil {
+			p.miss(ctx, err)
+			break
+		}
+		p.misses = 0
+		p.out.Read++
+		for _, v := range answer.Values {
+			if len(v.Value) > traces.MaxText {
+				p.out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
+			} else if v.Value != "" {
+				all = append(all, v.Value)
+			}
+		}
+	}
+	slices.Sort(all)
+	return slices.Compact(all)
+}
+
+// find looks for the newest traces of a question. Tempo gives the first ones it comes
+// upon, which need not be the newest. So the last hour is searched first, then the last
+// day, and then the rest, until there are enough.
+func (p *pass) find(ctx context.Context, q *question) {
+	for from, to := range p.stretches(time.Hour, 23*time.Hour) {
+		newestKnown := len(q.found) > 0
+		n, ok := p.search(ctx, q, from, to)
+		if !ok {
+			break
+		}
+		if n >= p.limits.each {
+			q.more = true
+			if !newestKnown {
+				p.narrow(ctx, q, from, to)
+			}
+			break
+		}
+		if len(q.found) >= p.limits.each {
+			q.more = from.After(p.from)
+			break
+		}
+	}
+	if len(q.found) > p.limits.each {
+		q.found, q.more = q.found[:p.limits.each], true
+	}
+}
+
+// narrow looks for the newest trace when there are more between two times than Tempo
+// gives. It asks for the newer half of what is left, until the newest one it has is
+// off by an hour at most, or by a tenth of how long ago it was.
+func (p *pass) narrow(ctx context.Context, q *question, from, to time.Time) {
+	for {
+		if len(q.found) > 0 && q.found[0].last.After(from) {
+			from = q.found[0].last
+		}
+		if to.Sub(from) <= max(time.Hour, p.to.Sub(from)/10) {
+			return
+		}
+		half := from.Add(to.Sub(from) / 2)
+		switch n, ok := p.search(ctx, q, half, to); {
+		case !ok:
+			return
+		case n == 0:
+			to = half
+		case n < p.limits.each:
+			return // these are all there are, so the newest is one of them
+		default:
+			from = half
+		}
+	}
+}
+
+// traceID is an id as Tempo writes it, which is without the zeros it starts with.
+var traceID = regexp.MustCompile(`^[0-9a-fA-F]{1,32}$`)
+
+// search adds the traces that it finds between two times to those of the question,
+// and tells how many Tempo gave.
+func (p *pass) search(ctx context.Context, q *question, from, to time.Time) (n int, ok bool) {
+	if p.over {
+		return 0, false
+	}
+	query := about(q.where, from, to)
+	query.Set("limit", strconv.Itoa(p.limits.each))
+	query.Set("spss", "1") // the spans to show of each, which are not read
+	var answer struct {
+		Traces []struct {
+			ID       string `json:"traceID"`
+			Start    string `json:"startTimeUnixNano"`
+			Duration int64  `json:"durationMs"`
+		} `json:"traces"`
+	}
+	if err := p.server.Get(ctx, pathSearch, pathSearch, query, &answer); err != nil {
+		p.miss(ctx, err)
+		return 0, false
+	}
+	p.misses = 0
+	for _, t := range answer.Traces {
+		if !traceID.MatchString(t.ID) {
+			p.out.AddGap(tracestore.GapUnreadable, connector.CodePartial)
+			continue
+		}
+		start, _ := strconv.ParseInt(t.Start, 10, 64)
+		last := time.Unix(0, start).Add(time.Duration(t.Duration) * time.Millisecond)
+		if i := slices.IndexFunc(q.found, func(f found) bool { return f.id == t.ID }); i < 0 {
+			q.found = append(q.found, found{id: t.ID, last: last})
+		} else if last.After(q.found[i].last) {
+			q.found[i].last = last
+		}
+	}
+	slices.SortStableFunc(q.found, func(a, b found) int { return b.last.Compare(a.last) })
+	return len(answer.Traces), true
+}

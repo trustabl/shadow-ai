@@ -11,7 +11,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"iter"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,15 +76,21 @@ type Trace []Batch
 // ID is the trace's id at its full length, in hexadecimal.
 func (t Trace) ID() string { return padded(cmp.Or(t[0].Spans[0].Trace, "1"), 32) }
 
-// Start is when its first span began.
-func (t Trace) Start(now time.Time) time.Time {
-	first := now
+// Start is when its first span began, and End is when its last one did end.
+func (t Trace) Start(now time.Time) time.Time { start, _ := t.times(now); return start }
+func (t Trace) End(now time.Time) time.Time   { _, end := t.times(now); return end }
+
+func (t Trace) times(now time.Time) (start, end time.Time) {
 	for _, s := range t.Spans() {
-		if at := s.Start(now); at.Before(first) {
-			first = at
+		at := s.Start(now)
+		if start.IsZero() || at.Before(start) {
+			start = at
+		}
+		if at = at.Add(time.Second); at.After(end) {
+			end = at
 		}
 	}
-	return first
+	return start, end
 }
 
 // Spans are its spans, each with the resource of its program.
@@ -109,22 +114,6 @@ func (t Trace) Has(which func(resource Attrs, s Span) bool) bool {
 		}
 	}
 	return false
-}
-
-// SignIn is what a fake of a trace store takes: a token, a user with a password, or
-// nothing when it is open.
-type SignIn struct{ Token, User, Password string }
-
-// Allows tells whether a request signs in as it should.
-func (s SignIn) Allows(r *http.Request) bool {
-	switch {
-	case s.Token != "":
-		return r.Header.Get("Authorization") == "Bearer "+s.Token
-	case s.User != "":
-		user, password, ok := r.BasicAuth()
-		return ok && user == s.User && password == s.Password
-	}
-	return r.Header.Get("Authorization") == ""
 }
 
 // Service is the resource of a program with a name.
