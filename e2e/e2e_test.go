@@ -64,7 +64,7 @@ func TestRun_FixtureOrg(t *testing.T) {
 	checkAppUse(t, out.report)
 	checkAgentLogs(t, out.report)
 	checkNoCustomer(t, out)
-	if !strings.Contains(out.summary, "Owner is blank for 40 of 75 agents. Fix: agent-365 (partly read).") {
+	if !strings.Contains(out.summary, "Owner is blank or only suggested for 40 of 75 agents. Fix: agent-365 (partly read).") {
 		t.Errorf("the summary hint does not name the one source that can fill the owner:\n%s", out.summary)
 	}
 	checkJSON(t, out)

@@ -28,6 +28,18 @@ type pageFacts struct {
 	took    time.Duration
 	push    string                   // the push address, empty when the run does not push
 	leftOut func(scan string) string // why a flag left a built-in scan out, or empty
+	// powershell says whether the page gives its commands for PowerShell.
+	powershell bool
+}
+
+// onPowerShell reports whether a command on m is typed into PowerShell: on Windows, unless
+// this one came from Git Bash or another MSYS2 shell, which sets MSYSTEM.
+func onPowerShell(m detect.Machine) bool {
+	msystem := ""
+	if m.Getenv != nil {
+		msystem, _ = m.Getenv("MSYSTEM")
+	}
+	return m.GOOS == "windows" && msystem == ""
 }
 
 // page gathers the page data of the HTML report.
@@ -35,6 +47,7 @@ func (f pageFacts) page() report.Page {
 	p := report.Page{
 		Took:           f.took,
 		RunBy:          f.runBy(),
+		PowerShell:     f.powershell,
 		Sources:        map[string]report.PageSource{},
 		Names:          namesOf(f.res.Report, f.bundle),
 		BlockingEvents: blockingEvents(f.res.Report, f.bundle),

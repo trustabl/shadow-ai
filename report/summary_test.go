@@ -20,7 +20,7 @@ Sources partly read: endpoint
 Sources failed: okta (credential_refused)
 Sources not connected: entra
 Untested, use at your own risk: endpoint, okta (never run against a real account)
-Owner is blank for 3 of 4 agents. Fix: endpoint (partly read).
+Owner is blank or only suggested for 3 of 4 agents. Fix: endpoint (partly read).
 Touches is blank for 2 of 4 agents. Fix: endpoint (partly read).
 Report: out/report.json
 Report: out/report.sarif
@@ -134,6 +134,20 @@ func TestSummary_UnknownSourceStatus(t *testing.T) {
 	}
 	if !strings.Contains(got, "Partial view: 1 of 4 sources read in full.\n") {
 		t.Errorf("unknown status not in the count:\n%s", got)
+	}
+}
+
+// With no suggested owner in the report, the hint speaks of blank ones alone.
+func TestSummary_OwnersBlank(t *testing.T) {
+	r := sampleReport()
+	for i := range r.Agents {
+		if r.Agents[i].Owner != nil {
+			r.Agents[i].Owner, r.Agents[i].NotChecked = nil, append(r.Agents[i].NotChecked, "owner")
+		}
+	}
+	r.Recommendations = Recommend(r, sampleCatalog())
+	if got := summaryOf(t, r, Written{}); !strings.Contains(got, "\nOwner is blank for 3 of 4 agents.") {
+		t.Errorf("got:\n%s", got)
 	}
 }
 

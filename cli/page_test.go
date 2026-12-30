@@ -93,6 +93,30 @@ func TestBlockingEvents(t *testing.T) {
 	}
 }
 
+// The page gives its commands for PowerShell when the command ran on Windows, unless it ran
+// from Git Bash.
+func TestPage_PowerShell(t *testing.T) {
+	for _, c := range []struct {
+		goos string
+		vars map[string]string
+		want any
+	}{
+		{"windows", nil, true},
+		{"windows", map[string]string{"MSYSTEM": "MINGW64"}, nil},
+		{"linux", nil, nil},
+		{"darwin", nil, nil},
+	} {
+		dir := filepath.Join(t.TempDir(), "r")
+		d := testDeps(t, registryOf(t), detecttest.Machine{GOOS: c.goos, Home: t.TempDir(), Vars: c.vars})
+		if code, _, errOut := runDeps(d, "--no-endpoint", "--yes", "--out", dir); code != 5 {
+			t.Fatalf("%s: exit %d: %s", c.goos, code, errOut)
+		}
+		if got := pageData(t, dir)["powershell"]; got != c.want {
+			t.Errorf("%s with %v: powershell is %v, want %v", c.goos, c.vars, got, c.want)
+		}
+	}
+}
+
 // Where the OS keychain cannot be used, as in a container, connect stores
 // nothing, so the page names the variables of a source that is not set up.
 func TestPage_NoKeychainNamesTheVariables(t *testing.T) {

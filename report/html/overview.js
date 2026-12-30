@@ -397,20 +397,21 @@ function ovOrgCmd(provider) {
   return 'trustabl-discover --org ' + (provider || 'github') + ':NAME';
 }
 
-// ovDomain is a mail domain the run knows: the organization when it is a
-// domain, else the domain of the person who ran it.
+// ovDomain is the company's mail domain, or '' when the run does not know it. The
+// domain of whoever ran it is not used: it may be that of a public mail provider.
 function ovDomain() {
-  if (PAGE.org && PAGE.org.indexOf('.') > 0 && PAGE.org.indexOf('@') < 0) return ovSafe(PAGE.org, '');
-  const by = PAGE.run_by || '';
-  const at = by.indexOf('@');
-  if (at > 0 && by.indexOf('.', at) > 0) return ovSafe(by.slice(at + 1), '');
-  return '';
+  return PAGE.org && PAGE.org.indexOf('.') > 0 && PAGE.org.indexOf('@') < 0 ? ovSafe(PAGE.org, '') : '';
 }
 
 // ovLeftOut says which flag left a source out of this run, or ''. Such a source may
 // well be set up.
 function ovLeftOut(id) {
   return sourceFacts(id).left_out || '';
+}
+
+// ovRunWith is the command that runs Discover with a variable set, for the shell it ran in.
+function ovRunWith(name, value) {
+  return PAGE.powershell ? '$env:' + name + " = '" + value + "'; trustabl-discover" : name + '=' + value + ' trustabl-discover';
 }
 
 // ovSetupCmd is the command that sets up a source that was not set up, or ''.
@@ -420,9 +421,9 @@ function ovSetupCmd(id) {
   if (OV_PROVIDERS.indexOf(id) >= 0) return ovOrgCmd(id);
   if (id === 'a2a-cards') {
     const d = ovDomain();
-    return 'TRUSTABL_A2A_CARDS_HOSTS=' + (d ? 'agents.' + d : 'HOST') + ' trustabl-discover';
+    return ovRunWith('TRUSTABL_A2A_CARDS_HOSTS', d ? 'agents.' + d : 'HOST');
   }
-  if (id === 'opentelemetry') return 'TRUSTABL_OPENTELEMETRY_PATH=FOLDER trustabl-discover';
+  if (id === 'opentelemetry') return ovRunWith('TRUSTABL_OPENTELEMETRY_PATH', 'FOLDER');
   if (OV_CONNECT.indexOf(id) >= 0) return 'trustabl-discover connect ' + id;
   return '';
 }
@@ -728,7 +729,8 @@ function ovRecTitle(rec, total) {
   if (total === 0) return 'No agent was found yet.';
   if (rec.column === 'found') return plural(n, 'agent is', 'agents are') + ' known only from a machine the machine scan did not read, out of ' + total + '.';
   const what = { owner: 'Owner', touches: 'What it touches', risks: 'Risks' }[rec.column] || capital(rec.column);
-  return what + ' is blank for ' + n + ' of ' + total + ' agents.';
+  const blank = rec.column === 'owner' && ovOwners().weak.length ? 'blank or only suggested' : 'blank';
+  return what + ' is ' + blank + ' for ' + n + ' of ' + total + ' agents.';
 }
 
 function ovGaps() {
@@ -961,7 +963,7 @@ function ovRest() {
     tested('okta'));
   const a2a = ovRestCard('A2A agent cards', 'No account needed',
     'Reads the public agent card of each host you list, and records what each agent offers.',
-    'TRUSTABL_A2A_CARDS_HOSTS=' + (dom ? 'agents.' + dom : 'HOST') + ' trustabl-discover',
+    ovRunWith('TRUSTABL_A2A_CARDS_HOSTS', dom ? 'agents.' + dom : 'HOST'),
     'A2A has no way to list agents, so it reads only the hosts you name, or that other sources saw.',
     tested('a2a-cards'));
   const machines = ovRestCard('Every machine', '',
@@ -1031,14 +1033,22 @@ SCREENS.overview = () => ({
 
 // ---------------------------------------------------------------- sources
 
-// ovPhrases count what a source's records hold.
+// OV_ENTRY is, for the index of each record, the index of the agent it belongs to.
+const OV_ENTRY = {};
+MEMBERS.forEach((m, i) => (m || []).forEach((j) => { OV_ENTRY[j] = i; }));
+
+// ovRead counts what a source's records hold.
 function ovRead(src) {
-  const obs = OBS.filter((o) => o.connector === src.id);
   const n = { agent: {}, lead: 0, repo: 0, part: 0, control: 0, observed: 0, grant: 0, principal: 0, device: 0 };
-  obs.forEach((o) => {
-    // Chrome writes a second record for each extension on a machine, and the code scan for
-    // each agent that a workflow starts.
-    if ((src.id === 'chrome-enterprise' && /^device:/.test(o.source) || /^repo:/.test(o.source || '')) && (o.evidence || {}).kind === 'platform_record') return;
+  const seen = {};
+  OBS.forEach((o, i) => {
+    if (o.connector !== src.id) return;
+    // An agent or an app counts once, however many records the source wrote of it: the
+    // machine scan writes one for each place it saw it in.
+    const key = o.kind === 'agent' && OV_ENTRY[i] != null ? 'agent ' + OV_ENTRY[i]
+      : o.kind === 'lead' ? 'lead ' + o.source + ' ' + (o.fingerprint || o.name || i) : '';
+    if (key && seen[key]) return;
+    if (key) seen[key] = true;
     if (o.kind === 'agent') n.agent[o.agent_type] = (n.agent[o.agent_type] || 0) + 1;
     else if (src.id === 'endpoint' && o.kind === 'control' && (o.attributes || {}).mode === 'observe') n.observed++;
     else if (o.kind === 'lead' && /^repo:/.test(o.source || '')) n.repo++;

@@ -150,8 +150,8 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			Keys:       []string{"repo:github.com/acme/agents:src/a.py#agt_1a2b3c4d"},
 			NotChecked: []string{"owner", "touches", "risks"}},
 			[]schema.Recommendation{
-				{Column: "owner", Agents: 1, Connectors: []string{"github", "gitlab"}},
-				{Column: "risks", Agents: 1, Connectors: []string{"github", "gitlab"}},
+				{Column: "owner", Agents: 1, Connectors: []string{"github"}},
+				{Column: "risks", Agents: 1, Connectors: []string{"github"}},
 			}},
 		{"agent in a workflow file", schema.Agent{
 			ID: "dsc_00000000000000b3", AgentType: "code_agent", Sources: []string{"code"},
@@ -202,5 +202,34 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 				t.Errorf("Recommend:\n got  %+v\n want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A provider reads the repos on its own host. Any other host is a company's own server,
+// which may be GitHub Enterprise Server or a self-managed GitLab.
+func TestRecommend_CodeSourceOfTheRepo(t *testing.T) {
+	var cat []connector.Info
+	for _, id := range []string{"azure-devops", "bitbucket", "code", "github", "gitlab"} {
+		cat = append(cat, connector.Info{ID: id, Category: connector.CategoryCode, Free: true, Roles: []connector.Role{connector.RoleIdentity, connector.RoleRisk}})
+	}
+	for _, tc := range []struct {
+		repo string
+		want []string
+	}{
+		{"github.com/acme/agents", []string{"code", "github"}},
+		{"gitlab.com/acme/agents", []string{"code", "gitlab"}},
+		{"bitbucket.org/acme/agents", []string{"bitbucket", "code"}},
+		{"dev.azure.com/acme/core/_git/agents", []string{"azure-devops", "code"}},
+		{"ssh.dev.azure.com/v3/acme/core/agents", []string{"azure-devops", "code"}},
+		{"acme.visualstudio.com/core/_git/agents", []string{"azure-devops", "code"}},
+		{"git.corp.test/acme/agents", []string{"code", "github", "gitlab"}},
+		{"notgithub.com/acme/agents", []string{"code", "github", "gitlab"}},
+	} {
+		a := schema.Agent{ID: "dsc_00000000000000b4", AgentType: "code_agent", Sources: []string{"code"},
+			Keys: []string{"repo:" + tc.repo + ":src/a.py#agt_1a2b3c4d"}, NotChecked: []string{"owner"}}
+		want := []schema.Recommendation{{Column: "owner", Agents: 1, Connectors: tc.want}}
+		if got := Recommend(&schema.Report{Agents: []schema.Agent{a}}, cat); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n got  %+v\n want %+v", tc.repo, got, want)
+		}
 	}
 }

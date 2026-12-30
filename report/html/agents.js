@@ -348,7 +348,7 @@ function agGroupRow(e, open, childIds, onToggle) {
   const top = it[0];
   const n = it.length;
   const cnt = (f) => it.filter(f).length;
-  const what = it.some((r) => noMachine(r.a)) ? ' records' : ' installs';
+  const what = it.every((r) => (r.a.devices || []).length || inProfile(r.a)) ? ' installs' : ' records';
   const row = agRowShell(false, null);
 
   const btn = h('button', {

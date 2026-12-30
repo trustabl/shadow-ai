@@ -41,6 +41,9 @@ type Page struct {
 	// the home that ran it, or else that home's account. Empty when the
 	// machine was not scanned.
 	RunBy string
+	// PowerShell is true when the command ran in PowerShell: a command the page gives that
+	// sets a variable is then written for it.
+	PowerShell bool
 	// Push is where the run sends the report, nil when it does not.
 	Push *PagePush
 	// Sources are the facts of each source, by id.
@@ -95,14 +98,15 @@ type PagePush struct {
 
 // pageData is the page data as report.html embeds it, beside the report.
 type pageData struct {
-	Version string                `json:"version"`
-	Ms      *int64                `json:"ms,omitempty"`
-	Machine string                `json:"machine,omitempty"`
-	RunBy   string                `json:"run_by,omitempty"`
-	Org     string                `json:"org,omitempty"`
-	Push    *pushData             `json:"push,omitempty"`
-	Sources map[string]pageSource `json:"sources,omitempty"`
-	Names   map[string]string     `json:"names,omitempty"`
+	Version    string                `json:"version"`
+	Ms         *int64                `json:"ms,omitempty"`
+	Machine    string                `json:"machine,omitempty"`
+	RunBy      string                `json:"run_by,omitempty"`
+	Org        string                `json:"org,omitempty"`
+	PowerShell bool                  `json:"powershell,omitempty"`
+	Push       *pushData             `json:"push,omitempty"`
+	Sources    map[string]pageSource `json:"sources,omitempty"`
+	Names      map[string]string     `json:"names,omitempty"`
 	// BlockingEvents are the hook events that can stop a call, by coding agent.
 	BlockingEvents map[string][]string `json:"blocking_events,omitempty"`
 	Aliases        map[string][]string `json:"device_aliases,omitempty"`
@@ -137,6 +141,7 @@ func dataOf(s *schema.Report, p Page) pageData {
 		Machine:        machineOf(s),
 		RunBy:          p.RunBy,
 		Org:            orgOf(p.RunBy),
+		PowerShell:     p.PowerShell,
 		Names:          p.Names,
 		BlockingEvents: p.BlockingEvents,
 		Aliases:        p.DeviceAliases,
@@ -185,15 +190,6 @@ func machineOf(s *schema.Report) string {
 		}
 	}
 	return ""
-}
-
-// orgOf is the domain of an address, or "" when runBy is no address.
-func orgOf(runBy string) string {
-	if !schema.ValidPerson(runBy) {
-		return ""
-	}
-	_, domain, _ := strings.Cut(runBy, "@")
-	return domain
 }
 
 // membersOf lists, for each agent entry, the indexes of its observations.

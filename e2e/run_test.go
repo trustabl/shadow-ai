@@ -72,6 +72,9 @@ type org struct {
 	// vendors are the fakes that answer the checks detection makes with a
 	// vendor's own host (fakeorg.Org.Vendors).
 	vendors map[string]string
+	// goos is the system the command runs on, as runtime.GOOS names it. Empty is
+	// none of those it knows.
+	goos string
 	// image runs the command as the Docker image has it: the sources that read
 	// AWS take no key.
 	image bool
@@ -342,7 +345,7 @@ func discover(t testing.TB, o org) outcome {
 	h := cli.Hooks{
 		Now:      clock,
 		Registry: func() (*connector.Registry, error) { return tracedRegistry(o.image) },
-		Machine:  detecttest.Machine{Vars: vars, Files: files}.Machine,
+		Machine:  detecttest.Machine{GOOS: o.goos, Vars: vars, Files: files}.Machine,
 		Keyring:  func(bool) detect.Keyring { return kr },
 		Terminal: func(io.Writer) detect.Terminal { return &detecttest.Terminal{Off: true} },
 		RunID:    func() (string, error) { return runID(at), nil },
