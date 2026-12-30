@@ -157,7 +157,7 @@ func settleOwners(bs []*building, inputs []Input, keys []inputKeys, deviceOf []i
 	}
 	for i, bd := range bs {
 		if winner[i] != nil {
-			bd.rec.Owner = winner[i].owner()
+			bd.rec.Owner, bd.rec.OwnerFrom = winner[i].owner(), winner[i].from
 		}
 		bd.rec.OwnerChecked = checked[i]
 	}

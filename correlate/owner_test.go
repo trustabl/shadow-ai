@@ -92,6 +92,43 @@ func TestDeviceOwnerBeatsHome(t *testing.T) {
 	wantOwner(t, res.Agents[0], schema.Owner{Person: "dana@corp.test", Via: "device_owner", Strength: "strong"})
 }
 
+// OwnerFrom is every input that names the owner of an agent, whatever it says they
+// are to it. While one of them still does, the agent has not lost its owner.
+func TestOwnerFrom(t *testing.T) {
+	serial := serialKey("C02ABC123XYZ")
+	home := func(source, person, account string) Input {
+		return withClaim(installOn(source, "dev-0142", "claude", serial), Claim{Via: "home_account", Person: person, Account: account})
+	}
+	device := func(source, owner string) Input { return deviceObs(source, "dev-0142", owner, serial) }
+	for _, c := range []struct {
+		name   string
+		inputs []Input
+		want   []int // of the first agent that is not code
+	}{
+		{"nobody is known", []Input{agentOn("okta", "x", "resource:acme:wf-1")}, nil},
+		{"two agree and one does not", []Input{home("endpoint", "", "dana"), home("fleet", "", "lee"), home("santa", "", "dana")}, []int{0, 2}},
+		{"the records of its machine", []Input{device("jamf", "dana@corp.test"), home("endpoint", "", "lee"), device("fleet", "lee@corp.test"), device("intune", "dana@corp.test")}, []int{0, 3}},
+		{"its machine and itself", []Input{home("endpoint", "dana@corp.test", "dana"), device("jamf", "dana@corp.test")}, []int{0, 1}},
+		{"the code it runs", []Input{workload(imageKey, "resource:acme:wf-1"), codeRow("dana@corp.test", imageKey), codeRow("dana@corp.test", imageKey)}, []int{1, 2}},
+		{"itself, whatever its code says", []Input{edit(workload(imageKey, "resource:acme:wf-1"), func(o *schema.Observation) {
+			o.Person, o.Evidence = "lee@corp.test", schema.Evidence{"kind": "platform_record", "person_roles": []string{"owner"}}
+		}), codeRow("dana@corp.test", imageKey)}, []int{0}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, r := range run(t, c.inputs).Agents {
+				if r.Layer == 1 {
+					continue
+				}
+				if (r.Owner == nil) != (c.want == nil) || !slices.Equal(r.OwnerFrom, c.want) {
+					t.Errorf("owner %+v from %v, want it from %v", r.Owner, r.OwnerFrom, c.want)
+				}
+				return
+			}
+			t.Fatal("no agent")
+		})
+	}
+}
+
 func TestPersonDomainWrittenAsDeviceOwner(t *testing.T) {
 	in := withClaim(installOn("endpoint", "dev-0142", "claude", serialKey("C02ABC123XYZ")), Claim{Via: "person_domain", Person: "dana@corp.test"})
 	res := run(t, []Input{in})

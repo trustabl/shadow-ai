@@ -48,6 +48,7 @@ func checkClaim(c Claim) error {
 type ownerClaim struct {
 	rank                 int
 	via, person, account string
+	from                 []int // the inputs that make it
 }
 
 func rankOf(via string) int {
@@ -68,8 +69,8 @@ func rankOf(via string) int {
 	return 8
 }
 
-func newClaim(via, person, account string) ownerClaim {
-	return ownerClaim{rank: rankOf(via), via: via, person: person, account: account}
+func newClaim(via, person, account string, from ...int) ownerClaim {
+	return ownerClaim{rank: rankOf(via), via: via, person: person, account: account, from: from}
 }
 
 // betterClaim reports whether a beats b: the lower rank, then one with a
@@ -90,6 +91,7 @@ func betterClaim(a, b ownerClaim) bool {
 	return a.via < b.via
 }
 
+// bestClaim is the claim that wins, made by every input that names the same owner.
 func bestClaim(cs []ownerClaim) (ownerClaim, bool) {
 	var best ownerClaim
 	found := false
@@ -98,6 +100,14 @@ func bestClaim(cs []ownerClaim) (ownerClaim, bool) {
 			best, found = c, true
 		}
 	}
+	var from []int
+	for _, c := range cs {
+		if c.person == best.person && (c.person != "" || c.account == best.account) {
+			from = append(from, c.from...)
+		}
+	}
+	slices.Sort(from)
+	best.from = slices.Compact(from)
 	return best, found
 }
 
@@ -154,10 +164,11 @@ func claimsOf(bd *building, inputs []Input, keys []inputKeys, deviceOf []int, de
 		in := inputs[m]
 		obs := in.Observation
 		if deviceOf[m] >= 0 && devices[deviceOf[m]].Owner != "" {
-			out = append(out, newClaim("device_owner", devices[deviceOf[m]].Owner, ""))
+			d := devices[deviceOf[m]]
+			out = append(out, newClaim("device_owner", d.Owner, "", d.NamedBy...))
 		}
 		if in.Owner.Via != "" {
-			out = append(out, newClaim(in.Owner.Via, in.Owner.Person, in.Owner.Account))
+			out = append(out, newClaim(in.Owner.Via, in.Owner.Person, in.Owner.Account, m))
 			continue
 		}
 		grantVia := "oauth_consent"
@@ -166,13 +177,13 @@ func claimsOf(bd *building, inputs []Input, keys []inputKeys, deviceOf []int, de
 		}
 		if obs.Kind == schema.KindGrant {
 			if p, ok := obs.Attributes["person"].(string); ok && schema.ValidAddress(p) {
-				out = append(out, newClaim(grantVia, p, ""))
+				out = append(out, newClaim(grantVia, p, "", m))
 			}
 		}
 		for _, k := range slices.Concat(keys[m].merge, keys[m].link) {
 			if isKeyOf(k, schema.KeyOAuth) {
 				if p := k[strings.LastIndex(k, ":")+1:]; schema.ValidAddress(p) {
-					out = append(out, newClaim(grantVia, p, ""))
+					out = append(out, newClaim(grantVia, p, "", m))
 				}
 			}
 		}
@@ -181,17 +192,17 @@ func claimsOf(bd *building, inputs []Input, keys []inputKeys, deviceOf []int, de
 			switch {
 			case role == "owner":
 				hasOwner = true
-				out = append(out, newClaim("registry", obs.Person, ""))
+				out = append(out, newClaim("registry", obs.Person, "", m))
 			case role == "sponsor":
-				sponsors = append(sponsors, newClaim("registry", obs.Person, ""))
+				sponsors = append(sponsors, newClaim("registry", obs.Person, "", m))
 			case role == "key-holder":
-				out = append(out, newClaim("key_creator", obs.Person, ""))
+				out = append(out, newClaim("key_creator", obs.Person, "", m))
 			case role == "device-owner":
-				out = append(out, newClaim("device_owner", obs.Person, ""))
+				out = append(out, newClaim("device_owner", obs.Person, "", m))
 			case hasForm(keys[m].merge, schema.KeyRepo):
-				out = append(out, newClaim("codeowners", obs.Person, ""))
+				out = append(out, newClaim("codeowners", obs.Person, "", m))
 			case deviceOf[m] >= 0:
-				out = append(out, newClaim("home_account", obs.Person, ""))
+				out = append(out, newClaim("home_account", obs.Person, "", m))
 			}
 		}
 	}

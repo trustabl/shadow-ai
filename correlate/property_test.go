@@ -86,8 +86,8 @@ func checkOrderIndependent(t *testing.T, base []Input) {
 		}
 		type rec struct {
 			Record
-			Members []string
-			Entry   schema.Agent
+			Members, OwnerFrom []string
+			Entry              schema.Agent
 		}
 		var out struct {
 			Agents     []rec
@@ -96,11 +96,11 @@ func checkOrderIndependent(t *testing.T, base []Input) {
 			Unlisted   []string
 		}
 		for _, r := range res.Agents {
-			m := ids(r.Members)
+			m, o := ids(r.Members), ids(r.OwnerFrom)
 			var entry schema.Agent
 			r.Fill(&entry)
-			r.Members = nil
-			out.Agents = append(out.Agents, rec{r, m, entry})
+			r.Members, r.OwnerFrom = nil, nil
+			out.Agents = append(out.Agents, rec{r, m, o, entry})
 		}
 		out.Links, out.NotCovered, out.Unlisted = res.Links, res.NotCovered, ids(res.Unlisted)
 		b, err := json.Marshal(out)
