@@ -160,6 +160,67 @@ func TestToolkitControls(t *testing.T) {
 	}
 }
 
+// A scan can run with more rights than the person, so what their settings name
+// is opened in their own home only. A path that could reach another machine is
+// not opened, whoever set it. Each of these leaves nothing that shows a block,
+// where a file that was looked for and is not there would leave AGT's own policy.
+func TestToolkit_PolicyPathNotOpened(t *testing.T) {
+	hook := map[string]string{
+		"linux":   `"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"node /opt/agent-governance-claude-code/hooks/pre-tool-use.mjs"}]}]}}`,
+		"windows": `"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"node C:/agt/agent-governance-claude-code/hooks/pre-tool-use.mjs"}]}]}}`,
+	}
+	managed := map[string]string{"linux": agtManaged, "windows": "C/Program Files/ClaudeCode/managed-settings.json"}
+	person := map[string]string{"linux": "home/dana/.claude/settings.json", "windows": "C/Users/dana/.claude/settings.json"}
+	shown := map[string]string{"linux": "/" + agtManaged, "windows": "C:/Program Files/ClaudeCode/managed-settings.json"}
+	for _, c := range []struct {
+		os, path string
+		managed  bool // set in the managed settings, else in the person's
+		opened   bool
+	}{
+		{"linux", "/home/dana/agt/own.json", false, true},
+		{"linux", "/etc/agt/policy.json", false, false},
+		{"linux", "/home/lee/own.json", false, false},
+		{"linux", "/home/dana/../lee/own.json", false, false},
+		{"linux", "/home/dana2/own.json", false, false},
+		{"linux", "/home/dana", false, false},
+		{"linux", "/etc/agt/policy.json", true, true},
+		{"linux", "//files.corp.test/agt/policy.json", true, false},
+		{"linux", `/\\files.corp.test\\agt\\policy.json`, true, false},
+		{"linux", "C:/agt/policy.json", true, false},
+
+		{"windows", `C:\\Users\\Dana\\agt\\own.json`, false, true},
+		{"windows", `C:\\agt\\policy.json`, false, false},
+		{"windows", `C:\\Users\\dana\\..\\lee\\own.json`, false, false},
+		{"windows", `/\\files.corp.test\\agt\\policy.json`, false, false},
+		{"windows", `C:\\agt\\policy.json`, true, true},
+		{"windows", "C:/agt/policy.json", true, true},
+		{"windows", `\\\\files.corp.test\\agt\\policy.json`, true, false},
+		{"windows", `/\\files.corp.test\\agt\\policy.json`, true, false},
+		{"windows", "//files.corp.test/agt/policy.json", true, false},
+		{"windows", "/??/UNC/files.corp.test/agt/policy.json", true, false},
+		{"windows", "/agt/policy.json", true, false},
+		{"windows", "C:agt/policy.json", true, false},
+	} {
+		env, root := testEnv(t, c.os)
+		set := `{"env":{"AGT_CLAUDE_POLICY_PATH":"` + c.path + `"}`
+		tree := map[string]string{managed[c.os]: "{" + hook[c.os], person[c.os]: set + "}"}
+		want := agtControl("~/.claude/settings.json", true)
+		if c.managed {
+			tree = map[string]string{managed[c.os]: set + "," + hook[c.os]}
+			want = agtControl(shown[c.os], true)
+		}
+		if c.opened {
+			want = agtControl(shown[c.os], false)
+		}
+		writeTree(t, root, tree)
+		s := newTestScanner(t, env)
+		s.homes = []Home{env.Current}
+		if _, controls, _, _ := s.agentParts(); !reflect.DeepEqual(controls, want) {
+			t.Errorf("%s %s, managed %v: controls %+v, want %+v", c.os, c.path, c.managed, controls, want)
+		}
+	}
+}
+
 // AGT is its own mechanism, so its hook does not count as a hook of another
 // program too, and it takes nothing from the controls beside it.
 func TestToolkitControls_BesideOthers(t *testing.T) {

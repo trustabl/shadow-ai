@@ -86,7 +86,7 @@ Only what a person cannot change counts as a control: the machine's managed sett
 | A deny rule for a whole tool | `vendor-policy` | 2 |
 | A hook that runs Microsoft's [Agent Governance Toolkit](https://github.com/microsoft/agent-governance-toolkit) (AGT), or AGT's plugin turned on with `enabledPlugins` and installed | `agt` | 2 when its policy is enforced, 1 when it only logs |
 
-AGT's policy file says which of the two it is. With `"mode": "advisory"` it only logs, and with anything else it enforces. The scan reads the file that `AGT_CLAUDE_POLICY_PATH` names in the managed settings, else in the person's settings, else `~/.claude/agt/policy.json`. Where there is no such file, AGT uses its own policy, which enforces. A policy file that is there and cannot be read counts as only logging. Only the mode is taken from the file, and only that one variable from the settings' `env`.
+AGT's policy file says which of the two it is. With `"mode": "advisory"` it only logs, and with anything else it enforces. The scan reads the file that `AGT_CLAUDE_POLICY_PATH` names in the managed settings, else in the person's settings, else `~/.claude/agt/policy.json`. Where there is no such file, AGT uses its own policy, which enforces. A policy file that is there and cannot be read counts as only logging. So does a path the scan does not open: one that is not a full path on this machine, and one in a person's settings that is not in that person's home. Only the mode is taken from the file, and only that one variable from the settings' `env`.
 
 One record stands for Claude Code in every home of the machine, so the home where AGT does least decides. While one home that uses Claude Code does not have the plugin yet, AGT is not named as a control.
 

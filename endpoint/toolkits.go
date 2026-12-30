@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -167,9 +168,9 @@ func pluginBlocks(p *signatures.Product, c toolkitClient, h *Home, found []Part)
 }
 
 // toolkitLogs reports whether nothing shows that a toolkit blocks anything in
-// a home, and the file that decides it: its policy only logs, or is there and
-// cannot be read. With no policy file, or one that is broken, a toolkit uses
-// its own policy, which blocks.
+// a home, and the file that decides it: its policy only logs, is there and
+// cannot be read, or is named by a path the scan does not open. With no policy
+// file, or one that is broken, a toolkit uses its own policy, which blocks.
 func (s *scanner) toolkitLogs(c toolkitClient, h *Home, all []claudeSrc, eff parts.Effective) (evidence string, logs bool) {
 	file := s.homePath(*h, c.Policy)
 	for _, m := range all {
@@ -181,7 +182,7 @@ func (s *scanner) toolkitLogs(c toolkitClient, h *Home, all []claudeSrc, eff par
 			continue
 		}
 		if v != "" {
-			if !fullPath(v) {
+			if !s.mayOpen(v, m.src.Scope, h) {
 				return m.evidence, true
 			}
 			file = v
@@ -201,10 +202,20 @@ func (s *scanner) toolkitLogs(c toolkitClient, h *Home, all []claudeSrc, eff par
 	return evidence, st == readOK && slices.Contains(c.LogModes, mode)
 }
 
-// fullPath reports whether p names one file on this machine, from any folder.
-func fullPath(p string) bool {
-	if len(p) > 2 && p[1] == ':' {
-		return p[2] == '/' || p[2] == '\\'
+// A policy file that settings name has a full path on this machine. Any other
+// path can name another machine, and opening it would sign in there.
+var (
+	windowsPath = regexp.MustCompile(`^[A-Za-z]:[/\\]`)
+	unixPath    = regexp.MustCompile(`^/[^/\\][^\\]*$`)
+)
+
+// mayOpen reports whether the scan opens a policy file that a settings source
+// names. What a person's settings name has to be in that person's home, because
+// the scan can have more rights than they do.
+func (s *scanner) mayOpen(file, scope string, h *Home) bool {
+	local := unixPath
+	if s.env.OS == "windows" {
+		local = windowsPath
 	}
-	return strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//")
+	return local.MatchString(file) && (scope == "managed" || insideDir(file, h.Path))
 }
