@@ -86,6 +86,7 @@ const (
 	resCluster      = "k8s.cluster.name"
 	resK8sNamespace = "k8s.namespace.name"
 	resContainer    = "k8s.container.name"
+	resPod          = "k8s.pod.name"
 	resImages       = "container.image.repo_digests"
 	resRepo         = "vcs.repository.url.full"
 	resCloudID      = "cloud.resource_id"
@@ -145,6 +146,11 @@ var workloadKinds = []struct{ kind, attr string }{
 	{"cronjob", "k8s.cronjob.name"},
 }
 
+// inCluster are the attributes that each say by themselves that a program runs in a
+// cluster. Its cluster and its node do not: a Collector can add its own to all that it
+// passes on.
+var inCluster = []string{resPod, resContainer}
+
 // recognized and wanted are built from the lists above.
 var (
 	recognized = map[string]bool{}
@@ -152,6 +158,9 @@ var (
 )
 
 func init() {
+	for _, w := range workloadKinds {
+		inCluster = append(inCluster, w.attr)
+	}
 	for _, f := range families {
 		for _, a := range f.attrs {
 			recognized[a], wanted[a] = true, true
@@ -160,13 +169,16 @@ func init() {
 	for _, a := range append(alongside, sessionID, genConversation) {
 		wanted[a] = true
 	}
-	for _, a := range []string{resService, resNamespace, resEnvironment, resEnvironment0, resMainAgent,
-		resCluster, resK8sNamespace, resContainer, resImages, resRepo, resCloudID} {
+	for _, a := range ResourceAttributes() {
 		wanted[a] = true
 	}
-	for _, w := range workloadKinds {
-		wanted[w.attr] = true
-	}
+}
+
+// ResourceAttributes are the attributes that say which program a resource is and where
+// it runs.
+func ResourceAttributes() []string {
+	return append([]string{resService, resNamespace, resEnvironment, resEnvironment0, resMainAgent,
+		resCluster, resK8sNamespace, resImages, resRepo, resCloudID}, inCluster...)
 }
 
 // The kinds of thing an agent uses.

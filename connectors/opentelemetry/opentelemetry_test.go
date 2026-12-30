@@ -34,7 +34,7 @@ func TestInfo(t *testing.T) {
 		t.Error("the source asks for no credential and looks for nothing by itself")
 	}
 	// What a person can change makes a run partial, and what no record says does not.
-	if want := []string{GapAgentParts, GapWithoutMachine, GapWithoutPerson}; !slices.Equal(info.SideGaps, want) {
+	if want := []string{GapAgentParts, GapWithoutMachine, GapWithoutPerson, GapPeopleNotListed}; !slices.Equal(info.SideGaps, want) {
 		t.Errorf("side gaps = %v, want %v", info.SideGaps, want)
 	}
 }

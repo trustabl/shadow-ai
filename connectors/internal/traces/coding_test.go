@@ -1,6 +1,8 @@
 package traces
 
 import (
+	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -82,6 +84,10 @@ func TestCodingAgents_WhichSpans(t *testing.T) {
 		{"a program that runs in a cluster",
 			[]string{by(geminiTracer, onKubernetes("gemini-cli", nil), agentRun("a", "", "gemini-cli"))},
 			map[string][]string{"gemini-cli/gemini-cli@" + digest("resource:kubernetes:lab/agents/deployment/support/app")[:8]: {}}, nil},
+
+		{"a program that runs in a pod, and no more is known of it",
+			[]string{by(claudeTracer, attrs{"service.name": "claude-code", "k8s.pod.name": "support-7c9d8b6f5c-x2x7q"}, agentRun("a", "", "Support"), chat)},
+			map[string][]string{"claude-code/Support": {"model:opus"}}, nil},
 
 		// Something else stands above it.
 		{"a company's agent runs it, and what it used is that agent's",
@@ -224,6 +230,213 @@ func TestCodingAgents_BySession(t *testing.T) {
 	}
 	wantAgents(t, out, map[string][]string{"bot/Triage": {"search"}})
 	wantGaps(t, out)
+}
+
+// programOf is the program that this resource describes.
+func programOf(t *testing.T, resource attrs) Program {
+	t.Helper()
+	b, err := embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var batch struct {
+		Spans []struct {
+			Resource struct {
+				Attributes json.RawMessage `json:"attributes"`
+			} `json:"resource"`
+		} `json:"resourceSpans"`
+	}
+	if err := json.Unmarshal([]byte(line(resource)), &batch); err != nil {
+		t.Fatal(err)
+	}
+	return ProgramOf(batch.Spans[0].Resource.Attributes, b)
+}
+
+// A program is a coding agent as people use it when nothing on its resource says that a
+// company runs it as an agent of its own.
+func TestProgram_Is(t *testing.T) {
+	b, err := embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		client   string
+		resource attrs
+		want     bool
+	}{
+		{"claude", service("claude-code"), true},
+		{"claude", nil, true},
+		{"claude", service("unknown_service:node"), true},
+		{"claude", service("support-bot"), false},
+		{"claude", service("gemini-cli"), false},
+		{"claude", onKubernetes("claude-code", nil), false},
+		{"claude", attrs{"service.name": "claude-code", "cloud.resource_id": "arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/support_agent-a1B2c3D4e5"}, false},
+		// What the Collector adds for a pod on its own names no cluster and no container.
+		{"claude", attrs{"service.name": "claude-code", "k8s.namespace.name": "agents", "k8s.pod.name": "support-7c9d8b6f5c-x2x7q", "k8s.deployment.name": "support"}, false},
+		{"claude", attrs{"service.name": "claude-code", "k8s.pod.name": "nightly-28394720-x2x7q"}, false},
+		{"claude", attrs{"service.name": "claude-code", "k8s.statefulset.name": "support"}, false},
+		{"claude", attrs{"service.name": "claude-code", "k8s.container.name": "app"}, false},
+		{"claude", attrs{"k8s.pod.name": "support-7c9d8b6f5c-x2x7q"}, false},
+		// These can be of the Collector itself.
+		{"claude", attrs{"service.name": "claude-code", "k8s.cluster.name": "lab", "k8s.node.name": "node-1"}, true},
+		{"gemini-cli", service("gemini-cli"), true},
+		{"codex", service("codex_exec"), true},
+	} {
+		p, _ := b.ProductByID(c.client)
+		if got := programOf(t, c.resource).Is(p, b); got != c.want {
+			t.Errorf("%s with the resource %v: %v, want %v", c.client, c.resource, got, c.want)
+		}
+	}
+	for _, raw := range []string{"", "null", "{}", `"text"`, `[{"key":7}]`, "[", `[{"key":"service.name","value":{"intValue":"7"}}]`} {
+		_ = ProgramOf([]byte(raw), b) // no odd resource stops a run
+	}
+}
+
+// What something else than a span tells of a run is of the agent that the spans show.
+func TestAddRun(t *testing.T) {
+	const place, never = "resource:kubernetes:lab/agents/deployment/support/app", -1
+	type run struct {
+		resource attrs
+		hours    int // ago
+		servers  []string
+	}
+	bot, pod, orders := service("support-bot"), onKubernetes("support-bot", nil), []string{"orders"}
+	at := "@" + digest(place)[:8]
+	turn := testSpan{id: "a", kind: 1, ago: time.Hour, attrs: attrs{"gen_ai.operation.name": "invoke_agent"}}
+	for _, c := range []struct {
+		name  string
+		lines []string
+		runs  []run
+		want  map[string][]string
+		seen  string // the hour that each agent was seen last
+		// joined is the agent that has the key of the workload.
+		joined string
+		gaps   []string
+		lost   int
+	}{
+		{"alone", nil, []run{{bot, 2, []string{"orders", "payments"}}},
+			map[string][]string{"support-bot/support-bot": {"mcp:orders", "mcp:payments"}}, "07:30", "", []string{GapNoSpans}, 0},
+		{"with no server", nil, []run{{bot, 2, nil}},
+			map[string][]string{"support-bot/support-bot": {}}, "07:30", "", []string{GapNoSpans}, 0},
+		{"at no time", nil, []run{{bot, never, nil}},
+			map[string][]string{"support-bot/support-bot": {}}, "09:30", "", []string{GapNoSpans, connector.GapValuesLeftOut}, 0},
+		{"of a program that says its main agent", nil, []run{{attrs{"service.name": "support-bot", "gen_ai.main_agent.name": "Support"}, 2, orders}},
+			map[string][]string{"support-bot/Support": {"mcp:orders"}}, "07:30", "", []string{GapNoSpans}, 0},
+		{"two of one program, in two environments", nil, []run{{bot, 3, orders}, {merge(bot, attrs{"deployment.environment.name": "prod"}), 2, []string{"payments"}}},
+			map[string][]string{"support-bot/support-bot": {"mcp:orders", "mcp:payments"}}, "07:30", "", []string{GapNoSpans}, 0},
+
+		// The spans show one agent.
+		{"beside older spans", []string{by(claudeTracer, bot, turn, toolCall("b", "a", "Bash"))}, []run{{bot, 0, orders}},
+			map[string][]string{"support-bot/support-bot": {"Bash", "mcp:orders"}}, "09:30", "", nil, 0},
+		{"beside newer ones", []string{by(claudeTracer, bot, turn)}, []run{{bot, 2, orders}},
+			map[string][]string{"support-bot/support-bot": {"mcp:orders"}}, "08:30", "", nil, 0},
+		{"that name the agent", []string{line(bot, ago(agentRun("1", "", "Refunder"), 3), ago(toolCall("2", "1", "lookup"), 3))}, []run{{bot, 1, orders}},
+			map[string][]string{"support-bot/Refunder": {"lookup", "mcp:orders"}}, "08:30", "", nil, 0},
+		{"that name the agent, and the run has no server", []string{line(bot, ago(agentRun("1", "", "Refunder"), 3))}, []run{{bot, 1, nil}},
+			map[string][]string{"support-bot/Refunder": {}}, "08:30", "", nil, 0},
+		{"in a workload", []string{line(pod, turn)}, []run{{pod, 2, orders}},
+			map[string][]string{"support-bot/support-bot" + at: {"mcp:orders"}}, "08:30", "support-bot/support-bot" + at, nil, 0},
+		{"that name the agent, in a workload", []string{line(pod, agentRun("1", "", "Refunder"))}, []run{{pod, 2, orders}},
+			map[string][]string{"support-bot/Refunder" + at: {"mcp:orders"}}, "09:30", "support-bot/Refunder" + at, nil, 0},
+		{"of another service in its workload", []string{line(onKubernetes("api", nil), agentRun("1", "", "Refunder"))}, []run{{onKubernetes("claude-code", nil), 2, orders}},
+			map[string][]string{"api/Refunder" + at: {"mcp:orders"}}, "09:30", "api/Refunder" + at, nil, 0},
+		{"in a workload that the run does not say", []string{line(pod, agentRun("1", "", "Refunder"))}, []run{{bot, 2, orders}},
+			map[string][]string{"support-bot/Refunder" + at: {"mcp:orders"}}, "09:30", "support-bot/Refunder" + at, nil, 0},
+		{"of another service", []string{line(service("api"), agentRun("1", "", "Refunder"))}, []run{{bot, 0, orders}},
+			map[string][]string{"api/Refunder": {}, "support-bot/support-bot": {"mcp:orders"}}, "09:30", "", nil, 0},
+		{"of the same service in another namespace", []string{line(merge(bot, attrs{"service.namespace": "shop"}), agentRun("1", "", "Refunder"))}, []run{{bot, 0, orders}},
+			map[string][]string{"shop/support-bot/Refunder": {}, "support-bot/support-bot": {"mcp:orders"}}, "09:30", "", nil, 0},
+		{"of a coding agent that a person uses", []string{by(claudeTracer, service("claude-code"), ago(turn, 0))}, []run{{attrs{"service.name": "claude-code", "k8s.pod.name": "bot-1"}, 0, orders}},
+			map[string][]string{"claude/no-person": {}, "claude-code/claude-code": {"mcp:orders"}}, "09:30", "", CodingAgentGaps, 0},
+
+		// They show several.
+		{"of which one starts the other", []string{line(pod, agentRun("1", "", "Triage"), agentRun("2", "1", "Refunder"))}, []run{{pod, 2, orders}},
+			map[string][]string{"support-bot/Triage" + at: {"mcp:orders"}, "support-bot/Refunder" + at: {}}, "09:30", "support-bot/Triage" + at, nil, 0},
+		{"of which none starts another", []string{line(pod, agentRun("1", "", "Triage"), agentRun("2", "", "Refunder"))}, []run{{pod, 0, orders}},
+			map[string][]string{"support-bot/Triage" + at: {}, "support-bot/Refunder" + at: {}, "support-bot/support-bot" + at: {"mcp:orders"}}, "09:30", "", []string{GapNotJoined}, 0},
+		{"of which none starts another, and the run has no server", []string{line(bot, agentRun("1", "", "Triage"), agentRun("2", "", "Refunder"))}, []run{{bot, 2, nil}},
+			map[string][]string{"support-bot/Triage": {}, "support-bot/Refunder": {}}, "09:30", "", nil, 0},
+		{"of which one has the name of the program", []string{line(bot, agentRun("1", "", "Triage"), agentRun("2", "", "support-bot"))}, []run{{bot, 2, orders}},
+			map[string][]string{"support-bot/Triage": {}, "support-bot/support-bot": {"mcp:orders"}}, "09:30", "", nil, 0},
+		{"in two workloads that the run does not say", []string{line(pod, agentRun("1", "", "Refunder")), line(onKubernetes("support-bot", attrs{"k8s.cluster.name": "test"}), agentRun("2", "", "Refunder"))}, []run{{bot, 0, orders}},
+			map[string][]string{"support-bot/Refunder" + at: {}, "support-bot/Refunder@" + digest("resource:kubernetes:test/agents/deployment/support/app")[:8]: {}, "support-bot/support-bot": {"mcp:orders"}}, "09:30", "support-bot/Refunder" + at, nil, 0},
+
+		// The program says no name.
+		{"with no name", nil, []run{{onKubernetes("", nil), 2, []string{"orders", "payments"}}}, nil, "", "", []string{GapNoSpans, GapWithoutAgent}, 1},
+		{"with no name, in the workload of an agent", []string{line(pod, agentRun("1", "", "Refunder"))}, []run{{onKubernetes("", nil), 2, orders}},
+			map[string][]string{"support-bot/Refunder" + at: {"mcp:orders"}}, "09:30", "support-bot/Refunder" + at, nil, 0},
+		{"with no name, beside an agent of a program that says none", []string{line(nil, agentRun("1", "", "Refunder"))}, []run{{attrs{"k8s.pod.name": "bot-1"}, 2, orders}},
+			map[string][]string{"unknown_service/Refunder": {}}, "09:30", "", []string{GapServicesNotNamed, GapWithoutAgent}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for range 2 {
+				spans, out := hold(t, DefaultLimits, false, c.lines...), &connector.Output{}
+				for _, r := range c.runs {
+					seen := int64(0)
+					if r.hours != never {
+						seen = connectortest.Now.Add(-time.Duration(r.hours) * time.Hour).UnixNano()
+					}
+					spans.AddRun(programOf(t, r.resource), seen, r.servers)
+				}
+				spans.Report(out, info.ID, connectortest.Now)
+				if n := counted(out, "spans read"); n != len(spans.spans) || out.Read != n || out.Unattributed != c.lost {
+					t.Errorf("%d spans, %d read and %d lost, want %d and %d", n, out.Read, out.Unattributed, len(spans.spans), c.lost)
+				}
+				out.Read++ // a source counts what told of the run itself
+				connectortest.Check(t, info, out)
+				wantAgents(t, out, c.want)
+				wantGaps(t, out, slices.Clone(c.gaps)...)
+				for _, o := range out.Observations {
+					id := o.Evidence["agent_id"].(string)
+					if o.ObservedAt != "2026-01-15T"+c.seen+":00Z" || o.Person != "" {
+						t.Errorf("record = %+v, want it seen at %s", o, c.seen)
+					}
+					if joined := slices.Contains(o.Keys, place); joined != (id == c.joined) {
+						t.Errorf("%s has the keys %v", id, o.Keys)
+					}
+				}
+				slices.Reverse(c.lines)
+				slices.Reverse(c.runs)
+			}
+		})
+	}
+}
+
+// Where an agent runs is what its newest span says. A run that something else tells of
+// says it only for an agent with no span.
+func TestAddRun_WhereItRuns(t *testing.T) {
+	in := func(environment, repo string) attrs {
+		return merge(service("support-bot"), attrs{"deployment.environment.name": environment, "vcs.repository.url.full": "https://github.com/acme/" + repo})
+	}
+	hour := func(ago int) int64 { return connectortest.Now.Add(-time.Duration(ago) * time.Hour).UnixNano() }
+	for name, c := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"with spans":    {[]string{line(in("prod", "bot"), ago(agentRun("1", "", "Refunder"), 5))}, "prod repo:github.com/acme/bot"},
+		"with no spans": {nil, "test repo:github.com/acme/tests"},
+	} {
+		spans, out := hold(t, DefaultLimits, false, c.lines...), &connector.Output{}
+		spans.AddRun(programOf(t, in("old", "old")), hour(3), nil)
+		spans.AddRun(programOf(t, in("test", "tests")), hour(1), nil)
+		spans.AddRun(programOf(t, in("older", "older")), hour(4), nil)
+		spans.Report(out, info.ID, connectortest.Now)
+		o := out.Observations[0]
+		if got := o.Evidence["environment"].(string) + " " + o.Keys[1]; len(out.Observations) != 1 || len(o.Keys) != 2 || got != c.want || o.ObservedAt != "2026-01-15T08:30:00Z" {
+			t.Errorf("%s: %+v, want %s", name, out.Observations, c.want)
+		}
+	}
+}
+
+func ago(s testSpan, hours int) testSpan {
+	s.ago = time.Duration(hours) * time.Hour
+	return s
+}
+
+func merge(a, b attrs) attrs {
+	a = maps.Clone(a)
+	maps.Copy(a, b)
+	return a
 }
 
 // The sessions are kept too, so they count towards what a run may keep.

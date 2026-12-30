@@ -59,6 +59,8 @@ type use struct {
 	// refused is true when a server is left out: the report does not take its name, or
 	// there are too many.
 	refused bool
+	// namesOne is true when an agent that a company built names a person.
+	namesOne bool
 }
 
 func (u *use) addHost(name string, at nanos) {
@@ -99,13 +101,18 @@ type people struct {
 	uses    map[whose]*use
 	// sessions has every session, with who runs it as far as its records were read.
 	sessions map[sessionID]runner
+	// agents are what the agents say that companies built with a coding agent, and order
+	// has each in the order they were met. built counts their log records.
+	agents map[traces.Program]*use
+	order  []traces.Program
+	built  int
 	// names has each server's name once. entries counts everything else that is kept.
 	names   map[string]string
 	entries int
 }
 
 func newPeople(l limits) *people {
-	return &people{limits: l, uses: map[whose]*use{}, sessions: map[sessionID]runner{}, names: map[string]string{}}
+	return &people{limits: l, uses: map[whose]*use{}, sessions: map[sessionID]runner{}, agents: map[traces.Program]*use{}, names: map[string]string{}}
 }
 
 // add takes in the records of one line of a file that was written last at written,
@@ -120,30 +127,10 @@ func (p *people) add(records []logRecord, written time.Time) bool {
 }
 
 func (p *people) one(r logRecord, written nanos) bool {
-	if r.session == (sessionID{}) {
-		r.person = cmp.Or(r.person, r.given) // no other record can say more
-	} else {
-		by, met := p.sessions[r.session]
-		if !met && !p.room() {
-			return false
-		}
-		by = runner{own: cmp.Or(by.own, r.person), given: cmp.Or(by.given, r.given), machine: cmp.Or(by.machine, r.machine)}
-		p.sessions[r.session] = by
-		r.person = cmp.Or(r.person, by.own)
-	}
-	id := whose{product: r.product, person: r.person, machine: r.machine}
-	if id.person == "" {
-		id.session = r.session
-	}
-	u := p.uses[id]
+	u := p.useOf(r)
 	if u == nil {
-		if !p.room() {
-			return false
-		}
-		u = &use{logged: true}
-		p.uses[id] = u
+		return false
 	}
-	p.records++
 
 	// A record with no time is no newer than its file.
 	at := r.at
@@ -169,6 +156,49 @@ func (p *people) one(r logRecord, written nanos) bool {
 		}
 	}
 	return true
+}
+
+// useOf is where what a record says is kept, or nil when no more fit.
+func (p *people) useOf(r logRecord) *use {
+	if r.agent != nil {
+		u := p.agents[*r.agent]
+		if u == nil {
+			if len(p.agents) >= p.limits.sayings || !p.room() {
+				return nil
+			}
+			u = &use{}
+			p.agents[*r.agent], p.order = u, append(p.order, *r.agent)
+		}
+		p.built++
+		u.namesOne = u.namesOne || r.namesOne
+		return u
+	}
+
+	if r.session == (sessionID{}) {
+		r.person = cmp.Or(r.person, r.given) // no other record can say more
+	} else {
+		by, met := p.sessions[r.session]
+		if !met && !p.room() {
+			return nil
+		}
+		by = runner{own: cmp.Or(by.own, r.person), given: cmp.Or(by.given, r.given), machine: cmp.Or(by.machine, r.machine)}
+		p.sessions[r.session] = by
+		r.person = cmp.Or(r.person, by.own)
+	}
+	id := whose{product: r.product, person: r.person, machine: r.machine}
+	if id.person == "" {
+		id.session = r.session
+	}
+	u := p.uses[id]
+	if u == nil {
+		if !p.room() {
+			return nil
+		}
+		u = &use{logged: true}
+		p.uses[id] = u
+	}
+	p.records++
+	return u
 }
 
 func (p *people) room() bool {
@@ -206,6 +236,15 @@ func (p *people) server(u *use, name string) bool {
 	return true
 }
 
+// addAgents gives the agents that companies built to the traces, where the same ones can
+// be.
+func (p *people) addAgents(to *traces.Spans) {
+	for _, agent := range p.order {
+		u := p.agents[agent]
+		to.AddRun(agent, int64(u.seen), slices.Sorted(maps.Keys(u.servers)))
+	}
+}
+
 // What a person can do about two of the gaps.
 const (
 	noteServerNames = "a coding agent leaves out the names of its MCP servers. Claude Code sends them with OTEL_LOG_TOOL_DETAILS=1, which also sends commands and tool inputs to the Collector."
@@ -216,6 +255,19 @@ const (
 // of them. traced are the sessions that are in the traces. With no coding agent in
 // either it adds nothing.
 func (p *people) report(out *connector.Output, traced []traces.Session, now time.Time) {
+	out.Read += p.built
+	if p.built > 0 {
+		out.Counts = append(out.Counts, connector.Count{What: "log records of agents built with a coding agent", N: p.built})
+	}
+	for _, u := range p.agents {
+		noServerNames(out, u)
+		if u.refused {
+			out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
+		}
+		if u.namesOne {
+			out.AddGap(GapPeopleNotListed, connector.CodeNotVisible)
+		}
+	}
 	if p.records == 0 && len(traced) == 0 {
 		return
 	}
@@ -270,15 +322,20 @@ func (p *people) report(out *connector.Output, traced []traces.Session, now time
 		if id.machine == "" {
 			out.AddGap(GapWithoutMachine, connector.CodeNotVisible)
 		}
-		if u.unnamed > u.named && !slices.Contains(out.Notes, noteServerNames) {
-			out.AddGap(GapServerNamesOff, connector.CodeNotVisible)
-			out.Notes = append(out.Notes, noteServerNames)
-		}
+		noServerNames(out, u)
 		observed, leftOut := observe(id, u, now)
 		out.Observations = append(out.Observations, observed...)
 		if leftOut {
 			out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
 		}
+	}
+}
+
+// noServerNames says so when the newest MCP server in some log records has no name.
+func noServerNames(out *connector.Output, u *use) {
+	if u.unnamed > u.named && !slices.Contains(out.Notes, noteServerNames) {
+		out.AddGap(GapServerNamesOff, connector.CodeNotVisible)
+		out.Notes = append(out.Notes, noteServerNames)
 	}
 }
 

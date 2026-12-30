@@ -328,6 +328,25 @@ func (b *Bundle) MatchService(name string) (*Product, bool) {
 	return nil, false
 }
 
+// OwnService tells whether a service of this name can be the client p itself. An agent
+// that a company builds with the client has another name. Any name can be the client's
+// when the data does not say how it names its service.
+func (b *Bundle) OwnService(p *Product, name string) bool {
+	if b == nil {
+		return true
+	}
+	known := false
+	for i := range b.Tracers {
+		if t := &b.Tracers[i]; t.product == p {
+			if slices.Contains(t.Services, name) {
+				return true
+			}
+			known = true
+		}
+	}
+	return !known
+}
+
 // ProductByID returns the product with this id.
 func (b *Bundle) ProductByID(id string) (*Product, bool) {
 	for i := range b.Products {

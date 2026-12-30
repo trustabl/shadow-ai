@@ -58,6 +58,35 @@ func TestMatchService(t *testing.T) {
 	}
 }
 
+func TestOwnService(t *testing.T) {
+	b, _ := loadData(t)
+	for _, tt := range []struct {
+		client, service string
+		own             bool
+	}{
+		{"claude", "claude-code", true},
+		{"claude", "claude-code-desktop", true},
+		{"claude", "support-bot", false},
+		{"claude", "gemini-cli", false},
+		{"claude", "Claude-Code", false},
+		{"claude", "", false},
+		{"gemini-cli", "gemini-cli", true},
+		// It names its service after the program that started it, and no list has those.
+		{"codex", "codex_exec", true},
+	} {
+		p, ok := b.ProductByID(tt.client)
+		if !ok {
+			t.Fatalf("no product %s", tt.client)
+		}
+		if own := b.OwnService(p, tt.service); own != tt.own {
+			t.Errorf("%s with the service %q: %v, want %v", tt.client, tt.service, own, tt.own)
+		}
+	}
+	if !(*Bundle)(nil).OwnService(nil, "support-bot") {
+		t.Error("with no bundle, nothing is known of a service")
+	}
+}
+
 func TestParse_Tracers(t *testing.T) {
 	entry := func(extra map[string]any) map[string]any {
 		return with(map[string]any{"client": "claude", "scope": "com.acme", "services": []any{"acme-cli"}, "sources": src()}, extra)

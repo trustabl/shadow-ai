@@ -3,7 +3,9 @@
 // and data sources it used, and when it last ran. From the log records that coding
 // agents send about themselves it records who uses each, its MCP servers, and when
 // it last ran without asking or outside of its sandbox. A coding agent can send both,
-// and the traces of a session are of the person that its log records name.
+// and the traces of a session are of the person that its log records name. An agent that
+// a company builds with a coding agent sends the same records, and is one of the
+// company's agents, as in traces.
 //
 // The files are the output of the Collector's file exporter: lines of OTLP JSON,
 // one export each, in one file or a folder of them. Nothing is received over a
@@ -54,6 +56,9 @@ const (
 	GapServerNamesOff = "mcp-server-names-off"
 	// GapPeopleNotNamed: some log records do not say who uses the coding agent.
 	GapPeopleNotNamed = "people-not-named"
+	// GapPeopleNotListed: an agent that a company built names whom it worked for, which
+	// can be a customer. Nothing is to be changed, so it is read in full.
+	GapPeopleNotListed = "people-not-listed"
 
 	// GapOtherLines: metrics, profiles or log records of other programs were in the
 	// files.
@@ -106,7 +111,7 @@ func (*Connector) Info() connector.Info {
 			Permissions:  []string{"Read access to those files"},
 		},
 		Gaps:     []string{GapNotInstrumented, GapSampledOut, GapLogOnlyTools, GapServersNotNamed},
-		SideGaps: traces.CodingAgentGaps,
+		SideGaps: append(slices.Clone(traces.CodingAgentGaps), GapPeopleNotListed),
 	}
 }
 
@@ -136,9 +141,10 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	files := &reader{limits: c.limits, out: out, bundle: in.Signatures, spans: spans.Add, logs: users.add}
 	files.read(ctx, strings.TrimSpace(in.Settings["path"]))
 	out.Notes = files.notes()
+	users.addAgents(spans)
 	sessions := spans.Report(out, ID, in.Now)
 	users.report(out, sessions, in.Now)
-	if users.records > 0 {
+	if users.records+users.built > 0 {
 		// Every run says that an agent which sends no traces is not seen. With log
 		// records alone the files were read all the same.
 		out.Gaps = slices.DeleteFunc(out.Gaps, func(g connector.Gap) bool { return g.Name == GapNoSpans })

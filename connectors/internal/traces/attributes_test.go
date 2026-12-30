@@ -119,7 +119,7 @@ func TestAllowlist_HoldsNoContent(t *testing.T) {
 			t.Errorf("%s is read, and it can hold content", name)
 		}
 	}
-	if len(wanted) > 50 {
+	if len(wanted) > 51 {
 		t.Errorf("%d attributes are read: is each a name or an id?", len(wanted))
 	}
 }

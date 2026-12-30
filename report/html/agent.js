@@ -899,7 +899,8 @@ function adIsTelemetry(o) {
 }
 
 function adTelemetry(obs) {
-  return obs.some(adIsTelemetry) ? 'telemetry' : 'traces';
+  const of = (o) => tracesWord((o.evidence || {}).platform);
+  return obs.some((o) => of(o) === 'telemetry') ? 'telemetry' : 'traces';
 }
 
 const AD_TRACE_KINDS = [['mcp:', 'MCP servers'], ['model:', 'Models'], ['data-source:', 'Data sources']];
@@ -917,7 +918,7 @@ function adTracesCard(m) {
   AD_TRACE_KINDS.forEach((k) => add(k[1], uses('connectors').filter((v) => v.indexOf(k[0]) === 0).map((v) => v.slice(k[0].length))));
   m.sessions.forEach((p) => (p.flags || []).forEach((f) => rows.push([AD_FLAGS[f] || capital(f.replace(/_/g, ' ')), 'In a session, last seen ' + when(p.at)])));
   rows.push(['Last seen', when(adLastTraced(m))]);
-  return adSection('What its ' + (obs.some(adIsTelemetry) ? 'telemetry shows' : 'traces show'), 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
+  return adSection('What its ' + (adTelemetry(obs) === 'telemetry' ? 'telemetry shows' : 'traces show'), 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
 }
 
 // adLastTraced is when an agent's traces or log records last show it running, or ''.
@@ -1271,7 +1272,7 @@ function adEvidence(o) {
         break;
       }
       if (adIsTrace(o)) {
-        items.push('Traces', adMono(e.agent_id || ''), e.environment ? 'in environment ' + e.environment : '');
+        items.push(capital(adTelemetry([o])), adMono(e.agent_id || ''), e.environment ? 'in environment ' + e.environment : '');
         break;
       }
       if (e.platform === 'github-actions') items.push(['Job ', h('span', { class: 'mono' }, e.agent_id), ' in GitHub Actions']);

@@ -63,7 +63,8 @@ func TestRun_FixtureOrg(t *testing.T) {
 	checkScoreFacts(t, out.report)
 	checkAppUse(t, out.report)
 	checkAgentLogs(t, out.report)
-	if !strings.Contains(out.summary, "Owner is blank for 39 of 74 agents. Fix: agent-365 (partly read).") {
+	checkNoCustomer(t, out)
+	if !strings.Contains(out.summary, "Owner is blank for 40 of 75 agents. Fix: agent-365 (partly read).") {
 		t.Errorf("the summary hint does not name the one source that can fill the owner:\n%s", out.summary)
 	}
 	checkJSON(t, out)
@@ -80,7 +81,7 @@ func TestRun_FixtureOrg(t *testing.T) {
 var fixturePartly = map[string][]string{
 	"agent-365": {"agents-without-identity"},
 	"opentelemetry": {opentelemetry.GapAgentParts, opentelemetry.GapNotInstrumented, opentelemetry.GapWithoutMachine, opentelemetry.GapWithoutPerson, opentelemetry.GapLogOnlyTools,
-		opentelemetry.GapServerNamesOff, opentelemetry.GapServersNotNamed, opentelemetry.GapPeopleNotNamed, opentelemetry.GapSampledOut},
+		opentelemetry.GapServerNamesOff, opentelemetry.GapServersNotNamed, opentelemetry.GapPeopleNotListed, opentelemetry.GapPeopleNotNamed, opentelemetry.GapSampledOut},
 }
 
 // checkSources: every connector with a fake was read in full, but those in

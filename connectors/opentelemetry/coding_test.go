@@ -57,6 +57,7 @@ func TestSync_CodingAgentTracesAndLogs(t *testing.T) {
 			got := reported(out)
 			got = slices.DeleteFunc(got, func(s string) bool { return strings.HasPrefix(s, "[") })
 			if want := []string{
+				"refund-bot in refund-bot with mcp:orders mcp:payments, last 2026-01-15T03:30:00Z",
 				"Claude Code in device:sams-macbook-pro.local of sam@corp.test with mcp:claude.ai-Gmail mcp:github model:claude-opus-4-1, last 2026-01-15T08:30:00Z",
 				"GitHub Copilot in github-copilot with model:gpt-4o, last 2026-01-15T07:30:00Z",
 				"Claude Code in claude of dana@corp.test, last 2026-01-15T06:30:00Z",
@@ -74,7 +75,7 @@ func TestSync_CodingAgentTracesAndLogs(t *testing.T) {
 			if tools := kim.Evidence["tools"]; !slices.Equal(tools.([]string), []string{"run_shell_command"}) {
 				t.Errorf("Kim's Gemini CLI used %v", tools)
 			}
-			wantGaps(t, out, GapAgentParts, GapWithoutMachine, GapWithoutPerson, GapPeopleNotNamed, GapServerNamesOff)
+			wantGaps(t, out, GapAgentParts, GapWithoutMachine, GapWithoutPerson, GapPeopleNotNamed, GapServerNamesOff, GapPeopleNotListed)
 			// Three of the seven sessions in the traces are in the log records too.
 			if records, sessions := counted(out, "log records of coding agents"), counted(out, "sessions of coding agents"); records != 43 || sessions != 13 {
 				t.Errorf("%d records and %d sessions, want 43 and 13", records, sessions)

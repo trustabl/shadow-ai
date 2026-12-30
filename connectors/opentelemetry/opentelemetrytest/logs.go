@@ -24,9 +24,15 @@ import (
 //	which system that is, and the command line it was started with.
 //	qwen-code: Lin, with approvals off, by an address the company added. A session that
 //	names nobody, as all of them do without one.
+//	own-agent: an agent that the company built with Claude Code, with approvals off. Its
+//	records name the two customers it worked for.
 //
 //go:embed *.json
 var agentLogs embed.FS
+
+// Customers is the domain of the people that the company's own agent worked for. No
+// output may show it.
+const Customers = "shop.test"
 
 var mark = regexp.MustCompile(`\{\{(ago|at|secret) ([^}]*)\}\}`)
 

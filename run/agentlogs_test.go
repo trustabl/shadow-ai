@@ -85,6 +85,8 @@ func TestBuild_CodingAgentLogs(t *testing.T) {
 		{"Gemini CLI", "kim@corp.test", "device_owner", "strong", 0, []string{"figma", "github"}, []string{"approvals_off"}, true},
 		{"Qwen Code", "", "", "", 0, nil, nil, false},
 		{"Qwen Code", "lin@corp.test", "device_owner", "strong", 0, []string{"jira", "postgres"}, []string{"approvals_off"}, true},
+		// One that the company built with Claude Code, and whom it worked for is no owner.
+		{"refund-bot", "", "", "", 0, []string{"orders", "payments"}, nil, false},
 	}
 	var got []row
 	for _, a := range r.Agents {
@@ -109,7 +111,11 @@ func TestBuild_CodingAgentLogs(t *testing.T) {
 		got = append(got, one)
 
 		// It is controlled where it runs, and what no record says is not checked.
-		if a.Action != risk.ActionMoveToConstrain || a.AgentType != "coding_agent" {
+		action, kind := risk.ActionMoveToConstrain, "coding_agent"
+		if a.Name == "refund-bot" {
+			action, kind = risk.ActionProposeIsolation, "workload"
+		}
+		if a.Action != action || a.AgentType != kind {
 			t.Errorf("%s of %q: next step %q, type %q", a.Name, one.owner, a.Action, a.AgentType)
 		}
 		for column, found := range map[string]bool{"touches": one.servers != nil, risk.FactorSensitiveReach: one.servers != nil,

@@ -15,9 +15,10 @@ import (
 	"github.com/trustabl/shadow-ai/signatures"
 )
 
-// The attributes that are read from the log records of coding agents. They are the
-// whole allowlist: any other one is dropped while its line is parsed, before its
-// value is looked at. A record's body and severity are not read at all.
+// The attributes that are read from the log records of coding agents. With those that
+// say which program a resource is, which the traces package reads, they are the whole
+// allowlist: any other one is dropped while its line is parsed, before its value is
+// looked at. A record's body and severity are not read at all.
 //
 // None of these holds what a person or a model wrote. An address says who uses the
 // program. The id of a session only tells it from others, and is hashed at once.
@@ -70,7 +71,7 @@ var logAttributes = map[string]int{
 type logBatch struct {
 	Resources []struct {
 		Resource struct {
-			Attributes logFields `json:"attributes"`
+			Attributes json.RawMessage `json:"attributes"`
 		} `json:"resource"`
 		Scopes []struct {
 			Scope struct {
@@ -154,6 +155,11 @@ func passedOver(raw []byte) bool {
 type logRecord struct {
 	product *signatures.Product
 	at      nanos
+	// agent is set when the record is of an agent that a company built with the coding
+	// agent. The person it names can be a customer of theirs, so it says no more than
+	// that it names one.
+	agent    *traces.Program
+	namesOne bool
 	// person is the address the record itself gives for who uses the program, and given
 	// the one on its resource, in lower case, or "".
 	person, given string
@@ -174,7 +180,11 @@ func readLogs(line []byte, b *signatures.Bundle) (records []logRecord, others bo
 	// A field of the wrong type costs that field only, and what was in it is not read.
 	others = json.Unmarshal(line, &batch) != nil
 	for _, r := range batch.Resources {
-		resource := r.Resource.Attributes
+		var resource logFields
+		if raw := r.Resource.Attributes; len(raw) > 0 && json.Unmarshal(raw, &resource) != nil {
+			others = true
+		}
+		program := traces.ProgramOf(r.Resource.Attributes, b)
 		given := personIn(resource)
 		machine, host := machineIn(resource, b)
 		for _, s := range r.Scopes {
@@ -186,10 +196,14 @@ func readLogs(line []byte, b *signatures.Bundle) (records []logRecord, others bo
 					others = true
 					continue
 				}
-				one := logRecord{product: from.Product, at: rec.Time, person: personIn(a), given: given, session: sessionIn(from.Product, a),
-					machine: machine, host: host, setup: programs[from.Reader](from.Event, a)}
+				one := logRecord{product: from.Product, at: rec.Time, setup: programs[from.Reader](from.Event, a)}
 				if one.at == 0 {
 					one.at = rec.Observed
+				}
+				if person := personIn(a); program.Is(from.Product, b) || signedIn(a, resource) {
+					one.person, one.given, one.session, one.machine, one.host = person, given, sessionIn(from.Product, a), machine, host
+				} else {
+					one.agent, one.namesOne = &program, person != "" || given != ""
 				}
 				records = append(records, one)
 			}
@@ -198,15 +212,25 @@ func readLogs(line []byte, b *signatures.Bundle) (records []logRecord, others bo
 	return records, others
 }
 
-// personIn is the address these attributes give for who uses the program. What the
-// report does not take as an address names nobody.
+// personIn is the address these attributes give for who uses the program.
 func personIn(a logFields) string {
-	for _, name := range []string{logEmail, logPerson} {
-		if address := strings.ToLower(strings.TrimSpace(a.get(name))); address != "" && schema.ValidAddress(address) {
-			return address
-		}
+	return cmp.Or(addressIn(a, logEmail), addressIn(a, logPerson))
+}
+
+// addressIn is the address in one attribute. What the report does not take as an
+// address names nobody.
+func addressIn(a logFields, name string) string {
+	if address := strings.ToLower(strings.TrimSpace(a.get(name))); address != "" && schema.ValidAddress(address) {
+		return address
 	}
 	return ""
+}
+
+// signedIn tells whether the address in a record is of an account that is signed in to
+// the program, which makes it a person's whatever its service is called. One that a
+// company adds is on the resource, and the program repeats that on each record.
+func signedIn(a, resource logFields) bool {
+	return addressIn(a, logEmail) != "" && resource.get(logEmail) == ""
 }
 
 func sessionIn(p *signatures.Product, a logFields) sessionID {
