@@ -571,6 +571,13 @@ func plantedAnalyzer(t *testing.T) string {
 	for _, a := range scan["agents"].([]any) {
 		args := a.(map[string]any)["kwargs"].(map[string]any)["children"].(map[string]any)
 		args["instructions"] = map[string]any{"value": map[string]any{"kind": "literal_string", "text": "PLANTEDSECRET-analyzer-prompt"}}
+		// A comment in a list comes as an entry of it.
+		if refs, ok := a.(map[string]any)["tool_refs"].([]any); ok {
+			const comment = "# PLANTEDSECRET-analyzer-comment"
+			list := args["tools"].(map[string]any)["value"].(map[string]any)
+			list["list"] = append(list["list"].([]any), map[string]any{"kind": "unknown", "text": comment})
+			a.(map[string]any)["tool_refs"] = append(refs, map[string]any{"name": comment, "external": true})
+		}
 	}
 	for _, tl := range scan["tools"].([]any) {
 		tl.(map[string]any)["facts"] = map[string]any{"env": "PLANTEDSECRET-analyzer-facts", "url": "https://fork-code.test/tool"}

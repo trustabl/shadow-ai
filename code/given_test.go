@@ -136,6 +136,72 @@ func TestGiven_AllRead(t *testing.T) {
 	}
 }
 
+// inLists is an agent whose lists of tools and servers have these entries, each with the kind that
+// the Analyzer gives it, as in "name_ref lookup". In Python it ties every entry to the agent, also a
+// comment, and in TypeScript only those that it knows.
+func inLists(t *testing.T, language, kind string, tools, servers []string) Agent {
+	t.Helper()
+	sdk, class, _ := strings.Cut(kind, " ")
+	text := map[string]any{"value": map[string]string{"kind": "literal_string", "text": "PLANTED"}}
+	children := map[string]any{"name": text}
+	if sdk == claudeSDK {
+		children = map[string]any{"description": text}
+	}
+	list := func(argument, key string, entries []string) []any {
+		if entries == nil {
+			return nil
+		}
+		items, refs := []any{}, []any{}
+		for _, e := range entries {
+			kind, text, _ := strings.Cut(e, " ")
+			items = append(items, map[string]string{"kind": kind, "text": text})
+			if language == "python" || kind == "name_ref" {
+				refs = append(refs, map[string]any{key: text, "external": text != "lookup" && text != "no_arguments"})
+			}
+		}
+		children[argument] = map[string]any{"value": map[string]any{"kind": "list", "text": "PLANTED", "list": items}}
+		return refs
+	}
+	data, err := json.Marshal(map[string]any{
+		"agents": []any{map[string]any{"sdk": sdk, "class": class, "language": language, "file_path": "a.py", "start_line": 1,
+			"tool_refs": list("tools", "name", tools), "mcp_server_refs": list("mcp_servers", "class", servers), "kwargs": map[string]any{"children": children}}},
+		"tools": json.RawMessage(repoToolsJSON),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := decodeAnalysis(data)
+	if err != nil || len(a.Agents) != 1 {
+		t.Fatalf("%s: %+v %v", data, a, err)
+	}
+	return a.Agents[0]
+}
+
+// The Analyzer gives a comment in a list as an entry of it. It can say anything, and gives the
+// agent nothing.
+func TestGiven_CommentsInLists(t *testing.T) {
+	for name, tc := range map[string]struct {
+		language, kind string
+		entries        []string
+		want           []string
+		all            bool
+	}{
+		"beside a tool":   {"python", "openai_agents Agent", []string{"name_ref lookup", "unknown # finds an order"}, []string{"lookup"}, true},
+		"a tool left out": {"python", "openai_agents Agent", []string{"name_ref lookup", "unknown # no_arguments,"}, []string{"lookup"}, true},
+		"nothing else":    {"python", "openai_agents Agent", []string{"unknown # ask before you add one"}, nil, true},
+		"of a subagent":   {"python", "claude_agent_sdk AgentDefinition", []string{`literal_string "Read"`, `unknown # "Bash",`}, []string{"Read"}, true},
+		"in TypeScript":   {"typescript", "openai_agents Agent", []string{"name_ref lookup", "unknown // no_arguments,", "unknown /* more */"}, []string{"lookup"}, false},
+	} {
+		if got := inLists(t, tc.language, tc.kind, tc.entries, nil); !slices.Equal(got.Tools, tc.want) || got.AllRead != tc.all {
+			t.Errorf("%s: %+v, want %q", name, got, tc.want)
+		}
+	}
+	got := inLists(t, "python", "openai_agents Agent", nil, []string{"name_ref files", "unknown # the shared drive"})
+	if !slices.Equal(got.MCPServers, []string{"files"}) {
+		t.Errorf("servers: %+v", got)
+	}
+}
+
 // { tools } and { ...options } are left out of the Analyzer's answer without a word.
 func TestGiven_TypeScriptIsNeverAllRead(t *testing.T) {
 	a, err := decodeAnalysis([]byte(`{"agents":[{"sdk":"openai_agents","class":"Agent","language":"typescript","file_path":"a.ts","start_line":1,

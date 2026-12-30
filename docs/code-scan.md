@@ -306,7 +306,7 @@ uses them to score each agent.
 Only names are listed, and a call by the name of what it calls. In Python, an item
 of the list can be another expression, such as `search or browse` or
 `make_search() if deep else None`. It names no tool, so it is left out, and the
-agent does not read "none found".
+agent does not read "none found". A comment in the list is passed over.
 
 A tool made by a call, as in `search = StructuredTool.from_function(find)`, is
 listed by its variable. The Analyzer's findings on it are under its own name,

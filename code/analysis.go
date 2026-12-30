@@ -97,20 +97,22 @@ type rawAgent struct {
 	EndLine   int    `json:"end_line"`
 	Name      string `json:"name"`
 	// Kwargs has the arguments of the call that makes the agent as its parts.
-	Kwargs   argument `json:"kwargs"`
-	ToolRefs []struct {
-		Name string `json:"name"`
-		// External is true for a tool that is not in the code of the repo, or that the
-		// Analyzer does not know there.
-		External bool `json:"external"`
-	} `json:"tool_refs"`
-	HostedToolRefs []struct {
-		Class string `json:"class"`
-	} `json:"hosted_tool_refs"`
-	MCPServerRefs []struct {
-		Class string `json:"class"`
-	} `json:"mcp_server_refs"`
-	Opaque bool `json:"opaque"`
+	Kwargs         argument      `json:"kwargs"`
+	ToolRefs       []rawToolRef  `json:"tool_refs"`
+	HostedToolRefs []rawClassRef `json:"hosted_tool_refs"`
+	MCPServerRefs  []rawClassRef `json:"mcp_server_refs"`
+	Opaque         bool          `json:"opaque"`
+}
+
+type rawToolRef struct {
+	Name string `json:"name"`
+	// External is true for a tool that is not in the code of the repo, or that the
+	// Analyzer does not know there.
+	External bool `json:"external"`
+}
+
+type rawClassRef struct {
+	Class string `json:"class"`
 }
 
 type rawTool struct {

@@ -101,7 +101,7 @@ var adkFlow = nameSet(`name description sub_agents max_iterations before_agent_c
 // argument too, so no value is read but True.
 type argument struct {
 	kind  string
-	items int
+	items int  // without comments
 	empty bool // None, or a list with nothing in it
 	on    bool // True
 	parts map[string]argument
@@ -112,17 +112,37 @@ type argument struct {
 func (a *argument) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Value struct {
-			Kind string    `json:"kind"`
-			Text trueText  `json:"text"`
-			List []counted `json:"list"`
+			Kind string   `json:"kind"`
+			Text trueText `json:"text"`
+			List []item   `json:"list"`
 		} `json:"value"`
 		Children map[string]argument `json:"children"`
 	}
 	_ = json.Unmarshal(data, &raw)
 	v := raw.Value
-	*a = argument{kind: v.Kind, items: len(v.List), on: v.Kind == "literal_bool" && bool(v.Text), parts: raw.Children}
+	*a = argument{kind: v.Kind, on: v.Kind == "literal_bool" && bool(v.Text), parts: raw.Children}
+	for _, i := range v.List {
+		if !i.comment {
+			a.items++
+		}
+	}
 	a.empty = v.Kind == "literal_none" || v.Kind == "list" && a.items == 0
 	return nil
+}
+
+// item is what is read of an item of a list.
+type item struct{ comment bool }
+
+func (i *item) UnmarshalJSON(data []byte) error {
+	var raw struct{ Text string }
+	_ = json.Unmarshal(data, &raw)
+	*i = item{comment: isComment(raw.Text)}
+	return nil
+}
+
+// isComment reports whether an item is a comment, which the Analyzer lists like any other.
+func isComment(item string) bool {
+	return strings.HasPrefix(item, "#") || strings.HasPrefix(item, "//") || strings.HasPrefix(item, "/*")
 }
 
 // counted is an item of a list of which only the length is read.
@@ -332,6 +352,8 @@ func mcpTool(name string) (server, tool string, ok bool) {
 // commands or code, and whether that is all. It returns where the findings on its tools
 // are.
 func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
+	ra.ToolRefs = slices.DeleteFunc(ra.ToolRefs, func(r rawToolRef) bool { return isComment(r.Name) })
+	ra.MCPServerRefs = slices.DeleteFunc(ra.MCPServerRefs, func(r rawClassRef) bool { return isComment(r.Class) })
 	all, runs := ra.namesAll(), ra.runsCode()
 	refs := map[toolAt]bool{}
 	tools, hosted, servers := map[string]bool{}, map[string]bool{}, map[string]bool{}
