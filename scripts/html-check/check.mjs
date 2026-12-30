@@ -350,7 +350,8 @@ async function checkSessions(page, name, agents) {
 
 // checkSetup: the image has no keychain, so each source that needs a credential
 // or a role says in its own words how it is set up, unless a flag left it out, and
-// no screen offers the connect command.
+// no screen offers the connect command. None sends the reader on to doctor either: it
+// says nothing of a source that it does not find.
 async function checkSetup(page, name, sources) {
   const own = Object.keys(sources).filter((id) => sources[id].setup && !sources[id].left_out);
   for (const id of ['cloud-ecs', 'entra', 'slack']) {
@@ -364,6 +365,7 @@ async function checkSetup(page, name, sources) {
       if (r === 'sources' && !text.includes(sources[id].setup)) problem(where, 'does not say how ' + id + ' is set up');
     }
     if (text.includes('trustabl-discover connect')) problem(where, 'offers to store a credential');
+    if (/doctor\W* shows what it needs/.test(text)) problem(where, 'a source does not say how it is set up');
   }
 }
 

@@ -86,6 +86,20 @@ func TestSync_KubeconfigToken(t *testing.T) {
 	}
 }
 
+// The read says which cluster it was, also when no agent is in it.
+func TestSync_SaysWhichClusterItRead(t *testing.T) {
+	s := kubetest.NewServer(kubetest.Fixture{Token: kubetest.SampleToken})
+	defer s.Close()
+	settings := kubeSettings(writeKubeconfig(t, kubeconfigText(s.URL, string(s.CAPEM()), "", "    token: "+kubetest.SampleToken)))
+	if out := mustSync(t, settings, nil); len(out.Observations) != 0 || out.ClusterRead != "lab-cluster" {
+		t.Errorf("read %q, found %+v", out.ClusterRead, out.Observations)
+	}
+	settings["name"] = "prod-1"
+	if out := mustSync(t, settings, nil); out.ClusterRead != "prod-1" {
+		t.Errorf("read %q", out.ClusterRead)
+	}
+}
+
 // A tokenFile is relative to the kubeconfig's folder, and read each pass.
 func TestSync_KubeconfigTokenFile(t *testing.T) {
 	s := kubetest.NewServer(kubetest.Sample())

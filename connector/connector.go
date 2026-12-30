@@ -318,6 +318,10 @@ type Output struct {
 	// no sense is not among them. The run needs it to tell an agent that is gone from one
 	// that cannot be seen.
 	HostsRead []string
+	// ClusterRead names the cluster that was read, for a source that finds its way to
+	// one through a file. The run needs it to know the cluster again, also when no agent
+	// is left in it.
+	ClusterRead string
 }
 
 // Count is how many of one thing a pass met. What says it in plain words, such

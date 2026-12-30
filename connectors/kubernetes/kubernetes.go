@@ -210,7 +210,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		}
 	}
 
-	out := &connector.Output{}
+	out := &connector.Output{ClusterRead: name}
 	cronOf := map[string]string{} // namespace/job to its cron job
 	complete, err := list(ctx, client, base, t.bearer, "/apis/batch/v1/jobs", func(raw json.RawMessage) error {
 		var j job
