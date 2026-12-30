@@ -160,7 +160,8 @@ func pushHost(address string) string {
 }
 
 // namesOf gives the display name of each signature id the report holds: a
-// setup's coding agent, a part's coding agent, a hook's program.
+// setup's coding agent, a part's coding agent, a hook's program, a control's
+// mechanism.
 func namesOf(r *schema.Report, b *signatures.Bundle) map[string]string {
 	if r == nil || b == nil {
 		return nil
@@ -173,7 +174,7 @@ func namesOf(r *schema.Report, b *signatures.Bundle) map[string]string {
 		if o.Kind != schema.KindPart && o.Kind != schema.KindControl {
 			continue
 		}
-		for _, k := range []string{"client", "program"} {
+		for _, k := range []string{"client", "program", "mechanism"} {
 			if v, ok := o.Attributes[k].(string); ok && v != "" {
 				want[v] = true
 			}

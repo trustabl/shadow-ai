@@ -3,6 +3,7 @@
 
 const AG_PER_PAGE = 15;
 const AG_PRIORITY = { propose_isolation: 3, move_to_constrain: 2, manage_in_trustabl: 1 };
+const AG_VIA = { agt: 'a policy toolkit' };
 const AG_SEVERITY = { critical: 4, high: 3, medium: 2, low: 1 };
 const AG_WHY = { propose_isolation: 'No enforcement point', manage_in_trustabl: 'A control already enforces it' };
 const AG_SIGNIN = /^(openid|profile|email|offline_access|user\.read|users:read|userinfo\.(email|profile)|user:email)$/i;
@@ -147,7 +148,8 @@ function agStage(a) {
   if (!a.stage || notChecked(a, 'stage')) return { nc: true, word: 'not checked', badge: NOT_CHECKED, note: '' };
   const c = a.control || {};
   let note = '';
-  if (a.stage === 'constrained' && c.mechanism) note = 'via ' + String(c.mechanism).replace(/_/g, ' ');
+  if (a.stage === 'constrained' && c.mechanism) note = 'via ' + (AG_VIA[c.mechanism] || String(c.mechanism).replace(/_/g, ' '));
+  else if (a.stage === 'observed') note = 'not seen to block';
   return { nc: false, word: stageWord(a).toLowerCase(), badge: stageWord(a), note: note, good: stageGood(a) };
 }
 

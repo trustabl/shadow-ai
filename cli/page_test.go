@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
+	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // The page names where a source's credential goes, but never a local path.
@@ -46,6 +49,22 @@ func TestPushHost(t *testing.T) {
 		if got := pushHost(in); got != want {
 			t.Errorf("pushHost(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// The page names a control the way it names a hook's program: by its name, not
+// its id. A mechanism the signatures do not name keeps its id.
+func TestNamesOf_Mechanism(t *testing.T) {
+	b, err := signatures.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := func(mechanism string) schema.Observation {
+		return schema.Observation{Kind: schema.KindControl, Attributes: schema.Attributes{"mechanism": mechanism}}
+	}
+	got := namesOf(&schema.Report{Observations: []schema.Observation{control("agt"), control("mcp-gateway")}}, b)
+	if want := map[string]string{"agt": "Microsoft Agent Governance Toolkit (AGT)"}; !maps.Equal(got, want) {
+		t.Errorf("names %v, want %v", got, want)
 	}
 }
 

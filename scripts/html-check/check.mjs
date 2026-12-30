@@ -4,14 +4,17 @@
 //
 // DIR holds the sample reports TestHTMLSamples writes: full.html (the whole
 // fixture org, pushed), local.html (no tool connected), nothing.html
-// (nothing read, in the Docker image) and planted.html (a script planted in
-// an agent's name).
+// (nothing read, in the Docker image), controls.html and observed.html (agents
+// that a policy toolkit holds, or only watches) and planted.html (a script
+// planted in an agent's name).
 // Every screen is drawn in both themes and checked with axe-core against
 // WCAG 2.2 AA. The page must make no request, log no error or warning, and
 // break no rule of its content security policy. The planted script must
 // show as text and never run. In the image, which has no keychain, a source
 // that needs a credential or a role must say how it is set up, with no
-// command that stores a credential. The keyboard alone must reach an agent
+// command that stores a credential. An agent's page must say what holds it, and
+// a control that only logs must never read as one that enforces. The keyboard
+// alone must reach an agent
 // and open it. In the agent table, on screen and on paper, every cell must
 // hold its own text. Printing draws every agent. It prints one line per file
 // and each problem, and exits 1 when there is a problem.
@@ -29,7 +32,8 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const THEMES = ['dark', 'light'];
-const FILES = ['full.html', 'local.html', 'nothing.html', 'planted.html'];
+const FILES = ['full.html', 'local.html', 'nothing.html', 'controls.html', 'observed.html', 'planted.html'];
+const TOOLKIT = 'Microsoft Agent Governance Toolkit (AGT)';
 const SENT = 'This run sent the report to the Trustabl Console at ';
 const LOCAL = 'Read-only: nothing in this report left this machine.';
 const SCREEN = { width: 1280, height: 900 };
@@ -154,6 +158,7 @@ async function checkFile(name, url) {
 
   if (name === 'planted.html') await checkPlanted(page, agents);
   if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
+  if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
   if (agents.length) {
@@ -245,6 +250,26 @@ async function checkSetup(page, name, sources) {
       if (r === 'sources' && !text.includes(sources[id].setup)) problem(where, 'does not say how ' + id + ' is set up');
     }
     if (text.includes('trustabl-discover connect')) problem(where, 'offers to store a credential');
+  }
+}
+
+// checkControls: the page of each agent says what its control does, and a
+// control that is only observed is nowhere said to enforce anything.
+async function checkControls(page, name, agents) {
+  for (const strength of [0, 1, 2]) {
+    if (!agents.some((a) => (a.control ? a.control.strength : 0) === strength)) problem(name, 'no agent has a control of strength ' + strength);
+  }
+  for (const a of agents) {
+    const where = name + ' #agent ' + a.name;
+    await go(page, 'agent/' + encodeURIComponent(a.id));
+    const text = await page.evaluate(() => document.getElementById('main').innerText);
+    const strength = a.control ? a.control.strength : 0;
+    const want = [['No control found in its code'], [TOOLKIT + ', not seen to block a call', 'nothing read shows that it blocks'],
+      ['Enforced by ' + TOOLKIT, 'A control already enforces it: ' + TOOLKIT]][strength];
+    if (a.agent_type === 'coding_agent') want.push(strength === 2 ? 'count as a control' : 'Nothing shows that it blocks a call', 'Control file');
+    for (const w of want) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
+    const slip = strength < 2 && text.match(/.*(?:\benforce|as a control).*/i);
+    if (slip) problem(where, 'the page says "' + slip[0] + '"');
   }
 }
 

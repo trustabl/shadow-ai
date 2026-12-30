@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/endpoint"
@@ -138,6 +139,10 @@ func TestRun_PolicyToolkit(t *testing.T) {
 				if r.Properties.Action != want.action || slices.Contains(r.Properties.NotChecked, risk.NotCheckedStage) != (want.stage == "") {
 					t.Errorf("SARIF %s: %+v", byID[r.Properties.AgentID].Name, r.Properties)
 				}
+			}
+			// A run says where a toolkit is, and never tips to install one.
+			if strings.Contains(out.stdout, "Governance Toolkit") {
+				t.Errorf("the summary names the toolkit:\n%s", out.stdout)
 			}
 			for _, ext := range []string{".json", ".sarif", ".html"} {
 				if bytes.Contains(readWritten(t, out.written, ext), []byte("PLANTEDSECRET")) {
