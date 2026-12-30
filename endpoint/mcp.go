@@ -33,7 +33,7 @@ type MCPUse struct {
 // decodeMCP decodes an MCP config by its declared format. An empty JSON file
 // has no server in it, and is no damage: VS Code makes one by itself.
 func decodeMCP(data []byte, format string) (any, error) {
-	if (format == "json" || format == "jsonc") && jsonc.Blank(data) {
+	if strings.HasPrefix(format, "json") && jsonc.Blank(data) {
 		return nil, nil
 	}
 	switch format {
@@ -43,6 +43,8 @@ func decodeMCP(data []byte, format string) (any, error) {
 		return v, err
 	case "jsonc":
 		return jsonc.Decode(data)
+	case "json5":
+		return jsonc.Decode5(data)
 	case "toml":
 		return tomlish.Parse(data)
 	case "yaml":

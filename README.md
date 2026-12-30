@@ -18,7 +18,7 @@ Learn more at [trustabl.ai/shadow-ai-agents](https://www.trustabl.ai/shadow-ai-a
 - **In code:** agent frameworks in manifests and imports, MCP client configs, coding-agent setup files and A2A agent cards in local repositories, and the agents that a GitHub Actions workflow starts, such as Claude Code or Codex on a pull request. With the Trustabl Analyzer installed, each repo where something was seen gets a list of its agents.
 - **On a GitHub organization:** the AI apps installed on it, with what they may read and write, and agents whose repo holds a leaked key of an AI provider.
 
-What to look for comes from a dated detection bundle built into the program: products ([the list](docs/endpoint.md#which-agents-it-knows)), agent frameworks and MCP SDKs, the MCP config locations of 31 clients (such as Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and Windsurf) and programs that enforce policy on agents. Each scan warns when the bundle is more than 120 days old, and `--signatures FILE` runs with a newer one. See [docs/signatures.md](docs/signatures.md).
+What to look for comes from a dated detection bundle built into the program: products ([the list](docs/endpoint.md#which-agents-it-knows)), agent frameworks and MCP SDKs, the MCP config locations of 40 clients (such as Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and Windsurf) and programs that enforce policy on agents. Each scan warns when the bundle is more than 120 days old, and `--signatures FILE` runs with a newer one. See [docs/signatures.md](docs/signatures.md).
 
 ## Sources
 

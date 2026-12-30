@@ -18,6 +18,7 @@ var decodeCases = []struct {
 	{"escaped quote in string", `{"a":"x\"//y"}`, map[string]any{"a": `x"//y`}},
 	{"comma then comment then close", "[1, // c\n]", []any{1.0}},
 	{"comma in string kept", `{"a":",}"}`, map[string]any{"a": ",}"}},
+	{"comment up to a carriage return", "// a\r{\"a\":1, // b\r\"b\":2}", map[string]any{"a": 1.0, "b": 2.0}},
 }
 
 func TestDecode(t *testing.T) {

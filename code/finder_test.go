@@ -98,6 +98,46 @@ func TestFind_TwoLayoutsInOneFile(t *testing.T) {
 	}
 }
 
+// The files in a project where the makers of editor agents say the servers go.
+func TestFind_ServerFilesOfEditorAgents(t *testing.T) {
+	places := map[string]string{
+		".amazonq/default.json":           "amazon-q",
+		".amazonq/agents/default.json":    "amazon-q",
+		".amazonq/mcp.json":               "amazon-q",
+		".amazonq/cli-agents/review.json": "amazon-q",
+		".continue/mcpServers/docs.yml":   "continue",
+		".gitlab/duo/mcp.json":            "gitlab-duo",
+		".junie/mcp/mcp.json":             "junie",
+		".tabnine/mcp_servers.json":       "tabnine",
+		".trae/mcp.json":                  "trae",
+	}
+	files := map[string]string{}
+	for p := range places {
+		files[p] = `{"mcpServers":{"docs":{"url":"https://mcp.corp.test"}}}`
+	}
+	f, err := find(context.Background(), writeRepo(t, files), embeddedBundle(t), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, m := range f.MCPConfigs {
+		want := []string{"docs"}
+		if m.Client == "continue" { // a YAML file counts, but its servers are not read
+			want = nil
+		}
+		if m.ServersRead != (want != nil) || !reflect.DeepEqual(m.Servers, want) {
+			t.Errorf("%+v", m)
+		}
+		got[m.Path] = m.Client
+	}
+	if !reflect.DeepEqual(got, places) || len(f.MCPConfigs) != len(places) {
+		t.Errorf("mcp %+v", f.MCPConfigs)
+	}
+	if len(f.Setups) != 6 || !f.Candidate() {
+		t.Errorf("setups %+v", f.Setups)
+	}
+}
+
 func TestFind_NotACandidate(t *testing.T) {
 	root := writeRepo(t, map[string]string{
 		"README.md":       "hi\n",

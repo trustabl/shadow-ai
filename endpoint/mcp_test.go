@@ -96,7 +96,8 @@ func TestMCP_BigClaudeJSON(t *testing.T) {
 // makersFiles holds settings files laid out as the makers' pages show them, by
 // client and key: a server "files" that runs on the machine and a server "docs"
 // that does not. PLANTED stands wherever a secret can. A client that has no
-// file of its own here writes the common one of its key.
+// file of its own here writes the common one of its key, and one that takes the
+// same list in two formats has the format after its key.
 var makersFiles = map[string]string{
 	"mcpServers": `{"mcpServers":{
 	  "files":{"command":"npx","args":["-y","@acme/files","--key","PLANTED"],"env":{"TOKEN":"PLANTED"}},
@@ -214,7 +215,7 @@ mcp_servers:
     headers:
       Authorization: "Bearer PLANTED"
 `,
-	"continue mcpServers": `--- # made by hand
+	"continue mcpServers yaml": `--- # made by hand
 name: local
 mcpServers:
   - name: files
@@ -226,6 +227,28 @@ mcpServers:
   - name: docs
     type: streamable-http
     url: https://mcp.corp.test/PLANTED
+`,
+	"amazon-q mcpServers": `{"name":"review","description":"PLANTED","prompt":"PLANTED","mcpServers":{
+	  "files":{"command":"npx","args":["-y","@acme/files","PLANTED"],"env":{"TOKEN":"PLANTED"},"timeout":60000,"disabled":false},
+	  "docs":{"type":"http","url":"https://mcp.corp.test/PLANTED","headers":{"Authorization":"Bearer PLANTED"}}},
+	  "tools":["fsRead","@files"],"allowedTools":["@files/PLANTED"],"resources":["file://PLANTED"],"useLegacyMcpJson":true}`,
+	"openclaw mcp.servers": `// ~/.openclaw/openclaw.json (JSON5)
+{
+  gateway: { port: 18789, auth: { mode: 'token', token: 'PLANTED' } },
+  channels: { telegram: { botToken: "PLANTED", allowFrom: ['tg:PLANTED'], }, },
+  mcp: {
+    sessionIdleTtlMs: 600000,
+    servers: {
+      files: { command: 'npx', args: ['-y', "@acme/files", 'PLANTED'], env: { TOKEN: 'PLANTED' }, },
+      docs: {
+        url: 'https://mcp.corp.test/PLANTED?key=PLANTED', // over HTTP
+        transport: 'streamable-http',
+        headers: { Authorization: "Bearer PLANTED" },
+        toolFilter: { include: ["search", "read_*"], },
+      },
+    },
+  },
+}
 `,
 }
 
@@ -248,9 +271,11 @@ func TestMCP_EveryPlaceOfTheBundle(t *testing.T) {
 				if c.Key != key || c.Scope == "project" || !osMatches(c.OS, osName) {
 					continue
 				}
-				text := makersFiles[c.Client+" "+key]
-				if text == "" {
-					text = makersFiles[key]
+				text := makersFiles[key]
+				for _, own := range []string{c.Client + " " + key, c.Client + " " + key + " " + c.Format} {
+					if s := makersFiles[own]; s != "" {
+						text = s
+					}
 				}
 				if text == "" {
 					t.Fatalf("%s: no file with its key %q", c.Client, key)
@@ -282,6 +307,63 @@ func TestMCP_EveryPlaceOfTheBundle(t *testing.T) {
 			if g := s.fs.Gaps(); len(g) != 0 {
 				t.Errorf("%s, key %s: gaps %v", osName, key, g)
 			}
+		}
+	}
+}
+
+// The files in a home where the makers of editor agents and of OpenClaw say the
+// servers go. Two agents can read one file.
+func TestMCP_PlacesInAHome(t *testing.T) {
+	const (
+		list   = `{"mcpServers":{"docs":{"url":"https://mcp.corp.test"}}}`
+		yaml   = "name: local\nmcpServers:\n  - name: docs\n    url: https://mcp.corp.test\n"
+		claw   = `{ mcp: { servers: { docs: { url: 'https://mcp.corp.test' } } } }`
+		pyMCP  = "/PyCharm2026.3/mcp.json"
+		assist = "gemini-code-assist"
+	)
+	type place struct{ path, text, clients string }
+	common := []place{
+		{".aws/amazonq/default.json", list, "amazon-q"},
+		{".aws/amazonq/agents/default.json", list, "amazon-q"},
+		{".aws/amazonq/mcp.json", list, "amazon-q"},
+		{".aws/amazonq/cli-agents/review.json", list, "amazon-q"},
+		{".junie/mcp/mcp.json", list, "junie"},
+		{".jetbrains/mcp/mcp.json", list, "jetbrains-air"},
+		{".tabnine/mcp_servers.json", list, "tabnine"},
+		{".cursor/mcp.json", list, "cursor cursor-agent"},
+		{".gemini/settings.json", list, "gemini-cli " + assist},
+		{".continue/mcpServers/team.json", "// the team's\n" + list, "continue"},
+		{".continue/mcpServers/local.yaml", yaml, "continue"},
+		{".continue/mcpServers/other.yml", yaml, "continue"},
+		{".openclaw/openclaw.json", claw, "openclaw"},
+		{".openclaw-work/openclaw.json", claw, "openclaw"},
+	}
+	for osName, own := range map[string][]place{
+		"darwin":  {{"Library/Application Support/JetBrains" + pyMCP, list, assist}, {".gitlab/duo/mcp.json", list, "gitlab-duo"}},
+		"linux":   {{".config/JetBrains" + pyMCP, list, assist}, {".gitlab/duo/mcp.json", list, "gitlab-duo"}, {".config/gitlab/duo/mcp.json", list, "gitlab-duo"}},
+		"windows": {{"AppData/Roaming/JetBrains" + pyMCP, list, assist}, {"AppData/Roaming/GitLab/duo/mcp.json", list, "gitlab-duo"}},
+	} {
+		env, root := testEnv(t, osName)
+		home := strings.TrimPrefix(strings.Replace(env.Current.Path, ":", "", 1), "/")
+		files, want := map[string]string{}, []string{}
+		for _, p := range append(common[:len(common):len(common)], own...) {
+			files[home+"/"+p.path] = p.text
+			for _, c := range strings.Fields(p.clients) {
+				want = append(want, c+" ~/"+p.path+" docs")
+			}
+		}
+		writeTree(t, root, files)
+		s := newTestScanner(t, env)
+		s.homes = []Home{env.Current}
+		uses, _ := s.mcpConfigs()
+		var got []string
+		for _, u := range uses {
+			got = append(got, u.Client+" "+u.Config+" "+u.Server.Name)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s:\ngot  %q\nwant %q", osName, got, want)
 		}
 	}
 }

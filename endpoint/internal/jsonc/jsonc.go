@@ -1,7 +1,7 @@
 // Package jsonc decodes JSON with comments and trailing commas, the dialect
-// that editors and agent tools write for their settings files. It strips the
-// extras and hands the rest to encoding/json. Input comes from files other
-// accounts can write, so it never panics and refuses nesting past 64 levels.
+// that editors and agent tools write for their settings files, and JSON5. It
+// strips the extras and hands the rest to encoding/json. Input comes from files
+// other accounts can write, so it never panics and refuses nesting past 64 levels.
 package jsonc
 
 import (
@@ -50,7 +50,12 @@ func Decode(data []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	clean, err := dropTrailingCommas(stripped)
+	return decode(stripped)
+}
+
+// decode parses JSON that may still hold trailing commas.
+func decode(in []byte) (any, error) {
+	clean, err := dropTrailingCommas(in)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +96,7 @@ func stripComments(in []byte) ([]byte, error) {
 			i = end
 		case c == '/' && i+1 < len(in) && in[i+1] == '/':
 			i += 2
-			for i < len(in) && in[i] != '\n' {
+			for i < len(in) && in[i] != '\n' && in[i] != '\r' {
 				i++
 			}
 		case c == '/' && i+1 < len(in) && in[i+1] == '*':
@@ -115,7 +120,7 @@ func stringEnd(in []byte, start int) (int, error) {
 		switch in[i] {
 		case '\\':
 			i++
-		case '"':
+		case in[start]:
 			return i + 1, nil
 		}
 	}

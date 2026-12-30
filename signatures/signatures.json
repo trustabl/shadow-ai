@@ -2143,7 +2143,8 @@
       "sources": [
         "https://plugins.jetbrains.com/plugin/24198-gemini-code-assist",
         "https://marketplace.visualstudio.com/items?itemName=Google.geminicodeassist"
-      ]
+      ],
+      "note": "In VS Code its agent mode runs Gemini CLI and reads the same settings file, so a home with that file shows both."
     },
     {
       "id": "windsurf",
@@ -6861,6 +6862,16 @@
       ]
     },
     {
+      "client": "cursor-agent",
+      "scope": "user",
+      "path": "~/.cursor/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.grok.com/build/agents-window/customize-cursor"
+      ]
+    },
+    {
       "client": "github-copilot",
       "scope": "user",
       "path": "~/.copilot/mcp-config.json",
@@ -7079,6 +7090,58 @@
       ]
     },
     {
+      "client": "gemini-code-assist",
+      "scope": "user",
+      "path": "~/.gemini/settings.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer"
+      ]
+    },
+    {
+      "client": "gemini-code-assist",
+      "scope": "user",
+      "os": [
+        "darwin"
+      ],
+      "path": "~/Library/Application Support/JetBrains/*/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer",
+        "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
+      ]
+    },
+    {
+      "client": "gemini-code-assist",
+      "scope": "user",
+      "os": [
+        "linux"
+      ],
+      "path": "~/.config/JetBrains/*/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer",
+        "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
+      ]
+    },
+    {
+      "client": "gemini-code-assist",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/JetBrains/*/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer",
+        "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
+      ]
+    },
+    {
       "client": "cline",
       "scope": "user",
       "path": "~/.cline/data/settings/cline_mcp_settings.json",
@@ -7111,6 +7174,38 @@
     },
     {
       "client": "continue",
+      "scope": "user",
+      "path": "~/.continue/mcpServers/*.yaml",
+      "format": "yaml",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/continuedev/continue/blob/main/core/config/yaml/loadYaml.ts",
+        "https://github.com/continuedev/continue/blob/main/core/config/loadLocalAssistants.ts"
+      ]
+    },
+    {
+      "client": "continue",
+      "scope": "user",
+      "path": "~/.continue/mcpServers/*.yml",
+      "format": "yaml",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/continuedev/continue/blob/main/core/config/yaml/loadYaml.ts",
+        "https://github.com/continuedev/continue/blob/main/core/config/loadLocalAssistants.ts"
+      ]
+    },
+    {
+      "client": "continue",
+      "scope": "user",
+      "path": "~/.continue/mcpServers/*.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/continuedev/continue/blob/main/core/context/mcp/json/loadJsonMcpConfigs.ts"
+      ]
+    },
+    {
+      "client": "continue",
       "scope": "project",
       "path": ".continue/mcpServers/*.yaml",
       "format": "yaml",
@@ -7122,11 +7217,23 @@
     {
       "client": "continue",
       "scope": "project",
-      "path": ".continue/mcpServers/*.json",
-      "format": "json",
+      "path": ".continue/mcpServers/*.yml",
+      "format": "yaml",
       "key": "mcpServers",
       "sources": [
-        "https://docs.continue.dev/customize/deep-dives/mcp"
+        "https://docs.continue.dev/customize/deep-dives/mcp",
+        "https://github.com/continuedev/continue/blob/main/core/config/loadLocalAssistants.ts"
+      ]
+    },
+    {
+      "client": "continue",
+      "scope": "project",
+      "path": ".continue/mcpServers/*.json",
+      "format": "jsonc",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.continue.dev/customize/deep-dives/mcp",
+        "https://github.com/continuedev/continue/blob/main/core/context/mcp/json/loadJsonMcpConfigs.ts"
       ]
     },
     {
@@ -9363,6 +9470,222 @@
         "https://hermesagent.com/docs/user-guide/features/mcp",
         "https://hermesagent.com/docs/user-guide/profiles",
         "https://hermesagent.com/docs/user-guide/windows-native"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "user",
+      "path": "~/.aws/amazonq/default.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/mcp-ide.html"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "user",
+      "path": "~/.aws/amazonq/agents/default.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/aws/language-servers/blob/main/server/aws-lsp-codewhisperer/src/language-server/agenticChat/tools/mcp/mcpUtils.ts"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "user",
+      "path": "~/.aws/amazonq/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/mcp-ide.html",
+        "https://github.com/aws/language-servers/blob/main/server/aws-lsp-codewhisperer/src/language-server/agenticChat/tools/mcp/mcpUtils.ts"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "user",
+      "path": "~/.aws/amazonq/cli-agents/*.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/aws/amazon-q-developer-cli/blob/main/docs/agent-file-locations.md"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "project",
+      "path": ".amazonq/default.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/mcp-ide.html"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "project",
+      "path": ".amazonq/agents/default.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/aws/language-servers/blob/main/server/aws-lsp-codewhisperer/src/language-server/agenticChat/tools/mcp/mcpUtils.ts"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "project",
+      "path": ".amazonq/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/mcp-ide.html",
+        "https://github.com/aws/language-servers/blob/main/server/aws-lsp-codewhisperer/src/language-server/agenticChat/tools/mcp/mcpUtils.ts"
+      ]
+    },
+    {
+      "client": "amazon-q",
+      "scope": "project",
+      "path": ".amazonq/cli-agents/*.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://github.com/aws/amazon-q-developer-cli/blob/main/docs/agent-file-locations.md"
+      ]
+    },
+    {
+      "client": "junie",
+      "scope": "user",
+      "path": "~/.junie/mcp/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html"
+      ]
+    },
+    {
+      "client": "junie",
+      "scope": "project",
+      "path": ".junie/mcp/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html"
+      ]
+    },
+    {
+      "client": "jetbrains-air",
+      "scope": "user",
+      "path": "~/.jetbrains/mcp/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://www.jetbrains.com/help/air/air-in-ides-extend-agent-capabilities.html",
+        "https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html"
+      ]
+    },
+    {
+      "client": "gitlab-duo",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.gitlab/duo/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_clients/"
+      ]
+    },
+    {
+      "client": "gitlab-duo",
+      "scope": "user",
+      "os": [
+        "darwin",
+        "linux"
+      ],
+      "path": "~/.config/gitlab/duo/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_clients/"
+      ]
+    },
+    {
+      "client": "gitlab-duo",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/GitLab/duo/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_clients/"
+      ]
+    },
+    {
+      "client": "gitlab-duo",
+      "scope": "project",
+      "path": ".gitlab/duo/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_clients/"
+      ]
+    },
+    {
+      "client": "tabnine",
+      "scope": "user",
+      "path": "~/.tabnine/mcp_servers.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.tabnine.com/main/getting-started/tabnine-agent/mcp-intro-and-setup"
+      ]
+    },
+    {
+      "client": "tabnine",
+      "scope": "project",
+      "path": ".tabnine/mcp_servers.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.tabnine.com/main/getting-started/tabnine-agent/mcp-intro-and-setup"
+      ]
+    },
+    {
+      "client": "trae",
+      "scope": "project",
+      "path": ".trae/mcp.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://docs.trae.ai/ide/add-mcp-servers"
+      ]
+    },
+    {
+      "client": "openclaw",
+      "scope": "user",
+      "path": "~/.openclaw/openclaw.json",
+      "format": "json5",
+      "key": "mcp.servers",
+      "sources": [
+        "https://docs.openclaw.ai/gateway/configuration",
+        "https://docs.openclaw.ai/tools/mcp"
+      ]
+    },
+    {
+      "client": "openclaw",
+      "scope": "user",
+      "path": "~/.openclaw-*/openclaw.json",
+      "format": "json5",
+      "key": "mcp.servers",
+      "sources": [
+        "https://docs.openclaw.ai/cli",
+        "https://docs.openclaw.ai/tools/mcp"
       ]
     }
   ],
