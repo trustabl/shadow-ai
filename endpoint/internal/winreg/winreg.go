@@ -26,13 +26,6 @@ var (
 	ErrCap = errors.New("registry key is over the limit")
 )
 
-// What one call takes. A person can write their own part of the registry, so
-// a key can hold any number of subkeys and a value can state any size.
-const (
-	maxSubKeys    = 20_000
-	maxValueBytes = 1 << 20
-)
-
 // Reader reads registry keys. It never writes.
 type Reader interface {
 	// SubKeys returns the names of the direct subkeys, sorted, or ErrCap when
