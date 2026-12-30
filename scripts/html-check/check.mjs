@@ -536,25 +536,33 @@ async function checkServerRuntime(page, name, agents) {
 
 // checkIsolationReason: isolation is proposed for an agent with no enforcement point, and
 // for one that scores 70 or more. The table and the agent's page must give the same one of
-// the two. No agent in the sample scores that high, so the check raises the score of one.
+// the two, and the page must not also say that there is nothing to isolate. No agent in the
+// sample scores that high, so the check raises some scores.
 async function checkIsolationReason(context, name, url, agents) {
   const sent = agents.find((a) => a.action === 'propose_isolation' && a.score < 70);
-  if (!sent) {
-    problem(name, 'no agent under 70 is to be isolated');
+  const used = agents.find((a) => a.agent_type === 'personal_agent' && !a.devices && (a.sources || []).join() === 'onepassword');
+  if (!sent || !used) {
+    problem(name, 'has no agent under 70 to isolate, or no personal agent that 1Password alone saw');
     return;
   }
-  for (const [score, inTable, onPage] of [[sent.score, 'No enforcement point', 'under 70, but Discover knows of no place to control it'], [85, 'High score', '85, which is High']]) {
-    const where = name + ' #agent ' + sent.name + ' at ' + score;
+  const high = { score: 85, band: 'high' };
+  for (const [agent, change, inTable, onPage] of [
+    [sent, {}, 'No enforcement point', 'under 70, but Discover knows of no place to control it'],
+    [sent, high, 'High score', '85, which is High'],
+    // As 1Password lists OpenClaw, which runs on its own, when it names no machine.
+    [used, { ...high, layer: 2, action: 'propose_isolation' }, 'High score', '85, which is High'],
+  ]) {
+    const where = name + ' #agent ' + agent.name + ' at ' + (change.score || agent.score);
     const page = await context.newPage();
-    await page.addInitScript(([id, n]) => {
+    await page.addInitScript(([id, values]) => {
       const parse = JSON.parse;
       JSON.parse = (text) => {
         const data = parse(text);
-        for (const a of (data.report || {}).agents || []) if (a.id === id) Object.assign(a, { score: n, band: n >= 70 ? 'high' : a.band });
+        for (const a of (data.report || {}).agents || []) if (a.id === id) Object.assign(a, values);
         return data;
       };
-    }, [sent.id, score]);
-    const own = '#agent/' + encodeURIComponent(sent.id);
+    }, [agent.id, change]);
+    const own = '#agent/' + encodeURIComponent(agent.id);
     await page.goto(url + '#agents');
     // Printing draws every row, also those of the other pages.
     await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
@@ -564,6 +572,7 @@ async function checkIsolationReason(context, name, url, agents) {
     await page.goto(url + own);
     const text = await page.evaluate(() => document.getElementById('main').textContent);
     if (!text.includes(onPage)) problem(where, 'does not say "' + onPage + '"');
+    if (text.includes('nothing to move into a sandbox')) problem(where, 'also says that there is nothing to move into a sandbox');
     await page.close();
   }
 }
