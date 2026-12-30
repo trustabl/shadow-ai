@@ -121,9 +121,9 @@ project and the same language as the agent.
 
 | What the project has | Control | Strength |
 | --- | --- | --- |
-| A call that stops what the policy denies, such as `govern(...)`, `control.run_tool(...)` or an adapter such as `LangChainKernel(...)` | enforced | 2 |
-| That call, and beside it a policy file whose own rules only allow, warn or log, or the mode `evaluate_only` | not enforced | 1 |
-| Only calls that return a decision, such as `PolicyEngine(...)`, and leave it to the code around them | not enforced | 1 |
+| A call that stops what the policy denies, such as `govern(...)` or `control.run_tool(...)`, or one that attaches an adapter, such as `kernel.as_middleware()` | enforced | 2 |
+| That call, and beside it the mode `evaluate_only`, or a policy file that cannot be read or whose own rules only allow, warn or log | not enforced | 1 |
+| Only calls that return a decision, such as `PolicyEngine(...)`, or an adapter that nothing attaches, such as `LangChainKernel(...)` alone | not enforced | 1 |
 | A policy file with the AGT package or an import of it, and no such call | not enforced | 1 |
 | The package or an import alone | no control | none |
 
@@ -132,16 +132,20 @@ each with the public page it comes from. A policy file is known by
 `apiVersion: governance.toolkit/v1` at its top level, or by the
 `agent_control_specification_version` of a manifest.
 
-A **project** is the nearest folder above a file that holds a dependency manifest,
-else the whole repo. A policy in another project never counts. In a folder such as
-`examples`, `tests` or `docs`, each folder is a project of its own, so an example
-says nothing about the agents a team runs. Test files, comments and Python
-docstrings are not read for calls.
+A **project** is the nearest folder above a file that holds a dependency manifest
+or a file such as `setup.py`, else the whole repo. A policy in another project
+never counts. In a folder such as `examples`, `tests` or `docs`, each folder is a
+project of its own, so an example says nothing about the agents a team runs.
+
+Calls are read only in files that import AGT, and not in test files, comments or
+text in quotes.
 
 The scan does not run the code, so it cannot say:
 
 - which agent of the project a call is around, or which policy file it loads. When
   the signs in one project differ, the weakest one counts;
+- that an adapter is attached, when the name it has in the code does not say so.
+  `kernel.wrap(chain)` counts and `guard.wrap(chain)` does not;
 - what a policy holds that is written in the code, that adds to another policy
   (`extends`), or that is a manifest. A call that blocks still counts as enforced;
 - anything about a policy or a call that is outside the project, or past the first

@@ -73,8 +73,8 @@ type fixtures struct {
 	// a helper action in the same repo as a listed one.
 	NegativeWorkflowSteps []string `json:"negative_workflow_steps"`
 	// ToolkitCalls are lines of code that call a policy toolkit, as its documents
-	// write them, with what each call does. Lines with no effect call it for
-	// something else, or only look like a call.
+	// or its source write them, with what the calls do. Lines with no effect call
+	// it for something else, or only look like a call.
 	ToolkitCalls []struct {
 		Mechanism string   `json:"mechanism"`
 		Language  string   `json:"language"`
@@ -325,8 +325,8 @@ func TestData_EveryEntryMatchesAFixtureRow(t *testing.T) {
 	}
 }
 
-// Every call pattern matches a line from the toolkit's documents, and every such
-// line has the one effect its fixture names.
+// Every call pattern matches a line from the toolkit's documents or source, and
+// every such line has just the effects its fixture names.
 func TestData_ToolkitCalls(t *testing.T) {
 	b, f := loadData(t)
 	for _, k := range b.PolicyToolkits {
@@ -334,7 +334,7 @@ func TestData_ToolkitCalls(t *testing.T) {
 			re := regexp.MustCompile("(?i)" + c.Pattern)
 			found := false
 			for _, fx := range f.ToolkitCalls {
-				if fx.Mechanism == k.Mechanism && fx.Language == c.Language && fx.Effect == c.Effect {
+				if fx.Mechanism == k.Mechanism && fx.Language == c.Language && slices.Contains(strings.Fields(fx.Effect), c.Effect) {
 					found = found || slices.ContainsFunc(fx.Lines, re.MatchString)
 				}
 			}

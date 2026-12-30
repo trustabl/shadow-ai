@@ -61,17 +61,18 @@ func TestControls(t *testing.T) {
 	}{
 		"a call that blocks": {map[string]string{"pyproject.toml": agtProject, "src/gov.py": agtCall}, enforced("src/gov.py")},
 		"with its policy":    {map[string]string{"src/gov.py": agtCall, "policy.yaml": agtDenies}, enforced("src/gov.py")},
-		"in the agent's own file": {map[string]string{agent: "from agent_os.integrations import OpenAIKernel\nkernel = OpenAIKernel(runtime=runtime)\n"},
-			enforced(agent)},
+		"in the agent's own file": {map[string]string{agent: "from agent_os.integrations import OpenAIKernel\nkernel = OpenAIKernel(runtime=runtime)\n" +
+			"assistant = kernel.wrap(assistant, client)\n"}, enforced(agent)},
 		"the first of two files": {map[string]string{"src/z.py": agtCall, "src/b.py": agtCall}, enforced("src/b.py")},
 
-		"the package alone":         {map[string]string{"pyproject.toml": agtProject}, nil},
-		"an import alone":           {map[string]string{"pyproject.toml": agtProject, "src/gov.py": "from agentmesh.governance import govern\n"}, nil},
-		"a policy and no package":   {map[string]string{"policy.yaml": agtDenies}, nil},
-		"another package's govern":  {map[string]string{"src/gov.py": "from ours import govern\nsafe = govern(send)\n"}, nil},
-		"another kind of policy":    {map[string]string{"pyproject.toml": agtProject, "policy.yaml": "apiVersion: v1\nkind: Policy\n"}, nil},
-		"the key inside a policy":   {map[string]string{"pyproject.toml": agtProject, "policy.yaml": "spec:\n  apiVersion: governance.toolkit/v1\n"}, nil},
-		"a policy that is not YAML": {map[string]string{"pyproject.toml": agtProject, "policy.yaml": "apiVersion: governance.toolkit/v1\n\tbad\n"}, nil},
+		"the package alone":        {map[string]string{"pyproject.toml": agtProject}, nil},
+		"an import alone":          {map[string]string{"pyproject.toml": agtProject, "src/gov.py": "from agentmesh.governance import govern\n"}, nil},
+		"a policy and no package":  {map[string]string{"policy.yaml": agtDenies}, nil},
+		"another package's govern": {map[string]string{"src/gov.py": "from ours import govern\nsafe = govern(send)\n"}, nil},
+		"another kind of policy":   {map[string]string{"pyproject.toml": agtProject, "policy.yaml": "apiVersion: v1\nkind: Policy\n"}, nil},
+		"the key inside a policy":  {map[string]string{"pyproject.toml": agtProject, "policy.yaml": "spec:\n  apiVersion: governance.toolkit/v1\n"}, nil},
+		"another file that is not YAML": {map[string]string{"pyproject.toml": agtProject,
+			"mail.yaml": "kind: ConfigMap\ndata:\n  policy.yaml: |\n    apiVersion: governance.toolkit/v1\n---\nkind: Service\n"}, nil},
 
 		"a policy and the package": {map[string]string{"pyproject.toml": agtProject, "policies/p.yaml": agtDenies}, logged("policies/p.yaml")},
 		"a policy and an import": {map[string]string{"src/gov.py": "import agentmesh\n", "policies/p.json": `{"apiVersion":"governance.toolkit/v1","rules":[]}`},
@@ -82,8 +83,27 @@ func TestControls(t *testing.T) {
 			enforced("src/gov.py")},
 		"a mode that only logs": {map[string]string{"src/gov.py": "from agent_control_specification import AgentControl, EnforcementMode\n" +
 			"result = await control.run_tool(name, args, mode=EnforcementMode.EVALUATE_ONLY)\n", "src/other.py": agtCall}, logged("src/gov.py")},
+		"a mode in quotes": {map[string]string{"src/gov.py": "from agent_control_specification import AgentControl\n" +
+			"result = await control.run_tool(name, args, mode=\"evaluate_only\")\n"}, logged("src/gov.py")},
+		"a mode in a file with a byte order mark": {map[string]string{"src/gov.py": agtCall,
+			"src/mode.py": "\ufefffrom agent_control_specification import EnforcementMode\nMODE = EnforcementMode.EVALUATE_ONLY\n"}, logged("src/mode.py")},
+		"a policy that is not YAML": {map[string]string{"pyproject.toml": agtProject, "policy.yaml": "apiVersion: governance.toolkit/v1\n\tbad\n"},
+			logged("policy.yaml")},
+		// AGT reads one document a file. What one with two does is not known.
+		"a policy of two documents": {map[string]string{"src/gov.py": agtCall, "policy.yaml": agtWarns + "---\n" + agtDenies}, logged("policy.yaml")},
+		"a policy with comments in JSON": {map[string]string{"src/gov.py": agtCall,
+			"policy.json": "{\n  // mail\n  \"apiVersion\": \"governance.toolkit/v1\",\n  \"default_action\": \"allow\"\n}\n"}, logged("policy.json")},
 		"a call that only decides": {map[string]string{"src/gov.py": "from agent_os import StatelessKernel\nkernel = StatelessKernel()\n"},
 			logged("src/gov.py")},
+		// An adapter gives a verdict. The call that attaches it is what blocks.
+		"an adapter that nothing attaches": {map[string]string{"src/gov.py": "from agent_os.integrations import LangChainKernel\n" +
+			"kernel = LangChainKernel(runtime=runtime)\nresult = kernel.evaluate_input(context, text)\n"}, logged("src/gov.py")},
+		"an adapter attached in another file": {map[string]string{
+			"src/gov.py": "from agent_os.integrations import LangChainKernel\nkernel = LangChainKernel(runtime=runtime)\n",
+			"src/app.py": "from agent_os.exceptions import PolicyViolationError\nagent = create_agent(model, middleware=[kernel.as_middleware()])\n",
+		}, enforced("src/app.py")},
+		"a denial that the code raises": {map[string]string{"src/gov.py": "from agent_os.exceptions import PolicyViolationError\n" +
+			"session = HostSession(runtime)\nif not result.allowed:\n    raise result.to_policy_violation(PolicyViolationError)\n"}, enforced("src/gov.py")},
 		"a manifest": {map[string]string{"pyproject.toml": agtProject, "policies/manifest.yaml": acsManifest}, logged("policies/manifest.yaml")},
 		"a manifest and a call": {map[string]string{"src/gov.py": "from agent_control_specification import AgentControl\nsafe = control.protect_tool(\"send\", send)\n",
 			"policies/manifest.yaml": acsManifest}, enforced("src/gov.py")},
@@ -92,6 +112,8 @@ func TestControls(t *testing.T) {
 		"a call around the project": {map[string]string{"src/requirements.txt": "openai-agents\n", "gov.py": agtCall}, nil},
 		"a policy in another project": {map[string]string{"pyproject.toml": agtProject, "billing/requirements/base.txt": "x\n",
 			"billing/policy.yaml": agtDenies}, nil},
+		"a call in a project with a setup file": {map[string]string{"pyproject.toml": agtProject, "billing/setup.py": "setup(name=\"x\")\n",
+			"billing/gov.py": agtCall, "mail/setup.cfg": "[metadata]\n", "mail/gov.py": agtCall, "ops/environment.yml": "name: ops\n", "ops/gov.py": agtCall}, nil},
 		"a package in another project": {map[string]string{"billing/pyproject.toml": agtProject, "policy.yaml": agtDenies}, nil},
 		"a lax policy in another project": {map[string]string{"src/gov.py": agtCall, "billing/pyproject.toml": agtProject,
 			"billing/policy.yaml": agtWarns}, enforced("src/gov.py")},
@@ -100,17 +122,35 @@ func TestControls(t *testing.T) {
 		"a package of another language": {map[string]string{"package.json": `{"dependencies":{"@microsoft/agent-governance-sdk":"5"}}`,
 			"policy.yaml": agtDenies}, nil},
 
-		"an example":             {map[string]string{"examples/gov.py": agtCall}, nil},
-		"a test folder":          {map[string]string{"src/tests/gov.py": agtCall}, nil},
-		"a test beside the code": {map[string]string{"src/test_gov.py": agtCall, "src/gov_test.py": agtCall, "src/conftest.py": agtCall}, nil},
-		"a policy in the docs":   {map[string]string{"pyproject.toml": agtProject, "docs/policy.yaml": agtDenies}, nil},
+		"an example":    {map[string]string{"examples/gov.py": agtCall}, nil},
+		"a test folder": {map[string]string{"src/tests/gov.py": agtCall}, nil},
+		"a test beside the code": {map[string]string{"src/test_gov.py": agtCall, "src/gov_test.py": agtCall, "src/conftest.py": agtCall,
+			"src/tests.py": agtCall, "src/test.py": agtCall, "src/gov_tests.py": agtCall}, nil},
+		"a policy in the docs": {map[string]string{"pyproject.toml": agtProject, "docs/policy.yaml": agtDenies}, nil},
 		"a comment and a docstring": {map[string]string{"src/gov.py": "\"\"\"Governance.\n\n    safe = govern(send)\n\"\"\"\nfrom agentmesh.governance import govern\n" +
 			"# safe = govern(send)\nx = 1  # was govern(send)\n'''govern(send)'''\n"}, nil},
+		"a call named in a message": {map[string]string{"src/gov.py": "import agentmesh\nraise RuntimeError(\"wrap it with govern(tool) first\")\n" +
+			"log.warning('not done: govern(send)')\n"}, nil},
+		"a call after a message":  {map[string]string{"src/gov.py": "import agentmesh\nlog.info(\"it's on\"); safe = agentmesh.govern(send)\n"}, enforced("src/gov.py")},
+		"a method of that name":   {map[string]string{"src/gov.py": "import agentmesh\nself.govern(send)\nversion_control.run(cmd)\nlines = textwrap.wrap(text)\n"}, nil},
 		"a function of that name": {map[string]string{"src/gov.py": "import agentmesh\ndef govern(tool):\n    return tool\nasync def guard_tool(t): ...\nclass PolicyEngine(Base): ...\n"}, nil},
 	} {
 		if got := controlsOf(t, agent, tc.files); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
 		}
+	}
+}
+
+// A folder named requirements holds the lists of the project above it, or is a
+// project of its own.
+func TestControls_FolderNamedRequirements(t *testing.T) {
+	files := map[string]string{"requirements/pyproject.toml": agtProject, "gov.py": agtCall}
+	if got := controlsOf(t, "requirements/agent.py", files); got != nil {
+		t.Errorf("a project named requirements: %+v", got)
+	}
+	files = map[string]string{"app/requirements/base.txt": "agent-governance-toolkit\n", "app/policy.yaml": agtDenies, "gov.py": agtCall}
+	if got := controlsOf(t, "app/agent.py", files); len(got) != 1 || got[0].Path != "app/policy.yaml" {
+		t.Errorf("a list in a folder named requirements: %+v", got)
 	}
 }
 
@@ -121,10 +161,19 @@ func TestControls_TypeScript(t *testing.T) {
 		code string
 		want []Control
 	}{
-		"blocks":     {"const send = control.protectTool(\"send\", sendEmail);\n", []Control{{Mechanism: "agt", Enforced: true, Path: "src/gov.ts"}}},
-		"only logs":  {"const send = control.protectTool(\"send\", sendEmail);\nconst o = { mode: \"evaluate_only\" };\n", []Control{{Mechanism: "agt", Path: "src/gov.ts"}}},
-		"a comment":  {"// control.protectTool(\"send\", sendEmail)\n/* control.protectTool(\"send\", sendEmail)\n   control.protectTool(\"x\", x) */\n", nil},
-		"not a call": {"function guardLangChainTool(control, tool) { return tool; }\n", nil},
+		"blocks":                           {"const send = control.protectTool(\"send\", sendEmail);\n", []Control{{Mechanism: "agt", Enforced: true, Path: "src/gov.ts"}}},
+		"only logs":                        {"const send = control.protectTool(\"send\", sendEmail);\nconst o = { mode: \"evaluate_only\" };\n", []Control{{Mechanism: "agt", Path: "src/gov.ts"}}},
+		"a comment":                        {"// control.protectTool(\"send\", sendEmail)\n/* control.protectTool(\"send\", sendEmail)\n   control.protectTool(\"x\", x) */\n", nil},
+		"not a call":                       {"function guardLangChainTool(control, tool) { return tool; }\n", nil},
+		"a message":                        {"throw new Error(\"use control.protectTool(name, fn)\");\nlog(`use control.protectTool(name, fn)`);\n", nil},
+		"an adapter that nothing attaches": {"const adapter = createLangChainAdapter(control);\n", []Control{{Mechanism: "agt", Path: "src/gov.ts"}}},
+		"an adapter that is attached": {"const chain = createLangChainAdapter(control).guard(runnable);\n",
+			[]Control{{Mechanism: "agt", Enforced: true, Path: "src/gov.ts"}}},
+		// A regular expression can hold what opens a comment or a string.
+		"after an expression with a star": {"const send = control.protectTool(\"send\", url.replace(/\\/*$/, \"\"));\nconst o = { mode: \"evaluate_only\" };\n",
+			[]Control{{Mechanism: "agt", Path: "src/gov.ts"}}},
+		"after an expression with a backtick": {"const re = /[`/]/;\n// control.protectTool(\"send\", sendEmail)\n", nil},
+		"after a division":                    {"const half = total / 2; const send = control.protectTool(\"send\", sendEmail); const third = total / 3;\n", []Control{{Mechanism: "agt", Enforced: true, Path: "src/gov.ts"}}},
 		// Two slashes inside a string start no comment.
 		"after an address": {"const u = \"https://corp.test\"; const send = control.protectTool(\"send\", sendEmail);\n",
 			[]Control{{Mechanism: "agt", Enforced: true, Path: "src/gov.ts"}}},
@@ -213,18 +262,25 @@ func TestPolicyStopsNothing(t *testing.T) {
 	}
 }
 
-func TestCodeOnly(t *testing.T) {
-	for _, tc := range []struct{ language, in, want string }{
-		{"python", "a = 1 # b\nc = '# d' # e\n", "a = 1 \nc = '# d' \n"},
-		{"python", "\"\"\"x\ny\"\"\"\nz = \"a\\\"#b\"\n", "\n\nz = \"a\\\"#b\"\n"},
-		{"python", "f('''a''', \"b\")\n", "f(, \"b\")\n"},
-		{"python", "x = \"\"\"never closed\ngovern(a)\n", "x = \n\n"},
-		{"python", "it = 'open\ngovern(a)\n", "it = 'open\ngovern(a)\n"},
-		{"javascript", "a(); // b\n/* c\nd */ e();\n", "a(); \n\n e();\n"},
-		{"javascript", "const u = 'https://corp.test'; f(`a//b\n/*c`);\n", "const u = 'https://corp.test'; f(`a//b\n/*c`);\n"},
+func TestReadCode(t *testing.T) {
+	for _, tc := range []struct{ language, in, text, code string }{
+		{"python", "a = 1 # b\nc = '# d' # e\n", "a = 1 \nc = '# d' \n", "a = 1 \nc = '' \n"},
+		{"python", "\"\"\"x\ny\"\"\"\nz = \"a\\\"#b\"\n", "\n\nz = \"a\\\"#b\"\n", "\n\nz = \"\"\n"},
+		{"python", "f('''a''', \"b\")\n", "f(, \"b\")\n", "f(, \"\")\n"},
+		{"python", "x = \"\"\"never closed\ngovern(a)\n", "x = \n\n", "x = \n\n"},
+		{"python", "it = 'open\ngovern(a)\n", "it = 'open\ngovern(a)\n", "it = ''\ngovern(a)\n"},
+		{"python", "x = 'a\\\nb'; f()\n", "x = 'a\\\nb'; f()\n", "x = '\n'; f()\n"},
+		{"javascript", "a(); // b\n/* c\nd */ e();\n", "a(); \n\n e();\n", "a(); \n\n e();\n"},
+		{"javascript", "const u = 'https://corp.test'; f(`a//b\n/*c`);\n", "const u = 'https://corp.test'; f(`a//b\n/*c`);\n", "const u = ''; f(`\n`);\n"},
+		{"javascript", "x.replace(/\\/*$/, ''); // b\n", "x.replace(/\\/*$/, ''); \n", "x.replace(//, ''); \n"},
+		{"javascript", "return /[/'`]/g.test(s) // b\n", "return /[/'`]/g.test(s) \n", "return //g.test(s) \n"},
+		{"javascript", "a / b; c() / 'd' // e\n", "a / b; c() / 'd' \n", "a / b; c() / '' \n"},
+		{"javascript", "<b>{x}</b>; f() // e\n", "<b>{x}</b>; f() \n", "<b>{x}</b>; f() \n"},
+		{"javascript", "x = /never closed\nf()\n", "x = /never closed\nf()\n", "x = /never closed\nf()\n"},
 	} {
-		if got := string(codeOnly([]byte(tc.in), tc.language)); got != tc.want {
-			t.Errorf("%s %q: %q, want %q", tc.language, tc.in, got, tc.want)
+		text, code := readCode([]byte(tc.in), tc.language)
+		if string(text) != tc.text || string(code) != tc.code {
+			t.Errorf("%s %q:\n text %q, want %q\n code %q, want %q", tc.language, tc.in, text, tc.text, code, tc.code)
 		}
 	}
 }
@@ -335,15 +391,16 @@ func TestBuildReport_ControlsGiveWay(t *testing.T) {
 }
 
 // Arbitrary text never panics, and nothing it leaves out comes back.
-func FuzzCodeOnly(f *testing.F) {
-	for _, s := range []string{"a # b", "'''", "\"\"\"a\"\"\"", "/* a", "`a\\", "'a\\\n'"} {
+func FuzzReadCode(f *testing.F) {
+	for _, s := range []string{"a # b", "'''", "\"\"\"a\"\"\"", "/* a", "`a\\", "'a\\\n'", "= /[/]/", "= /\\"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		for _, language := range []string{"python", "javascript"} {
-			got := codeOnly([]byte(s), language)
-			if len(got) > len(s) || strings.Count(string(got), "\n") != strings.Count(s, "\n") {
-				t.Fatalf("%s: %q gives %q", language, s, got)
+			text, code := readCode([]byte(s), language)
+			lines := strings.Count(s, "\n")
+			if len(text) > len(s) || strings.Count(string(text), "\n") != lines || strings.Count(string(code), "\n") != lines {
+				t.Fatalf("%s: %q gives %q and %q", language, s, text, code)
 			}
 		}
 	})

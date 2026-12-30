@@ -4260,31 +4260,44 @@
       "lines": [
         "safe_tool = govern(my_tool, policy=\"my-policy.yaml\")",
         "safe_send = govern(",
-        "kernel = AnthropicKernel(runtime=runtime)",
-        "kernel = AutoGenKernel(runtime=runtime)",
-        "kernel = BedrockKernel(runtime=runtime)",
-        "kernel = CrewAIKernel(runtime=runtime)",
-        "kernel = GeminiKernel(runtime=runtime)",
-        "kernel = GoogleADKKernel(runtime=runtime)",
-        "kernel = GuardrailsKernel(runtime=runtime)",
-        "kernel = LangChainKernel(runtime=runtime)",
-        "kernel = LangGraphKernel(runtime=runtime)",
-        "kernel = LlamaIndexKernel(runtime=runtime)",
-        "kernel = MistralKernel(runtime=runtime)",
-        "kernel = OpenAIKernel(runtime=runtime)",
-        "kernel = OpenAIAgentsKernel(runtime=runtime)",
-        "kernel = PydanticAIKernel(runtime=runtime)",
-        "kernel = SmolagentsKernel(runtime=runtime)",
-        "governed = OpenAIAgentsSDKKernel().wrap(agent)",
-        "shield = AgentShieldKernel(agt_runtime=runtime)",
-        "governed = SemanticKernelWrapper().wrap(sk_kernel)",
-        "governed = GovernedSemanticKernel(kernel, runtime)",
+        "safe_send = agentmesh.govern(send)",
+        "agents = kernel.govern(assistant, user_proxy)",
+        "agent = create_agent(model=model, tools=tools, middleware=[kernel.as_middleware()])",
+        "result = await Runner.run(agent, message, hooks=kernel.as_hooks())",
+        "handler = kernel.as_handler(agent_id=\"writer\")",
+        "runner = Runner(agent=agent, plugins=[kernel.as_plugin()])",
+        "hook = kernel.as_message_hook()",
+        "middleware = [kernel.as_runtime_middleware(), other]",
+        "middleware = [kernel.as_capability_guard(), other]",
+        "agent = Agent(model, capabilities=[kernel.as_capability()])",
+        "sk_kernel.add_filter(\"function_invocation\", governance.as_filter())",
+        "governed_chain = kernel.wrap(my_chain)",
+        "governed = self._governance_kernel.wrap(assistant, client)",
+        "governed = kernel.wrap_graph(graph)",
+        "governed = kernel.wrap_assistant(assistant, client)",
+        "agent = LlmAgent(model=model, **kernel.get_callbacks())",
+        "client = wrap_client(anthropic.Anthropic(), runtime=runtime)",
+        "model = wrap_model(genai_model, runtime=runtime)",
+        "sk = wrap_kernel(sk_kernel, runtime=runtime)",
+        "governed = wrap_assistant(assistant, client, runtime=runtime)",
+        "    raise result.to_policy_violation(PolicyViolationError)",
+        "    raise PolicyViolationError.from_evaluation_result(evaluation)",
+        "hook = AnthropicGovernanceHook(kernel)",
+        "handler = AutoGenGovernanceHandler(kernel)",
+        "hooks = CrewAIGovernanceHooks(kernel)",
+        "plugin = ADKGovernancePlugin(kernel)",
         "middleware = LangChainGovernanceMiddleware(runtime=runtime)",
+        "capability = PydanticAIGovernanceCapability(kernel)",
+        "flt = SKGovernanceFilter(kernel)",
         "middleware = MAFRuntimeGovernanceMiddleware(runtime=runtime)",
+        "middleware = CapabilityGuardMiddleware(kernel=kernel)",
         "stack = maf_create_governance_middleware(runtime=runtime)",
-        "adapter = A2AGovernanceAdapter(runtime=runtime)",
+        "stack = create_governance_middleware(runtime=runtime)",
+        "governed = GovernedSemanticKernel(kernel, wrapper)",
+        "governed = GovernedAnthropicClient(client, kernel, ctx)",
         "guarded = guard_run(control, run)",
         "guarded = guard_model_call(control, call)",
+        "result = await run_model_call(control, request, call)",
         "guarded = guard_tool(control, tool)",
         "guarded = guard_mcp_tool(control, tool)",
         "provider = guard_mcp_server(control, provider)",
@@ -4302,7 +4315,19 @@
         "flt = guard_semantic_kernel_filter(control)",
         "safe = control.protect_tool(\"send_email\", send_email)",
         "allowed = await control.run_tool(",
-        "result = await self.agent_control.run(prompt, run)"
+        "result = await self.agent_control.run(prompt, run)",
+        "result = await self._control.run(prompt, run)"
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "python",
+      "effect": "blocks decides",
+      "lines": [
+        "governed = OpenAIAgentsSDKKernel().wrap(agent)",
+        "governed = SemanticKernelWrapper().wrap(sk_kernel)",
+        "governed = OpenAIKernel().wrap_assistant(assistant, client)",
+        "agent = create_agent(model, middleware=[LangChainKernel(runtime=runtime).as_middleware()])"
       ]
     },
     {
@@ -4313,7 +4338,27 @@
         "session = HostSession(",
         "kernel = StatelessKernel()",
         "engine = PolicyEngine(conflict_strategy=\"deny_overrides\")",
-        "evaluator = PolicyEvaluator()"
+        "evaluator = PolicyEvaluator()",
+        "kernel = AnthropicKernel(runtime=runtime)",
+        "kernel = AutoGenKernel(runtime=runtime)",
+        "kernel = BedrockKernel(runtime=runtime)",
+        "kernel = CrewAIKernel(runtime=runtime)",
+        "kernel = GeminiKernel(runtime=runtime)",
+        "kernel = GoogleADKKernel(runtime=runtime)",
+        "kernel = GuardrailsKernel(runtime=runtime)",
+        "kernel = LangChainKernel(runtime=runtime)",
+        "kernel = LangGraphKernel(runtime=runtime)",
+        "kernel = LlamaIndexKernel(runtime=runtime)",
+        "kernel = MAFKernel(runtime=runtime)",
+        "kernel = MistralKernel(runtime=runtime)",
+        "kernel = OpenAIKernel(runtime=runtime)",
+        "kernel = OpenAIAgentsKernel(runtime=runtime)",
+        "kernel = PydanticAIKernel(runtime=runtime)",
+        "kernel = SmolagentsKernel(runtime=runtime)",
+        "agent = CodeAgent(tools=tools, step_callbacks=[SmolagentsKernel(runtime=runtime).as_step_callback()])",
+        "shield = AgentShieldKernel(agt_runtime=runtime)",
+        "kernel = SemanticKernelWrapper(runtime=runtime)",
+        "adapter = A2AGovernanceAdapter(runtime=runtime)"
       ]
     },
     {
@@ -4337,7 +4382,18 @@
         "kernel = Kernel()",
         "self.controller.run(task)",
         "result = runner.run_tool(name, args)",
-        "result = client.guard_tools(args)"
+        "result = client.guard_tools(args)",
+        "self.govern(send)",
+        "client.govern(send)",
+        "safe = misgovern(send)",
+        "lines = textwrap.wrap(text)",
+        "lines = textwrap.TextWrapper(width=70).wrap(text)",
+        "version_control.run(cmd)",
+        "original = kernel.unwrap(governed)",
+        "result = kernel.pre_tool_call(context, tool_name=\"search\", args=args)",
+        "response = await handler.wrap_model_call(request, call)",
+        "error = PolicyViolationError.from_evaluation_result(evaluation)",
+        "callback = kernel.as_step_callback()"
       ]
     },
     {
@@ -4348,21 +4404,44 @@
         "const send = control.protectTool(\"send_email\", sendEmail);",
         "const result = await control.runTool(\"send_email\", args, sendEmail);",
         "await agentControl.run(input, runAgent);",
+        "await this.#control.run(input, runAgent);",
         "const chain = guardLangChainRunnable(control, runnable);",
         "const tool = guardLangChainTool(control, retriever);",
-        "const adapter = createLangChainAdapter(control);",
         "const agent = guardOpenAIAgent(control, runner, base);",
         "const runner = wrapOpenAIRunner(control, base);",
         "const tool = wrapOpenAITool(control, base);",
-        "const adapter = createOpenAIAgentsAdapter(control);",
         "const client = wrapAnthropicClient(control, anthropic);",
         "const tool = wrapAnthropicTool(control, base);",
-        "const adapter = createAnthropicAdapter(control);",
         "const wrapped = wrapMcpToolProvider(control, provider, {",
-        "const adapter = createMcpToolProviderAdapter(control);",
         "const call = protectModel(control, complete);",
         "const model = wrapModel(control, base);",
-        "const middleware = createModelMiddleware(control);"
+        "const result = await runModel(control, request, complete);",
+        "const result = await runLangChainRunnable(control, runnable, input);",
+        "const result = await runOpenAIAgent(control, runner, agent, input);",
+        "const message = await runAnthropicMessage(control, client, request);",
+        "const chain = adapter.guard(runnable);",
+        "const agent = adapter.guardAgent(base, runner);",
+        "const tool = langchainAdapter.guardTool(base);",
+        "const chain = adapter.wrapRunnable(runnable);",
+        "const runner = adapter.wrapRunner(base);",
+        "const tool = adapter.wrapTool(base);",
+        "const client = adapter.wrapClient(anthropic);",
+        "const guarded = adapter.wrapProvider(provider);",
+        "const model = adapter.wrapModel(base);",
+        "const model = middleware.wrap(base);",
+        "await middleware.preModelCall(request);",
+        "const result = await adapter.run(invocation, async () => createDraft());",
+        "const result = await adapter.run("
+      ]
+    },
+    {
+      "mechanism": "agt",
+      "language": "javascript",
+      "effect": "blocks decides",
+      "lines": [
+        "const chain = createLangChainAdapter(control).guard(runnable);",
+        "const wrapped = createMcpToolProviderAdapter(control).wrapProvider(provider);",
+        "const model = createModelMiddleware(control).wrap(base);"
       ]
     },
     {
@@ -4372,7 +4451,14 @@
       "lines": [
         "const result = await client.executeWithGovernance('data.read');",
         "const result = engine.evaluatePolicy(",
-        "const engine = new PolicyEngine(["
+        "const engine = new PolicyEngine([",
+        "const adapter = createLangChainAdapter(control);",
+        "const adapter = createOpenAIAgentsAdapter(control);",
+        "const adapter = createAnthropicAdapter(control);",
+        "const adapter = createMcpToolProviderAdapter(control);",
+        "const adapter = createOpenClawAdapter(control);",
+        "const middleware = createModelMiddleware(control);",
+        "const adapter = new GenericFrameworkAdapter(client);"
       ]
     },
     {
@@ -4392,7 +4478,11 @@
         "import { PolicyEngine, AgentMeshClient } from '@microsoft/agent-governance-sdk';",
         "const audit = new AuditLogger();",
         "controller.run(task);",
-        "const model = wrapModelName(base);"
+        "const model = wrapModelName(base);",
+        "versionControl.run(cmd);",
+        "const chain = adapter.invoke(input);",
+        "const handle = await adapter.beginInvocation(invocation);",
+        "app.use(middleware.handle);"
       ]
     }
   ]

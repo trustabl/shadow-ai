@@ -214,6 +214,9 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 			}
 		}
 
+		if isProjectFile(rel) {
+			f.toolkits.addFolder(rel)
+		}
 		manifest := isManifest(rel)
 		language := importLanguage(rel)
 		if language != "" && !manifest {
@@ -228,9 +231,6 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 			return
 		}
 		data, ok := r.read(rel, lim.MaxFileBytes)
-		if manifest {
-			f.toolkits.addFolder(rel)
-		}
 		if manifest && ok && b != nil {
 			eco, names := manifestPackages(rel, data)
 			for _, n := range names {
