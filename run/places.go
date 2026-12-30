@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/code"
@@ -282,29 +283,41 @@ func folderInRepo(dir string) string {
 }
 
 // machineArea is what the scan of this machine covered. An agent is in every home
-// that says something of it. An administrator's scan reads every home there is, so
-// it covers the ones that are no more.
+// that says something of it, and Windows keeps a part of a home in its registry, which
+// can be read while the account is signed in. An administrator's scan reads every home
+// there is, so it covers the ones that are no more.
 func machineArea(res *endpoint.Result, elevated bool) area {
 	machine := machinePlace(res.Machine)
-	place := func(h endpoint.Home) compare.Place {
+	placesOf := func(h endpoint.Home) []compare.Place {
 		path := strings.TrimRight(filepath.ToSlash(h.Path), "/")
 		if res.Machine.OS != "linux" {
 			path = strings.ToLower(path)
 		}
-		return compare.PlaceOf("home", path)
+		out := []compare.Place{compare.PlaceOf("home", path)}
+		if h.SID != "" && !h.Unloaded {
+			out = append(out, compare.PlaceOf("part", "registry", path))
+		}
+		return out
 	}
 	a := area{places: []compare.Place{machine}}
 	for _, h := range res.Homes {
-		a.places = append(a.places, place(h))
+		a.places = append(a.places, placesOf(h)...)
 	}
 	if elevated && res.Gaps[endpoint.GapOtherAccounts] == 0 {
 		a.places = append(a.places, compare.Every("home"))
+		if !slices.ContainsFunc(res.Homes, func(h endpoint.Home) bool { return h.Unloaded }) {
+			a.places = append(a.places, compare.Every("part"))
+		}
 	}
 	a.places = placeSet(a.places)
 	var gaps []string
 	for gap, n := range res.Gaps {
-		if n > 0 && endpoint.MakesPartial(gap) {
+		switch {
+		case n <= 0:
+		case endpoint.MakesPartial(gap):
 			gaps = append(gaps, gap)
+		case slices.Contains(unread, gap): // how many, since the scan does not say which
+			gaps = append(gaps, gap+"="+strconv.Itoa(n))
 		}
 	}
 	a.way = wayOf(gaps)
@@ -312,7 +325,7 @@ func machineArea(res *endpoint.Result, elevated bool) area {
 	homes := map[string][]compare.Place{} // by client
 	add := func(client string, h *endpoint.Home) {
 		if h != nil {
-			homes[client] = append(homes[client], place(*h))
+			homes[client] = append(homes[client], placesOf(*h)...)
 		}
 	}
 	for _, f := range res.Findings {
@@ -332,6 +345,10 @@ func machineArea(res *endpoint.Result, elevated bool) area {
 	}
 	return a
 }
+
+// unread are the gaps of a machine scan that stand for files with something in them that
+// it could not read. It counts the machine as read in full all the same.
+var unread = []string{endpoint.GapUnparsed, schema.GapSkippedPlaceholder, schema.GapSkippedSpecialFile}
 
 // machinePlace is a machine by its strongest key, and by its name when it has none:
 // the ids of its agents are made the same way.

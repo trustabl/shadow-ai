@@ -12,11 +12,14 @@ import (
 
 // Home is one account's home folder.
 type Home struct {
-	Account string     // folder name of the home
-	Path    string     // machine path
-	SID     string     // Windows profile SID, "" elsewhere
-	Person  bool       // false for root's home
-	Owner   OwnerClaim // filled by the scan (owner rules 2 and 7)
+	Account string // folder name of the home
+	Path    string // machine path
+	SID     string // Windows profile SID, "" elsewhere
+	Person  bool   // false for root's home
+	// Unloaded is true for a Windows account whose registry the scan could not read,
+	// as when it is not signed in.
+	Unloaded bool
+	Owner    OwnerClaim // filled by the scan (owner rules 2 and 7)
 }
 
 // Process is one running process. Only the name, the program path and the

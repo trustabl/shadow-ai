@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/code"
@@ -383,6 +384,46 @@ func TestCodeArea(t *testing.T) {
 	}
 }
 
+// What Windows keeps of an account in the registry can be read while it is signed in.
+func TestMachineArea_SignedOut(t *testing.T) {
+	home := func(name string, signedOut bool) endpoint.Home {
+		return endpoint.Home{Account: name, Path: "C:/Users/" + name, SID: "S-1-5-21-" + name, Unloaded: signedOut}
+	}
+	scan := func(homes ...endpoint.Home) area {
+		res := &endpoint.Result{Machine: endpoint.Machine{Name: "pc-1", OS: "windows"}, Homes: homes}
+		for i, h := range homes {
+			res.Findings = append(res.Findings, endpoint.Finding{Product: &signatures.Product{ID: h.Account}, Home: &homes[i]})
+		}
+		return machineArea(res, true)
+	}
+	of := func(a area, client string) []compare.Place {
+		return placesIn(t, a, schema.Observation{Kind: schema.KindAgent, Fingerprint: "process:" + client})
+	}
+	missing := func(a area, places []compare.Place) []compare.Place {
+		return slices.DeleteFunc(slices.Clone(places), func(p compare.Place) bool {
+			kind, _, _ := strings.Cut(string(p), ":")
+			return slices.Contains(a.places, p) || slices.Contains(a.places, compare.Every(kind))
+		})
+	}
+	in, out := scan(home("dana", false), home("lee", false)), scan(home("dana", true), home("lee", false))
+	if got := missing(out, of(in, "dana")); len(got) != 1 || !strings.HasPrefix(string(got[0]), "part:") {
+		t.Errorf("without dana's registry %v of %v was not read, want the part that holds it", got, of(in, "dana"))
+	}
+	if got := missing(out, of(in, "lee")); len(got) != 0 {
+		t.Errorf("without dana's registry %v of lee was not read", got)
+	}
+	if got := missing(in, of(out, "dana")); len(got) != 0 || len(of(out, "dana")) != 2 {
+		t.Errorf("dana's agent is at %v while the account is signed out", of(out, "dana"))
+	}
+	// An account that is no more has none. While one is signed out, that is not known.
+	if got := missing(scan(home("lee", false)), of(in, "dana")); len(got) != 0 {
+		t.Errorf("without the account of dana, %v was not read", got)
+	}
+	if got := missing(scan(home("lee", true)), of(in, "dana")); len(got) != 1 {
+		t.Errorf("without the account of dana, and with lee signed out, %v was not read", got)
+	}
+}
+
 func TestMachineArea(t *testing.T) {
 	dana, lee := &endpoint.Home{Account: "dana", Path: "/Users/dana"}, &endpoint.Home{Account: "lee", Path: "/Users/lee"}
 	product := func(id string) *signatures.Product { return &signatures.Product{ID: id} }
@@ -419,6 +460,14 @@ func TestMachineArea(t *testing.T) {
 		a := scan(true, map[string]int{gap: 2}, *dana)
 		if _, w := a.of(agent("claude")); a.way != want || w != want {
 			t.Errorf("%s: ways %q and %q, want %q", gap, a.way, w, want)
+		}
+	}
+	// A file that nobody can make sense of can hold anything, and one more of them more.
+	read := scan(true, nil, *dana)
+	for _, gap := range []string{endpoint.GapUnparsed, schema.GapSkippedPlaceholder, schema.GapSkippedSpecialFile} {
+		one, two := scan(true, map[string]int{gap: 1}, *dana), scan(true, map[string]int{gap: 2}, *dana)
+		if one.way == read.way || one.way == two.way || one.way != scan(true, map[string]int{gap: 1, endpoint.GapServerPolicy: 1}, *dana).way {
+			t.Errorf("%s: ways %q and %q", gap, one.way, two.way)
 		}
 	}
 	// The same folder name on another system is another folder.

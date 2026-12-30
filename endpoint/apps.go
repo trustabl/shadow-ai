@@ -156,6 +156,7 @@ func (s *scanner) appWindows() []Finding {
 		}
 		if !loaded[strings.ToLower(h.SID)] {
 			s.fs.Count(GapUnloadedProfile, 1)
+			h.Unloaded = true
 			continue
 		}
 		s.fs.Account(h.Account, h.Path)

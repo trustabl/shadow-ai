@@ -2,11 +2,13 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/trustabl/shadow-ai/compare"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/repos"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/state"
@@ -379,15 +382,115 @@ func machineOf(root string, elevated bool) func(*testing.T, *Options) {
 	}
 }
 
-func TestSeen_Homes(t *testing.T) {
-	copied := func() string {
-		root := t.TempDir()
-		if err := os.CopyFS(root, os.DirFS(filepath.Join("..", "endpoint", "testdata", "darwin", "root"))); err != nil {
+// copied is a copy of the files of a fixture machine.
+func copied(t *testing.T, system string) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(filepath.Join("..", "endpoint", "testdata", system, "root"))); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// A file that the scan cannot make sense of can still hold what it held before.
+func TestSeen_BrokenFile(t *testing.T) {
+	whole, broken, less := copied(t, "darwin"), copied(t, "darwin"), copied(t, "darwin")
+	for root, text := range map[string]string{broken: `{"mcpServers": {`, less: `{}`} {
+		if err := os.WriteFile(filepath.Join(root, "Users", "dana", ".claude.json"), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return root
+		if err := os.RemoveAll(filepath.Join(root, "Users", "dana", ".gemini")); err != nil {
+			t.Fatal(err)
+		}
 	}
-	whole, less := copied(), copied()
+	a, b, c := machineOf(whole, true), machineOf(broken, true), machineOf(less, true)
+	open := said{open: []schema.NotCompared{notChecked("endpoint", schema.WhyPartial, 2, 1)}}
+	wantSaid(t, open, a, b)
+	wantSaid(t, open, a, b, b)
+	wantSaid(t, said{}, b, b)
+	wantSaid(t, said{}, a, b, a)
+	news := said{gone: []string{"Gemini CLI", "GitHub MCP server"}, changed: map[string][]schema.ChangedFact{"Claude Code": {{Fact: "mcp_server", Removed: []string{"docs", "github"}}}}}
+	wantSaid(t, news, a, c)
+	wantSaid(t, news, a, b, c)
+}
+
+// registry is what the registry of a fixture machine holds.
+type registry map[string]map[string]string
+
+func (r registry) SubKeys(root, path string) ([]string, error) {
+	var out []string
+	above := strings.TrimRight(root+`\`+path, `\`) + `\`
+	for key := range r {
+		if len(key) > len(above) && strings.EqualFold(key[:len(above)], above) {
+			name, _, _ := strings.Cut(key[len(above):], `\`)
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+func (r registry) Values(root, path string, _ ...string) (map[string]string, error) {
+	for key, values := range r {
+		if strings.EqualFold(key, root+`\`+path) {
+			return values, nil
+		}
+	}
+	return map[string]string{}, nil
+}
+
+// Windows shows what is in the registry of an account only while it is signed in. An
+// app that nothing else knows of is not gone because of that.
+func TestSeen_SignedOut(t *testing.T) {
+	const dana, lee = "S-1-5-21-1000-1000-1000-1001", "S-1-5-21-1000-1000-1000-1002"
+	without := func(r registry, part string) {
+		maps.DeleteFunc(r, func(key string, _ map[string]string) bool { return strings.Contains(key, part) })
+	}
+	machine := func(root string, change func(registry)) func(*testing.T, *Options) {
+		return func(t *testing.T, o *Options) {
+			data, err := os.ReadFile(filepath.Join("..", "endpoint", "testdata", "windows", "registry.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys := registry{}
+			if err := json.Unmarshal(data, &keys); err != nil {
+				t.Fatal(err)
+			}
+			keys[`HKU\`+lee+`\Software\Contoso`] = map[string]string{}
+			keys[`HKU\`+dana+`\Software\Microsoft\Windows\CurrentVersion\Uninstall\{cursor}`] = map[string]string{"DisplayName": "Cursor (User)", "DisplayVersion": "2.4.7", "Publisher": "Anysphere"}
+			change(keys)
+			o.Machine = &endpoint.Env{
+				OS: "windows", Root: root, Elevated: true, Hostname: "Corp-PC", SystemDrive: "C:", ProgramFiles: "C:/Program Files", ProgramData: "C:/ProgramData",
+				Current: endpoint.Home{Account: "lee", Path: "C:/Users/lee", Person: true}, Registry: keys,
+				Processes: func() ([]endpoint.Process, error) { return nil, nil },
+			}
+		}
+	}
+	files := copied(t, "windows")
+	in := machine(files, func(registry) {})
+	out := machine(files, func(r registry) { without(r, `HKU\`+dana) })
+	removed := machine(files, func(r registry) { without(r, `{cursor}`) })
+
+	wantSaid(t, said{}, in, in)
+	wantSaid(t, said{gone: []string{"Cursor"}}, in, removed)
+	wantSaid(t, said{open: []schema.NotCompared{notChecked("endpoint", schema.WhyPartial, 1, 0)}}, in, out)
+	wantSaid(t, said{}, in, out, in)
+	wantSaid(t, said{gone: []string{"Cursor"}}, in, out, removed)
+	wantSaid(t, said{first: []schema.FirstRead{{Source: "endpoint", Agents: 1}}}, out, in)
+
+	// When the account is no more, all that was in it is gone.
+	less := copied(t, "windows")
+	if err := os.RemoveAll(filepath.Join(less, "C", "Users", "dana")); err != nil {
+		t.Fatal(err)
+	}
+	changes, _ := inTurn(t, in, machine(less, func(r registry) { without(r, dana) }))
+	if len(changes.Gone) < 2 || len(changes.NotChecked)+len(changes.New) > 0 {
+		t.Errorf("without the account: %+v", changes)
+	}
+}
+
+func TestSeen_Homes(t *testing.T) {
+	whole, less := copied(t, "darwin"), copied(t, "darwin")
 	// One agent is in the home of the other person only.
 	for _, root := range []string{whole, less} {
 		if err := os.Rename(filepath.Join(root, "Users", "dana", ".gemini"), filepath.Join(root, "Users", "lee", ".gemini")); err != nil {
