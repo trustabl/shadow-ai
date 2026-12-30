@@ -51,7 +51,7 @@ Each report is one line of JSON, in version 2 of the [report schema](report-sche
 | `device` | The machine: its name, operating system and version. |
 | `agent` | An AI agent: a coding agent on the machine, such as Claude Code or Cursor, or an agent the Analyzer found in code. |
 | `lead` | A sign that an agent exists, such as a personal AI assistant app, or a candidate repo in code. |
-| `part` | How a coding agent is set up: its settings, hooks, skills, subagents and plugins. `attributes.part_type` says which. |
+| `part` | How a coding agent is set up: its settings, hooks, skills, subagents, plugins and instruction files. `attributes.part_type` says which. |
 | `control` | A program on the machine that enforces policy on agents. |
 
 Each observation has:
@@ -70,8 +70,11 @@ Each observation has:
 `attributes.flags` on a part lists settings that widen what a coding agent may do:
 
 - `shell_any`: its settings, or a skill's tools, allow any shell command.
-- `approvals_off`: it acts without asking. Claude Code's `defaultMode` is `bypassPermissions`, or Codex's `approval_policy` is `never`.
-- `sandbox_off`: Codex's `sandbox_mode` is `danger-full-access`.
+- `approvals_off`: it acts without asking. For example, Claude Code's `defaultMode` is `bypassPermissions`, or Codex's `approval_policy` is `never`.
+- `sandbox_off`: its commands run with no sandbox. For example, Codex's `sandbox_mode` is `danger-full-access`.
+- `auto_approve`: a whole kind of tool runs without asking, such as every tool of every MCP server.
+
+[The endpoint command](endpoint.md#what-a-coding-agent-runs-with) says what sets each flag, for each coding agent.
 
 ### With jq
 
