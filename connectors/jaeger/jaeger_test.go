@@ -101,6 +101,11 @@ func TestSync_SignsIn(t *testing.T) {
 	}
 }
 
+func TestSync_ServerWithTenants(t *testing.T) {
+	r, _ := run(t, setup{fixture: tracestest.Fixture{Tenant: "team-a"}})
+	r.WantProblem(connector.CodeNotConnected, "names no tenant")
+}
+
 // busy is a service whose agent runs once among many other requests, and was last seen
 // before the newest traces.
 func busy(more ...trace) []trace {

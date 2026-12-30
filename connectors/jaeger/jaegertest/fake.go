@@ -20,6 +20,10 @@ import (
 // NewServer starts a fake server. The caller closes it.
 func NewServer(f tracestest.Fixture) *tracestest.Server {
 	return tracestest.NewServer(f, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f.Tenant != "" { // the connector names none
+			http.Error(w, "missing tenant header", http.StatusUnauthorized)
+			return
+		}
 		switch r.URL.Path {
 		case "/api/v3/services":
 			tracestest.JSON(w, http.StatusOK, map[string]any{"services": services(f)})
@@ -29,6 +33,13 @@ func NewServer(f tracestest.Fixture) *tracestest.Server {
 			Refuse(w, http.StatusNotFound, "no such page")
 		}
 	}))
+}
+
+// Demo starts the store of a stand-in company, which takes the token. It has one agent,
+// Delivery planner of the service dispatch-api. The caller closes it.
+func Demo(token string, now time.Time) *tracestest.Server {
+	return NewServer(tracestest.Fixture{SignIn: tracestest.SignIn{Token: token}, Now: now,
+		Traces: tracestest.Demo("dispatch-api", "Delivery planner", "plan_route", "maps.corp.test", "find_address")})
 }
 
 func services(f tracestest.Fixture) []string {

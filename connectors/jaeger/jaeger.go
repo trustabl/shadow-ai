@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -89,6 +90,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	if err != nil {
 		return nil, err
 	}
+	server.Explain = explain
 	p := &pass{server: server, limits: c.limits, from: tracestore.Since(in), to: in.Now,
 		spans: traces.New(c.limits.Limits), out: &connector.Output{}}
 	services, err := p.services(ctx)
@@ -105,6 +107,14 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	}
 	p.spans.Report(p.out, ID, in.Now)
 	return p.out, nil
+}
+
+// explain words what Jaeger refuses because it keeps traces by tenant.
+func explain(_ int, answer string) *connector.Problem {
+	if strings.Contains(answer, "missing tenant header") {
+		return connector.Problemf(connector.CodeNotConnected, "the server keeps traces by tenant. This source names no tenant, so it cannot read them")
+	}
+	return nil
 }
 
 // pass is one reading of a server.

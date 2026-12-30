@@ -247,9 +247,14 @@ func TestAccess_TracesOnlyAdd(t *testing.T) {
 			}
 		})
 	}
-	// The same record from a source that does not read traces gives nothing.
-	if got := addTraces(view{}, []int{0}, trace(schema.Evidence{"tools": []string{"refund"}}), []Source{{ID: "slack"}}); len(got.touches) != 0 {
-		t.Errorf("touches = %+v", got.touches)
+	// Every source of traces adds them, and the same record from another gives
+	// nothing.
+	for _, c := range all.Connectors() {
+		info := c.Info()
+		got := addTraces(view{}, []int{0}, trace(schema.Evidence{"tools": []string{"refund"}}), []Source{{ID: info.ID}})
+		if (len(got.touches) == 1) != (info.Category == connector.CategoryTelemetry) {
+			t.Errorf("%s: touches = %+v", info.ID, got.touches)
+		}
 	}
 }
 

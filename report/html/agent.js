@@ -815,7 +815,7 @@ const AD_PLATFORM_KEYS = [
 // adIsTrace is true for a record made from an agent's traces: what it was seen
 // using, not what a platform says it is built with.
 function adIsTrace(o) {
-  return (o.evidence || {}).platform === 'opentelemetry';
+  return readsTraces((o.evidence || {}).platform);
 }
 
 const AD_TRACE_KINDS = [['mcp:', 'MCP servers'], ['model:', 'Models'], ['data-source:', 'Data sources']];

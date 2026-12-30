@@ -31,6 +31,14 @@ func NewServer(f tracestest.Fixture) *tracestest.Server {
 	return tracestest.NewServer(f, mux)
 }
 
+// Demo starts the store of a stand-in company, which keeps traces by tenant behind a
+// user and a password. It has one agent, Weekly digest of the service insights-api. The
+// caller closes it.
+func Demo(user, password, tenant string, now time.Time) *tracestest.Server {
+	return NewServer(tracestest.Fixture{SignIn: tracestest.SignIn{User: user, Password: password}, Tenant: tenant, Now: now,
+		Traces: tracestest.Demo("insights-api", "Weekly digest", "write_summary", "warehouse.corp.test", "run_report")})
+}
+
 // ofTenant gives a handler the traces of the tenant that asks.
 func ofTenant(f tracestest.Fixture, h func(http.ResponseWriter, *http.Request, tracestest.Fixture)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

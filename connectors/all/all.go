@@ -16,6 +16,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/entra"
 	"github.com/trustabl/shadow-ai/connectors/fleet"
 	"github.com/trustabl/shadow-ai/connectors/google"
+	"github.com/trustabl/shadow-ai/connectors/jaeger"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
 	"github.com/trustabl/shadow-ai/connectors/litellm"
 	"github.com/trustabl/shadow-ai/connectors/m365"
@@ -25,6 +26,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/openaifrontier"
 	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
 	"github.com/trustabl/shadow-ai/connectors/slack"
+	"github.com/trustabl/shadow-ai/connectors/tempo"
 	"github.com/trustabl/shadow-ai/repos"
 )
 
@@ -54,6 +56,7 @@ func Connectors() []connector.Connector {
 		r[2],                   // github
 		r[3],                   // gitlab
 		google.New(),           // google-workspace
+		jaeger.New(),           // jaeger
 		litellm.New(),          // litellm
 		m365.New(),             // m365
 		n8n.New(),              // n8n
@@ -62,6 +65,7 @@ func Connectors() []connector.Connector {
 		openaifrontier.New(),   // openai-frontier
 		opentelemetry.New(),    // opentelemetry
 		slack.New(),            // slack
+		tempo.New(),            // tempo
 	}
 }
 
