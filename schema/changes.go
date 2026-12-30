@@ -49,6 +49,9 @@ const (
 	WhyNoAccount = "no_account"
 	// WhyUseOnly: the source only shows agents while they are used.
 	WhyUseOnly = "use_only"
+	// WhyNotNamed: the source was read, and does not name all that the agent reaches,
+	// such as the tools of a list that its code makes while it runs.
+	WhyNotNamed = "not_named"
 	// WhyOtherVersion: only another version of the program or of its detection data
 	// had read the source there, and this one may know other agents. The next run
 	// can tell.
@@ -59,7 +62,7 @@ const (
 )
 
 // ChangeWhys is every word of NotCompared.Why, in that order.
-var ChangeWhys = []string{WhyFailed, WhyNotConnected, WhyPartial, WhyNotRead, WhyOtherPlace, WhyNoAccount, WhyUseOnly, WhyOtherVersion, WhyFirstRead}
+var ChangeWhys = []string{WhyFailed, WhyNotConnected, WhyPartial, WhyNotRead, WhyOtherPlace, WhyNoAccount, WhyUseOnly, WhyNotNamed, WhyOtherVersion, WhyFirstRead}
 
 // Changes says what is new, gone or changed since the last run that kept what
 // it saw. Since is when that run was. Oldest is set when a source this run read

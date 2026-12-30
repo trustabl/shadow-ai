@@ -35,7 +35,7 @@ The folder holds `state.json`, the state itself, `state.lock`, the lock below, `
 
 `seen.json.gz` holds what the next run needs to say [which agents are new, changed or gone](run.md#new-changed-and-gone-agents):
 
-- **For each agent:** its ids, name, type, repo, machines, owner, score band and stage, and the names of what it touches, such as its tools and MCP servers. Beside each it says which sources told it, and when they last did.
+- **For each agent:** its ids, name, type, repo, machines, owner, score band and stage, and the names of what it touches, such as its tools and MCP servers, and whether there is more than its code names. Beside each it says which sources told it, and when they last did.
 - **For each source:** when it was read, whether in full, and which places it covered, such as an organization, a repo or a home folder. A place is kept as a hash.
 
 It holds no evidence, such as a path, a record id or the time of an event, and no history: only the latest of each. The names are the real ones, also after a run with `--pseudonymize`.

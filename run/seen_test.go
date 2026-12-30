@@ -322,6 +322,29 @@ func TestSeen_LocalRepos(t *testing.T) {
 		local(code.RepoInput{Path: workflowRepo(t, fewer), Name: app.Name}), local(app))
 }
 
+// A workflow file that leaves the permissions to the settings of the repo does not say
+// that its agent has none.
+func TestSeen_PermissionsNotGiven(t *testing.T) {
+	in := func(permissions string) func(*testing.T, *Options) {
+		return func(t *testing.T, o *Options) {
+			file := "on: push\njobs:\n  claude:\n    " + permissions + "\n    steps:\n      - uses: anthropics/claude-code-action@v1\n"
+			local(code.RepoInput{Path: workflowRepo(t, map[string]string{"claude.yml": file}), Name: "github.com/acme/app"})(t, o)
+		}
+	}
+	writes, reads, silent := in("permissions: {contents: write, issues: write}"), in("permissions: {contents: read}"), in("")
+	scopes := func(added, removed []string) said {
+		return said{changed: map[string][]schema.ChangedFact{"Claude Code Action (claude)": {{Fact: "oauth_scope", Added: added, Removed: removed}}}}
+	}
+	both, counted := []string{"contents:write", "issues:write"}, said{open: []schema.NotCompared{notChecked(code.ConnectorID, schema.WhyNotNamed, 0, 1)}}
+	wantSaid(t, scopes(nil, both), writes, reads)
+	wantSaid(t, counted, writes, silent)
+	wantSaid(t, said{}, writes, silent, silent)
+	wantSaid(t, said{}, writes, silent, writes)
+	wantSaid(t, scopes(nil, both), writes, silent, reads)
+	wantSaid(t, counted, silent, writes)
+	wantSaid(t, said{}, reads, silent)
+}
+
 func TestSeen_GitHub(t *testing.T) {
 	apps := map[string]string{"/orgs/acme/installations": `{"total_count": 1, "installations": [{"app_id": 1236702, "app_slug": "claude",
 		"repository_selection": "all", "permissions": {"contents": "write"}, "created_at": "2026-01-04T03:02:01Z"}]}`}

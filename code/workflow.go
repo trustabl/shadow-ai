@@ -46,6 +46,9 @@ type Workflow struct {
 	// the file may leave the permissions to the repo's settings, and the action
 	// may be given another credential.
 	Writes []string
+	// PermissionsGiven: the file says what the job's token may do. Without that the
+	// repo's settings do.
+	PermissionsGiven bool
 }
 
 var (
@@ -86,7 +89,7 @@ func workflowAgents(rel string, data []byte, b *signatures.Bundle) (agents []Age
 		return nil, false
 	}
 	events, eventsRead := workflowEvents(root["on"])
-	allWrites, permsRead := writePermissions(root["permissions"])
+	allWrites, allGiven, permsRead := writePermissions(root["permissions"])
 	if !eventsRead || !permsRead {
 		return nil, false
 	}
@@ -105,9 +108,9 @@ func workflowAgents(rel string, data []byte, b *signatures.Bundle) (agents []Age
 			ok = false
 			continue
 		}
-		writes := allWrites
+		writes, given := allWrites, allGiven
 		if perms, set := job["permissions"]; set {
-			if writes, permsRead = writePermissions(perms); !permsRead {
+			if writes, given, permsRead = writePermissions(perms); !permsRead {
 				ok = false
 				continue
 			}
@@ -147,7 +150,7 @@ func workflowAgents(rel string, data []byte, b *signatures.Bundle) (agents []Age
 				Privileged: slices.ContainsFunc(writes, func(w string) bool { return w != identityToken }),
 				// Copied, since a part of a string keeps all of the file in memory.
 				Workflow: &Workflow{
-					Job: strings.Clone(id), Agent: m.Agent.ID, Action: m.Action, Ref: strings.Clone(m.Ref), Events: events, Writes: writes,
+					Job: strings.Clone(id), Agent: m.Agent.ID, Action: m.Action, Ref: strings.Clone(m.Ref), Events: events, Writes: writes, PermissionsGiven: given,
 				},
 			})
 		}
@@ -183,17 +186,19 @@ func workflowEvents(on any) ([]string, bool) {
 	return slices.Compact(names), true
 }
 
-// writePermissions lists the write permissions of a permissions key. It returns
-// false for more names than GitHub has.
-func writePermissions(perms any) ([]string, bool) {
+// writePermissions lists the write permissions of a permissions key. given says that
+// the key has an answer, which can be that there are none. ok is false for more names
+// than GitHub has.
+func writePermissions(perms any) (writes []string, given, ok bool) {
 	switch v := perms.(type) {
 	case string:
 		if v == "write-all" {
-			return []string{"write-all"}, true
+			return []string{"write-all"}, true, true
 		}
+		return nil, v == "read-all", true
 	case map[string]any:
 		if len(v) > maxWorkflowNames {
-			return nil, false
+			return nil, false, false
 		}
 		var out []string
 		for _, name := range sortedNames(v) {
@@ -201,9 +206,9 @@ func writePermissions(perms any) ([]string, bool) {
 				out = append(out, name+":write")
 			}
 		}
-		return out, true
+		return out, true, true
 	}
-	return nil, true
+	return nil, false, true
 }
 
 func sortedNames(m map[string]any) []string {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -334,6 +335,66 @@ func TestChanges_TwoRepos(t *testing.T) {
 		if g.Repo != "github.com/acme/support-agents" {
 			t.Errorf("the repo of %s is %q", g.Name, g.Repo)
 		}
+	}
+}
+
+// The code of an agent can stop naming its tools, as when it makes the list while it runs.
+// The report then has none to show, and that is not news: no tool is removed and the score
+// is not better. It is counted once. When the code names them again, they are compared with
+// the ones it named before.
+func TestChanges_ToolsThatTheCodeDoesNotName(t *testing.T) {
+	o, _ := base(t)
+	o.stateDir, o.analyzer = t.TempDir(), useFakeAnalyzer(t)
+	dir := copyRepo(t)
+	o.repos = []string{dir}
+	run := func(day int, opaque bool, tools ...string) (*schema.Report, schema.Agent) {
+		t.Helper()
+		var doc map[string]any
+		if err := json.Unmarshal(analyzerFile(t, []string{"support_agent"}, false), &doc); err != nil {
+			t.Fatal(err)
+		}
+		refs := []any{}
+		for _, name := range tools {
+			refs = append(refs, map[string]any{"name": name})
+		}
+		agent := doc["agents"].([]any)[0].(map[string]any)
+		agent["tool_refs"], agent["opaque"] = refs, opaque
+		if opaque {
+			agent["hosted_tool_refs"] = nil
+		}
+		b, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		setAnalyzer(t, dir, b)
+		r := discover(t, o.onDay(day)).report
+		return r, agentNamed(t, r, "support_agent")
+	}
+	const shell = "ShellTool"
+	_, first := run(0, false, "lookup_order", "refund")
+	if len(first.Touches) != 3 {
+		t.Fatalf("touches %+v", first.Touches)
+	}
+	notNamed := []schema.NotCompared{{Source: "code", Why: schema.WhyNotNamed, Changes: 1}}
+
+	r, agent := run(1, true)
+	if len(agent.Touches) > 0 || !slices.Contains(agent.NotChecked, "touches") || agent.Band == first.Band {
+		t.Fatalf("touches %+v, not checked %v, band %s after %s", agent.Touches, agent.NotChecked, agent.Band, first.Band)
+	}
+	wantChanges(t, r, nil, nil, nil)
+	if got := r.Changes.NotChecked; !slices.Equal(got, notNamed) {
+		t.Errorf("not checked %+v", got)
+	}
+	r, _ = run(2, true)
+	wantChanges(t, r, nil, nil, nil)
+	if got := r.Changes.NotChecked; len(got) > 0 {
+		t.Errorf("the next time it still says %+v", got)
+	}
+
+	r, _ = run(3, false, "lookup_order")
+	wantChanges(t, r, nil, []string{"support_agent"}, nil)
+	if want := []schema.ChangedFact{{Fact: "tool", Removed: []string{"refund"}}}; !reflect.DeepEqual(r.Changes.Changed[0].Facts, want) {
+		t.Errorf("changed %+v, want %+v (and nothing of %s)", r.Changes.Changed[0].Facts, want, shell)
 	}
 }
 

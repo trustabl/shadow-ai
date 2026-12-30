@@ -94,6 +94,15 @@ func (a Agent) inUse(sources ...string) Agent {
 	return a
 }
 
+// more says that the agent reaches more than these sources can name.
+func (a Agent) more(sources ...string) Agent {
+	a.Seen = slices.Clone(a.Seen)
+	for i := range a.Seen {
+		a.Seen[i].More = a.Seen[i].More || slices.Contains(sources, a.Seen[i].Source)
+	}
+	return a
+}
+
 func (a Agent) also(source string, places ...Place) Agent {
 	if len(places) == 0 {
 		places = []Place{acct}
@@ -718,6 +727,120 @@ func TestCompare_PassedOver(t *testing.T) {
 	same(t, after(t, append(runs, upgraded(run(2, scan(one))))...), want(1, left(0)))
 }
 
+// A source can be read in full and say that an agent reaches more than it names. What it
+// named before can still be so then, and what it names from then on may be old. Each is
+// counted once, in the run where it starts.
+func TestCompare_NotNamed(t *testing.T) {
+	r := reads(in("github"), in("n8n"))
+	code := func(tools ...string) Agent {
+		a := bot(1, "github")
+		for _, tool := range tools {
+			a = a.tool(tool, "github")
+		}
+		return a
+	}
+	some := func(tools ...string) Agent { return code(tools...).more("github") }
+	counted := open("github", schema.WhyNotNamed, 0, 1)
+	list := func(agents ...Agent) []Agent { return agents }
+	says := func(days []Agent, more ...func(*schema.Changes)) {
+		t.Helper()
+		var runs []Run
+		for n, a := range days {
+			runs = append(runs, run(n, r, a))
+		}
+		same(t, after(t, runs...), want(len(days)-2, more...))
+	}
+
+	says(list(code("mail", "shell"), some()), counted)
+	says(list(code("mail", "shell"), some("mail")), counted)
+	says(list(code("mail"), some(), some()))
+	says(list(code("mail"), some("mail")))
+	// It named them all, so another one is news.
+	says(list(code("mail"), some("mail", "shell")), changed(id(1), added("tool", "shell")))
+	// When it names them all again, what it had named is there or not.
+	says(list(code("mail", "shell"), some(), code("mail")), changed(id(1), removed("tool", "shell")))
+	says(list(code("mail", "shell"), some(), some(), code("mail", "shell")))
+	says(list(some(), code("mail")), counted)
+	says(list(code("mail"), some(), code("mail", "shell")), counted)
+	// As long as there is more than it names, one can be added to those that it names. One
+	// that it does not name any more can be among the others.
+	says(list(some("mail"), some("mail", "shell")), changed(id(1), added("tool", "shell")))
+	says(list(some("mail"), some("shell")), changed(id(1), added("tool", "shell")), counted)
+	says(list(some("mail"), some(), some()))
+	says(list(some("mail"), some(), some("mail")))
+	says(list(some("mail"), some(), code()), changed(id(1), removed("tool", "mail")))
+
+	// The band and the stage come from what is named too.
+	says(list(code().band("high"), some().band("low")), counted)
+	says(list(code().stage("constrained"), some()), counted)
+	says(list(some().band("low"), code().band("high")), counted)
+	says(list(some("mail").band("high"), some().band("low")), counted)
+	says(list(some("mail").band("high"), some().band("low"), some("mail").band("high")), counted)
+	says(list(code("mail").band("high"), some().band("low"), some().band("low")))
+	says(list(code("mail").band("high"), some().band("low"), some().band("medium")), changed(id(1), turned("band", "low", "medium")))
+	says(list(some("mail"), some("mail", "shell").band("high")), changed(id(1), turned("band", "medium", "high"), added("tool", "shell")))
+	// The owner does not, and neither does whether the agent is there.
+	says(list(code("mail").owned("dana@corp.test", "github"), some("mail").owned("lee@corp.test", "github")), changed(id(1), turned("owner", "dana@corp.test", "lee@corp.test")))
+	same(t, after(t, run(0, r, code("mail")), run(1, r, some()), run(2, r)), want(1, isGone(goneBot(1, 1, "github"))))
+
+	// What another source names as well is there while that one names it, and is not
+	// known when it does not.
+	two := func(tools map[string][]string) Agent {
+		a := bot(1, "github", "n8n")
+		for tool, from := range tools {
+			a = a.tool(tool, from...)
+		}
+		return a
+	}
+	both, one, none := two(map[string][]string{"mail": {"github", "n8n"}}), two(map[string][]string{"mail": {"n8n"}}).more("github"), two(nil).more("github")
+	says(list(both, one))
+	says(list(both, one, one, none), counted)
+	says(list(both, one, one, none, none))
+	says(list(both, one, two(nil)), changed(id(1), removed("tool", "mail")))
+	says(list(two(map[string][]string{"mail": {"n8n"}}), two(nil).more("github")), changed(id(1), removed("tool", "mail")))
+
+	// A source that failed in between changes nothing of that.
+	away := reads(in("github").as("failed"), in("n8n"))
+	left := bot(1, "n8n")
+	first := two(map[string][]string{"mail": {"github"}})
+	from := func(day int) func(*schema.Changes) { return func(c *schema.Changes) { c.Oldest = stamp(day) } }
+	same(t, after(t, run(0, r, first), run(1, away, left), run(2, r, none)), want(1, from(0), counted))
+	same(t, after(t, run(0, r, first), run(1, r, none), run(2, away, left), run(3, r, none)), want(2, from(1)))
+	same(t, after(t, run(0, r, first), run(1, r, none), run(2, away, left), run(3, r, two(nil))), want(2, from(1), changed(id(1), removed("tool", "mail"))))
+	// The band of the run before that one is kept meanwhile, and that had come from more.
+	other := reads(in("github"), in("n8n").as("failed"))
+	same(t, after(t, run(0, r, first.more("github").band("high")), run(1, other, some().band("low")), run(2, r, none.band("low"))), want(1, from(0), counted))
+	// Neither does one that was read worse: what it had named in full is what counts.
+	gap := Way("aaaaaaaaaaaa")
+	worse := func(n int, a Agent) Run {
+		return run(n, reads(in("github").partly(gap), in("n8n")), a.way(gap, "github"))
+	}
+	same(t, after(t, run(0, r, code("mail")), worse(1, some()), run(2, r, some())), want(1, counted))
+	same(t, after(t, run(0, r, code("mail")), worse(1, some()), run(2, r, code("shell"))), want(1, changed(id(1), schema.ChangedFact{Fact: "tool", Added: []string{"shell"}, Removed: []string{"mail"}})))
+	// One that passes over the same file in every run is as good as one that does not.
+	passed := in("github")
+	passed.Way = gap
+	always := func(n int, a Agent) Run { return run(n, reads(passed), a.way(gap)) }
+	same(t, after(t, always(0, code("mail")), always(1, some())), want(0, counted))
+	same(t, after(t, always(0, code("mail")), always(1, some()), always(2, some())), want(1))
+	same(t, after(t, always(0, code("mail")), always(1, some()), always(2, code("mail"))), want(1))
+	// One that only a read that was cut short showed was not named in the read before that.
+	short := run(1, reads(in("github").partly(Flaky), in("n8n")), code("mail").way(Flaky))
+	same(t, after(t, run(0, r, some()), short, run(2, r, some())), want(1, counted))
+	same(t, after(t, run(0, r, some()), short, run(2, r, code())), want(1, changed(id(1), removed("tool", "mail"))))
+
+	// It is kept as long as anything that no run can check, and does not go without a word.
+	same(t, after(t, run(0, r, code("mail")), run(1, r, some()), run(89, r, some()), run(90, r, code())), want(89, changed(id(1), removed("tool", "mail"))))
+	same(t, after(t, run(0, r, code("mail")), run(1, r, some()), run(95, r, some())), want(1))
+	same(t, after(t, run(0, r, code("mail")), run(1, r, some()), run(95, r, some()), run(96, r, code("mail"))), want(95, counted))
+	both, one = both.more("github"), two(map[string][]string{"mail": {"n8n"}}).more("github")
+	same(t, after(t, run(0, r, both), run(1, r, one), run(50, r, one), run(95, r, none)), want(50, counted))
+	// When what it had named in full is dropped, the read after that is the one that counts.
+	skipped := run(92, reads(in("github").as("skipped"), in("n8n")), left)
+	passes := func(n int, a Agent) Run { return run(n, reads(passed, in("n8n")), a.way(gap, "github")) }
+	same(t, after(t, run(0, r, first), passes(1, none), skipped, passes(93, first)), want(92, from(1), counted))
+}
+
 // The report names one owner. While that one cannot be checked it can name another, that
 // a source may have named before. Then neither of the two is news in the run after that.
 func TestCompare_OwnerInItsPlace(t *testing.T) {
@@ -1282,6 +1405,15 @@ type lone struct {
 	set       *Set
 	was, next *agent // what is known of the agent before the last run, and after it
 	now       *Agent
+	// part are the sources that name all that the agent reaches but for one tool, which
+	// is unnamed, and say so.
+	part    map[string]bool
+	unnamed map[string]string
+	// silent are the tools that no source names since a run that counted the agent, or that
+	// could compare nothing. nextSilent is the ones for the run after it.
+	silent, nextSilent map[string]bool
+	// settles are the sources that were read in full now, and name all that they know of.
+	settles   map[string]bool
 	readUntil map[string]bool // the sources that a run before the last one had read there
 	// word is when a source last showed something of the agent, by the source and the
 	// tool, or no tool for the agent itself. It stands until a read that would show it
@@ -1290,7 +1422,8 @@ type lone struct {
 }
 
 func newLone(seed uint64) *lone {
-	l := &lone{world: newWorld(seed), from: map[string]int{}, how: map[string]int{}, word: map[[2]string]time.Time{}, at: day(0)}
+	l := &lone{world: newWorld(seed), from: map[string]int{}, how: map[string]int{}, word: map[[2]string]time.Time{}, at: day(0),
+		part: map[string]bool{}, unnamed: map[string]string{}, nextSilent: map[string]bool{}}
 	for k := range l.agents {
 		if k != 1 {
 			delete(l.agents, k)
@@ -1298,6 +1431,7 @@ func newLone(seed uint64) *lone {
 	}
 	for _, s := range l.sources {
 		l.from[s] = l.IntN(8) - 3
+		l.unnamed[s] = l.pick([]string{"mail", "search", "shell", "files"})
 	}
 	l.from[l.pick(l.sources)] = 0
 	return l
@@ -1315,6 +1449,7 @@ func (l *lone) run(n int) *schema.Changes {
 	r := run(0, nil)
 	r.At, r.Rules = l.at, fmt.Sprint("1.0.", l.version)
 	a := Agent{ID: id(1), Name: "Bot", Type: "code_agent"}
+	l.settles = map[string]bool{}
 	tools, owners := map[string][]string{}, map[string][]string{}
 	truth := l.agents[1]
 	for _, s := range l.sources {
@@ -1345,10 +1480,15 @@ func (l *lone) run(n int) *schema.Changes {
 			read.Tool = fmt.Sprint(l.tool)
 		}
 		r.Reads = append(r.Reads, read)
+		if l.IntN(8) == 0 {
+			l.part[s] = !l.part[s]
+		}
+		names := func(tool string) bool { return tool != hides && !(l.part[s] && tool == l.unnamed[s]) }
 		there := len(read.Places) > 0 && read.Places[0] == acct
 		gone := truth == nil || !truth.listed[s]
+		l.settles[s] = there && read.Status == "used" && read.Way == Full && (gone || !l.part[s])
 		for w := range l.word {
-			if w[0] == s && there && read.Status == "used" && read.Way != Flaky && (gone || hides == "" || w[1] != hides) {
+			if w[0] == s && there && read.Status == "used" && read.Way != Flaky && (gone || w[1] == "" || w[1] != hides && !l.part[s]) {
 				delete(l.word, w)
 			}
 		}
@@ -1357,13 +1497,13 @@ func (l *lone) run(n int) *schema.Changes {
 			continue
 		}
 		l.word[[2]string{s, ""}] = l.at
-		a.Seen = append(a.Seen, Sighting{Source: s, Places: []Place{acct}, Way: read.Way})
+		a.Seen = append(a.Seen, Sighting{Source: s, Places: []Place{acct}, Way: read.Way, More: l.part[s]})
 		if o := truth.owner[s]; o != "" && sees() {
 			a.Owner = o
 			owners[o] = append(owners[o], s)
 		}
 		for _, tool := range slices.Sorted(maps.Keys(truth.tools[s])) {
-			if truth.tools[s][tool] && tool != hides && sees() {
+			if truth.tools[s][tool] && names(tool) && sees() {
 				tools[tool] = append(tools[tool], s)
 				l.word[[2]string{s, tool}] = l.at
 			}
@@ -1400,6 +1540,13 @@ func (l *lone) run(n int) *schema.Changes {
 	for _, kept := range l.set.file.Agents {
 		l.next = kept
 	}
+	l.silent = maps.Clone(l.nextSilent)
+	if l.was != nil && l.now != nil {
+		said := c.OtherVersion || slices.ContainsFunc(c.NotChecked, func(x schema.NotCompared) bool { return x.Changes > 0 })
+		for _, f := range l.was.Touches {
+			l.nextSilent[f.Value] = tools[f.Value] == nil && (l.nextSilent[f.Value] || said)
+		}
+	}
 	return c
 }
 
@@ -1413,6 +1560,15 @@ func (l *lone) stands(tool string, sources ...string) []string {
 		}
 	}
 	return out
+}
+
+// countedBefore reports whether the agent was counted when a tool was not named any more,
+// and not every source that had named it has settled now that it is not there. That is
+// said once, and not in every run after it.
+func (l *lone) countedBefore(tool string) bool {
+	return l.silent[tool] && slices.ContainsFunc(l.was.Touches, func(f fact) bool {
+		return f.Value == tool && slices.ContainsFunc(f.From, func(s string) bool { return !l.settles[s] })
+	})
 }
 
 // Whatever is another in a run than what was known is told, or the agent is counted as
@@ -1471,7 +1627,7 @@ func TestCompare_NothingIsDropped(t *testing.T) {
 			check("stage", l.was.Stage, l.now.Stage, said["stage"].Fact != "")
 			lists := func(what string, was, now []string) {
 				for _, v := range was {
-					if !slices.Contains(now, v) {
+					if !slices.Contains(now, v) && !(what == "tool" && l.countedBefore(v)) {
 						check(what, v, "", slices.Contains(said[what].Removed, v))
 					}
 				}
@@ -1493,7 +1649,7 @@ func TestCompare_NothingIsDropped(t *testing.T) {
 			}
 			lists("tool", was, now)
 			for _, v := range was {
-				if !slices.Contains(kept, v) {
+				if !slices.Contains(kept, v) && !l.countedBefore(v) {
 					check("tool", v, "", slices.Contains(said["tool"].Removed, v))
 				}
 			}

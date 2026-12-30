@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/compare"
 	"github.com/trustabl/shadow-ai/correlate"
 	"github.com/trustabl/shadow-ai/risk"
@@ -91,6 +92,16 @@ func (g Gathered) seen(rec correlate.Record, a schema.Agent, f agentFacts, touch
 	return out
 }
 
+// namesAll reports whether the code names all that an agent reaches. It does not when the
+// tools are only known while it runs, or when a workflow file leaves the permissions to
+// the settings of the repo.
+func namesAll(a code.Agent) bool {
+	if a.Workflow != nil {
+		return a.Workflow.PermissionsGiven
+	}
+	return !a.Opaque
+}
+
 // sighting is where these observations of one source were found, all in all.
 func (g Gathered) sighting(id string, list []int) compare.Sighting {
 	s := compare.Sighting{Source: id, Use: true}
@@ -99,6 +110,9 @@ func (g Gathered) sighting(id string, list []int) compare.Sighting {
 		from := g.From[i]
 		s.Places = append(s.Places, from.Places...)
 		s.Use = s.Use && inUse(id, g.Observations[i])
+		if a, inCode := g.InCode[g.Observations[i].Fingerprint]; inCode && !namesAll(a) {
+			s.More = true
+		}
 		if from.Way != compare.Full {
 			ways = append(ways, string(from.Way))
 		}

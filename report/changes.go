@@ -226,6 +226,8 @@ func whyWords(why string) string {
 		return "does not say which account it read"
 	case schema.WhyUseOnly:
 		return "only shows agents while they are used"
+	case schema.WhyNotNamed:
+		return "does not name every tool or permission"
 	case schema.WhyOtherVersion:
 		return "was last read by another version"
 	case schema.WhyFirstRead:

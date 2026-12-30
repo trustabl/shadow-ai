@@ -132,12 +132,15 @@ type Agent struct {
 }
 
 // Sighting is an agent in one source. Use says that the source only shows it
-// while it is used: that it does not show it another time proves nothing.
+// while it is used: that it does not show it another time proves nothing. More says that
+// the agent reaches more than the source can name, such as the tools of a list that its
+// code makes while it runs.
 type Sighting struct {
 	Source string
 	Places []Place
 	Way    Way
 	Use    bool
+	More   bool
 }
 
 // Touch is one thing an agent reaches, and the sources that say so.
@@ -221,16 +224,21 @@ type agent struct {
 // Apart says why the band and the stage that are kept can differ from later ones without
 // a change, as far as this source goes: one of the words of NotCompared.Why. With
 // WhyFirstRead they were worked out without it.
+//
+// More says, as in Sighting, that it did not name all that the agent reaches, and
+// LatestMore the same of the last time.
 type sighting struct {
-	Source string  `json:"source"`
-	Places []Place `json:"places"`
-	Way    Way     `json:"way,omitempty"`
-	Last   string  `json:"last"`
-	Basis  string  `json:"basis,omitempty"`
-	Latest Way     `json:"latest,omitempty"`
-	Use    bool    `json:"use,omitempty"`
-	Lapsed bool    `json:"lapsed,omitempty"`
-	Apart  string  `json:"apart,omitempty"`
+	Source     string  `json:"source"`
+	Places     []Place `json:"places"`
+	Way        Way     `json:"way,omitempty"`
+	Last       string  `json:"last"`
+	Basis      string  `json:"basis,omitempty"`
+	Latest     Way     `json:"latest,omitempty"`
+	Use        bool    `json:"use,omitempty"`
+	Lapsed     bool    `json:"lapsed,omitempty"`
+	Apart      string  `json:"apart,omitempty"`
+	More       bool    `json:"more,omitempty"`
+	LatestMore bool    `json:"latest_more,omitempty"`
 }
 
 // latest is how the source was read when it last saw the agent.
@@ -239,6 +247,14 @@ func (s sighting) latest() Way {
 		return s.Latest
 	}
 	return s.Way.plain()
+}
+
+// renew makes the last read the one that what is known is from.
+func (s *sighting) renew() {
+	if s.Basis != "" {
+		s.Way, s.More = s.Latest, s.LatestMore
+	}
+	s.Way, s.Basis, s.Latest, s.LatestMore = s.Way.plain(), "", Full, false
 }
 
 // ways is how the source was read each time that it said something of the agent, as far
@@ -256,11 +272,16 @@ func (s sighting) ways(kept string) []Way {
 
 // fact is an owner, which has no Kind, or a touch. Kept is when a source last said it,
 // for those of From that did not in every read that their sighting tells of.
+//
+// Unnamed says that no source names the touch any more, and that it is kept only because
+// they do not name all that the agent reaches. That was counted when it began, and the
+// band and the stage do without it since.
 type fact struct {
-	Kind  string            `json:"kind,omitempty"`
-	Value string            `json:"value"`
-	From  []string          `json:"from"`
-	Kept  map[string]string `json:"kept,omitempty"`
+	Kind    string            `json:"kind,omitempty"`
+	Value   string            `json:"value"`
+	From    []string          `json:"from"`
+	Kept    map[string]string `json:"kept,omitempty"`
+	Unnamed bool              `json:"unnamed,omitempty"`
 }
 
 // instead is an owner that a report named while the one that is kept could not be
@@ -336,7 +357,7 @@ var (
 	typeShape   = regexp.MustCompile(`^[a-z][a-z_]{0,63}$`)
 	bands       = []string{"", "low", "medium", "high"}
 	stages      = []string{"", "unconstrained", "observed", "constrained", "isolated"} // the weakest first
-	aparts      = []string{"", schema.WhyPartial, schema.WhyOtherVersion, schema.WhyFirstRead}
+	aparts      = []string{"", schema.WhyPartial, schema.WhyNotNamed, schema.WhyOtherVersion, schema.WhyFirstRead}
 )
 
 // check says what is wrong with a set and where, without a value of it.
@@ -403,7 +424,7 @@ func (a *agent) wrongField() string {
 		return "seen"
 	case slices.ContainsFunc(a.Also, sighting.wrong):
 		return "also"
-	case a.Owner != nil && (a.Owner.Kind != "" || a.wrongFact(*a.Owner)):
+	case a.Owner != nil && (a.Owner.Kind != "" || a.Owner.Unnamed || a.wrongFact(*a.Owner)):
 		return "owner"
 	case slices.ContainsFunc(a.Instead, instead.wrong):
 		return "instead"
@@ -454,7 +475,10 @@ func arePlaces(list []Place) bool {
 
 // names reports whether a source says anything of the agent.
 func (a *agent) names(source string) bool {
-	is := func(s sighting) bool { return s.Source == source && !s.Lapsed }
+	return a.has(func(s sighting) bool { return s.Source == source && !s.Lapsed })
+}
+
+func (a *agent) has(is func(sighting) bool) bool {
 	return slices.ContainsFunc(a.Seen, is) || slices.ContainsFunc(a.Also, is)
 }
 
