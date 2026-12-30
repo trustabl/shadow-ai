@@ -45,6 +45,12 @@ func CheckFolder(string, fs.FileInfo) error {
 	return nil
 }
 
+// Own takes every file: on Windows, what a file says of itself does not tell who
+// it belongs to.
+func Own(fs.FileInfo) bool {
+	return true
+}
+
 // ownerOnly gives path a protected access list with one entry: full access
 // for the user the process runs as. Entries it inherited are dropped.
 func ownerOnly(path string, inherit uint32) error {
