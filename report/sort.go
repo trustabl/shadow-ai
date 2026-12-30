@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/schema"
@@ -120,7 +121,9 @@ func sortedChanges(c *schema.Changes) *schema.Changes {
 			cmp.Compare(slices.Index(schema.ChangeWhys, a.Why), slices.Index(schema.ChangeWhys, b.Why)))
 	})
 	out.FirstRead = slices.Clone(c.FirstRead)
-	slices.SortStableFunc(out.FirstRead, func(a, b schema.FirstRead) int { return cmp.Compare(a.Source, b.Source) })
+	slices.SortStableFunc(out.FirstRead, func(a, b schema.FirstRead) int {
+		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(strconv.FormatBool(a.OtherVersion), strconv.FormatBool(b.OtherVersion)))
+	})
 	return &out
 }
 

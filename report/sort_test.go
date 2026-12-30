@@ -155,7 +155,7 @@ func shuffledChanges() *schema.Changes {
 		NotChecked: []schema.NotCompared{
 			{Source: "github", Why: schema.WhyPartial, Agents: 1}, {Source: "github", Why: schema.WhyOtherPlace, Agents: 1}, {Source: "entra", Why: schema.WhyFailed, Agents: 1},
 		},
-		FirstRead: []schema.FirstRead{{Source: "okta", Agents: 1}, {Source: "m365", Agents: 1}},
+		FirstRead: []schema.FirstRead{{Source: "okta", Agents: 1}, {Source: "m365", OtherVersion: true, Agents: 1}, {Source: "m365", Agents: 1}},
 	}
 }
 
@@ -178,7 +178,7 @@ func TestSorted_Changes(t *testing.T) {
 		NotChecked: []schema.NotCompared{
 			{Source: "entra", Why: schema.WhyFailed, Agents: 1}, {Source: "github", Why: schema.WhyPartial, Agents: 1}, {Source: "github", Why: schema.WhyOtherPlace, Agents: 1},
 		},
-		FirstRead: []schema.FirstRead{{Source: "m365", Agents: 1}, {Source: "okta", Agents: 1}},
+		FirstRead: []schema.FirstRead{{Source: "m365", Agents: 1}, {Source: "m365", OtherVersion: true, Agents: 1}, {Source: "okta", Agents: 1}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("changes not in order:\ngot  %+v\nwant %+v", got, want)

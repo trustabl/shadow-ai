@@ -25,7 +25,7 @@ func testChanges(changes map[string]any) map[string]any {
 			"devices": []any{"lp-0142"}, "repo": "github.com/acme/agents", "band": "low", "sources": []any{"copilot-studio"},
 			"last_seen": "2026-11-02T02:15:00Z"}},
 		"not_checked": []any{map[string]any{"source": "github", "why": "failed", "agents": 3, "changes": 1}},
-		"first_read":  []any{map[string]any{"source": "okta", "agents": 2}},
+		"first_read":  []any{map[string]any{"source": "okta", "agents": 2}, map[string]any{"source": "okta", "other_version": true, "agents": 1}},
 	}, changes)
 }
 
@@ -51,7 +51,7 @@ func TestChanges_Read(t *testing.T) {
 	assertEqual(t, GoneAgent{ID: goneID, Name: "Old Bot", AgentType: "builder_agent", Owner: "dana@corp.test", Devices: []string{"lp-0142"},
 		Repo: "github.com/acme/agents", Band: "low", Sources: []string{"copilot-studio"}, LastSeen: "2026-11-02T02:15:00Z"}, c.Gone[0])
 	assertEqual(t, []NotCompared{{Source: "github", Why: WhyFailed, Agents: 3, Changes: 1}}, c.NotChecked)
-	assertEqual(t, []FirstRead{{Source: "okta", Agents: 2}}, c.FirstRead)
+	assertEqual(t, []FirstRead{{Source: "okta", Agents: 2}, {Source: "okta", OtherVersion: true, Agents: 1}}, c.FirstRead)
 
 	for _, status := range []string{ChangesFirstRun, ChangesOff} {
 		report, refused = parseMap(t, reportV2(map[string]any{"changes": map[string]any{"status": status}}))
@@ -118,6 +118,7 @@ func TestChanges_Checks(t *testing.T) {
 		{"why not listed", unchecked(map[string]any{"why": "tired"}), "not_checked.why", ReasonUnknownValue},
 		{"nothing not checked", unchecked(map[string]any{"agents": 0}), "not_checked.agents", ReasonShape},
 		{"first read of no agent", map[string]any{"first_read": []any{map[string]any{"source": "okta", "agents": 0}}}, "first_read.agents", ReasonShape},
+		{"first read by the same version", map[string]any{"first_read": []any{map[string]any{"source": "okta", "other_version": false, "agents": 1}}}, "first_read.other_version", ReasonShape},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			report, refused := parseMap(t, changesReport(c.changes))

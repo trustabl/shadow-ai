@@ -49,17 +49,21 @@ const (
 	WhyNoAccount = "no_account"
 	// WhyUseOnly: the source only shows agents while they are used.
 	WhyUseOnly = "use_only"
+	// WhyOtherVersion: only another version of the program or of its detection data
+	// had read the source there, and this one may know other agents. The next run
+	// can tell.
+	WhyOtherVersion = "other_version"
 )
 
 // ChangeWhys is every word of NotCompared.Why, in that order.
-var ChangeWhys = []string{WhyFailed, WhyNotConnected, WhyPartial, WhyNotRead, WhyOtherPlace, WhyNoAccount, WhyUseOnly}
+var ChangeWhys = []string{WhyFailed, WhyNotConnected, WhyPartial, WhyNotRead, WhyOtherPlace, WhyNoAccount, WhyUseOnly, WhyOtherVersion}
 
 // Changes says what is new, gone or changed since the last run that kept what
 // it saw. Since is when that run was. Oldest is set when a source this run read
 // was last read before Since, and is the oldest of those times: that source is
 // compared with what it said then. OtherVersion says that the last run was made
-// by another version of the program or of its detection data, so what changed of
-// each agent was not compared. Only a compared block has any of these.
+// by another version of the program or of its detection data, so this one says
+// neither what is new nor what changed. Only a compared block has any of these.
 type Changes struct {
 	Status       string         `json:"status"`
 	Since        string         `json:"since,omitempty"`
@@ -89,8 +93,8 @@ type ChangedFact struct {
 	Removed []string `json:"removed,omitempty"`
 }
 
-// GoneAgent is an agent that is not in the report any more, as the last report
-// that held it had it. Owner is an address or the name of an account.
+// GoneAgent is an agent that is not in the report any more, as it was last known.
+// Owner is an address or the name of an account.
 type GoneAgent struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
@@ -114,10 +118,13 @@ type NotCompared struct {
 }
 
 // FirstRead says how many agents come from a source, or a place in it, that no
-// earlier run had read. They are not new: nobody had looked there.
+// earlier run had read. They are not new: nobody had looked there. OtherVersion
+// says that one had, with another version of the program or of its detection data,
+// which may not have known these agents.
 type FirstRead struct {
-	Source string `json:"source"`
-	Agents int    `json:"agents"`
+	Source       string `json:"source"`
+	OtherVersion bool   `json:"other_version,omitempty"`
+	Agents       int    `json:"agents"`
 }
 
 // readChangesBlock reads the changes block, or says why it is refused.
@@ -177,12 +184,11 @@ func readChanges(r reader, now time.Time) *Changes {
 		}
 		c.NotChecked = append(c.NotChecked, n)
 	}
-	for _, x := range r.list("first_read", maxSources) {
-		x.only("source", "agents")
-		c.FirstRead = append(c.FirstRead, FirstRead{
-			Source: x.str("source", true, checkSlug),
-			Agents: x.num("agents", true, 1, maxCount, ReasonShape),
-		})
+	for _, x := range r.list("first_read", 2*maxSources) {
+		x.only("source", "other_version", "agents")
+		f := FirstRead{Source: x.str("source", true, checkSlug), Agents: x.num("agents", true, 1, maxCount, ReasonShape)}
+		f.OtherVersion, _ = x.flag("other_version", false, ptr(true))
+		c.FirstRead = append(c.FirstRead, f)
 	}
 	return c
 }
