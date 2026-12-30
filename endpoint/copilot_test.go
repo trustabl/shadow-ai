@@ -153,7 +153,8 @@ func TestParts_CopilotInVSCode(t *testing.T) {
 }
 
 // TestParts_CopilotInVSCodeOnWindows reads paths as Windows and VS Code write
-// them there.
+// them there. Each folder has the spelling it is read by first, for a file system
+// that tells them apart.
 func TestParts_CopilotInVSCodeOnWindows(t *testing.T) {
 	s := partScanner(t, "windows", map[string]string{
 		"C/Users/dana/.vscode/agent-plugins/installed.json": `{"version": 1, "installed": [
@@ -163,9 +164,9 @@ func TestParts_CopilotInVSCodeOnWindows(t *testing.T) {
 			{"pluginUri": "file://server/share/x", "relativePath": "npm\\..\\..\\x", "marketplace": "a/b", "name": "x"}]}`,
 		"C/Users/dana/.vscode/agent-plugins/github.com/a/b/.mcp.json": `{"mcpServers": {"b": {"command": "x"}}}`,
 		"C/Users/dana/AppData/Roaming/Code/User/settings.json":        `{"chat.pluginLocations": {"C:\\Users\\dana\\own": true, "~\\tilde": true, "~/./Tilde/": true, "~/x/../Bare": true, "~/../lee/x": true}}`,
-		"C/Users/dana/bare/.mcp.json":                                 `{"mcpServers": {"bare": {"command": "x"}}}`,
+		"C/users/dana/bare/.mcp.json":                                 `{"mcpServers": {"bare": {"command": "x"}}}`,
 		"C/Users/dana/own/plugin.json":                                `{"name": "own"}`,
-		"C/Users/dana/tilde/plugin.json":                              `{"name": "tilde"}`,
+		"C/Users/dana/Tilde/plugin.json":                              `{"name": "tilde"}`,
 	})
 	ps, _, _, uses := s.agentParts()
 	checkSchema(t, ps)
