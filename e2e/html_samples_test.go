@@ -34,7 +34,8 @@ const plantedHost = "customer_support_escalation_and_refunds_build_host"
 
 // TestHTMLSamples writes the HTML report of these runs to the folder the
 // variable names: the whole fixture org, pushed to a stand-in Console
-// (full.html); this machine and a repo, with no tool connected (local.html);
+// (full.html); this machine, a repo, one in which the Analyzer lists no agent,
+// and a folder with no remote, with no tool connected (local.html);
 // and a run in the Docker image that skips Okta and reads nothing
 // (nothing.html), where each source says how it is set up without a keychain.
 // one.html is the org again, with every tool set up and a caller who names
@@ -83,10 +84,14 @@ func TestHTMLSamples(t *testing.T) {
 	})
 	keep(full, "full.html")
 
+	desk := unlistedRepo(t)
+	writeFiles(t, desk, map[string]string{
+		".github/workflows/review.yml": "on: pull_request\njobs:\n  review:\n    steps:\n      - uses: anthropics/claude-code-action@v1\n",
+	})
 	keep(discover(t, org{
 		now: now, bundle: b,
 		machine:  machineAt(t, hostname),
-		repos:    []string{copyRepo(t)},
+		repos:    []string{copyRepo(t), desk, t.TempDir()},
 		analyzer: useFakeAnalyzer(t),
 		args:     html,
 	}), "local.html")

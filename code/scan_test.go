@@ -2,6 +2,7 @@ package code
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -169,6 +170,68 @@ func TestScan_AnalyzerFailsInOneRepo(t *testing.T) {
 	r := res.Repos[0]
 	if r.Analyzer != AnalyzerFailed || r.Candidate == nil || !reflect.DeepEqual(r.Gaps, []string{GapAnalyzerRulesNotCached}) {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// An agent that the Analyzer passes over is not lost: a repo that uses an agent framework and
+// in which it lists none is a candidate. What a coding agent or an MCP client reads there, and
+// an MCP server, are no sign of an agent.
+func TestScan_NoAgentListed(t *testing.T) {
+	answer := filepath.Join(t.TempDir(), "scan.json")
+	if err := os.WriteFile(answer, []byte(`{"agents":null,"tools":[{"name":"find","kind":"mcp_tool"}],"findings":null}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	exe := fakeAnalyzer(t, map[string]string{"CODE_FAKE_STDOUT_FILE": answer})
+	others := map[string]string{
+		"a_server.py":           "from mcp.server.fastmcp import FastMCP\n",
+		".claude/settings.json": "{}\n",
+		".mcp.json":             `{"mcpServers":{"orders":{"command":"orders"}}}`,
+	}
+	const query = "from claude_agent_sdk import query\n"
+	maybe := func(path string) *Candidate {
+		return &Candidate{Path: path, Framework: "claude-agent-sdk", Language: "python"}
+	}
+	for name, tc := range map[string]struct {
+		code map[string]string
+		want *Candidate
+	}{
+		"with a framework": {map[string]string{"src/desk.py": query}, maybe("src/desk.py")},
+		// The walk comes to desk/a.py first.
+		"with two files that show it": {map[string]string{"desk/a.py": query, "desk-b.py": query}, maybe("desk-b.py")},
+		"with none":                   {map[string]string{"src/desk.py": "import json\n"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := maps.Clone(others)
+			maps.Copy(files, tc.code)
+			res, err := Scan(context.Background(), scanOpts(t, exe, RepoInput{Path: writeRepo(t, files), Name: "github.com/acme/desk"}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := res.Repos[0]
+			if r.Candidate != nil {
+				r.Candidate.Owner = OwnerClaim{}
+			}
+			if r.Analyzer != AnalyzerOK || len(r.Agents) != 0 || !reflect.DeepEqual(r.Candidate, tc.want) {
+				t.Errorf("Analyzer %q, %d agents, candidate %+v, want %+v", r.Analyzer, len(r.Agents), r.Candidate, tc.want)
+			}
+		})
+	}
+}
+
+// The agent that a workflow starts says nothing of the agents in the code beside it.
+func TestScan_OnlyAWorkflowAgentListed(t *testing.T) {
+	answer := filepath.Join(t.TempDir(), "scan.json")
+	if err := os.WriteFile(answer, []byte(`{"agents":null,"tools":null,"findings":null}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	exe := fakeAnalyzer(t, map[string]string{"CODE_FAKE_STDOUT_FILE": answer})
+	repo := writeRepo(t, map[string]string{workflowPath: claudeWorkflow, "desk.py": "from claude_agent_sdk import query\n"})
+	res, err := Scan(context.Background(), scanOpts(t, exe, RepoInput{Path: repo, Name: "github.com/acme/desk"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Repos[0]; len(r.Agents) != 1 || r.Candidate == nil || r.Candidate.Path != "desk.py" {
+		t.Errorf("%d agents, candidate %+v, want the workflow's agent and desk.py", len(r.Agents), r.Candidate)
 	}
 }
 

@@ -48,7 +48,8 @@ type RepoInput struct {
 	Local      bool
 }
 
-// Candidate is a repo that may hold agents but was not analyzed.
+// Candidate is a repo that may hold agents that are not listed: it was not analyzed, or it
+// uses an agent framework and the Analyzer lists no agent in it.
 type Candidate struct {
 	Path, Framework, Language string
 	Owner                     OwnerClaim
@@ -262,6 +263,13 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 	} else if f.Candidate() {
 		p, fw, lang := f.candidateFile()
 		r.Candidate = &Candidate{Path: p, Framework: fw, Language: lang, Owner: own.claim(p)}
+	}
+	if a != nil && len(a.Agents) == 0 {
+		// The Analyzer does not know every way to make an agent, and says nothing of one it
+		// passes over.
+		if h, ok := f.agentFramework(); ok {
+			r.Candidate = &Candidate{Path: h.Path, Framework: h.ID, Language: h.Language, Owner: own.claim(h.Path)}
+		}
 	}
 	// The agents of workflow files go last. There can be many, and the owner
 	// lookups of one repo are limited.

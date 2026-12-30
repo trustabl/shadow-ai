@@ -37,7 +37,7 @@ type Finding struct {
 	toolkits toolkitSigns
 }
 
-// FrameworkHit is an agent framework and the first file that showed it.
+// FrameworkHit is an agent framework and the file with the smallest path that shows it.
 type FrameworkHit struct {
 	ID, Kind, Path, Language string
 }
@@ -96,6 +96,17 @@ func (f *Finding) candidateFile() (p, framework, language string) {
 		}
 	}
 	return p, "", ""
+}
+
+// agentFramework returns the agent framework with the smallest path. An MCP SDK is none: with
+// it a repo makes a server, or uses one.
+func (f *Finding) agentFramework() (hit FrameworkHit, ok bool) {
+	for _, h := range f.Frameworks {
+		if h.Kind == "agent_framework" && (!ok || h.Path < hit.Path) {
+			hit, ok = h, true
+		}
+	}
+	return hit, ok
 }
 
 type setupPattern struct {
@@ -189,7 +200,7 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 		setups[client][rel] = true
 	}
 	addFramework := func(fw *signatures.Framework, rel, lang string) {
-		if _, ok := frameworks[fw.ID]; !ok {
+		if h, ok := frameworks[fw.ID]; !ok || rel < h.Path {
 			frameworks[fw.ID] = FrameworkHit{ID: fw.ID, Kind: fw.Kind, Path: rel, Language: lang}
 		}
 	}

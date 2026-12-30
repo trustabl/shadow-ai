@@ -86,6 +86,21 @@ func TestSummary_NoAgents(t *testing.T) {
 	}
 }
 
+// A lead from a repo is a repo that may hold agents. Any other lead is a person's app.
+func TestSummary_ReposThatMayHoldAgents(t *testing.T) {
+	r := &schema.Report{Observations: []schema.Observation{{Kind: schema.KindLead, Source: "device:ws-0142"}}}
+	if got := summaryOf(t, r, Written{}); strings.Contains(got, "may hold agents") {
+		t.Errorf("an app is taken for a repo:\n%s", got)
+	}
+	for _, name := range []string{"d", "a", "c", "b", "a"} {
+		r.Observations = append(r.Observations, schema.Observation{Kind: schema.KindLead, Source: "repo:github.com/acme/" + name})
+	}
+	want := "Repos that may hold agents not listed here: 4 (github.com/acme/a, github.com/acme/b, github.com/acme/c and 1 more)\n"
+	if got := summaryOf(t, r, Written{}); !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
 func TestSummary_NoAgentsEveryCandidateFailed(t *testing.T) {
 	r := &schema.Report{
 		Sources:         []schema.SourceEntry{{ID: "a", Status: "failed"}, {ID: "b", Status: "partial"}},

@@ -171,6 +171,12 @@ async function checkFile(name, url) {
   if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
   if (name === 'controls.html') await checkInCode(page, name, agents);
   if (name === 'local.html') await checkRuntime(context, name, url, agents);
+  // A repository that uses an agent framework, with no agent listed in it, and a folder with
+  // no remote.
+  if (name === 'local.html') await checkSays(page, name, 'overview', '1 repository may hold agents that are not listed: acme/desk (desk.py). The agents of a repository with no usable remote are not listed.');
+  // Two agents of the Analyzer, and one that a workflow starts, which has two records.
+  if (name === 'local.html') await checkSays(page, name, 'sources', '3 agents in code and 1 repository that may hold agents.');
+  if (name === 'nothing.html') await checkSays(page, name, 'agents', 'No agent was found.');
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
@@ -182,6 +188,12 @@ async function checkFile(name, url) {
   await checkPaper(page, name, routes);
   await context.close();
   return checked;
+}
+
+// checkSays: a screen says this.
+async function checkSays(page, name, route, want) {
+  await go(page, route);
+  if (!(await page.evaluate(() => document.getElementById('main').textContent)).includes(want)) problem(name + ' #' + route, 'does not say "' + want + '"');
 }
 
 async function setTheme(page, theme) {

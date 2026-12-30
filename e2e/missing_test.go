@@ -250,6 +250,18 @@ func TestMissing_RisksOnlyFromTheAnalyzer(t *testing.T) {
 			t.Errorf("the summary does not say the view is partial:\n%s", out.summary)
 		}
 	})
+	t.Run("in a repo that uses an agent framework and has no agent listed", func(t *testing.T) {
+		o, _ := base(t)
+		o.repos = []string{unlistedRepo(t)}
+		o.analyzer = useFakeAnalyzer(t)
+		out := discover(t, o)
+		if len(out.report.Agents) != 0 {
+			t.Errorf("%d agents, want none: the Analyzer listed none", len(out.report.Agents))
+		}
+		if want := "Repos that may hold agents not listed here: 1 (github.com/acme/desk)"; !strings.Contains(out.summary, want) {
+			t.Errorf("the summary lacks %q:\n%s", want, out.summary)
+		}
+	})
 }
 
 // A run that read no source in full exits 5, a failed push exits 6, and 5

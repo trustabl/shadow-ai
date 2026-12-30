@@ -522,9 +522,10 @@ function agScreen(arg) {
 
   // the table
   const body = h('div', { role: 'rowgroup' });
-  const emptyBox = h('div', { class: 'ag-empty' },
+  const emptyBox = h('div', { class: 'ag-empty' }, ROWS.length ? [
     h('span', { class: 'ag-strong' }, 'No agents match these filters'),
-    h('button', { type: 'button', class: ['btn', 'btn-sm', 'btn-secondary'], on: { click: clear } }, 'Clear filters'));
+    h('button', { type: 'button', class: ['btn', 'btn-sm', 'btn-secondary'], on: { click: clear } }, 'Clear filters'),
+  ] : [h('span', { class: 'ag-strong' }, 'No agent was found.'), h('span', null, ovMaybe())]);
   const status = h('span', { class: 'ag-range', role: 'status', 'aria-live': 'polite' });
   const pageText = h('span', { class: 'ag-page' });
   const prev = h('button', { type: 'button', class: ['btn', 'btn-sm', 'btn-ghost', 'ag-pg'], on: { click: () => { if (st.page > 1) { st.page--; render(); } } } }, 'Previous');
@@ -581,7 +582,7 @@ function agScreen(arg) {
     const noun = st.grouped ? 'rows' : 'agents';
     const tail = st.grouped ? ' (' + plural(list.length, 'agent', 'agents') + ', grouped by tool)' : '';
     status.textContent = entries.length === 0
-      ? 'No agents match'
+      ? (ROWS.length ? 'No agents match' : 'No agents')
       : 'Showing ' + (start + 1) + ' to ' + (start + slice.length) + ' of ' + entries.length + ' ' + noun + tail;
     pageText.textContent = 'Page ' + st.page + ' of ' + pages;
     const atFirst = st.page <= 1;
