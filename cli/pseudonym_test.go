@@ -76,6 +76,19 @@ func TestPseudonymKey_InTheKeychain(t *testing.T) {
 	}
 }
 
+// The docs give this as the way to start again with other stand-ins.
+func TestPseudonymKey_StartAgain(t *testing.T) {
+	d := testDeps(t, registryOf(t), detecttest.Machine{GOOS: "linux", Home: t.TempDir()})
+	dir := t.TempDir()
+	first, _ := keyRun(t, d.keyring(false), dir)
+	if code, stdout, stderr := runDeps(d, "disconnect", keyItem); code != ExitOK || !strings.HasPrefix(stdout, "Removed ") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if next, notes := keyRun(t, d.keyring(false), dir); next == first || !strings.Contains(notes, "made a key") {
+		t.Errorf("after the key was taken out, the next run says %q", notes)
+	}
+}
+
 func TestPseudonymKey_InTheStateFolder(t *testing.T) {
 	ring, dir := detecttest.BrokenKeyring(t, errors.New("no keychain")), t.TempDir()
 	first, notes := keyRun(t, ring, dir)

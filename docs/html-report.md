@@ -13,6 +13,8 @@ The run writes `report.html` beside `report.json` and `report.sarif` in the `--o
 
 When the run read no connected tool, only this machine and local repos, the overview says so and shows how to connect one.
 
+A report made with [`--pseudonymize`](pseudonymize.md) says so at the top of every page, and has stand-ins for the names of people, accounts and machines.
+
 A machine has one name in the whole report, also when your sources name it differently: the name its own scan gives. For a machine this run did not scan, it is the name the fewest of your machines have, and then the one most sources give. An agent's page lists the other names of its machine, and a search in the agents list finds the agent by each of them.
 
 The page uses the same three states as the report. A column that no source could check reads "Not checked", never empty or zero. A score with something unchecked reads "at least", and the agent's page names what was not checked. The score is Discover's own, from what this run saw, and the page says so.
@@ -43,7 +45,7 @@ The page holds one JSON block, `<script type="application/json" id="report-data"
 | `version` | `"1"`. |
 | `ms` | How long the run took, in milliseconds, from loading the detection data to writing the report. |
 | `machine` | The machine the run scanned, as the report names it. Left out when the machine was not scanned. |
-| `run_by` | Who ran the command: the git email set in the home folder that ran it, as the machine scan found it, or else that home's account name. Left out when the machine was not scanned. |
+| `run_by` | Who ran the command: the git email set in the home folder that ran it, as the machine scan found it, or else that home's account name. Left out when the machine was not scanned. With `--pseudonymize`, a stand-in with no domain. |
 | `org` | The domain of `run_by`, when `run_by` is an address. |
 | `push` | `to`, the host the report was sent to, and `outcome`: `sending`, `sent` or `failed`. Left out when the run did not push. |
 | `sources` | For each source id: `name`, its display name; `origin`, where its credential came from (`env`, `keychain`, `prompt`, `found`, `ambient` for a role or profile with no key given, or `built_in` for this machine and the code scan); `where`, the domain, tenant, region or host its calls go to, from the source's address settings; `ms`, the time spent reading it; `counts`, for a source that says how much of what it read it could use, a list of `what` it counted, in plain words, and `n`, how many; and `setup`, a sentence that says what a source that was not read needs, for one that `connect` cannot set up here: it takes no credential, or the OS keychain cannot be used. |

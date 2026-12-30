@@ -105,6 +105,7 @@ The only call to anything Trustabl is the push, and only when you ask for it. Se
 | `--no-analyze` | Do not run the Analyzer. Repos where something was seen are then listed as candidates. |
 | `--push URL` | Send the report to a Trustabl Console. The token comes from `TRUSTABL_COLLECTOR_TOKEN`. See [push.md](push.md). |
 | `--collector NAME` | The collector name in the report and the push. The default is `discover`. |
+| `--pseudonymize` | Put a stand-in in place of the name of each person, account and machine, in everything the run writes, prints and sends. See [pseudonymize.md](pseudonymize.md). |
 | `--fail-on BAND` | Exit 4 when an agent scores at or above `BAND`: `high` or `medium`. The check's score leaves out the time an agent has gone without governance, so it can be lower than the report's. See [the pull request check](#the-pull-request-check). |
 | `--base REF` | With `--fail-on`, count only agents in local repos that are new or changed since `REF`. |
 | `--signatures FILE` | Use a newer detection bundle. See [signatures.md](signatures.md). |
@@ -114,7 +115,7 @@ The only call to anything Trustabl is the push, and only when you ask for it. Se
 
 ## Files
 
-The run writes `report.json`, `report.sarif` and `report.html` into the `--out` folder. `report.html` is the Agent Exposure Report, one page that opens in a browser with no network: see [html-report.md](html-report.md). With `--push`, the run writes `report.html` again once the push ends, so it says how the push went. Each file is readable by you only: mode 0600 on Linux and macOS, an access list with only your user on Windows. A folder the tool makes is private the same way (mode 0700). A folder that already exists keeps its permissions, and on Linux and macOS one that other users can write to is refused. A report names people and devices, so keep it where only the people who need it can read it. If the folder is inside a git work tree, the tool warns you, so the report does not get committed by mistake.
+The run writes `report.json`, `report.sarif` and `report.html` into the `--out` folder. `report.html` is the Agent Exposure Report, one page that opens in a browser with no network: see [html-report.md](html-report.md). With `--push`, the run writes `report.html` again once the push ends, so it says how the push went. Each file is readable by you only: mode 0600 on Linux and macOS, an access list with only your user on Windows. A folder the tool makes is private the same way (mode 0700). A folder that already exists keeps its permissions, and on Linux and macOS one that other users can write to is refused. A report names people and devices, so keep it where only the people who need it can read it, or make it with [`--pseudonymize`](pseudonymize.md). If the folder is inside a git work tree, the tool warns you, so the report does not get committed by mistake.
 
 A local report with more than 1,000 observations is one file. A push sends it in parts, as [push.md](push.md) says. For timing and size at a large scale, see [run-size.md](run-size.md).
 

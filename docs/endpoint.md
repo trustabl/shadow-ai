@@ -96,6 +96,7 @@ A name that is not a plain label (for example one with a line break, `<`, or an 
 | `--interval-seconds N` | How often the report repeats. 0 (the default) leaves it out. |
 | `--schema 1` or `2` | The report version. Default 2. Version 1 holds agents and leads only; the rest is left out and the count is on stderr. |
 | `--collector NAME` | The collector name in the report, and the one a push goes under. Default `discover-endpoint`. |
+| `--pseudonymize` | Put a stand-in in place of the name of each person, account and machine. The two hashed device ids are then made with a key. The report has a `run` block, which says so. See [pseudonymize.md](pseudonymize.md). |
 | `--push URL` | Send the report to the Trustabl Console at `URL`, with the collector token in `TRUSTABL_COLLECTOR_TOKEN` (see [push.md](push.md)). The result goes to stderr, before the summary. |
 | `--signatures FILE` | A newer signatures bundle (all commands take this). |
 | `--osqueryi PATH`, `--print-pack` | Accepted and ignored in this release, with a note on stderr: this build runs no helper programs. |

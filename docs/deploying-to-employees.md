@@ -31,6 +31,12 @@ The last line on stderr is a summary of counts and codes, such as `endpoint: 18 
 
 From a device management tool, pass the address of the machine's assigned user with `--person`, or your mail domain with `--person-domain` when account names match mail names. "Who owns what" in [endpoint.md](endpoint.md) has the full rules.
 
+## Leave the names out
+
+With `--pseudonymize`, the report has a stand-in for each person, account and machine, and the two hashed ids are made with a key. The same person and the same machine have the same stand-in in every report made with that key. Set one key for all machines, in `TRUSTABL_PSEUDONYM_KEY`, and keep it as you keep a password: whoever has it can find out who a stand-in is.
+
+A report like that can still be data about people. [pseudonymize.md](pseudonymize.md) says what it protects against and what it does not.
+
 ## The reminder
 
 When `--person` or `--person-domain` is set, `endpoint` prints one line on stderr before its summary. It names the flags that were given:
@@ -39,7 +45,7 @@ When `--person` or `--person-domain` is set, `endpoint` prints one line on stder
 note: the report names people (--person-domain), and staff may need to be told about the scan. See https://github.com/trustabl/shadow-ai/blob/main/docs/deploying-to-employees.md
 ```
 
-A release build links this page as it stands at that release. The summary stays the last line on stderr.
+With `--pseudonymize`, the line says that the report has a stand-in for each person. A release build links this page as it stands at that release. The summary stays the last line on stderr.
 
 ## A notice for staff
 

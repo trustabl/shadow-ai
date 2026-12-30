@@ -8,6 +8,8 @@ A report is one JSON document. It says which collector made it and when. It hold
 
 A lead names the person it is tied to. In version 2 one kind of lead may leave the person out: a lead from a repo (its source starts with `repo:`) whose keys include a candidate repo key (`repo:<host/path>`). Such a lead says a repo may hold an agent before anyone is known to own it. Version 1 still needs the person, so the version 1 form of a report leaves such a lead out and counts it.
 
+In version 2, a `run` block says which run made the report. It has `"pseudonymized": true` when the names of people, accounts and machines in the report are stand-ins, and leaves the field out when they are the real names. The addresses of such a report end with `pseudonymized.invalid`, a domain that does not exist. See [pseudonymize.md](pseudonymize.md).
+
 ## Versions
 
 The schema has whole-number versions, written as strings: "1" and "2".

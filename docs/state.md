@@ -23,11 +23,13 @@ Run the tool as the same user each time. A run with `sudo` can leave files in yo
 - For each source, when it last read in full. Reports show this as `last_ok`. The run sets it for every source it read in full, the machine and the code scan too.
 - Where the newest JSON report is, so that [`mcp`](mcp-server.md) can answer from it.
 
+- The key of [`--pseudonymize`](pseudonymize.md), only when the OS keychain cannot hold it.
+
 It keeps no observations, no credentials and no cursors. Credentials stay in the OS keychain or in environment variables.
 
 With no cursor, every run reads each source in full, as far back as the source goes: the last 90 days of the Okta System Log, the last 7 days of Entra sign-ins, and the last 180 days of the Google Workspace and Slack audit logs. A report holds everything its run read, not only what is new since the last run. A connector whose page says `Mode: incremental` can go on from a cursor, but this release gives it none. A cap that one run reaches, the next run reaches again. Those logs are read newest first, so a run that stops at a cap leaves out the oldest entries. Each connector page says what a run reads.
 
-The folder holds `state.json`, the state itself, `state.lock`, the lock below, and `last-report.json`, the path of the newest JSON report. A `feedback` folder in it keeps one small record per connector that has run: what its last pass sent (methods, path templates, statuses, retries, page counts, error codes and times), never a header, body, token, host or record id. `trustabl-discover feedback ID` reads that record to write its log file. A run writes it for every connector that reached its source. Nothing in the folder expires yet.
+The folder holds `state.json`, the state itself, `state.lock`, the lock below, and `last-report.json`, the path of the newest JSON report. After a run with `--pseudonymize` there is also `pseudonym.key`: it holds the key, or says that the key is in the OS keychain. A `feedback` folder in it keeps one small record per connector that has run: what its last pass sent (methods, path templates, statuses, retries, page counts, error codes and times), never a header, body, token, host or record id. `trustabl-discover feedback ID` reads that record to write its log file. A run writes it for every connector that reached its source. Nothing in the folder expires yet.
 
 ## Ids
 
