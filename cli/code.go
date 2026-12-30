@@ -110,6 +110,7 @@ func runCode(cmd *cobra.Command, now func() time.Time, d deps, n *names) error {
 	if err != nil {
 		return err
 	}
+	n.learnCode(res)
 	report = n.report(report)
 	raw, err := report.Canonical()
 	if err != nil {

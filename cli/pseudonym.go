@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/endpoint"
@@ -120,12 +121,31 @@ func (n *names) learnHomes(res *endpoint.Result) {
 	n.r.Learn(people, accounts, nil)
 }
 
+// learnCode learns who committed the agents in the repos. A report leaves out an
+// owner that only a commit gives, and an agent can be called after them.
+func (n *names) learnCode(res *code.Result) {
+	if n == nil || res == nil {
+		return
+	}
+	var people []string
+	for _, r := range res.Repos {
+		for _, a := range r.Agents {
+			people = append(people, a.Owner.Person)
+		}
+		if r.Candidate != nil {
+			people = append(people, r.Candidate.Owner.Person)
+		}
+	}
+	n.r.Learn(people, nil, nil)
+}
+
 // learnRun learns from what a run read, and not only from what it reports.
 func (n *names) learnRun(res *discover.Result) {
 	if n == nil {
 		return
 	}
 	n.learnHomes(res.Machine)
+	n.learnCode(res.Code)
 	for _, pass := range res.Passes {
 		if pass.Output != nil {
 			n.r.LearnFrom(pass.Output.Observations)
@@ -199,6 +219,8 @@ func (n *names) findKey(stderr io.Writer, ring detect.Keyring, dir string, st *s
 		}
 	}
 	switch found {
+	case keyStored:
+		noteKeychain(dir, st)
 	case keyUnreadable:
 		fmt.Fprintf(stderr, "note: the key of the stand-ins cannot be read here, %s\n", notOthers)
 		return nil // the Replacer has a key of its own
@@ -275,6 +297,31 @@ func keepNewKey(ring detect.Keyring, st *state.State) (key pseudonym.Key, where 
 		return key, "the state folder"
 	}
 	return key, ""
+}
+
+// noteKeychain leaves a note in a state folder that says nothing of the key yet:
+// the key is in the keychain. A later run that finds the keychain locked then does
+// not make a second one in this folder. The run does without the note when it
+// cannot leave it.
+func noteKeychain(dir string, st *state.State) {
+	silent := func() bool {
+		text, err := state.PseudonymKey(dir)
+		return err == nil && text == ""
+	}
+	if dir == "" || !silent() {
+		return
+	}
+	if st == nil {
+		opened, err := state.Open(dir)
+		if err != nil {
+			return
+		}
+		defer opened.Close()
+		if st = opened; !silent() {
+			return // another run wrote there by now
+		}
+	}
+	_ = st.SetPseudonymKey(keyInKeychain)
 }
 
 // report is r with stand-ins in it, in order.

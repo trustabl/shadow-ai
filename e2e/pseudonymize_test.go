@@ -55,7 +55,24 @@ var renamed = map[string]string{
 	`"Expense triage"`:                     `"Expenses of Priya"`,
 	`"Customer Service Agent"`:             `"Ask sam@corp.test"`,
 	`"create_issue"`:                       `"create_issue_for_lee"`,
+	// A name in ordinary words, one with particles, one that stands in a sentence
+	// with no space around it, and a serial number.
+	`"userPrincipalName":"lee@corp.test"`:                                 `"displayName":"April Lim","userPrincipalName":"lee@corp.test"`,
+	`"userPrincipalName":"kim@corp.test"`:                                 `"displayName":"Anne-Marie van der Berg","userPrincipalName":"kim@corp.test"`,
+	`"userPrincipalName": "priya_partner.test#EXT#@acme.onmicrosoft.com"`: `"displayName":"王小明","userPrincipalName": "priya_partner.test#EXT#@acme.onmicrosoft.com"`,
+	`"Ticket triage"`:          `"April's ticket triage"`,
+	`"Sandbox"`:                `"Sandbox of aprillim"`,
+	`"HR helper"`:              `"vanderberg HR helper"`,
+	`"Invoice reconciler"`:     `"王小明的发票助手"`,
+	`"Benefits FAQ (classic)"`: `"Benefits FAQ FIXTURESN0001"`,
 }
+
+// joinedUp are the names above that were planted in another spelling than the one
+// a source gave.
+var joinedUp = []string{"aprillim", "vanderberg"}
+
+// committer is how GitHub writes the address of somebody who hides theirs.
+const committer = "48213+tobias-wren@users.noreply.github.com"
 
 // ordinary are the parts before the @ that are plain words as well. They are
 // looked for only as whole addresses.
@@ -68,8 +85,11 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 	fake := fakeorg.Start(t, now)
 	names := newNames()
 	machine := namedMachine(t)
-	repo := namedRepo(t)
+	repo := namedRepo(t, now)
 	names.machine(t, machine)
+	for _, v := range joinedUp {
+		names.add(name{value: v, from: "a name in another spelling"})
+	}
 	names.files(t, machine.Root)
 	names.files(t, repo)
 	names.account(accountOfThisTest(t), "the account that runs this test")
@@ -78,6 +98,11 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 	local["endpoint"].machine(t, machine)
 	local["endpoint"].files(t, machine.Root)
 	local["code"].files(t, repo)
+	for _, l := range []*nameList{names, local["code"]} {
+		l.add(name{value: committer, from: "the address of a committer"})
+		l.person("Tobias Wren")
+		l.add(name{value: "tobias-wren", from: "the account of a committer"})
+	}
 	for _, l := range local {
 		l.account(accountOfThisTest(t), "the account that runs this test")
 	}
@@ -139,7 +164,8 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 		seen[l.name.value] = true
 	}
 	for _, want := range []string{"dana@corp.test", "sam@corp.test", "lee@corp.test", "priya@corp.test", "omar@corp.test", "hr.owner@corp.test",
-		"dana", "lee", "sam", "omar", "priya", "kim", "whitlock", "moreau", "sams-macbook-pro.local", "win-0077", "build-07"} {
+		"dana", "lee", "sam", "omar", "priya", "kim", "whitlock", "moreau", "sams-macbook-pro.local", "win-0077", "build-07",
+		"april", "aprillim", "vanderberg", "王小明", "fixturesn0001"} {
 		if !seen[want] {
 			t.Errorf("the run without the flag does not hold %q, so this test shows nothing for it", want)
 		}
@@ -192,6 +218,9 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 		check(t, names, outs)
 	})
 	t.Run("the code and endpoint commands", func(t *testing.T) {
+		if found := local["code"].leaks(t, command(t, o, "code", "--repo", repo)); !slices.ContainsFunc(found, func(l leak) bool { return l.name.value == "tobias-wren" }) {
+			t.Error("code without the flag does not hold the account of a committer, so this test shows nothing for it")
+		}
 		for _, args := range [][]string{
 			{"code", "--repo", repo, "--pseudonymize"},
 			{"endpoint", "--pseudonymize", "--person", "dana@corp.test"},
@@ -818,9 +847,9 @@ func namedMachine(t *testing.T) *endpoint.Env {
 	return env
 }
 
-// namedRepo is the fixture repo with an agent file and a subagent called after
-// people.
-func namedRepo(t *testing.T) string {
+// namedRepo is the fixture repo with an agent file and two subagents called after
+// people. Tobias committed an agent a few days before now.
+func namedRepo(t *testing.T, now time.Time) string {
 	t.Helper()
 	dir := plantedRepo(t)
 	source, err := os.ReadFile(filepath.Join(dir, "src", "agents", "triage.py"))
@@ -830,9 +859,17 @@ func namedRepo(t *testing.T) string {
 	writeFiles(t, dir, map[string]string{
 		"src/agents/triage_lee.py": string(source),
 		".claude/agents/priya.md":  "---\nname: priya\ntools: Read\n---\nReview.\n",
+		".claude/agents/tobias.md": "---\nname: tobias-wren-notes\ntools: Read\n---\nTake notes.\n",
 	})
 	git(t, dir, "add", "-A")
 	commit(t, dir, "files named after people")
+	// CODEOWNERS gives this one to nobody, so who committed it is its owner.
+	writeFiles(t, dir, map[string]string{"src/rota/tobias.py": string(source)})
+	git(t, dir, "add", "-A")
+	day := now.AddDate(0, 0, -10).Format(time.RFC3339)
+	t.Setenv("GIT_AUTHOR_DATE", day)
+	t.Setenv("GIT_COMMITTER_DATE", day)
+	git(t, dir, "-c", "user.name=Tobias", "-c", "user.email="+committer, "commit", "-q", "-m", "an agent of somebody who hides their address")
 	return dir
 }
 

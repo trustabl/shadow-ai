@@ -76,6 +76,31 @@ func TestPseudonymKey_InTheKeychain(t *testing.T) {
 	}
 }
 
+// The key in the keychain serves every state folder. One that a run with the
+// keychain open has used gets no key of its own from a run with it locked.
+func TestPseudonymKey_InAnotherStateFolder(t *testing.T) {
+	ring, dir, later := detecttest.MockKeyring(t), t.TempDir(), t.TempDir()
+	first, _ := keyRun(t, ring, t.TempDir())
+	if next, notes := keyRun(t, ring, dir); next != first || notes != "" || keyFile(t, dir) != keyInKeychain {
+		t.Errorf("another folder: %s for %s, %q, and its file says %q", next, first, notes, keyFile(t, dir))
+	}
+	// While another run has a folder, a run reads the key and leaves no note.
+	st, err := state.Open(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next, notes := keyRun(t, ring, later); next != first || notes != "" || keyFile(t, later) != "" {
+		t.Errorf("a folder in use: %s for %s, %q, and its file says %q", next, first, notes, keyFile(t, later))
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	locked := detecttest.BrokenKeyring(t, errors.New("locked"))
+	if next, notes := keyRun(t, locked, dir); next == first || !strings.Contains(notes, "cannot be read here") || keyFile(t, dir) != keyInKeychain {
+		t.Errorf("with the keychain locked: %q, and the file says %q", notes, keyFile(t, dir))
+	}
+}
+
 // The docs give this as the way to start again with other stand-ins.
 func TestPseudonymKey_StartAgain(t *testing.T) {
 	d := testDeps(t, registryOf(t), detecttest.Machine{GOOS: "linux", Home: t.TempDir()})
