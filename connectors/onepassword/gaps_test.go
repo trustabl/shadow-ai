@@ -148,8 +148,8 @@ func TestSync_JoinsOtherSources(t *testing.T) {
 			continue
 		}
 		n++
-		// Each source has its own name for the one machine.
-		if !slices.Equal(a.Sources, []string{"fleet", "onepassword"}) || !slices.Equal(a.Devices, []string{"sam-s-macbook-pro", "sams-macbook-pro.local"}) {
+		// Each source has its own name for the one machine, and the report shows one.
+		if !slices.Equal(a.Sources, []string{"fleet", "onepassword"}) || !slices.Equal(a.Devices, []string{"sam-s-macbook-pro"}) {
 			t.Errorf("Cursor: sources %v, machines %v", a.Sources, a.Devices)
 		}
 		if a.Owner == nil || a.Owner.Person != "sam@corp.test" || a.Owner.Via != "device_owner" {

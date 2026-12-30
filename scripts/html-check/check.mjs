@@ -154,6 +154,7 @@ async function checkFile(name, url) {
 
   if (name === 'planted.html') await checkPlanted(page, agents);
   if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
+  if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
   if (agents.length) {
     await go(page, 'agents');
@@ -249,6 +250,23 @@ async function checkSetup(page, name, sources) {
 
 // checkKeyboard: from the agent table, the keyboard alone skips to the
 // report, reaches an agent and opens it, and every stop is visible.
+// A search finds an agent by each name of its machine, not only the one shown.
+async function checkMachineNames(page, name, url, aliases) {
+  const where = name + ' #agents, search by another machine name';
+  const ids = Object.keys(aliases);
+  if (!ids.length) problem(where, 'no agent is on a machine with two names');
+  // A new load, because the page keeps the last filter.
+  await page.goto('about:blank');
+  await page.goto(url + '#agents');
+  const search = page.locator('main input').first();
+  for (const id of ids) {
+    await search.fill(aliases[id][0]);
+    await page.waitForTimeout(50);
+    const found = await page.evaluate((h) => [...document.querySelectorAll('main a')].some((a) => a.getAttribute('href') === h), '#agent/' + encodeURIComponent(id));
+    if (!found) problem(where, id + ' is not found by ' + aliases[id][0]);
+  }
+}
+
 async function checkKeyboard(page, name, url) {
   const where = name + ' keyboard';
   // A new load, so the first Tab starts from the top of the page.

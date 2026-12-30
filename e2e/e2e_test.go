@@ -394,6 +394,9 @@ func checkHTML(t *testing.T, out outcome) {
 		t.Fatalf("report.html has %d data blocks, want 1", len(blocks))
 	}
 	var data struct {
+		Page struct {
+			Aliases map[string][]string `json:"device_aliases"`
+		} `json:"page"`
 		Report json.RawMessage `json:"report"`
 	}
 	if err := json.Unmarshal(blocks[0][1], &data); err != nil {
@@ -420,6 +423,20 @@ func checkHTML(t *testing.T, out outcome) {
 	for _, a := range out.report.Agents {
 		if name, ok := names[a.ID]; !ok || name != a.Name {
 			t.Errorf("report.html does not name agent %s, %q", a.ID, a.Name)
+		}
+	}
+	// Each name a record gives the agent's machine is on the page: as the one
+	// name shown for the machine, or as another name of it.
+	records := make(map[string]schema.Observation, len(out.report.Observations))
+	for _, o := range out.report.Observations {
+		records[o.ContentSHA256()] = o
+	}
+	for _, a := range out.report.Agents {
+		for _, id := range a.Observations {
+			name := schema.MachineOf(records[id].Source)
+			if name != "" && !slices.Contains(a.Devices, name) && !slices.Contains(data.Page.Aliases[a.ID], name) {
+				t.Errorf("report.html: %s is on %v, also named %v: %s is missing", a.Name, a.Devices, data.Page.Aliases[a.ID], name)
+			}
 		}
 	}
 }

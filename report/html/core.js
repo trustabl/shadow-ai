@@ -351,6 +351,12 @@ function actionOf(a) {
   return ACTION[a.action] || null;
 }
 
+// otherNames gives the other names of an agent's machines. Sources can name one
+// machine differently, and the report shows one name for it, in a.devices.
+function otherNames(a) {
+  return own(PAGE.device_aliases, a.id) || [];
+}
+
 // noMachine is true for an agent that no machine is known to hold: a personal
 // agent known from its grants, or an agent known only from a person's use of it.
 function noMachine(a) {

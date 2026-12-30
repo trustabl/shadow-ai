@@ -79,6 +79,8 @@ type Gathered struct {
 type Built struct {
 	Report *schema.Report
 	Gate   []GateAgent // every agent scored for the gate, when ForGate
+	// DeviceAliases are the other names of an agent's machines, by agent id.
+	DeviceAliases map[string][]string
 }
 
 // Build is steps 4 to 6 of a run: it correlates the observations into
@@ -118,6 +120,7 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 	}
 	read, gateways := readRoles(sources), gatewaysOf(g.Catalog)
 	agents := make([]schema.Agent, 0, len(found.Agents))
+	aliases := map[string][]string{}
 	type gateInfo struct {
 		facts   risk.Facts
 		anchors []string
@@ -145,6 +148,9 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 		}
 		a.NotChecked = sortedSet(append(a.NotChecked, af.notChecked...))
 		agents = append(agents, a)
+		if len(rec.DeviceAliases) > 0 {
+			aliases[a.ID] = rec.DeviceAliases
+		}
 		if g.ForGate {
 			forGate[a.ID] = gateInfo{facts: f, anchors: anchorsOf(rec.Members, g.Observations, g.From)}
 		}
@@ -171,7 +177,7 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 	}
 	final := report.Finish(r, g.Catalog)
 	lap("finish")
-	built := &Built{Report: final}
+	built := &Built{Report: final, DeviceAliases: aliases}
 	if g.ForGate {
 		for _, a := range final.Agents {
 			info, ok := forGate[a.ID]

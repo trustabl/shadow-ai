@@ -176,6 +176,7 @@ function agBuildRows() {
       k: kindWord(a.agent_type),
       type: a.agent_type,
       w: agWhere(x),
+      on: (a.devices || []).concat(otherNames(a)).join(' '),
       src: Math.max((a.sources || []).length, 1),
       owner: agOwner(a),
       touch: agTouches(a),
@@ -231,7 +232,7 @@ function agMatches(r, st) {
   if (st.action && r.nx !== st.action) return false;
   const q = st.q.trim().toLowerCase();
   if (q) {
-    const hay = (r.n + ' ' + r.w + ' ' + r.owner.text + ' ' + r.k + ' ' + (r.a.devices || []).join(' ')).toLowerCase();
+    const hay = (r.n + ' ' + r.w + ' ' + r.owner.text + ' ' + r.k + ' ' + r.on).toLowerCase();
     if (hay.indexOf(q) < 0) return false;
   }
   return true;
