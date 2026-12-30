@@ -21,8 +21,8 @@ import (
 // These tests run the fixture org more than once with one state folder. Between two
 // runs an agent comes, goes or changes in what a source answers, at the same address.
 
-// without takes the records that hold one of these values out of every list of an
-// answer, as when somebody deleted them.
+// without takes these values, and the records that hold one of them, out of every list of
+// an answer, as when somebody deleted them.
 func without(values ...string) func([]byte) []byte {
 	var walk func(v any) any
 	walk = func(v any) any {
@@ -35,7 +35,8 @@ func without(values ...string) func([]byte) []byte {
 			kept := []any{}
 			for _, e := range v {
 				m, _ := e.(map[string]any)
-				gone := false
+				s, _ := e.(string)
+				gone := slices.Contains(values, s)
 				for _, field := range m {
 					s, ok := field.(string)
 					gone = gone || ok && slices.Contains(values, s)

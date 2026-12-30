@@ -12,18 +12,17 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 // TestHTML_WordsEveryGap checks that the page has a sentence for every gap
 // name the code declares, so no source's row falls back to "This source named
 // a gap, NAME, that this page has no wording for."
 func TestHTML_WordsEveryGap(t *testing.T) {
-	js, err := os.ReadFile(filepath.Join("html", "overview.js"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	worded := jsKeys(t, string(js), "OV_GAPS")
-	for k := range jsKeys(t, string(js), "OV_LATER") {
+	js := pageFile(t, "overview.js")
+	worded := jsKeys(t, js, "OV_GAPS")
+	for k := range jsKeys(t, js, "OV_LATER") {
 		worded[k] = true
 	}
 	names := declaredGaps(t, "..")
@@ -40,6 +39,35 @@ func TestHTML_WordsEveryGap(t *testing.T) {
 	for _, m := range missing {
 		t.Errorf("OV_GAPS in html/overview.js has no sentence for the gap %s", m)
 	}
+}
+
+// TestHTML_WordsEveryChange checks that the page has words for each fact of an agent that
+// can change between two runs, and for each reason that something was not compared.
+func TestHTML_WordsEveryChange(t *testing.T) {
+	core := pageFile(t, "core.js")
+	reasons, sets, facts := jsKeys(t, core, "UNSURE"), jsKeys(t, core, "SET_FACT"), jsKeys(t, pageFile(t, "agent.js"), "AD_FACTS")
+	for _, why := range schema.ChangeWhys {
+		if !reasons[why] {
+			t.Errorf("UNSURE in html/core.js has no words for %s", why)
+		}
+	}
+	for _, fact := range schema.ChangeFacts {
+		if !sets[fact] && !strings.Contains(core, "    case '"+fact+"':\n") {
+			t.Errorf("factWords in html/core.js has no sentence for %s", fact)
+		}
+		if !facts[fact] {
+			t.Errorf("AD_FACTS in html/agent.js has no name for %s", fact)
+		}
+	}
+}
+
+func pageFile(t *testing.T, name string) string {
+	t.Helper()
+	js, err := os.ReadFile(filepath.Join("html", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(js)
 }
 
 // gapByPrefix reports whether ovGap or ovGapLines words a gap by its prefix.
@@ -59,21 +87,21 @@ func jsKeys(t *testing.T, js, name string) map[string]bool {
 	t.Helper()
 	start := strings.Index(js, "const "+name+" = {")
 	if start < 0 {
-		t.Fatalf("overview.js has no %s", name)
+		t.Fatalf("the page has no %s", name)
 	}
 	end := strings.Index(js[start:], "\n};")
 	if end < 0 {
-		t.Fatalf("%s in overview.js has no end", name)
+		t.Fatalf("%s has no end", name)
 	}
 	keys := map[string]bool{}
 	for _, m := range jsKey.FindAllStringSubmatch(js[start:start+end], -1) {
 		if keys[m[1]+m[2]] {
-			t.Errorf("%s in overview.js has %s twice, and the page uses only the last", name, m[1]+m[2])
+			t.Errorf("%s has %s twice, and the page uses only the last", name, m[1]+m[2])
 		}
 		keys[m[1]+m[2]] = true
 	}
 	if len(keys) == 0 {
-		t.Fatalf("%s in overview.js has no keys", name)
+		t.Fatalf("%s has no keys", name)
 	}
 	return keys
 }

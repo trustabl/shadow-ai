@@ -124,6 +124,7 @@ body{margin:0;font-family:var(--font-sans);font-size:14px;line-height:21px;backg
 .badge-info{background:var(--color-info-bg);color:var(--color-info-text)}.badge-success{background:var(--color-success-bg);color:var(--color-success-text)}
 .badge-warning{background:var(--color-warning-bg);color:var(--color-warning-text)}.badge-danger{background:var(--color-danger-bg);color:var(--color-danger-text)}
 .badge-medium{background:var(--color-medium-bg);color:var(--color-medium-text)}
+.badge-new{background:var(--color-ai-bg);color:var(--color-ai-text)}
 .badge-neutral{background:var(--color-neutral-bg);color:var(--color-neutral-text);border:1px solid var(--color-border-muted)}
 .card{border-radius:var(--radius-card);border:1px solid var(--color-border-muted);background:var(--color-bg-surface);overflow:hidden;display:flex;flex-direction:column}
 .card-interactive{cursor:pointer;transition:border-color .15s ease,background .15s ease}.card-interactive:hover{border-color:var(--color-border-focus);background:var(--color-bg-overlay)}
@@ -231,7 +232,7 @@ table.tbl{width:100%;border-collapse:collapse}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;font-family:var(--font-sans);font-size:14px;line-height:21px;background:var(--color-bg-page);color:var(--color-text-primary)}
 a{color:var(--color-text-primary)}
-a:hover{color:var(--color-accent-default)}
+a:hover{color:var(--color-info-text)}
 :focus-visible{outline:2px solid var(--color-accent-default);outline-offset:2px}
 /* A card title is a heading for screen readers, drawn as the boards draw it. */
 .card-h>.title{margin:0;font-size:14px;line-height:20px;font-weight:600;color:var(--color-text-primary)}

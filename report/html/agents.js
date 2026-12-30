@@ -20,7 +20,7 @@ window.addEventListener('hashchange', (ev) => {
 });
 
 function agFresh() {
-  return { q: '', kind: 'all', stage: 'all', sort: 'high', grouped: true, unowned: false, sens: false, bands: {}, action: '', page: 1, open: null };
+  return { q: '', kind: 'all', stage: 'all', sort: 'high', grouped: true, unowned: false, sens: false, fresh: false, changed: false, bands: {}, action: '', page: 1, open: null };
 }
 
 function agUnique(list) {
@@ -35,6 +35,8 @@ function agPreset(arg) {
   if (p === 'no-owner') st.unowned = true;
   else if (p === 'high' || p === 'medium' || p === 'low') st.bands[p] = true;
   else if (p === 'sensitive') st.sens = true;
+  else if (p === 'new') st.fresh = true;
+  else if (p === 'changed') st.changed = true;
   else if (p.indexOf('kind:') === 0) st.kind = p.slice(5);
   else if (p.indexOf('stage:') === 0) st.stage = p.slice(6) === 'not_checked' ? 'nc' : p.slice(6);
   else if (p.indexOf('action:') === 0) st.action = p.slice(7);
@@ -164,6 +166,31 @@ function agOwner(a) {
   return { kind: 'nc', text: NOT_CHECKED, note: '' };
 }
 
+// goneWhere says where an agent that is gone was.
+function goneWhere(g) {
+  if (g.devices && g.devices.length) return g.devices.join(', ');
+  if (g.repo) return g.repo.replace(/^[^/]*\.[^/]*\//, '');
+  return list(g.sources.map(sourceName));
+}
+
+// goneFrom says what no longer has an agent: a repo, a machine, or the sources
+// that listed it.
+function goneFrom(g) {
+  if (g.repo) return 'in ' + goneWhere(g);
+  if (g.sources.join() === 'endpoint') return 'on ' + goneWhere(g);
+  return 'in ' + list(g.sources.map(sourceName));
+}
+
+// agDiff says what changed of one fact, under its value.
+function agDiff(a, facts) {
+  const lines = facts.map((fact) => {
+    const f = changedFact(a, fact);
+    if (!f) return null;
+    return h('div', { class: ['hint', 'ag-diff'] }, SET_FACT[fact] ? capital(setWords(f, 1)) : 'was ' + factValue(fact, f.was));
+  }).filter(Boolean);
+  return lines.length ? lines : null;
+}
+
 function agBuildRows() {
   const mixed = agMixedTests();
   return AGENTS.map((x) => {
@@ -225,6 +252,8 @@ function agIntro() {
 function agMatches(r, st) {
   if (st.unowned && r.owner.kind !== 'none') return false;
   if (st.sens && !r.sens) return false;
+  if (st.fresh && !isNew(r.a)) return false;
+  if (st.changed && !CHANGED_BY_ID[r.id]) return false;
   if ((st.bands.high || st.bands.medium || st.bands.low) && !st.bands[r.band]) return false;
   if (st.kind !== 'all' && r.type !== st.kind) return false;
   if (st.stage !== 'all') {
@@ -314,6 +343,8 @@ function agNameCell(opts) {
   if (opts.toggle) line.appendChild(opts.toggle);
   if (opts.href) line.appendChild(h('a', { href: opts.href, class: opts.child ? null : 'ag-link' }, agBreaks(opts.text)));
   else line.appendChild(h('span', { class: 'ag-link' }, opts.text));
+  if (opts.fresh) line.appendChild(newBadge(opts.fresh));
+  if (opts.changed) line.appendChild(h('span', { class: ['badge', 'badge-neutral'] }, opts.changed));
   if (opts.ut) line.appendChild(h('span', { class: ['badge', 'badge-neutral'] }, 'Untested'));
   return h('div', { role: 'cell', class: ['ac', opts.child ? 'ag-child-pad' : null] },
     line, h('div', { class: ['hint', 'clip'], title: opts.kw }, opts.kw));
@@ -328,15 +359,16 @@ function agOneRow(r, child, id) {
   const row = agRowShell(child, id);
   const nameText = child ? (apart && r.owner.kind !== 'none' && r.owner.kind !== 'nc' ? r.owner.text : r.w) : r.n;
   const kw = child && !apart ? r.k + ' · ' + r.n : r.k + ' · ' + r.w;
-  row.appendChild(agNameCell({ text: nameText, href: '#agent/' + r.id, child: child, ut: r.ut, kw: kw }));
+  row.appendChild(agNameCell({ text: nameText, href: '#agent/' + r.id, child: child, ut: r.ut, fresh: isNew(r.a) && 'New', changed: CHANGED_BY_ID[r.id] && 'Changed', kw: kw }));
   row.appendChild(agCell(null, [h('div', { class: 'ag-strong2' }, String(r.src)), h('div', { class: 'hint' }, r.src === 1 ? 'source' : 'sources')]));
   row.appendChild(agCell('ag-owner', [
     h('span', { class: r.owner.kind === 'none' || r.owner.kind === 'nc' ? 'c3' : null }, agBreaks(r.owner.text)),
-    r.owner.note ? h('div', { class: 'hint' }, r.owner.note) : null]));
-  row.appendChild(agCell(null, h('span', { class: r.touch.quiet ? 'c3' : null }, r.touch.text)));
+    r.owner.note ? h('div', { class: 'hint' }, r.owner.note) : null, agDiff(r.a, ['owner'])]));
+  row.appendChild(agCell(null, [h('span', { class: r.touch.quiet ? 'c3' : null }, r.touch.text), agDiff(r.a, Object.keys(SET_FACT))]));
   row.appendChild(agRiskCell(r.risk));
-  row.appendChild(agCell(null, scoreBadge(r.a)));
-  row.appendChild(agStageCell(r.stage.nc ? null : r.stage.badge, NOT_CHECKED, true, r.stage.note, r.stage.good));
+  row.appendChild(agCell(null, [scoreBadge(r.a), agDiff(r.a, ['band'])]));
+  const staged = changedFact(r.a, 'stage');
+  row.appendChild(agStageCell(r.stage.nc ? null : r.stage.badge, NOT_CHECKED, true, [r.stage.note, staged ? 'was ' + factValue('stage', staged.was) : ''].filter(Boolean).join(', '), r.stage.good));
   row.appendChild(agIsoCell(r.iso));
   const act = ACTION[r.nx];
   row.appendChild(act ? agNextCell(act.label, r.nx === 'propose_isolation', AG_WHY[r.nx]) : agCell('c3', NOT_CHECKED));
@@ -348,6 +380,8 @@ function agGroupRow(e, open, childIds, onToggle) {
   const top = it[0];
   const n = it.length;
   const cnt = (f) => it.filter(f).length;
+  // mark says of how many of the group something is true, since a group can be closed.
+  const mark = (word, f) => (cnt(f) === n ? word : cnt(f) ? cnt(f) + ' ' + word.toLowerCase() : '');
   const what = it.every((r) => (r.a.devices || []).length || inProfile(r.a)) ? ' installs' : ' records';
   const row = agRowShell(false, null);
 
@@ -357,7 +391,7 @@ function agGroupRow(e, open, childIds, onToggle) {
     'aria-controls': childIds.join(' '),
     on: { click: onToggle },
   }, icon('chevron', open ? 'ic ag-open' : 'ic'));
-  row.appendChild(agNameCell({ text: top.n, toggle: btn, ut: it.some((r) => r.ut), kw: top.k + ' · ' + n + what }));
+  row.appendChild(agNameCell({ text: top.n, toggle: btn, ut: it.some((r) => r.ut), fresh: mark('New', (r) => isNew(r.a)), changed: mark('Changed', (r) => !!CHANGED_BY_ID[r.id]), kw: top.k + ' · ' + n + what }));
 
   const srcs = it.map((r) => r.src);
   const lo = Math.min.apply(null, srcs);
@@ -440,6 +474,43 @@ function agUnlistedWorkload(o) {
   return t || 'Not recorded';
 }
 
+// agGoneCard lists the agents that are gone since the last run.
+function agGoneCard() {
+  if (!GONE.length) return null;
+  const or = (value, none) => h('td', null, value || h('span', { class: 'c3' }, none));
+  const rows = GONE.map((g) => h('tr', null,
+    h('td', { class: 'ag-strong2' }, g.name, h('div', { class: 'hint' }, kindWord(g.agent_type))),
+    h('td', null, goneWhere(g)),
+    or(g.owner && agBreaks(g.owner), 'Not known'),
+    or(BAND[g.band], 'No score'),
+    h('td', null, day(g.last_seen)),
+    h('td', null, list(g.sources.map(sourceName)))));
+  return h('section', { class: 'card', id: 'ag-gone', 'aria-labelledby': 'ag-gone-h' },
+    h('div', { class: 'card-h' }, h('h2', { id: 'ag-gone-h', class: 'title' }, 'Gone since the last run'),
+      h('span', { class: 'hint' }, plural(GONE.length, 'agent', 'agents'))),
+    h('div', { class: ['card-b', 'ag-noid-note'] }, 'Every source that saw these agents before was read in full in this run, and none of them has them any more.'),
+    h('div', { class: 'ag-scroll', role: 'region', 'aria-label': 'Agents that are gone', tabindex: '0' },
+      h('table', { class: 'tbl' },
+        h('thead', null, h('tr', null, ['Agent', 'Where', 'Owner', 'Score', 'Last seen', 'No longer in'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', null, rows))));
+}
+
+// agUnsureCard says which sources could not tell whether the agents they saw
+// before are still there.
+function agUnsureCard() {
+  const open = (CHANGES.not_checked || []).filter((x) => x.agents);
+  if (!open.length) return null;
+  const n = open.reduce((t, x) => t + x.agents, 0);
+  return h('section', { class: 'card', 'aria-labelledby': 'ag-unsure-h' },
+    h('div', { class: 'card-h' }, h('h2', { id: 'ag-unsure-h', class: 'title' }, 'Seen before, not checked this time'),
+      h('span', { class: 'hint' }, plural(n, 'agent', 'agents'))),
+    h('div', { class: ['card-b', 'ag-noid-note'] }, 'Earlier runs saw these agents, and this run could not tell whether they are still there. They are not in the table above, and they do not count as gone.'),
+    h('div', { class: 'ag-scroll', role: 'region', 'aria-label': 'Sources that could not tell', tabindex: '0' },
+      h('table', { class: 'tbl' },
+        h('thead', null, h('tr', null, ['Source', 'Why', 'Agents'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', null, open.map((x) => h('tr', null, h('td', { class: 'ag-strong2' }, sourceName(x.source)), h('td', null, capital(UNSURE[x.why])), h('td', null, String(x.agents))))))));
+}
+
 function agUnlistedCard() {
   if (!UNLISTED.length) return null;
   const rows = UNLISTED.map((o) => h('tr', null,
@@ -505,13 +576,17 @@ function agScreen(arg) {
   const press = (btn, on) => btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   const groupBtn = h('button', { type: 'button', class: ['btn', 'btn-sm', 'btn-ghost'], 'aria-pressed': 'true', on: { click: () => { st.grouped = !st.grouped; st.page = 1; render(); } } }, 'Group by tool');
 
-  const chipDefs = [
+  const since = COMPARED ? [
+    { label: 'New', on: () => st.fresh, count: (r) => isNew(r.a), flip: () => { st.fresh = !st.fresh; } },
+    { label: 'Changed', on: () => st.changed, count: (r) => !!CHANGED_BY_ID[r.id], flip: () => { st.changed = !st.changed; } },
+  ] : [];
+  const chipDefs = since.concat([
     { label: 'No owner', on: () => st.unowned, count: (r) => r.owner.kind === 'none', flip: () => { st.unowned = !st.unowned; } },
     { label: 'High', on: () => !!st.bands.high, count: (r) => r.band === 'high', flip: () => { st.bands.high = !st.bands.high; } },
     { label: 'Medium', on: () => !!st.bands.medium, count: (r) => r.band === 'medium', flip: () => { st.bands.medium = !st.bands.medium; } },
     { label: 'Low', on: () => !!st.bands.low, count: (r) => r.band === 'low', flip: () => { st.bands.low = !st.bands.low; } },
     { label: 'Reaches sensitive data', on: () => st.sens, count: (r) => r.sens, flip: () => { st.sens = !st.sens; } },
-  ];
+  ]);
   const chips = chipDefs.map((c) => {
     const b = h('button', { type: 'button', class: ['btn', 'btn-sm', 'btn-ghost'], 'aria-pressed': 'false', on: { click: () => { c.flip(); st.page = 1; render(); } } },
       c.label, ' ', h('span', { class: 'count' }, String(ROWS.filter(c.count).length)));
@@ -627,7 +702,8 @@ function agScreen(arg) {
   return {
     title: 'Agents',
     tab: 'agents',
-    node: h('div', { class: 'ag-screen' }, head1, filters, tableCard, agUnlistedCard()),
+    at: arg === 'gone' ? 'ag-gone-h' : '',
+    node: h('div', { class: 'ag-screen' }, head1, filters, tableCard, agGoneCard(), agUnsureCard(), agUnlistedCard()),
   };
 }
 
