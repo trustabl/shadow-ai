@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,7 +25,7 @@ import (
 // here. The flag goes when a release first writes version 2, and from then on a
 // failure here means a shipped shape changed: revert it, or raise the schema
 // version.
-const goldenSetDigestV2 = "sha256:4c4b786e5d83b761c379cc8e7732b18283b01ba9ace4f0a544d6cb127ee74d68"
+const goldenSetDigestV2 = "sha256:902beb4b922a01f7b8595c86da095596bc338458fb5b7a255a19e801944625ea"
 
 var updateGoldenV2 = flag.Bool("update-golden-v2", false, "rewrite the files in testdata/v2 and log the new digest")
 
@@ -156,7 +157,7 @@ func TestGoldenV2_ReportsParseWhole(t *testing.T) {
 			}
 		})
 	}
-	assertEqual(t, 6, found, "the six whole reports")
+	assertEqual(t, 7, found, "the seven whole reports")
 	for _, name := range []string{BlockSources, BlockRecommendations, BlockAgents, BlockSetups, "tool and run"} {
 		assertTrue(t, blocks[name], "no whole report holds %s", name)
 	}
@@ -512,7 +513,7 @@ func goldenFilesV2(t *testing.T) map[string][]byte {
 		{"a version 1 observation in a version 2 report", inReport(exampleObservation()), "", 0, "schema_version", ReasonVersion},
 		{"a lead with no person", inReport(with(leadV2, map[string]any{"person": nil})), "", 0, "person", ReasonLeadPerson},
 		{"a repo lead with no person and no candidate repo key", reportV2(map[string]any{"collector": "discover", "observations": []any{with(candidateLead, map[string]any{"keys": []any{"image:sha256:" + sha}})}}), "", 0, "person", ReasonLeadPerson},
-		{"a run that says it is pseudonymized", reportV2(map[string]any{"run": with(fixtureRun(1, 1), map[string]any{"pseudonymized": true})}), "", WholeReport, "run.pseudonymized", ReasonNotInSchema},
+		{"a run that says it is not pseudonymized", reportV2(map[string]any{"run": with(fixtureRun(1, 1), map[string]any{"pseudonymized": false})}), "", WholeReport, "run.pseudonymized", ReasonShape},
 		{"a tool version that is not a version", reportV2(map[string]any{"tool": with(fixtureTool(), map[string]any{"version": "not a version"})}), "", WholeReport, "tool.version", ReasonShape},
 		{"a report in version 3", map[string]any{"schema_version": "3", "collector": "endpoint-osquery", "reported_at": "2026-11-09T02:15:00Z", "observations": []any{}}, "", WholeReport, "schema_version", ReasonVersion},
 		{"an owner found a way the schema does not list", inBlock(BlockAgents, agent(map[string]any{"owner": map[string]any{"person": "dana@corp.test", "via": "gut_feeling", "strength": "strong"}})), BlockAgents, 0, "owner.via", ReasonUnknownValue},
@@ -657,6 +658,26 @@ func goldenFilesV2(t *testing.T) map[string][]byte {
 		}},
 	})
 
+	// One machine in a pseudonymized report: stand-ins for the person, the
+	// machine and what is made from them.
+	person, computer := "p-dcswrbgmxkfz@pseudonymized.invalid", "m-tnvkqzpjhgwl"
+	hidden := with(maps.Clone(device), map[string]any{
+		"source":     "device:" + computer,
+		"keys":       []any{"device-name:" + computer, "device-serial:" + strings.Repeat("12", 32), "device-uuid:" + strings.Repeat("34", 32)},
+		"attributes": with(maps.Clone(device["attributes"].(map[string]any)), map[string]any{"device": computer, "owner": person}),
+	})
+	hiddenClaude := with(maps.Clone(claude), map[string]any{"source": "device:" + computer, "person": person})
+	hiddenSig := "sig:claude-code@dev_" + strings.Repeat("56", 8)
+	pseudonymized := reportV2(map[string]any{
+		"machine": computer, "run": with(fixtureRun(1, 1), map[string]any{"pseudonymized": true}),
+		"observations": []any{hidden, hiddenClaude},
+		"sources":      []any{fixtureSource("endpoint", []any{"found"}, 2)},
+		"agents": []any{fixtureAgent([]string{digestOf(t, hiddenClaude)}, map[string]any{
+			"id": AgentID(hiddenSig), "keys": []any{"process-name:claude", hiddenSig}, "primary_key": hiddenSig,
+			"owner": map[string]any{"person": person, "via": "device_owner", "strength": "strong"}, "devices": []any{computer},
+		})},
+	})
+
 	return map[string][]byte{
 		"valid.json":                     []byte("[\n" + strings.Join(validLines, ",\n") + "\n]\n"),
 		"refused.json":                   []byte("[\n" + strings.Join(refusedLines, ",\n") + "\n]\n"),
@@ -666,5 +687,6 @@ func goldenFilesV2(t *testing.T) map[string][]byte {
 		"report-cloud.json":              reportFile(cloud),
 		"report-merged-agent.json":       reportFile(merged),
 		"report-coding-agent-parts.json": reportFile(codingParts),
+		"report-pseudonymized.json":      reportFile(pseudonymized),
 	}
 }

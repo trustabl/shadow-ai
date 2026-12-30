@@ -98,6 +98,26 @@ func TestKeepEvidenceValue(t *testing.T) {
 	}
 }
 
+func TestKeepAttributeValue(t *testing.T) {
+	for _, c := range []struct {
+		kind, field string
+		value       any
+		want        bool
+	}{
+		{KindDevice, "device", "lp-0142", true},
+		{KindDevice, "device", "a name with spaces", false},
+		{KindDevice, "nothing", "x", false},
+		{KindPart, "tools", []string{"Read", "Grep"}, true},
+		{KindPart, "tools", "Read", false},
+		{"no_such_kind", "device", "x", false},
+		{KindDevice, "device", func() {}, false},
+	} {
+		if got := KeepAttributeValue(c.kind, c.field, c.value); got != c.want {
+			t.Errorf("KeepAttributeValue(%q, %q, %T) = %v, want %v", c.kind, c.field, c.value, got, c.want)
+		}
+	}
+}
+
 func TestNameOr(t *testing.T) {
 	cases := []struct {
 		fallback string

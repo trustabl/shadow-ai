@@ -384,6 +384,7 @@ func TestProjection_EveryFieldIsJustified(t *testing.T) {
 		"Run.part":                  "which part of the run this report is",
 		"Run.parts":                 "how many parts the run has",
 		"Run.interactive":           "whether a person was there to answer prompts, which changes what could be read",
+		"Run.pseudonymized":         "says that the names in the report are stand-ins, so nobody looks for the people behind them",
 		"SourceEntry.id":            "the connector's id",
 		"SourceEntry.roles":         "what the connector is for, from the list of roles",
 		"SourceEntry.status":        "whether the connector was used, partly or not",
