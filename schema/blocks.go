@@ -743,7 +743,7 @@ func readParts(r reader) []Part {
 	for _, x := range r.list("parts", maxEntryItems) {
 		x.only("type", "name", "scope", "plugin", "tools", "flags")
 		parts = append(parts, Part{
-			Type:   x.str("type", true, oneOf("skill", "subagent", "plugin", "hook", "settings")),
+			Type:   x.str("type", true, oneOf("skill", "subagent", "plugin", "hook", "settings", "instructions")),
 			Name:   x.str("name", true, checkName),
 			Scope:  x.str("scope", true, oneOf("managed", "user", "project", "plugin", "skill")),
 			Plugin: x.str("plugin", false, checkShortLabel),
