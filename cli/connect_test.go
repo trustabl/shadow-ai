@@ -217,6 +217,23 @@ func TestConnect_NeverEchoesTheArgument(t *testing.T) {
 	}
 }
 
+// The report tells how to read more. Whoever takes that for connect gets the way, not a refusal.
+func TestConnect_NothingToConnect(t *testing.T) {
+	closed := connectortest.NewFake("closed")
+	closed.Meta.Name = "Closed Platform"
+	closed.Meta.Gaps = []string{connector.GapNoPublicAPI}
+	d, _ := connectDeps(t, registryOf(t, closed))
+	for id, want := range map[string]string{
+		"code":     "The code scan is built in, so there is nothing to connect. A run scans the repo it starts in, or those you name with --repo PATH.\n",
+		"endpoint": "The machine scan is built in, so there is nothing to connect. Every run scans this machine, unless a flag leaves it out.\n",
+		"closed":   "Closed Platform publishes no API that lists its agents, so there is nothing to connect.\n",
+	} {
+		if code, out, errOut := runDeps(d, "connect", id); code != 0 || out != want || errOut != "" {
+			t.Errorf("connect %s: exit %d, %q, stderr %q", id, code, out, errOut)
+		}
+	}
+}
+
 func TestConnect_NoConnectors(t *testing.T) {
 	d, _ := connectDeps(t, registryOf(t))
 	code, _, errOut := runDeps(d, "connect", "okta")
@@ -241,6 +258,15 @@ func TestConnect_NoCredentialSource(t *testing.T) {
 		if code, out, errOut := runDeps(d, "connect", "plain"); code != 0 || out != want {
 			t.Errorf("exit %d: %q %s, want %q", code, out, errOut, want)
 		}
+	}
+	// One that reads only the hosts it is given says where to list them.
+	f := connectortest.NewFake("plain")
+	f.Meta.Spec = connector.Spec{Settings: []connector.Field{{Name: connector.NeedHosts, List: true}}}
+	f.Meta.Needs = []string{connector.NeedHosts}
+	d, _ := connectDeps(t, registryOf(t, f))
+	want := "plain takes no credential. List the hosts to read in TRUSTABL_PLAIN_HOSTS.\n"
+	if code, out, errOut := runDeps(d, "connect", "plain"); code != 0 || out != want {
+		t.Errorf("exit %d: %q %s, want %q", code, out, errOut, want)
 	}
 }
 

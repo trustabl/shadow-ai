@@ -196,6 +196,8 @@ async function checkFile(name, url) {
   if (name === 'local.html') await checkSays(page, name, 'overview', 'TRUSTABL_A2A_CARDS_HOSTS=agents.corp.test trustabl-discover');
   if (name === 'observed.html') await checkSays(page, name, 'overview', "$env:TRUSTABL_A2A_CARDS_HOSTS = 'HOST'; trustabl-discover");
   if (name === 'nothing.html') await checkSays(page, name, 'agents', 'No agent was found.');
+  // The agents are on machines that nobody scanned, so the scan is run there.
+  if (name === 'logs.html') await checkSays(page, name, 'overview', 'Run the machine scan on their machines: it finds agents the run did not see. Each machine gets a report of its own.');
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
   if (name === 'full.html') await checkIsolationReason(context, name, url, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});

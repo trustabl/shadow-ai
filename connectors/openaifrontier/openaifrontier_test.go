@@ -37,7 +37,7 @@ func TestSync_IsNotConnected(t *testing.T) {
 	if res.Problem == nil || res.Problem.Code != connector.CodeNotConnected {
 		t.Fatalf("problem %+v", res.Problem)
 	}
-	if !slices.Contains(res.Gaps, connector.Gap{Name: GapNoPublicAPI, Reason: connector.CodeNotVisible}) {
+	if !slices.Contains(res.Gaps, connector.Gap{Name: connector.GapNoPublicAPI, Reason: connector.CodeNotVisible}) {
 		t.Fatalf("gaps %+v", res.Gaps)
 	}
 }

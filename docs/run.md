@@ -133,7 +133,7 @@ The only call to anything Trustabl is the push, and only when you ask for it. Se
 | `--out DIR` | The folder for the report files. The default is `trustabl-discover-report`. |
 | `--format FORMATS` | A comma list of `json`, `sarif` and `html`. The default is all three. |
 | `--schema N` | The JSON schema version to write, 1 or 2. The default is 2. |
-| `--repo PATH` | Scan the local repo at `PATH`. Repeat it for more. With none, the run scans the current folder when it is in a git work tree, and otherwise does no code scan. |
+| `--repo PATH` | Scan the local repo at `PATH`. Repeat it for more. With none, the run scans the current folder when it is in a git work tree, and otherwise does no code scan. When `--only` or `--skip` leaves out the code scan, `--repo` is not used, and a note says so. |
 | `--org PROVIDER:NAME` | Scan every repo of an organization, such as `github:acme`. Repeat it for more. See [org-scan.md](org-scan.md). |
 | `--only IDS`, `--skip IDS` | Use only these sources, or leave these out. The two scans are the sources `code` and `endpoint`. Once `--only` names a scan, a scan it does not name is left out. An `--only` list that names no scan limits connectors only: the machine scan then follows `--no-endpoint` and the code scan follows `--repo`. |
 | `--yes` | No prompts. |

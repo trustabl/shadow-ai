@@ -646,6 +646,24 @@ func TestGate_BaseWithoutCodeScanExits5(t *testing.T) {
 	}
 }
 
+// A repo named in a run without the code scan is not read, and the run says so.
+func TestRun_RepoWithoutTheCodeScan(t *testing.T) {
+	repo := agentRepo(t)
+	for _, c := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--only", "endpoint"}, true},
+		{[]string{"--skip", "code"}, true},
+		{[]string{"--no-endpoint"}, false},
+	} {
+		_, _, stderr := runDeps(emptyDeps(t), append(c.args, "--repo", repo, "--no-analyze", "--out", filepath.Join(t.TempDir(), "r"))...)
+		if got := strings.Contains(stderr, noteRepoUnused); got != c.want {
+			t.Errorf("%v: says that the repo was not read: %v\n%s", c.args, got, stderr)
+		}
+	}
+}
+
 // TestGate_BaseNeedsTheCodeScan: --base judges agents in code, so a run whose
 // --only or --skip leaves the code scan out stops before anything is written
 // and says why, even with a repo named.

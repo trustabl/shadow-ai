@@ -14,11 +14,12 @@ import (
 )
 
 const (
-	noteTail = "agents in code come from the Analyzer (trustabl), the free open-source scanner; " +
+	noteMissing = "note: agents in code come from the Analyzer (trustabl), the free open-source scanner; " +
 		"without it these repos are listed as candidates. " +
 		"Install it and fill its rule cache with \"trustabl rules pull\" to list each agent."
-	noteNoAnalyze = "note: --no-analyze was set, so " + noteTail
-	noteMissing   = "note: " + noteTail
+	noteNoAnalyze = "note: --no-analyze was set, so the Analyzer did not run and these repos are listed as candidates. " +
+		"Run again without it, so that the Analyzer can list each agent."
+	noteRepoUnused = "note: --repo was not used, because --only or --skip leaves out the code scan."
 
 	noteNoRuleCache = "note: the Analyzer has no rule cache; run \"trustabl rules pull\" once, then scan again."
 	noteWrongBinary = "note: the trustabl program on PATH is not the open-source Analyzer, so these repos are listed as candidates."

@@ -383,6 +383,11 @@ const (
 // are not. Pair it with CodeValuesLeftOut.
 const GapValuesLeftOut = "values-left-out"
 
+// GapNoPublicAPI is the standing gap of a source whose platform publishes no API
+// that lists its agents. Such a source reads nothing and cannot be connected. It
+// is listed so that the report names the gap.
+const GapNoPublicAPI = "no-public-api"
+
 // CodeNotConnected is the code of a job whose settings or credential are
 // missing or refused.
 const CodeNotConnected = "not_connected"

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -31,13 +32,25 @@ func newConnectCommand(d deps) *cobra.Command {
 			// The argument is never echoed: it may be a token pasted by mistake.
 			c, ok := reg.Get(args[0])
 			if !ok {
+				if line := scanUse(args[0]); line != "" {
+					fmt.Fprintln(cmd.OutOrStdout(), line)
+					return nil
+				}
 				return errors.New(unknownSource(reg))
 			}
 			info := c.Info()
+			if slices.Contains(info.Gaps, connector.GapNoPublicAPI) {
+				fmt.Fprintln(cmd.OutOrStdout(), info.Name+" publishes no API that lists its agents, so there is nothing to connect.")
+				return nil
+			}
 			spec := info.Spec
 			if len(spec.Credentials) == 0 {
 				line := info.ID + " takes no credential."
-				if how := cmp.Or(roleSetup(info), settingsSetup(info)); how != "" {
+				how := cmp.Or(roleSetup(info), settingsSetup(info))
+				if how == "" && slices.Contains(info.Needs, connector.NeedHosts) {
+					how = "List the hosts to read in " + detect.VarName(info.ID, connector.NeedHosts) + "."
+				}
+				if how != "" {
 					line += " " + how
 				}
 				fmt.Fprintln(cmd.OutOrStdout(), line)

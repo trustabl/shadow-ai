@@ -48,7 +48,9 @@ func TestRecommend_Threshold(t *testing.T) {
 }
 
 func TestRecommend_NoAgents(t *testing.T) {
-	got := Recommend(&schema.Report{}, sampleCatalog())
+	// A source that can read nothing is no place to look.
+	closed := connector.Info{ID: "closed", Roles: []connector.Role{connector.RoleFound}, Gaps: []string{connector.GapNoPublicAPI}}
+	got := Recommend(&schema.Report{}, append(sampleCatalog(), closed))
 	want := []schema.Recommendation{{Column: "found", Agents: 0,
 		Connectors: []string{"code", "endpoint", "fleet", "github", "google-workspace"}}}
 	if !reflect.DeepEqual(got, want) {

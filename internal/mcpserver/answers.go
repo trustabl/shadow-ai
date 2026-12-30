@@ -242,12 +242,14 @@ type summaryCounts struct {
 }
 
 // blankColumn is a column that is blank for some agents, and the sources that
-// would fill it: those to connect, and those that were connected and did not
-// read everything. An owner nobody has confirmed is counted apart.
+// would fill it: the scans built into Discover that did not run, the sources to
+// connect, and those that were connected and did not read everything. An owner
+// nobody has confirmed is counted apart.
 type blankColumn struct {
 	Column    text           `json:"column"`
 	Agents    int            `json:"blank_for"`
 	Suggested int            `json:"only_suggested_for,omitempty"`
+	Scan      []text         `json:"scan,omitempty"`
 	Connect   []text         `json:"connect,omitempty"`
 	Fix       []text         `json:"fix,omitempty"`
 	LeftOut   map[string]int `json:"left_out,omitempty"`
@@ -305,11 +307,14 @@ func summarize(q *question) (func(*limits) any, error) {
 			out.Highest = append(out.Highest, l.agentRow(w))
 		}
 		for _, b := range r.blanks {
-			var connect, fix []string
+			var scan, connect, fix []string
 			for _, id := range b.Connectors {
-				if s := status[id]; s == "partial" || s == "failed" {
+				switch s := status[id]; {
+				case s == "partial" || s == "failed":
 					fix = append(fix, id)
-				} else {
+				case id == "code" || id == "endpoint":
+					scan = append(scan, id)
+				default:
 					connect = append(connect, id)
 				}
 			}
@@ -321,7 +326,7 @@ func summarize(q *question) (func(*limits) any, error) {
 			l := l.within(10, 64)
 			out.Blank = append(out.Blank, blankColumn{
 				Column: l.text(b.Column), Agents: agents, Suggested: suggested,
-				Connect: l.list("connect", connect), Fix: l.list("fix", fix), LeftOut: l.left,
+				Scan: l.list("scan", scan), Connect: l.list("connect", connect), Fix: l.list("fix", fix), LeftOut: l.left,
 			})
 		}
 		if r.setups > 0 {
