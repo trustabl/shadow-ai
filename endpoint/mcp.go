@@ -10,6 +10,7 @@ import (
 	"github.com/trustabl/shadow-ai/endpoint/internal/tomlish"
 	"github.com/trustabl/shadow-ai/endpoint/internal/yamlish"
 	"github.com/trustabl/shadow-ai/endpoint/parts"
+	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/signatures"
 )
 
@@ -133,11 +134,15 @@ func (s *scanner) mcpConfigs() ([]MCPUse, []Finding) {
 	return uses, finds
 }
 
-// mcpUse builds a use, dropping a server whose name is not a valid label.
+// mcpUse builds a use, dropping a server whose name is not a valid label. One with a
+// name that no touch can hold is kept, because the agent still reaches it.
 func (s *scanner) mcpUse(client string, h *Home, cfg string, srv parts.MCPServer) (MCPUse, bool) {
 	if !validLabel(srv.Name, 128) {
 		s.fs.Count(GapLabel, 1)
 		return MCPUse{}, false
+	}
+	if servername.Token(srv.Name) == "" {
+		s.fs.Count(GapLabel, 1)
 	}
 	return MCPUse{Client: client, Home: h, Config: cfg, Server: srv}, true
 }

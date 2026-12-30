@@ -10,7 +10,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
 	"github.com/trustabl/shadow-ai/connectors/internal/idkit"
-	"github.com/trustabl/shadow-ai/connectors/internal/servername"
+	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
