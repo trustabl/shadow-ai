@@ -22,10 +22,13 @@ type whose struct {
 	product *signatures.Product
 	person  string
 	machine string // the machine's key
-	// session is set only while nobody is named: another record of the same session
-	// can still say who it is.
+	// session is set only while no record of it names somebody: an older one still can.
 	session sessionID
 }
+
+// runner is who runs a session: own is the address in one of its records, and given
+// the one a company put on the whole program, which counts when there is no other.
+type runner struct{ own, given string }
 
 // use is what all the records of one of them say.
 type use struct {
@@ -69,15 +72,15 @@ type people struct {
 	limits  limits
 	records int
 	uses    map[whose]*use
-	// sessions has every session, with who runs it once a record says so.
-	sessions map[sessionID]string
+	// sessions has every session, with who runs it as far as its records were read.
+	sessions map[sessionID]runner
 	// names has each server's name once. entries counts everything else that is kept.
 	names   map[string]string
 	entries int
 }
 
 func newPeople(l limits) *people {
-	return &people{limits: l, uses: map[whose]*use{}, sessions: map[sessionID]string{}, names: map[string]string{}}
+	return &people{limits: l, uses: map[whose]*use{}, sessions: map[sessionID]runner{}, names: map[string]string{}}
 }
 
 // add takes in the records of one line of a file that was written last at written,
@@ -92,18 +95,16 @@ func (p *people) add(records []logRecord, written time.Time) bool {
 }
 
 func (p *people) one(r logRecord, written nanos) bool {
-	if r.session != (sessionID{}) {
-		who, met := p.sessions[r.session]
+	if r.session == (sessionID{}) {
+		r.person = cmp.Or(r.person, r.given) // no other record can say more
+	} else {
+		by, met := p.sessions[r.session]
 		if !met && !p.room() {
 			return false
 		}
-		if who == "" {
-			who = r.person
-			p.sessions[r.session] = who
-		}
-		if r.person == "" {
-			r.person = who
-		}
+		by = runner{own: cmp.Or(by.own, r.person), given: cmp.Or(by.given, r.given)}
+		p.sessions[r.session] = by
+		r.person = cmp.Or(r.person, by.own)
 	}
 	id := whose{product: r.product, person: r.person, machine: r.machine}
 	if id.person == "" {
@@ -203,7 +204,8 @@ func (p *people) report(out *connector.Output, now time.Time) {
 	uses := map[whose]*use{}
 	for id, u := range p.uses {
 		if id.person == "" {
-			id.person, id.session = p.sessions[id.session], sessionID{}
+			by := p.sessions[id.session]
+			id.person, id.session = cmp.Or(by.own, by.given), sessionID{}
 		}
 		if uses[id] == nil {
 			uses[id] = &use{}

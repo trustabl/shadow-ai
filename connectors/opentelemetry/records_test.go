@@ -1,6 +1,7 @@
 package opentelemetry
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -24,11 +25,7 @@ func told(records []logRecord) []string {
 		if _, met := sessions[r.session]; !met {
 			sessions[r.session] = len(sessions) + 1
 		}
-		who := r.person
-		if who == "" {
-			who = "nobody"
-		}
-		s := fmt.Sprintf("%s: %s in session %d", connectortest.Now.Sub(time.Unix(0, int64(r.at))), who, sessions[r.session])
+		s := fmt.Sprintf("%s: %s in session %d", connectortest.Now.Sub(time.Unix(0, int64(r.at))), cmp.Or(r.person, r.given, "nobody"), sessions[r.session])
 		if r.machine != "" {
 			s += " on " + r.host
 		}
@@ -220,15 +217,15 @@ func TestReadLogs_WhoAndWhere(t *testing.T) {
 		return a
 	}
 	for name, c := range map[string]struct {
-		resource, record attrs
-		person, host     string
-		machine          bool
+		resource, record    attrs
+		person, given, host string
+		machine             bool
 	}{
 		"nobody":                          {},
 		"the sign-in":                     {record: attrs{"user.email": "Dana@Corp.test"}, person: "dana@corp.test"},
 		"one the company added":           {record: attrs{"enduser.id": "dana@corp.test"}, person: "dana@corp.test"},
-		"one on the resource":             {resource: attrs{"enduser.id": " dana@corp.test "}, person: "dana@corp.test"},
-		"the record before the resource":  {resource: attrs{"enduser.id": "team@corp.test"}, record: attrs{"user.email": "dana@corp.test"}, person: "dana@corp.test"},
+		"one on the resource":             {resource: attrs{"enduser.id": " Dana@corp.test "}, given: "dana@corp.test"},
+		"one on each":                     {resource: attrs{"enduser.id": "team@corp.test"}, record: attrs{"user.email": "dana@corp.test"}, person: "dana@corp.test", given: "team@corp.test"},
 		"an account that is no address":   {record: attrs{"user.email": "dana", "enduser.id": "jdoe"}},
 		"an odd one, and a good one":      {record: attrs{"user.email": "dana@corp.test\n", "enduser.id": "kim@corp.test"}, person: "dana@corp.test"},
 		"two in one":                      {record: attrs{"user.email": "dana@corp.test, kim@corp.test"}},
@@ -251,8 +248,8 @@ func TestReadLogs_WhoAndWhere(t *testing.T) {
 				t.Fatalf("%d records", len(records))
 			}
 			r := records[0]
-			if r.person != c.person || r.host != c.host || (r.machine != "") != c.machine {
-				t.Errorf("person %q, host %q, machine %q; want %q, %q, a machine %v", r.person, r.host, r.machine, c.person, c.host, c.machine)
+			if r.person != c.person || r.given != c.given || r.host != c.host || (r.machine != "") != c.machine {
+				t.Errorf("person %q, given %q, host %q, machine %q; want %q, %q, %q, a machine %v", r.person, r.given, r.host, r.machine, c.person, c.given, c.host, c.machine)
 			}
 		})
 	}

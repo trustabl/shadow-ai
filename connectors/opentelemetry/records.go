@@ -153,9 +153,10 @@ func passedOver(raw []byte) bool {
 type logRecord struct {
 	product *signatures.Product
 	at      nanos
-	// person is the address of who uses the program, in lower case, or "".
-	person  string
-	session sessionID
+	// person is the address the record itself gives for who uses the program, and given
+	// the one on its resource, in lower case, or "".
+	person, given string
+	session       sessionID
 	// machine is the key of the machine it runs on and host its name, or "".
 	machine, host string
 	setup
@@ -173,7 +174,7 @@ func readLogs(line []byte, b *signatures.Bundle) (records []logRecord, others bo
 	others = json.Unmarshal(line, &batch) != nil
 	for _, r := range batch.Resources {
 		resource := r.Resource.Attributes
-		owner := personIn(resource)
+		given := personIn(resource)
 		machine, host := machineIn(resource, b)
 		for _, s := range r.Scopes {
 			for _, rec := range s.Records {
@@ -184,13 +185,10 @@ func readLogs(line []byte, b *signatures.Bundle) (records []logRecord, others bo
 					others = true
 					continue
 				}
-				one := logRecord{product: from.Product, at: rec.Time, person: personIn(a), session: sessionIn(from.Product, a),
+				one := logRecord{product: from.Product, at: rec.Time, person: personIn(a), given: given, session: sessionIn(from.Product, a),
 					machine: machine, host: host, setup: programs[from.Reader](from.Event, a)}
 				if one.at == 0 {
 					one.at = rec.Observed
-				}
-				if one.person == "" {
-					one.person = owner
 				}
 				records = append(records, one)
 			}

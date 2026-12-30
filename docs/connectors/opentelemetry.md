@@ -222,7 +222,7 @@ A coding agent whose records name nobody has no owner in the report. Give each p
 OTEL_RESOURCE_ATTRIBUTES=enduser.id=dana@corp.test
 ```
 
-Claude Code and Qwen Code document the variable. That Codex and Gemini CLI take it too was read in their source code, not tried. Only an address counts: the name or the number of an account names nobody. An address that the program sends itself comes first.
+Claude Code and Qwen Code document the variable. That Codex and Gemini CLI take it too was read in their source code, not tried. Only an address counts: the name or the number of an account names nobody. An address that the program sends itself comes first, for all the records of its session.
 
 ### Join it with your other sources
 

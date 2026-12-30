@@ -183,6 +183,7 @@ func TestPeople(t *testing.T) {
 	}
 	const hourAgo = ", last 2026-01-15T08:30:00Z"
 	mac := attrs{"os.type": "darwin", "host.id": "12345678-1111-4222-8333-444444444444", "host.name": "mac-1"}
+	team := attrs{"enduser.id": "team@corp.test"}
 	for _, c := range []struct {
 		name     string
 		lines    []string
@@ -220,6 +221,20 @@ func TestPeople(t *testing.T) {
 			sent{2 * time.Hour, attrs{"os.type": "darwin", "host.id": mac["host.id"], "host.name": "old-name"}, prompt("s1", "dana@corp.test")}.line(),
 			sent{time.Hour, mac, prompt("s2", "dana@corp.test")}.line(),
 		}, []string{"Claude Code in device:mac-1 of dana@corp.test" + hourAgo}, 2, []string{"-" + GapWithoutMachine}},
+		// What the company told the program names a session only when none of its own
+		// records names somebody.
+		{"the company's address, then the sign-in", []string{sent{2 * time.Hour, team, prompt("s1", "")}.line(), sent{time.Hour, team, prompt("s1", "dana@corp.test")}.line()},
+			[]string{"Claude Code in claude of dana@corp.test" + hourAgo}, 1, nil},
+		{"the sign-in, then the company's address", []string{sent{2 * time.Hour, team, prompt("s1", "dana@corp.test")}.line(), sent{time.Hour, team, prompt("s1", "")}.line()},
+			[]string{"Claude Code in claude of dana@corp.test" + hourAgo}, 1, nil},
+		{"the company's address alone", []string{sent{time.Hour, team, prompt("s1", "")}.line(), sent{2 * time.Hour, team, prompt("s2", "")}.line()},
+			[]string{"Claude Code in claude of team@corp.test" + hourAgo}, 2, nil},
+		{"the company's address, and no session", []string{sent{time.Hour, team, attrs{"event.name": "user_prompt"}}.line()},
+			[]string{"Claude Code in claude of team@corp.test" + hourAgo}, 0, nil},
+		{"one session signed in, one not", []string{sent{time.Hour, team, prompt("s1", "dana@corp.test")}.line(), sent{2 * time.Hour, team, prompt("s2", "")}.line()},
+			[]string{"Claude Code in claude of dana@corp.test" + hourAgo, "Claude Code in claude of team@corp.test, last 2026-01-15T07:30:00Z"}, 2, nil},
+		{"two who signed in to one session", []string{sent{time.Hour, nil, prompt("s1", "dana@corp.test")}.line(), sent{2 * time.Hour, nil, prompt("s1", "kim@corp.test")}.line()},
+			[]string{"Claude Code in claude of dana@corp.test" + hourAgo, "Claude Code in claude of kim@corp.test, last 2026-01-15T07:30:00Z"}, 1, nil},
 		{"one person on two programs", []string{sent{time.Hour, nil, prompt("s1", "dana@corp.test")}.line(), logLine("", nil, attrs{"event.name": "codex.user_prompt", "conversation.id": "s1", "user.email": "dana@corp.test"})},
 			[]string{"Claude Code in claude of dana@corp.test" + hourAgo, "Codex in codex of dana@corp.test" + hourAgo}, 2, nil},
 	} {
