@@ -1,0 +1,93 @@
+package pseudonym
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/trustabl/shadow-ai/schema"
+)
+
+// The answers here have the form that each vendor's API documents.
+func TestHear(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		// gone are texts with a name in them, and stay ones without.
+		gone, stay []string
+	}{
+		{"a directory's users", `{"value":[{"id":"b2000000-0000-4000-8000-000000000001","displayName":"Dana Moreau","givenName":"Dana","surname":"Moreau",` +
+			`"userPrincipalName":"dmo@corp.test","mail":"dana@corp.test"}],"@odata.nextLink":"https://graph.example.test/v1.0/users?$skiptoken=X"}`,
+			[]string{"Moreau's helper", "danaBot", "ask dmo", "dana.moreau"}, []string{"value", "users"}},
+		{"a mail user", `{"primaryEmail":"sam@corp.test","name":{"givenName":"Sam","familyName":"Whitlock","fullName":"Sam Whitlock"}}`,
+			[]string{"Whitlock desk", "swhitlock"}, []string{"primary desk"}},
+		{"a sign-in log", `[{"actor":{"type":"User","alternateId":"zoe@corp.test","displayName":"Zoe Quill"},"target":[{"type":"AppInstance","alternateId":"Ledger","displayName":"Ledger"}]}]`,
+			[]string{"quill-agent"}, []string{"Ledger agent"}},
+		{"a chat member", `{"ok":true,"user":{"id":"U1","name":"dizzy","is_bot":false,"real_name":"Priya Nair","profile":{"email":"priya@corp.test","display_name":"dizzy"}}}`,
+			[]string{"dizzy-bot", "nair helper"}, nil},
+		{"a chat bot", `{"ok":true,"user":{"id":"U2","name":"Ledgerly","is_bot":true,"real_name":"Ledgerly","profile":{"bot_id":"B1","real_name":"Ledgerly"}}}`,
+			nil, []string{"Ledgerly"}},
+		{"who has a repo", `{"owner":{"login":"okafor","type":"User"},"org":{"login":"ledgerco","type":"Organization"}}`,
+			[]string{"okafor-tools"}, []string{"ledgerco tools"}},
+		{"a machine", `{"hosts":[{"id":201,"hostname":"build-07","computer_name":"Build 07","hardware_serial":"C02ABC123DEF","uuid":"4F1D2C3B-5A6E-4D7C-9B8A-1E2F3A4B5C6D"}]}`,
+			[]string{"on build-07", "C02ABC123DEF"}, []string{"201"}},
+		{"an app", `{"displayName":"Ledger Helper","appId":"08ad6f98-a4f8-4635-bb8d-f1a3044760f0"}`,
+			nil, []string{"Ledger Helper", "08ad6f98-a4f8-4635-bb8d-f1a3044760f0"}},
+		{"a mailbox of a team", `{"mail":"support.desk@corp.test","displayName":"Support Desk"}`, nil, []string{"Support desk agent"}},
+		{"a program's account", `{"email":"batch@acme-prod.iam.gserviceaccount.com","name":"Ledger Batch"}`, nil, []string{"Ledger Batch"}},
+		{"a line for each record", "{\"userEmail\":\"kim@corp.test\"}\n{\"userEmail\":\"lee@corp.test\"}\n",
+			[]string{"kimbot", "Lee's flow"}, nil},
+		{"text that is no JSON", `<Contact name="x">mira@corp.test</Contact>`, []string{"ask_mira"}, []string{"Contact"}},
+		{"half an answer", `{"user":{"login":"okafor","type":"User"},"next":{"login":`, []string{"okafor"}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := New()
+			r.Hear([]byte(c.body))
+			for _, s := range c.gone {
+				if got := r.Text(s); got == s {
+					t.Errorf("%q stays", s)
+				}
+			}
+			for _, s := range c.stay {
+				if got := r.Text(s); got != s {
+					t.Errorf("%q turns into %q", s, got)
+				}
+			}
+		})
+	}
+}
+
+// A word that several people have in their names and that a tenant is called
+// after is the company's.
+func TestHear_CompanyInNames(t *testing.T) {
+	r := New()
+	for i, who := range []string{"Dana Moreau", "Sam Whitlock", "Zoe Quill"} {
+		r.Hear(fmt.Appendf(nil, `{"mail":"p%d@corp.test","displayName":"%s - Northwind"}`, i, who))
+	}
+	r.LearnFrom([]schema.Observation{{Source: "saas:northwind.example.test"}})
+	if got := r.Text("Northwind helper"); got != "Northwind helper" {
+		t.Errorf("the company turns into %q", got)
+	}
+	if got := r.Text("Whitlock helper"); strings.Contains(got, "Whitlock") {
+		t.Errorf("%q still names a person", got)
+	}
+}
+
+// Nothing of an answer is kept but the names in it.
+func TestHear_KeepsNoSecret(t *testing.T) {
+	r := New()
+	r.Hear([]byte(`{"access_token":"s3cr3t-t0ken-value","user":{"login":"okafor","password":"hunter2hunter2","type":"User"}}`))
+	r.Text("x")
+	if held := fmt.Sprintf("%+v", r); strings.Contains(held, "t0ken") || strings.Contains(held, "hunter2") || !strings.Contains(held, "okafor") {
+		t.Errorf("the Replacer holds %s", held)
+	}
+}
+
+func TestHear_DeepAnswer(t *testing.T) {
+	r := New()
+	r.Hear([]byte(strings.Repeat(`{"a":`, 5000) + `{"login":"okafor"}` + strings.Repeat("}", 5000)))
+	r.Hear([]byte(strings.Repeat(`[`, 5000)))
+	r.Hear(nil)
+	if got := r.Text("okafor"); got != "okafor" {
+		t.Errorf("read deeper than any answer goes: %q", got)
+	}
+}

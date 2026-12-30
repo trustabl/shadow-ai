@@ -1,0 +1,218 @@
+package pseudonym
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/trustabl/shadow-ai/schema"
+)
+
+// Hear learns the people and the machines that an answer of a source names. The
+// report holds only those that an agent is tied to, and an agent can be called
+// after any of them; a source also says that dsmith@corp.test is Dana Smith.
+// Their names are kept, and nothing else of the answer.
+func (r *Replacer) Hear(body []byte) {
+	var h heard
+	if bytes.IndexByte(body, '@') >= 0 || bytes.Contains(body, []byte("%40")) {
+		for _, a := range anyAddress.FindAll(body, -1) {
+			h.addresses = append(h.addresses, strings.Replace(string(a), "%40", "@", 1))
+		}
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	for h.value(dec, "", 0) == nil { // one value, or one on each line
+	}
+	if h.empty() {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, a := range h.addresses {
+		r.learnAddress(a)
+	}
+	for _, a := range h.accounts {
+		r.learnAccount(a)
+	}
+	for _, p := range h.people {
+		r.learnPerson(p)
+	}
+	for _, m := range h.machines {
+		r.learnMachine(m)
+	}
+	for _, id := range h.serials {
+		r.learnID(id)
+	}
+	r.stale = true
+}
+
+// LearnFrom learns the names in what the sources gave, also in what the report
+// leaves out.
+func (r *Replacer) LearnFrom(list []schema.Observation) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, o := range list {
+		r.learnObservation(o)
+		for _, p := range []string{o.Person, text(o.Attributes, "address"), text(o.Attributes, "owner"), text(o.Attributes, "person")} {
+			r.learnAccount(p)
+		}
+	}
+	r.stale = true
+}
+
+func text(fields map[string]any, name string) string {
+	s, _ := fields[name].(string)
+	return s
+}
+
+// heard is what one answer names.
+type heard struct {
+	addresses, accounts, people, machines, serials []string
+}
+
+func (h *heard) empty() bool {
+	return len(h.addresses)+len(h.accounts)+len(h.people)+len(h.machines)+len(h.serials) == 0
+}
+
+// maxDepth is how deep an answer is read. None is as deep as that.
+const maxDepth = 100
+
+var errTooDeep = errors.New("the answer is too deep")
+
+// value reads one JSON value. A piece at a time, an answer of any size takes
+// little memory.
+func (h *heard) value(dec *json.Decoder, key string, depth int) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	return h.rest(dec, tok, key, depth)
+}
+
+func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) error {
+	if depth > maxDepth {
+		return errTooDeep
+	}
+	switch tok {
+	case json.Delim('['):
+		for dec.More() {
+			if err := h.value(dec, key, depth+1); err != nil {
+				return err
+			}
+		}
+		_, err := dec.Token()
+		return err
+	case json.Delim('{'):
+		o := record{key: key}
+		for dec.More() {
+			name, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			field, _ := name.(string)
+			field = plainKey.Replace(strings.ToLower(field))
+			v, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			switch v := v.(type) {
+			case string:
+				o.field(field, strings.TrimSpace(v))
+			case bool:
+				o.program = o.program || v && field == "isbot"
+			default:
+				if err := h.rest(dec, v, field, depth+1); err != nil {
+					return err
+				}
+			}
+		}
+		o.tell(h)
+		_, err := dec.Token()
+		return err
+	}
+	return nil
+}
+
+// plainKey writes user_name, user-name and userName as one.
+var plainKey = strings.NewReplacer("_", "", "-", "")
+
+// record is what one JSON object says of who or what it is about.
+type record struct {
+	key string // the name of the field that holds it
+	// address is its own mail address, and login the name of its account.
+	address, login string
+	// first and last are the two parts of a person's name, person is the whole
+	// of it and name what may be one: an app has a name too.
+	first, last, person, name string
+	// serial shows a machine, and hosts are the names it has.
+	serial string
+	hosts  []string
+	// program is a bot, an app or an organization.
+	program bool
+}
+
+func (o *record) field(key, v string) {
+	if v == "" || len(v) > 200 {
+		return
+	}
+	switch key {
+	case "mail", "email", "primaryemail", "useremail", "emailaddress", "userprincipalname", "upn", "alternateid", "idpusername":
+		if wholeAddress.MatchString(v) {
+			o.address = v
+		}
+	case "login", "username", "samaccountname", "loginname", "accountname":
+		if wholeAddress.MatchString(v) {
+			o.address = v
+		} else {
+			o.login = v
+		}
+	case "firstname", "givenname":
+		o.first = v
+	case "lastname", "familyname", "surname":
+		o.last = v
+	case "fullname", "realname", "userdisplayname", "idpfullname":
+		o.person = v
+	case "displayname", "name":
+		if o.name == "" || key == "displayname" {
+			o.name = v
+		}
+		o.hosts = append(o.hosts, v)
+	case "hostname", "computername", "machinename", "devicename":
+		o.hosts = append(o.hosts, v)
+	case "hardwareserial", "serialnumber", "serial", "deviceserialnumber":
+		o.serial = v
+	case "botid", "apiappid":
+		o.program = true
+	case "type", "kind":
+		switch strings.ToLower(v) {
+		case "bot", "app", "application", "organization", "serviceprincipal", "serviceaccount":
+			o.program = true
+		}
+	}
+}
+
+// tell gives what the record says to h.
+func (o *record) tell(h *heard) {
+	if o.serial != "" {
+		h.serials = append(h.serials, o.serial)
+		h.machines = append(h.machines, o.hosts...)
+		return
+	}
+	_, domain, _ := strings.Cut(o.address, "@")
+	if o.program || strings.HasSuffix(domain, "gserviceaccount.com") {
+		return
+	}
+	if o.login != "" {
+		h.accounts = append(h.accounts, o.login)
+	}
+	if o.first != "" && o.last != "" {
+		h.people = append(h.people, o.first+" "+o.last)
+	}
+	if o.person != "" {
+		h.people = append(h.people, o.person)
+	}
+	if o.name != "" && (o.address != "" || o.person != "" || o.key == "user" || o.key == "person") {
+		h.people = append(h.people, o.name)
+	}
+}
