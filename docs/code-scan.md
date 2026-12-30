@@ -339,10 +339,17 @@ agent in TypeScript, because the Analyzer does not list what `{ tools }` or
 
 The [comparison with the last run](run.md#new-changed-and-gone-agents) asks for
 less. A tool or a server that was there is called removed when the lists in the
-code are written out and each entry is a name, a text or a call. It is not when a
-list is held in a variable, when an entry was left out for having no name, for an
-agent in TypeScript with no `tools`, or for one of the Claude Agent SDK with no
-list, since that one can use every tool.
+code are written out and each entry is a name, a text or a call. Nothing of an
+agent is called removed when:
+
+- a list is held in a variable, or an entry was left out for having no name;
+- the Analyzer does not say all that a list holds, as with the `tools` of the
+  Vercel AI SDK, which are an object, and the `mcps` of CrewAI;
+- it is in TypeScript or JavaScript and has no `tools`, or has no `mcpServers`
+  while the repo has an MCP server for its framework, because `{ tools }` and
+  `{ mcpServers }` read the same as none;
+- it is one of the Claude Agent SDK with no list or an empty one, since that one
+  can use every tool.
 
 Two things are not seen: a tool that the code adds after it made the agent
 (`agent.tools.append(...)`), and a command that a tool starts through another

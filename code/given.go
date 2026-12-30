@@ -192,7 +192,7 @@ func (a rawAgent) namesAll() bool {
 // Analyzer ties to it: it is not written out there, or an item of it is worked out while the
 // code runs. A framework can bring a tool in other ways too, such as a decorator, which this
 // does not say.
-func (a rawAgent) unlisted() bool {
+func (a rawAgent) unlisted(inRepo repoTools) bool {
 	tools, given := a.Kwargs.parts["tools"]
 	switch {
 	case a.Opaque:
@@ -206,14 +206,17 @@ func (a rawAgent) unlisted() bool {
 	}
 	servers, listed := 0, false
 	for name := range serverLists {
-		if arg, given := a.Kwargs.parts[name]; given && !arg.empty {
-			if !arg.named {
+		if arg, given := a.Kwargs.parts[name]; given {
+			if !arg.named && !arg.empty {
 				return true
 			}
 			servers, listed = servers+arg.items, true
 		}
 	}
-	return listed && servers != len(a.MCPServerRefs)
+	if !listed { // { mcpServers } reads the same as none, and a server there can be the agent's
+		return a.Language != "python" && inRepo.servers[a.SDK]
+	}
+	return servers != len(a.MCPServerRefs)
 }
 
 // runsCode reports whether the agent runs commands or code by what it is, with no tool that
@@ -255,11 +258,20 @@ type repoTool struct {
 
 // repoTools are the tools of a repo by the name its code has for them. For a tool made by a
 // call, as in search = StructuredTool.from_function(find), that is the variable that holds it.
-// ofMCP are the ones made for an MCP server, by the name the server gives them.
-type repoTools struct{ byName, ofMCP map[string][]repoTool }
+// ofMCP are the ones made for an MCP server, by the name the server gives them. servers says for
+// which frameworks code in JavaScript or TypeScript makes an MCP server.
+type repoTools struct {
+	byName, ofMCP map[string][]repoTool
+	servers       map[string]bool
+}
 
-func toolsOf(raw []rawTool) repoTools {
-	out := repoTools{map[string][]repoTool{}, map[string][]repoTool{}}
+func toolsOf(raw []rawTool, servers []rawServer) repoTools {
+	out := repoTools{map[string][]repoTool{}, map[string][]repoTool{}, map[string]bool{}}
+	for _, s := range servers {
+		if s.Language != "python" {
+			out.servers[s.SDK] = true
+		}
+	}
 	for _, t := range raw {
 		// The Analyzer lists a tool made by a call also when it did not find the function
 		// behind it. Such a tool has no parameters.
@@ -387,7 +399,7 @@ func mcpTool(name string) (server, tool string, ok bool) {
 func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
 	ra.ToolRefs = slices.DeleteFunc(ra.ToolRefs, func(r rawToolRef) bool { return isComment(r.Name) })
 	ra.MCPServerRefs = slices.DeleteFunc(ra.MCPServerRefs, func(r rawClassRef) bool { return isComment(r.Class) })
-	all, unlisted, runs := ra.namesAll(), ra.unlisted(), ra.runsCode()
+	all, unlisted, runs := ra.namesAll(), ra.unlisted(inRepo), ra.runsCode()
 	refs := map[toolAt]bool{}
 	tools, hosted, servers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	// A name can come with more: what a tool may do, as in Bash(git:*), or the call that

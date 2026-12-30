@@ -72,7 +72,8 @@ type rawScan struct {
 		} `json:"permissions"`
 		DefaultMode string `json:"default_mode"`
 	} `json:"claude_settings"`
-	Findings []struct {
+	MCPServers []rawServer `json:"mcp_servers"`
+	Findings   []struct {
 		RuleID    string `json:"rule_id"`
 		Scope     string `json:"scope"`
 		Severity  string `json:"severity"`
@@ -102,6 +103,12 @@ type rawAgent struct {
 	HostedToolRefs []rawClassRef `json:"hosted_tool_refs"`
 	MCPServerRefs  []rawClassRef `json:"mcp_server_refs"`
 	Opaque         bool          `json:"opaque"`
+}
+
+// rawServer is an MCP server that the code makes for its agents.
+type rawServer struct {
+	SDK      string `json:"sdk"`
+	Language string `json:"language"`
 }
 
 type rawToolRef struct {
@@ -210,7 +217,7 @@ func decodeAnalysis(data []byte) (*analysis, error) {
 		RulesSkipped: len(raw.RulesSkipped),
 	}
 
-	inRepo := toolsOf(raw.Tools)
+	inRepo := toolsOf(raw.Tools, raw.MCPServers)
 
 	type finding struct {
 		rule, scope, tool, path string

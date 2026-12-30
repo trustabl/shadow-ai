@@ -248,6 +248,35 @@ func TestGiven_Unlisted(t *testing.T) {
 	}
 }
 
+// { mcpServers } is left out of the Analyzer's answer without a word. So an agent that shows
+// no servers can have one when its repo makes one that it can take.
+func TestGiven_ServersInTheRepo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sdk, language, servers string
+		inRepo                 string // framework and language of the server there
+		want                   bool
+	}{
+		"none":                      {"openai_agents", "typescript", "", "", false},
+		"one":                       {"openai_agents", "typescript", "", "openai_agents typescript", true},
+		"one in JavaScript":         {"openai_agents", "javascript", "", "openai_agents javascript", true},
+		"one, and an empty list":    {"openai_agents", "typescript", `,"mcpServers":{"value":{"kind":"list"}}`, "openai_agents typescript", false},
+		"one for another framework": {"langchain", "typescript", "", "openai_agents typescript", false},
+		"one in Python":             {"openai_agents", "typescript", "", "openai_agents python", false},
+		"an agent in Python":        {"openai_agents", "python", "", "openai_agents python", false},
+	} {
+		inRepo := ""
+		if sdk, language, ok := strings.Cut(tc.inRepo, " "); ok {
+			inRepo = `{"class":"MCPServerStdio","var_name":"files","sdk":"` + sdk + `","language":"` + language + `","file_path":"b"}`
+		}
+		a, err := decodeAnalysis([]byte(`{"mcp_servers":[` + inRepo + `],"agents":[{"sdk":"` + tc.sdk + `","class":"Agent","language":"` + tc.language + `",
+			"file_path":"a","start_line":1,"tool_refs":[{"name":"lookup"}],
+			"kwargs":{"children":{"tools":{"value":{"kind":"list","list":[{"kind":"name_ref","text":"lookup"}]}}` + tc.servers + `}}}]}`))
+		if err != nil || len(a.Agents) != 1 || a.Agents[0].Unlisted != tc.want {
+			t.Errorf("%s: %+v %v, want unlisted %v", name, a, err, tc.want)
+		}
+	}
+}
+
 // { tools } and { ...options } are left out of the Analyzer's answer without a word.
 func TestGiven_TypeScriptIsNeverAllRead(t *testing.T) {
 	a, err := decodeAnalysis([]byte(`{"agents":[{"sdk":"openai_agents","class":"Agent","language":"typescript","file_path":"a.ts","start_line":1,
