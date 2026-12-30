@@ -131,6 +131,8 @@ func TestNextStep(t *testing.T) {
 	codingElsewhere := Facts{AgentType: "coding_agent"}
 	workload := Facts{AgentType: "workload", OnPersonsMachine: true}
 	browser := Facts{AgentType: "personal_agent", InBrowser: true}
+	hosted := Facts{AgentType: "personal_agent", VendorHosted: true}
+	installed := Facts{AgentType: "personal_agent"}
 	with := func(f Facts, point bool) Facts { f.EnforcementPoint = point; return f }
 	tests := []struct {
 		name     string
@@ -154,6 +156,10 @@ func TestNextStep(t *testing.T) {
 		{"browser, no point", with(browser, false), 0, 30, ActionMoveToConstrain},
 		{"browser, high", with(browser, true), 0, 90, ActionMoveToConstrain},
 		{"browser, constrained", with(browser, false), 3, 90, ActionManageInTrustabl},
+		{"vendor hosted, high", with(hosted, true), 0, 90, ActionMoveToConstrain},
+		{"vendor hosted, no point", with(hosted, false), 0, 30, ActionMoveToConstrain},
+		{"vendor hosted, constrained", with(hosted, true), 2, 90, ActionManageInTrustabl},
+		{"personal agent installed, high", with(installed, true), 0, 90, ActionProposeIsolation},
 	}
 	for _, tt := range tests {
 		if got := nextStep(tt.f, tt.strength, tt.score); got != tt.want {

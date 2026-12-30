@@ -298,6 +298,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 		AgentType:         rec.AgentType,
 		OnPersonsMachine:  rec.AgentType == "coding_agent" && onTheirs,
 		InBrowser:         inBrowser(g.Bundle, rec, observations),
+		VendorHosted:      rec.AgentType == "personal_agent" && len(rec.Devices) == 0,
 		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3 || workload,
 		Repo:              rec.Repo,
 		FrameworkDetected: len(codeAgents) > 0,
