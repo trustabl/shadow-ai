@@ -1,12 +1,21 @@
 package cli
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/detect"
+	"github.com/trustabl/shadow-ai/detect/detecttest"
+	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/internal/lastreport"
 	"github.com/trustabl/shadow-ai/report"
 )
@@ -83,5 +92,182 @@ func TestDiscover_ANoteThatCannotBeSavedIsAWarning(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "warning: the mcp command will not find this report by itself: ") {
 		t.Errorf("stderr %q has no warning", stderr)
+	}
+}
+
+// mcpClient is a coding agent that started the mcp command.
+type mcpClient struct {
+	t      *testing.T
+	in     *io.PipeWriter
+	out    *bufio.Reader
+	stderr *strings.Builder // to be read after stop
+	exit   chan int
+}
+
+func startMCP(t *testing.T, d deps, args ...string) *mcpClient {
+	t.Helper()
+	stdin, in := io.Pipe()
+	out, stdout := io.Pipe()
+	c := &mcpClient{t: t, in: in, out: bufio.NewReader(out), stderr: &strings.Builder{}, exit: make(chan int, 1)}
+	d.stdin = stdin
+	go func() {
+		code := runWith(append([]string{"mcp"}, args...), stdout, c.stderr, time.Now, d)
+		// A command that ended must not leave the test waiting for it.
+		stdin.Close()
+		stdout.Close()
+		c.exit <- code
+	}()
+	t.Cleanup(func() { in.Close() })
+	return c
+}
+
+// ask calls a tool and gives the text of its answer.
+func (c *mcpClient) ask(tool, args string) (text string, failed bool) {
+	c.t.Helper()
+	if _, err := fmt.Fprintf(c.in, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`+"\n", tool, args); err != nil {
+		c.t.Fatal(err)
+	}
+	line, err := c.out.ReadBytes('\n')
+	if err != nil {
+		c.t.Fatalf("no answer: %v", err)
+	}
+	var a struct {
+		Result struct {
+			Content []struct{ Text string }
+			IsError bool
+		}
+	}
+	if err := json.Unmarshal(line, &a); err != nil || len(a.Result.Content) != 1 {
+		c.t.Fatalf("got %s, %v", line, err)
+	}
+	return a.Result.Content[0].Text, a.Result.IsError
+}
+
+// names asks for the agents and gives their names.
+func (c *mcpClient) names() string {
+	c.t.Helper()
+	text, failed := c.ask("list_report_agents", "{}")
+	if failed {
+		c.t.Fatalf("the tool refused: %s", text)
+	}
+	var a struct{ Agents []struct{ Name string } }
+	if err := json.Unmarshal([]byte(text), &a); err != nil {
+		c.t.Fatal(err)
+	}
+	var names []string
+	for _, agent := range a.Agents {
+		names = append(names, agent.Name)
+	}
+	return strings.Join(names, ",")
+}
+
+// stop closes the server's input, as a coding agent does when it ends.
+func (c *mcpClient) stop() (code int, stderr string) {
+	c.t.Helper()
+	c.in.Close()
+	code = <-c.exit
+	return code, c.stderr.String()
+}
+
+// onlyReads makes every way to scan or sign in fail the test.
+func onlyReads(t *testing.T, d deps) deps {
+	t.Helper()
+	d.machine = func() detect.Machine { t.Error("the mcp command looked at the machine"); return detect.Machine{} }
+	d.keyring = func(bool) detect.Keyring { t.Error("the mcp command opened the keychain"); return nil }
+	d.endpoint = func() (endpoint.Env, error) {
+		t.Error("the mcp command scanned the machine")
+		return endpoint.Env{}, errors.New("no")
+	}
+	d.sleep = nil
+	d.client = &connector.ClientOptions{}
+	return d
+}
+
+func TestMCP_FollowsTheNewestReport(t *testing.T) {
+	reg, m, _ := oneSource(t)
+	d := testDeps(t, reg, m)
+	c := startMCP(t, onlyReads(t, d))
+
+	// It starts with no report, and says what makes one.
+	text, failed := c.ask("get_report_summary", "{}")
+	if !failed || !strings.Contains(text, "run trustabl-discover in a terminal") {
+		t.Fatalf("with no report: %q", text)
+	}
+
+	// Each run writes to a folder of its own, and the server is in neither.
+	for range 2 {
+		out := filepath.Join(t.TempDir(), "r")
+		if code, _, stderr := runDeps(d, "--no-endpoint", "--yes", "--out", out); code != 0 {
+			t.Fatalf("exit %d, stderr %q", code, stderr)
+		}
+		if got := c.names(); got != "Expense helper" {
+			t.Errorf("after a run the agents are %q", got)
+		}
+		text, _ := c.ask("get_report_summary", "{}")
+		if !strings.Contains(text, filepath.ToSlash(filepath.Base(filepath.Dir(out)))) {
+			t.Errorf("the answer is not from %s: %s", out, text)
+		}
+	}
+	if code, stderr := c.stop(); code != 0 || stderr != "" {
+		t.Errorf("exit %d, stderr %q, want a silent end", code, stderr)
+	}
+}
+
+func TestMCP_ReportFlag(t *testing.T) {
+	reg, m, _ := oneSource(t)
+	d := testDeps(t, reg, m)
+	work := t.TempDir()
+	t.Chdir(work)
+	if code, _, stderr := runDeps(d, "--no-endpoint", "--yes", "--out", "r"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	d.stateDir = func() (string, error) { t.Error("the state folder was looked up"); return "", errors.New("no") }
+	c := startMCP(t, onlyReads(t, d), "--report", filepath.Join("r", report.FileJSON))
+	if got := c.names(); got != "Expense helper" {
+		t.Errorf("the agents are %q", got)
+	}
+	c.stop()
+
+	c = startMCP(t, onlyReads(t, d), "--report", "none.json")
+	if text, failed := c.ask("get_report_summary", "{}"); !failed || !strings.Contains(text, "is not there") {
+		t.Errorf("a file that does not exist: %q", text)
+	}
+	c.stop()
+}
+
+func TestMCP_ANoteThatCannotBeRead(t *testing.T) {
+	reg, m, _ := oneSource(t)
+	d := testDeps(t, reg, m)
+	dir, _ := d.stateDir()
+	if err := os.WriteFile(filepath.Join(dir, lastreport.FileName), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := startMCP(t, d)
+	text, failed := c.ask("list_report_sources", "{}")
+	if !failed || !strings.Contains(text, lastreport.FileName) || !strings.Contains(text, "--report FILE") {
+		t.Errorf("got %q, want the file and the flag that goes around it", text)
+	}
+	if code, _ := c.stop(); code != 0 {
+		t.Errorf("exit %d", code)
+	}
+}
+
+func TestMCP_ByHandSaysWhatItIs(t *testing.T) {
+	reg, m, _ := oneSource(t)
+	d := testDeps(t, reg, m)
+	d.terminal = func(io.Writer) detect.Terminal { return &detecttest.Terminal{} }
+	if code, stderr := startMCP(t, d).stop(); code != 0 || !strings.Contains(stderr, "A coding agent starts this command") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestMCP_BadUse(t *testing.T) {
+	reg, m, _ := oneSource(t)
+	d := testDeps(t, reg, m)
+	for _, args := range [][]string{{"mcp", planted()}, {"mcp", "--report", ""}, {"mcp", "--port", "80"}} {
+		code, stdout, stderr := runDeps(d, args...)
+		if code != ExitError || stdout != "" || stderr == "" || strings.Contains(stderr, planted()) {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)
+		}
 	}
 }
