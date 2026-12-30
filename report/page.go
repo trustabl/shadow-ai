@@ -76,6 +76,10 @@ type PageSource struct {
 	// for one that the connect command cannot set up here. It may name
 	// variables and files, and holds no value. Empty for any other source.
 	Setup string
+	// LeftOut says which flag left the source out of this run, such as "left
+	// out with --skip". Such a source may well be set up, whatever Setup says.
+	// Empty for any other.
+	LeftOut string
 }
 
 // PagePush says where the run sends the report and how it went.
@@ -118,6 +122,8 @@ type pageSource struct {
 	Ms     *int64            `json:"ms,omitempty"`
 	Counts []connector.Count `json:"counts,omitempty"`
 	Setup  string            `json:"setup,omitempty"`
+	// LeftOut is why a flag left the source out of the run.
+	LeftOut string `json:"left_out,omitempty"`
 }
 
 // dataOf builds the page data of the sorted report s.
@@ -145,7 +151,7 @@ func dataOf(s *schema.Report, p Page) pageData {
 	if len(p.Sources) > 0 {
 		d.Sources = make(map[string]pageSource, len(p.Sources))
 		for id, src := range p.Sources {
-			ps := pageSource{Name: src.Name, Origin: src.Origin, Where: src.Where, Counts: src.Counts, Setup: src.Setup}
+			ps := pageSource{Name: src.Name, Origin: src.Origin, Where: src.Where, Counts: src.Counts, Setup: src.Setup, LeftOut: src.LeftOut}
 			if src.Timed {
 				ps.Ms = millis(src.Took)
 			}

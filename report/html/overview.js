@@ -382,10 +382,16 @@ function ovDomain() {
   return '';
 }
 
+// ovLeftOut says which flag left a source out of this run, or ''. Such a source may
+// well be set up.
+function ovLeftOut(id) {
+  return sourceFacts(id).left_out || '';
+}
+
 // ovSetupCmd is the command that sets up a source that was not set up, or ''.
-// A source that says itself how it is set up has none.
+// A source that says itself how it is set up, or that a flag left out, has none.
 function ovSetupCmd(id) {
-  if (sourceFacts(id).setup) return '';
+  if (sourceFacts(id).setup || ovLeftOut(id)) return '';
   if (OV_PROVIDERS.indexOf(id) >= 0) return ovOrgCmd(id);
   if (id === 'a2a-cards') {
     const d = ovDomain();
@@ -402,6 +408,9 @@ function ovByName(p, q) {
   return (front(p) - front(q)) || sourceName(p.id).localeCompare(sourceName(q.id));
 }
 
+// ovStats sorts the sources by how the run went. Those in idle were not read: a flag
+// left out those in left, the code scan is in bare when it had no repository, and
+// those in unset are not set up.
 function ovStats() {
   const by = { used: [], partial: [], failed: [], idle: [] };
   SOURCES.slice().sort(ovByName).forEach((s) => {
@@ -410,7 +419,16 @@ function ovStats() {
     else if (s.status === 'failed') by.failed.push(s);
     else by.idle.push(s);
   });
+  by.left = by.idle.filter((s) => ovLeftOut(s.id));
+  by.bare = by.idle.filter((s) => s.id === 'code' && !ovLeftOut(s.id));
+  by.unset = by.idle.filter((s) => s.id !== 'code' && !ovLeftOut(s.id));
   return by;
+}
+
+// ovToolsLeftOut is true when a flag left a company tool out of this run, so the run
+// cannot say that none is connected.
+function ovToolsLeftOut() {
+  return ovStats().left.some((s) => s.id !== 'endpoint' && s.id !== 'code');
 }
 
 // ovLocalOnly is true when the run read no connected tool: every source that
@@ -514,8 +532,15 @@ function ovLead() {
   } else {
     t = 'No source ran.';
   }
-  if (by.idle.length) t += ' ' + by.idle.length + (ran ? ' more are' : (by.idle.length === 1 ? ' is' : ' are')) + ' not set up.';
-  if (ran) t += ' What they saw is joined into one record per agent.';
+  const rest = [];
+  const count = (set, one, many) => {
+    if (set.length) rest.push(set.length + (ran && !rest.length ? ' more' : '') + (set.length === 1 ? one : many));
+  };
+  count(by.unset, ' is not set up', ' are not set up');
+  count(by.left, ' was left out', ' were left out');
+  if (by.bare.length) rest.push('the code scan had no local repository to read');
+  if (rest.length) t += ' ' + capital(list(rest)) + '.';
+  if (ran) t += (ran === 1 ? ' What it saw' : ' What they saw') + ' is joined into one record per agent.';
   if (PAGE.ms != null) t += ' The run took ' + took(PAGE.ms) + '.';
   return t;
 }
@@ -618,12 +643,18 @@ function ovSourcesCard() {
   if (by.failed.length) {
     kids.push(block('Failed', by.failed.map((s) => sourceName(s.id) + (s.problem ? ': ' + ovNoDot(s.problem) : '')).join('. ')));
   }
-  if (by.idle.length) kids.push(block('Skipped', names(by.idle) + ': not set up'));
+  if (by.idle.length) {
+    kids.push(block('Skipped', [[by.unset, 'not set up'], [by.bare, 'no local repository to read'], [by.left, 'left out of this run']].filter((p) => p[0].length)
+      .map((p) => names(p[0]) + ': ' + p[1]).join('. ')));
+  }
   const untested = by.used.concat(by.partial, by.failed).filter((s) => s.tested !== 'live');
-  if (ran && untested.length) {
+  if (untested.length) {
+    const one = untested.length === 1;
+    const which = untested.length < ran ? untested.length + ' of the ' + ran + ' sources that ran'
+      : one ? 'The one source that ran' : 'All ' + ran + ' sources that ran';
     kids.push(h('div', { class: 'ov-warn' }, icon('warning'),
-      h('span', null, (untested.length === ran ? 'All ' + ran + ' sources that ran are ' : untested.length + ' of the ' + ran + ' sources that ran are ') +
-        TESTED.untested + ': ' + (untested.length === 1 ? 'it has' : 'none has') + ' run against a real account yet. Use their results at your own risk.')));
+      h('span', null, which + (one ? ' is ' : ' are ') + TESTED.untested + ': ' + (one ? 'it has not' : 'none has') +
+        ' run against a real account yet. Use ' + (one ? 'its' : 'their') + ' results at your own risk.')));
   }
   return h('section', { class: 'card ov-side', 'aria-labelledby': 'ov-src-h' },
     h('div', { class: 'card-h' }, h('h2', { class: 'title', id: 'ov-src-h' }, 'Sources'), h('a', { class: 'ov-aside', href: '#sources' }, 'See sources')),
@@ -648,7 +679,8 @@ function ovFix(rec) {
       const gap = s.status === 'partial' ? ovGapPhrase(s) : '';
       lines.push('Fix ' + name + ': ' + why + (gap ? ', and ' + gap : '') + '.');
     } else {
-      const how = sourceFacts(id).setup;
+      const left = ovLeftOut(id);
+      const how = left ? capital(left) + '.' : sourceFacts(id).setup;
       lines.push('Add ' + name + ': ' + (OV_ADDS[rec.column] || 'it adds what this run could not see') + '.' + (how ? ' ' + how : ''));
       add(ovSetupCmd(id));
     }
@@ -875,7 +907,7 @@ function ovLocalSaw() {
     body: h('div', { class: 'card-b ov-cb ov-gap6' },
       row('Machines', ranIds.indexOf('endpoint') >= 0 ? '1, this one' : '0'),
       row('Repositories', ranIds.indexOf('code') >= 0 ? (repos.length || 1) + ', ' + (repos.length > 1 ? 'in this folder' : 'this folder') : '0'),
-      row('Company tools', '0 connected')),
+      row('Company tools', ovToolsLeftOut() ? '0 read' : '0 connected')),
   });
 }
 
@@ -922,7 +954,7 @@ function ovRest() {
   return h('section', { class: 'ov-rest', 'aria-labelledby': 'ov-rest-h' },
     h('div', { class: 'ov-resth' },
       h('h2', { class: 'ov-h2', id: 'ov-rest-h' }, PAGE.org ? 'See the rest of ' + org : 'See the rest of your company'),
-      h('p', { class: 'ov-lead' }, 'This run found no company tool' + (ovMachineRead() ? ' on this machine' : '') + '. Each source below adds what it could not see. Access is read-only.')),
+      h('p', { class: 'ov-lead' }, 'This run ' + (ovToolsLeftOut() ? 'read no company tool' : 'found no company tool' + (ovMachineRead() ? ' on this machine' : '')) + '. Each source below adds what it could not see. Access is read-only.')),
     h('div', { class: 'ov-g2' }, idp, a2a),
     h('div', { class: 'ov-g3' }, machines, code, rest));
 }
@@ -940,8 +972,10 @@ function ovLocal() {
   const scanned = [];
   if (ran.indexOf('endpoint') >= 0) scanned.push(PAGE.machine || 'this machine');
   if (ran.indexOf('code') >= 0) scanned.push('the ' + (repos.length > 1 ? plural(repos.length, 'repository', 'repositories') : 'repository') + ' in this folder');
-  let lead = scanned.length ? 'Only ' + list(scanned) + (scanned.length === 1 ? ' was' : ' were') + ' scanned. ' : 'Nothing was read in this run. ';
-  lead += 'No company tools are connected yet, so app grants, cloud agents and other machines are not in this report.';
+  const parts = [scanned.length ? 'Only ' + list(scanned) + (scanned.length === 1 ? ' was' : ' were') + ' scanned' : 'Nothing was read in this run'];
+  if (!ovToolsLeftOut()) parts.push('No company tools are connected yet');
+  else if (scanned.length) parts.push('No company tool was read');
+  let lead = parts.join('. ') + ', so app grants, cloud agents and other machines are not in this report.';
   if (ovBands().partial) lead += ' A score marked “at least” has factors no source could check.';
   const kids = [
     h('section', { class: 'ov-head2' },
@@ -1016,7 +1050,9 @@ function ovCounts(facts) {
 function ovHint(src) {
   const f = sourceFacts(src.id);
   if (src.status === 'skipped' || src.status === 'not_connected') {
-    return src.id === 'openai-frontier' ? 'Nothing to connect' : 'Not set up';
+    if (src.id === 'openai-frontier') return 'Nothing to connect';
+    if (ovLeftOut(src.id)) return 'Left out';
+    return src.id === 'code' ? 'No local repository' : 'Not set up';
   }
   let origin = f.origin ? (ORIGIN[f.origin] || f.origin) : (src.id === 'endpoint' || src.id === 'code' ? 'Built in' : 'No credential');
   if (f.origin === 'ambient' && readsTraces(src.id)) origin = 'No sign-in';
@@ -1032,6 +1068,11 @@ function ovHint(src) {
 function ovSetupText(src) {
   if (src.id === 'openai-frontier') {
     return h('span', null, 'OpenAI Frontier publishes no API that lists its agents, so this source reads nothing. It is listed so that the report names the gap.');
+  }
+  const left = ovLeftOut(src.id);
+  if (left) return h('span', null, capital(left) + '.');
+  if (src.id === 'code') {
+    return h('span', null, 'No local repository to read. ', h('span', { class: 'cmd' }, 'trustabl-discover --repo FOLDER'), ' scans one.');
   }
   const how = sourceFacts(src.id).setup;
   if (how) return h('span', null, 'Not set up. ' + how);
