@@ -100,6 +100,19 @@ func TestSummary_Counts(t *testing.T) {
 	}
 }
 
+// The two scans are part of Discover, so the answer never says to connect them.
+func TestSummary_ScansAreNotConnected(t *testing.T) {
+	r := sample()
+	r.Sources[2].Status = "skipped" // code
+	r.Recommendations = []schema.Recommendation{{Column: "owner", Agents: 3, Connectors: []string{"code", "endpoint", "entra"}}}
+	v := ask(t, with(t, r), "get_report_summary", "")
+	want := []any{map[string]any{"column": "owner", "blank_for": 2., "only_suggested_for": 1.,
+		"scan": []any{"code"}, "connect": []any{"entra"}, "fix": []any{"endpoint"}}}
+	if got := v["blank_columns"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("blank_columns = %v, want %v", got, want)
+	}
+}
+
 func TestList_HighestScoreFirstWithTheStateOfEachColumn(t *testing.T) {
 	v := ask(t, with(t, sample()), "list_report_agents", "")
 	if v["matched"] != 5. || v["of"] != 5. || v["next_cursor"] != nil {

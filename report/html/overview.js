@@ -425,6 +425,7 @@ function ovRunWith(name, value) {
 // A source that says itself how it is set up, or that a flag left out, has none.
 function ovSetupCmd(id) {
   if (sourceFacts(id).setup || ovLeftOut(id)) return '';
+  if (id === 'code') return 'trustabl-discover --repo FOLDER';
   if (OV_PROVIDERS.indexOf(id) >= 0) return ovOrgCmd(id);
   if (id === 'a2a-cards') {
     const d = ovDomain();
@@ -704,18 +705,25 @@ function ovFix(rec) {
   const cmds = [];
   const add = (c) => { if (c && cmds.indexOf(c) < 0) cmds.push(c); };
   let fix = false;
-  (rec.connectors || []).forEach((id) => {
+  (rec.connectors || []).map((id) => ({ id: id })).sort(ovByName).forEach((c) => {
+    const id = c.id;
     const s = by[id];
     const name = sourceName(id);
+    const adds = OV_ADDS[rec.column] || 'it adds what this run could not see';
     if (s && (s.status === 'partial' || s.status === 'failed')) {
       fix = true;
       const why = s.status === 'failed' ? 'its last read failed' + (s.problem ? ' (' + ovNoDot(s.problem) + ')' : '') : 'it was only partly read';
       const gap = s.status === 'partial' ? ovGapPhrase(s) : '';
       lines.push('Fix ' + name + ': ' + why + (gap ? ', and ' + gap : '') + '.');
+    } else if (id === 'endpoint' && AGENTS.length) {
+      // The agents are on machines that this run did not scan. A scan there reports
+      // that one machine, and names people by a mail domain it is given.
+      lines.push('Run the machine scan on their machines: ' + adds + '. Each machine gets a report of its own.');
+      add('trustabl-discover endpoint' + (rec.column === 'owner' ? ' --person-domain DOMAIN' : ''));
     } else {
       const left = ovLeftOut(id);
       const how = left ? capital(left) + '.' : sourceFacts(id).setup;
-      lines.push('Add ' + name + ': ' + (OV_ADDS[rec.column] || 'it adds what this run could not see') + '.' + (how ? ' ' + how : ''));
+      lines.push('Add ' + name + ': ' + adds + '.' + (how ? ' ' + how : ''));
       add(ovSetupCmd(id));
     }
   });
@@ -1209,7 +1217,7 @@ function ovSetupText(src) {
   const left = ovLeftOut(src.id);
   if (left) return h('span', null, capital(left) + '.');
   if (src.id === 'code') {
-    return h('span', null, 'No local repository to read. ', h('span', { class: 'cmd' }, 'trustabl-discover --repo FOLDER'), ' scans one.');
+    return h('span', null, 'No local repository to read. ', h('span', { class: 'cmd' }, ovSetupCmd('code')), ' scans one.');
   }
   const how = sourceFacts(src.id).setup;
   if (how) return h('span', null, 'Not set up. ' + how);

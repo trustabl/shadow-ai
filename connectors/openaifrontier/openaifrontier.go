@@ -12,9 +12,6 @@ import (
 // ID is the connector's id.
 const ID = "openai-frontier"
 
-// GapNoPublicAPI says the platform publishes no API that lists its agents.
-const GapNoPublicAPI = "no-public-api"
-
 // Connector stands for OpenAI Frontier.
 type Connector struct{}
 
@@ -29,7 +26,7 @@ func (c *Connector) Info() connector.Info {
 		Roles:    []connector.Role{connector.RoleFound},
 		Category: connector.CategoryBuilder,
 		Mode:     connector.ModeSnapshot,
-		Gaps:     []string{GapNoPublicAPI},
+		Gaps:     []string{connector.GapNoPublicAPI},
 	}
 }
 

@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -78,10 +79,41 @@ func TestSummary_NoAgents(t *testing.T) {
 	got := summaryOf(t, r, Written{})
 	for _, want := range []string{
 		"Agents: none found in what was read.\n",
-		"No agents found. To look further, connect: code (free), endpoint (free), fleet (free), github (free), google-workspace.\n",
+		"No agents found. To look further, scan a repo with --repo, scan this machine too, or connect: fleet (free), github (free), google-workspace.\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+// The two scans are part of this program, so no line says to connect them.
+func TestSummary_HowToReadMore(t *testing.T) {
+	var many []string
+	for i := range 11 {
+		many = append(many, fmt.Sprintf("s%02d", i))
+	}
+	for _, c := range []struct {
+		column     string
+		agents     int
+		connectors []string
+		want       string
+	}{
+		{"found", 0, []string{"code"}, "No agents found. To look further, scan a repo with --repo.\n"},
+		{"found", 0, []string{"code", "endpoint"}, "No agents found. To look further, scan a repo with --repo or scan this machine too.\n"},
+		{"found", 0, []string{"code", "okta"}, "No agents found. To look further, scan a repo with --repo, or connect: okta.\n"},
+		{"found", 0, []string{"fleet", "okta"}, "No agents found. To look further, connect: fleet (free), okta.\n"},
+		{"found", 0, many, "No agents found. To look further, connect: s00, s01, s02, s03, s04, s05, s06, s07 and 3 more (trustabl-discover sources lists them).\n"},
+		{"owner", 2, []string{"code", "github"}, "Owner is blank for 2 of 4 agents. Scan their repos with --repo, or connect: github (free).\n"},
+		{"found", 2, []string{"endpoint"}, "Found is blank for 2 of 4 agents. Run \"trustabl-discover endpoint\" on their machines, for a report of each.\n"},
+		{"owner", 2, []string{"okta"}, "Owner is blank for 2 of 4 agents. Connect: okta.\n"},
+	} {
+		r := &schema.Report{Recommendations: []schema.Recommendation{{Column: c.column, Agents: c.agents, Connectors: c.connectors}}}
+		if c.agents > 0 {
+			r.Agents = blankOwners(4, 0).Agents
+		}
+		if got := summaryOf(t, r, Written{}); !strings.Contains(got, "\n"+c.want) {
+			t.Errorf("%v: missing %q in:\n%s", c.connectors, c.want, got)
 		}
 	}
 }

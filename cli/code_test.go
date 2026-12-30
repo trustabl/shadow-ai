@@ -194,4 +194,9 @@ func TestStderrNotes(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
+	// Whoever switched the Analyzer off may well have it.
+	off := &code.Result{Repos: []code.RepoResult{{Analyzer: code.AnalyzerSkipped, Candidate: &code.Candidate{}}}}
+	if got := stderrNotes(off, true); len(got) != 1 || strings.Contains(got[0], "nstall") || !strings.Contains(got[0], "Run again without it") {
+		t.Errorf("--no-analyze: got %v", got)
+	}
 }

@@ -271,13 +271,6 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 			return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(x, y))
 		})
 		slices.Sort(fix)
-		connectNames := make([]string, len(connect))
-		for i, id := range connect {
-			connectNames[i] = clean(id)
-			if free[id] {
-				connectNames[i] += " (free)"
-			}
-		}
 		fixNames := make([]string, len(fix))
 		for i, id := range fix {
 			fixNames[i] = clean(id) + " (failed)"
@@ -285,14 +278,14 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 				fixNames[i] = clean(id) + " (partly read)"
 			}
 		}
-		if len(connectNames) == 0 && len(fixNames) == 0 {
+		if len(connect) == 0 && len(fixNames) == 0 {
 			continue
 		}
 		var head string
 		if rec.Column == "found" && total == 0 {
 			head = "No agents found."
-			if len(connectNames) > 0 {
-				head += " To look further, connect: " + strings.Join(connectNames, ", ") + "."
+			if len(connect) > 0 {
+				head += " To look further, " + howToRead(connect, free, false) + "."
 			}
 		} else {
 			blank := "blank"
@@ -301,8 +294,8 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 			}
 			head = fmt.Sprintf("%s is %s for %d of %d %s.", columnLabel(rec.Column), blank, rec.Agents, total,
 				plural(total, "agent", "agents"))
-			if len(connectNames) > 0 {
-				head += " Connect: " + strings.Join(connectNames, ", ") + "."
+			if how := howToRead(connect, free, true); how != "" {
+				head += " " + strings.ToUpper(how[:1]) + how[1:] + "."
 			}
 		}
 		if len(fixNames) > 0 {
@@ -324,6 +317,47 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// maxNamed is how many sources to connect one line of the summary names.
+const maxNamed = 8
+
+// howToRead says how the next run gets to read these sources too, which this one did
+// not. The code scan and the machine scan are part of this program, so they are run and
+// never connected. seen says that there are agents: it is their repos and machines that
+// were not read.
+func howToRead(ids []string, free map[string]bool, seen bool) string {
+	var ways, names []string
+	more := 0
+	for _, id := range ids {
+		switch {
+		case id == "code" && seen:
+			ways = append(ways, "scan their repos with --repo")
+		case id == "code":
+			ways = append(ways, "scan a repo with --repo")
+		case id == "endpoint" && seen:
+			ways = append(ways, `run "trustabl-discover endpoint" on their machines, for a report of each`)
+		case id == "endpoint":
+			ways = append(ways, "scan this machine too")
+		case len(names) == maxNamed:
+			more++
+		case free[id]:
+			names = append(names, clean(id)+" (free)")
+		default:
+			names = append(names, clean(id))
+		}
+	}
+	if len(names) == 0 {
+		return strings.Join(ways, " or ")
+	}
+	connect := "connect: " + strings.Join(names, ", ")
+	if more > 0 {
+		connect += fmt.Sprintf(" and %d more (trustabl-discover sources lists them)", more)
+	}
+	if len(ways) == 0 {
+		return connect
+	}
+	return strings.Join(ways, ", ") + ", or " + connect
 }
 
 // gateScoreNote follows the gate's first line. The gate scores an agent

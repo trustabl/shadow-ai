@@ -55,6 +55,18 @@ func endpointScanInfo() connector.Info {
 	}
 }
 
+// scanUse says how a scan built into this program runs, for somebody who wants to
+// connect it. It is empty for any other source.
+func scanUse(id string) string {
+	switch id {
+	case code.ConnectorID:
+		return "The code scan is built in, so there is nothing to connect. A run scans the repo it starts in, or those you name with --repo PATH."
+	case endpointID:
+		return "The machine scan is built in, so there is nothing to connect. Every run scans this machine, unless a flag leaves it out."
+	}
+	return ""
+}
+
 // catalog is every source this build knows: the registry's connectors and the
 // two scans, in id order. A nil registry gives the scans only.
 func catalog(reg *connector.Registry) []connector.Info {

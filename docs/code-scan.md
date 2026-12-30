@@ -190,11 +190,12 @@ finder saw something becomes a candidate (a `lead`). With `--no-analyze`
 every such repo is a candidate. So is a repo that uses an agent framework and
 in which the Analyzer lists no agent, since it does not know every way to make
 one. The report says that such a repo may hold agents, and the HTML report
-names the file that shows it. When the cause is a missing, old or skipped
-Analyzer, the command prints one note on stderr that recommends installing
-it. It also prints one note each, after the report, when a repo
-has `analyzer_rules_not_cached`, `analyzer_rules_skipped`,
-`analyzer_wrong_binary` or `repo_no_remote`.
+names the file that shows it. When the cause is a missing or old Analyzer,
+the command prints one note on stderr that recommends installing it. With
+`--no-analyze`, the note says to run again without that flag. The command also
+prints one note each, after the report, when a repo has
+`analyzer_rules_not_cached`, `analyzer_rules_skipped`, `analyzer_wrong_binary`
+or `repo_no_remote`.
 
 ## The agent id
 

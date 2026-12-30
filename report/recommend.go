@@ -32,9 +32,9 @@ var columns = []column{
 // count in every column but name no connector. A connector is named for a
 // column only when it can fill that column for at least one listed agent
 // that is blank in it (see fills). It is left out when its source was used in
-// this run, and control connectors are never recommended. With no agent at
-// all, one found recommendation lists where to look. The input is not
-// changed.
+// this run, or when it can read nothing (connector.GapNoPublicAPI), and control
+// connectors are never recommended. With no agent at all, one found
+// recommendation lists where to look. The input is not changed.
 func Recommend(r *schema.Report, catalog []connector.Info) []schema.Recommendation {
 	if r == nil {
 		return nil
@@ -96,7 +96,7 @@ func Recommend(r *schema.Report, catalog []connector.Info) []schema.Recommendati
 func candidates(catalog []connector.Info, col column, blank []schema.Agent, noAgents bool, used map[string]bool) []string {
 	var list []connector.Info
 	for _, info := range catalog {
-		if used[info.ID] || !slices.Contains(info.Roles, col.role) {
+		if used[info.ID] || !slices.Contains(info.Roles, col.role) || slices.Contains(info.Gaps, connector.GapNoPublicAPI) {
 			continue
 		}
 		if !noAgents && !fillsAny(info, col.name, blank) {

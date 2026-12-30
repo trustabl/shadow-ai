@@ -319,6 +319,9 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	for _, note := range passNotes(res.Passes) {
 		fmt.Fprintln(stderr, note)
 	}
+	if len(f.repos) > 0 && f.leftOut(code.ConnectorID) != "" {
+		fmt.Fprintln(stderr, noteRepoUnused)
+	}
 	if res.Code != nil {
 		for _, note := range stderrNotes(res.Code, f.noAnalyze) {
 			fmt.Fprintln(stderr, note)
