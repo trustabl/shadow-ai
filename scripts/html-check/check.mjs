@@ -22,8 +22,9 @@
 // server on a machine must name that machine. That a session ran without asking
 // must be on the page of its own agent only. The keyboard alone must reach an
 // agent and open it. In the agent table, on screen and on paper, every cell must
-// hold its own text. Printing draws every agent. It prints one line per file and
-// each problem, and exits 1 when there is a problem.
+// hold its own text. Printing draws every agent, and no page loses a text at the
+// edge of the paper. It prints one line per file and each problem, and exits 1
+// when there is a problem.
 //
 // It uses the Chrome installed on the machine and downloads nothing.
 
@@ -177,6 +178,7 @@ async function checkFile(name, url) {
     await checkCells(page, name + ' #agents');
     await checkPrint(page, name, agents.length);
   }
+  await checkPaper(page, name, routes);
   await context.close();
   return checked;
 }
@@ -484,13 +486,13 @@ async function checkKeyboard(page, name, url) {
   if (focus !== 'h1') problem(where, 'opening an agent puts the focus on ' + focus + ', not its heading');
 }
 
-// checkCells: in the agent table nothing runs out of its cell over the next
-// one, and no ordinary word is broken in two. Addresses and names from code
-// may break anywhere.
+// checkCells: in a table nothing runs out of its cell over the next one, and no
+// ordinary word is broken in two. Addresses and names from code may break
+// anywhere.
 async function checkCells(page, where) {
   const found = await page.evaluate(() => {
     const out = new Set();
-    for (const cell of document.querySelectorAll('main .agrid > div')) {
+    for (const cell of document.querySelectorAll('main .agrid > div, main td, main th')) {
       // Both widths are rounded, so one pixel is no overlap.
       if (cell.scrollWidth > cell.clientWidth + 1) out.add('"' + cell.textContent.slice(0, 60) + '" runs out of its cell');
       const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
@@ -531,6 +533,41 @@ async function checkPrint(page, name, count) {
   if (wider > 1) problem(where, 'the agent table is ' + wider + ' pixels wider than the paper');
   await checkCells(page, where);
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(SCREEN);
+}
+
+// checkPaper: paper does not scroll, so on every page each text must end on the
+// sheet and inside the frames around it.
+async function checkPaper(page, name, routes) {
+  await page.setViewportSize(PAPER);
+  await page.emulateMedia({ media: 'print' });
+  for (const r of routes) {
+    await go(page, r);
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    const lost = await page.evaluate((sheet) => {
+      const out = new Set();
+      const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const text = texts.currentNode;
+        if (text.parentElement.closest('.sr-only')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const right = Math.max(...[...range.getClientRects()].map((b) => b.right));
+        let edge = sheet;
+        for (let el = text.parentElement; el; el = el.parentElement) {
+          if (getComputedStyle(el).overflowX !== 'visible') edge = Math.min(edge, el.getBoundingClientRect().right);
+        }
+        // Widths are not whole pixels, so one more is no loss.
+        if (right > edge + 1) out.add(text.data.trim().slice(0, 40));
+      }
+      return [...out];
+    }, PAPER.width);
+    const where = name + ' #' + r + ' on paper';
+    if (lost.length) problem(where, lost.length + ' texts run off the page, such as "' + lost[0] + '"');
+    await checkCells(page, where);
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  }
   await page.emulateMedia({ media: 'screen' });
   await page.setViewportSize(SCREEN);
 }

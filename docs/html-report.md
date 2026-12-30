@@ -28,7 +28,7 @@ A control that is not seen to block a call, such as a policy that only logs, sho
 - **Keep it private.** It holds what `report.json` holds, people and devices included, and is written the same way: readable by you only.
 - **Pushed or not.** Without `--push`, the footer says nothing in the report left this machine. With `--push`, it names the Console the report went to and whether the push worked. The run writes `report.html` again once the push ends. If the run stops before then, the footer still says it is sending the report.
 
-The page works by keyboard alone and is checked against WCAG 2.2 AA in CI. It has a dark and a light theme, and prints in the light theme with every row.
+The page works by keyboard alone and is checked against WCAG 2.2 AA in CI. It has a dark and a light theme, and prints in the light theme with every row and column.
 
 ## The data in the page
 

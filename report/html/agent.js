@@ -795,7 +795,7 @@ function adWorkflowCard(m) {
   rows.push(['Action', h('span', { class: 'mono' }, m.sdk)]);
   if ((w.versions || []).length) rows.push(['Version', toks(w.versions)]);
   return adSection('How its workflow starts it', m.path ? h('span', { class: 'mono' }, m.path) : '', [
-    adTable([{ label: 'Setting' }, { label: 'Value' }], rows),
+    adTable([{ label: 'Setting', tdcls: 'ad-word' }, { label: 'Value' }], rows),
     h('div', { class: 'card-b ad-note ad-note-top' }, 'The report keeps names, never the prompt or any other value in the workflow.'),
   ]);
 }
@@ -876,7 +876,7 @@ function adReachCard(m) {
   const apps = m.agentApp || '';
   return adSection(m.workflow ? 'What its workflow lets it do' : 'What it can reach',
     plural(rows.length, 'permission', 'permissions') + (apps ? ' for the ' + apps + ' app' : '') + (reads ? ', all read-only' : ''),
-    adTable([{ label: 'Permission' }, { label: 'What it allows' }, { label: 'Access' }], rows));
+    adTable([{ label: 'Permission' }, { label: 'What it allows' }, { label: 'Access', tdcls: 'ad-word' }], rows));
 }
 
 // The platform record: names only, merged over its observations.
@@ -918,7 +918,7 @@ function adTracesCard(m) {
   AD_TRACE_KINDS.forEach((k) => add(k[1], uses('connectors').filter((v) => v.indexOf(k[0]) === 0).map((v) => v.slice(k[0].length))));
   m.sessions.forEach((p) => (p.flags || []).forEach((f) => rows.push([AD_FLAGS[f] || capital(f.replace(/_/g, ' ')), 'In a session, last seen ' + when(p.at)])));
   rows.push(['Last seen', when(adLastTraced(m))]);
-  return adSection('What its ' + (adTelemetry(obs) === 'telemetry' ? 'telemetry shows' : 'traces show'), 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
+  return adSection('What its ' + (adTelemetry(obs) === 'telemetry' ? 'telemetry shows' : 'traces show'), 'Names only', adTable([{ label: 'Kind', tdcls: 'ad-word' }, { label: 'Values' }], rows));
 }
 
 // adLastTraced is when an agent's traces or log records last show it running, or ''.
@@ -930,7 +930,7 @@ function adPlatformCard(m) {
   if (m.workflow) return null; // adWorkflowCard says it
   if (m.install) {
     const on = m.install.connectors || [];
-    return adSection('How it is installed', 'Names only', adTable([{ label: 'Setting' }, { label: 'Value' }], [
+    return adSection('How it is installed', 'Names only', adTable([{ label: 'Setting', tdcls: 'ad-word' }, { label: 'Value' }], [
       ['Organization', h('span', { class: 'mono' }, m.install.environment)],
       ['Repositories', on[0] === 'repos:all' ? 'All of them' : on[0] === 'repos:selected' ? 'Only the ones an owner chose' : 'Not given'],
       ['Status', m.install.status === 'suspended' ? 'Suspended' : 'Active'],
@@ -954,7 +954,7 @@ function adPlatformCard(m) {
     if (set.length) rows.push([label, h('span', { class: 'fills' }, set.map((v) => h('span', { class: 'badge badge-neutral tok' }, v)))]);
   });
   if (!rows.length) return null;
-  return adSection('What the platform lists', 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
+  return adSection('What the platform lists', 'Names only', adTable([{ label: 'Kind', tdcls: 'ad-word' }, { label: 'Values' }], rows));
 }
 
 // ------------------------------------------------------------ what it runs with
