@@ -461,6 +461,14 @@ func shortForms(parts []string) []form {
 	}
 	whole(first, last)
 	whole(last, first)
+	if at := slices.IndexFunc(parts, func(w string) bool { return particles[w] }); at > 0 && at < len(parts)-1 {
+		vd := "" // of van der
+		for _, w := range parts[at : len(parts)-1] {
+			vd += initial(w)
+		}
+		short(vd, parts[len(parts)-1:], "")
+		short(initial(first)+vd, parts[len(parts)-1:], "")
+	}
 	initials := ""
 	for i := 1; i < len(parts); i++ {
 		given, family := parts[:i], parts[i:]

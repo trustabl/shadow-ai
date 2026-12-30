@@ -38,8 +38,8 @@ func TestText_PeopleOfADirectory(t *testing.T) {
 		{"Monica Harvey", []string{"monica", "harvey"}, []string{"mharvey", "monica-harvey", "Monica's bot"}},
 		// Particles, double names and several family names.
 		{"Anne-Marie van der Berg", []string{"anne", "marie", "berg"}, []string{"vanderberg helper", "amvanderberg-expenses", "annemarie weekly", "avanderberg",
-			"amvdberg", "van der Berg's flow", "annemarie.vanderberg", "aberg", "bergannemarie", "derberg", "anne_marie", "vanderberga"}},
-		{"Juan de la Cruz", []string{"juan", "cruz"}, []string{"delacruz", "jdelacruz", "lacruz", "juandelacruz", "juanc", "cruzj", "de-la-cruz"}},
+			"amvdberg", "avdberg", "vdberg's flow", "van der Berg's flow", "annemarie.vanderberg", "aberg", "bergannemarie", "derberg", "anne_marie", "vanderberga"}},
+		{"Juan de la Cruz", []string{"juan", "cruz"}, []string{"delacruz", "jdelacruz", "lacruz", "juandelacruz", "juanc", "cruzj", "de-la-cruz", "dlcruz"}},
 		{"Khalid bin Salman", []string{"khalid", "salman"}, []string{"binsalman", "kbinsalman", "khalidbinsalman", "ksalman"}},
 		{"María García López", []string{"maria", "garcia", "lopez"}, []string{"mgarcia", "mglopez", "garcialopez", "mariagarcia", "Maria Garcia's bot", "mgarcialopez"}},
 		{"Seán O'Connor-Walsh", []string{"sean", "connor", "walsh"}, []string{"oconnorwalsh", "soconnor", "seanoconnor", "O’Connor's bot"}},
