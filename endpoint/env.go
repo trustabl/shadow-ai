@@ -44,7 +44,7 @@ type Env struct {
 	ProgramData  string // Windows machine path, "C:/ProgramData"
 	Registry     winreg.Reader
 	Processes    func() ([]Process, error)
-	Firmware     func() (serial, uuid string, err error) // Windows; nil elsewhere
+	Firmware     func() (serial, uuid string, err error) // Windows, and macOS without the serial; nil elsewhere
 }
 
 // baseEnv fills the parts every OS shares.

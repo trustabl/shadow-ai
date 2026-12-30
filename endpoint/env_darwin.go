@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"syscall"
+	"unsafe"
 )
 
 // LocalEnv describes this machine.
@@ -16,7 +17,23 @@ func LocalEnv() (Env, error) {
 	}
 	e.Elevated = os.Geteuid() == 0
 	e.Processes = darwinProcesses
+	e.Firmware = darwinFirmware
 	return e, nil
+}
+
+// darwinFirmware reads the Mac's hardware UUID with the system call behind
+// gethostuuid, which any account may make. osquery reads it the same way, so a
+// device list that gets its data from osquery has the same id. The serial
+// number stays empty: it is in the I/O registry, which needs cgo.
+func darwinFirmware() (serial, uuid string, err error) {
+	var id [16]byte
+	wait := syscall.Timespec{Sec: 1}
+	_, _, errno := syscall.Syscall(syscall.SYS_GETHOSTUUID,
+		uintptr(unsafe.Pointer(&id)), uintptr(unsafe.Pointer(&wait)), 0)
+	if errno != 0 {
+		return "", "", errno
+	}
+	return "", formatUUID(id), nil
 }
 
 // darwinProcesses lists process names from kern.proc.all. Paths need cgo, so
