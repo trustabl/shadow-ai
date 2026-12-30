@@ -55,6 +55,17 @@ func TestDecode_Invalid(t *testing.T) {
 	}
 }
 
+func TestBlank(t *testing.T) {
+	for in, want := range map[string]bool{
+		"": true, " \r\n\t": true, "\xEF\xBB\xBF": true, "// a note": true, "\xEF\xBB\xBF\n/* a */ // b\n /* c */\n": true,
+		"{}": false, "null": false, ",": false, "/": false, "/* open": false, "/*/": false, "// a\n{": false, "\x00": false,
+	} {
+		if got := Blank([]byte(in)); got != want {
+			t.Errorf("Blank(%q) = %v", in, got)
+		}
+	}
+}
+
 func TestDecode_DepthBounded(t *testing.T) {
 	ok := strings.Repeat("[", 64) + strings.Repeat("]", 64)
 	if _, err := Decode([]byte(ok)); err != nil {
@@ -76,8 +87,12 @@ func FuzzDecode(f *testing.F) {
 	}
 	f.Add([]byte(`[1]`))
 	f.Add([]byte(`{"a":}`))
+	f.Add([]byte("/* a */ // b\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		_, _ = Decode(data)
 		_, _ = Object(data)
+		if _, err := Decode(data); err == nil && Blank(data) {
+			t.Error("a blank document gave a value")
+		}
 	})
 }

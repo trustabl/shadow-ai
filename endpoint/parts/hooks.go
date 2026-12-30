@@ -3,6 +3,8 @@ package parts
 import (
 	"slices"
 	"strings"
+
+	"github.com/trustabl/shadow-ai/endpoint/internal/jsonc"
 )
 
 // HookForm is how a client writes its hooks. The zero value is Claude Code's
@@ -158,8 +160,11 @@ func ReadHooksFile(data []byte, program ProgramFunc) ([]Hook, error) {
 	return HookForm{}.ReadFile(data, program)
 }
 
-// ReadFile reads a hooks file: {"hooks": {...}}.
+// ReadFile reads a hooks file: {"hooks": {...}}. An empty one has no hook.
 func (f HookForm) ReadFile(data []byte, program ProgramFunc) ([]Hook, error) {
+	if jsonc.Blank(data) {
+		return nil, nil
+	}
 	doc, err := decodeObject(data)
 	if err != nil {
 		return nil, err

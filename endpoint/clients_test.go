@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -466,6 +467,74 @@ func TestParts_NoTextOfClients(t *testing.T) {
 	}
 	if gaps := s.fs.Gaps(); len(gaps) != 0 {
 		t.Errorf("gaps %v", gaps)
+	}
+}
+
+// TestParts_EmptyFile leaves every kind of settings, hooks and MCP file empty,
+// one at a time. An editor makes such a file before anything is in it, so the
+// scan says what it says when the file is not there. A list or a manifest is
+// never empty when the app that writes it is done, so that one is damaged.
+func TestParts_EmptyFile(t *testing.T) {
+	const home, plugin = "home/dana/", `{"name": "x"}`
+	scan := func(tree map[string]string) (string, map[string]int) {
+		s := partScanner(t, "linux", tree)
+		ps, controls, setups, uses := s.agentParts()
+		more, _ := s.mcpConfigs()
+		said, err := json.Marshal([]any{ps, controls, setups, uses, more})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(said), s.fs.Gaps()
+	}
+	for _, c := range []struct {
+		file, beside, text string
+	}{
+		{file: home + ".claude/settings.json"},
+		{file: home + ".claude.json"},
+		{file: "etc/claude-code/managed-settings.json"},
+		{"etc/claude-code/managed-settings.d/20-x.json", "etc/claude-code/managed-settings.json", `{"permissions": {"deny": ["Bash"]}}`},
+		{file: "etc/claude-code/managed-mcp.json"},
+		{file: home + ".gemini/settings.json"},
+		{file: "etc/gemini-cli/settings.json"},
+		{file: "etc/gemini-cli/system-defaults.json"},
+		{home + ".gemini/extensions/x/hooks/hooks.json", home + ".gemini/extensions/x/" + geminiManifest, plugin},
+		{file: home + ".cursor/mcp.json"},
+		{file: home + ".cursor/permissions.json"},
+		{file: home + ".cursor/sandbox.json"},
+		{file: home + ".cursor/hooks.json"},
+		{file: "etc/cursor/hooks.json"},
+		{home + ".cursor/plugins/local/x/mcp.json", home + ".cursor/plugins/local/x/plugin.json", plugin},
+		{file: home + ".copilot/settings.json"},
+		{file: home + ".copilot/hooks/a.json"},
+		{file: home + ".copilot/mcp-config.json"},
+		{file: home + ".config/Code/User/settings.json"},
+		{file: home + ".config/Code/User/mcp.json"},
+		{file: "etc/github-copilot/managed-settings.json"},
+		{file: "etc/github-copilot/policy.d/a.json"},
+		{home + ".copilot/installed-plugins/m/x/.mcp.json", home + ".copilot/installed-plugins/m/x/plugin.json", plugin},
+		{file: home + ".codex/hooks.json"},
+		{file: "etc/codex/hooks.json"},
+	} {
+		tree := map[string]string{path.Dir(c.file) + "/": ""}
+		if c.beside != "" {
+			tree[c.beside] = c.text
+		}
+		want, _ := scan(tree)
+		for _, text := range []string{"", " \n", "\xEF\xBB\xBF", "// nothing yet\n"} {
+			tree[c.file] = text
+			if got, gaps := scan(tree); got != want || len(gaps) != 0 {
+				t.Errorf("%s with %q: gaps %v\n got %s\nwant %s", c.file, text, gaps, got, want)
+			}
+		}
+	}
+	for _, file := range []string{
+		home + ".claude/plugins/installed_plugins.json",
+		home + ".gemini/extensions/x/" + geminiManifest,
+		home + ".cursor/plugins/local/x/plugin.json",
+	} {
+		if _, gaps := scan(map[string]string{file: ""}); gaps[GapUnparsed] != 1 || len(gaps) != 1 {
+			t.Errorf("%s: gaps %v", file, gaps)
+		}
 	}
 }
 
