@@ -191,15 +191,17 @@ type Report struct {
 	// an empty list clears it.
 	NotCovered   *[]string     `json:"not_covered,omitempty"`
 	Observations []Observation `json:"observations"`
-	// Tool, Run and the lists below are schema version 2's: which tool made the
-	// report, which run and which part of it this is, and the blocks that say what
-	// the run found (see blocks.go).
+	// Tool, Run and the fields below are schema version 2's: which tool made the
+	// report, which run and which part of it this is, the blocks that say what the
+	// run found (see blocks.go), and what changed since the last run, nil when the
+	// tool does not compare runs (see changes.go).
 	Tool            *Tool            `json:"tool,omitempty"`
 	Run             *Run             `json:"run,omitempty"`
 	Sources         []SourceEntry    `json:"sources,omitempty"`
 	Recommendations []Recommendation `json:"recommendations,omitempty"`
 	Agents          []Agent          `json:"agents,omitempty"`
 	Setups          []Setup          `json:"setups,omitempty"`
+	Changes         *Changes         `json:"changes,omitempty"`
 }
 
 // Canonical is the observation in canonical form: RFC 8785 for the values the

@@ -186,6 +186,9 @@ var ours = map[string]string{
 	"agents.factors.factor":              "the id of a scoring rule",
 	"agents.not_checked":                 "the id of a scoring rule",
 	"setups.client":                      "the id of a signature",
+	"changes.gone.sources":               "the id of a connector",
+	"changes.not_checked.source":         "the id of a connector",
+	"changes.first_read.source":          "the id of a connector",
 }
 
 // TestReport_NoFieldKeepsAName writes a name into every field of the golden
@@ -444,5 +447,114 @@ func typeFields(t reflect.Type, path string, f func(field string)) {
 			name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
 			typeFields(t.Field(i).Type, path+"."+name, f)
 		}
+	}
+}
+
+// What changed since the last run has stand-ins like the rest, and the same ones.
+func TestReport_Changes(t *testing.T) {
+	raw := goldenReports(t)["report-compared.json"]
+	in, refused := parsed(t, raw)
+	if in == nil || len(refused) > 0 {
+		t.Fatalf("the golden report is refused: %v", refused)
+	}
+	in.Changes.Changed[0].Facts = append(in.Changes.Changed[0].Facts,
+		schema.ChangedFact{Fact: schema.FactStage, Was: "observed", Now: "constrained"},
+		schema.ChangedFact{Fact: schema.FactPlatform, Added: []string{"entra"}},
+		schema.ChangedFact{Fact: "tool", Removed: []string{"Dana's notes", "Search"}})
+	r := New()
+	r.UseKey(testKey(t))
+	r.Keep("Windsurf")
+	out := readsBack(t, r.Report(in))
+	c := out.Changes
+
+	idOf := map[string]string{}
+	for _, a := range out.Agents {
+		idOf[a.Name] = a.ID
+	}
+	if want := []string{idOf["Cursor"]}; !slices.Equal(c.New, want) {
+		t.Errorf("new = %v, want %v, the id the agent has now", c.New, want)
+	}
+	if got, want := c.Changed[0].ID, idOf["Claude Code"]; got != want {
+		t.Errorf("changed = %q, want %q", got, want)
+	}
+	fact := map[string]schema.ChangedFact{}
+	for _, f := range c.Changed[0].Facts {
+		fact[f.Fact] = f
+	}
+	dana := r.Person("dana@corp.test")
+	if got := fact[schema.FactOwner]; got.Now != dana || got.Was != "" {
+		t.Errorf("owner = %+v, want %s now", got, dana)
+	}
+	if got := fact[schema.FactBand]; got.Was != "medium" || got.Now != "high" {
+		t.Errorf("band = %+v", got)
+	}
+	if got := fact[schema.FactStage]; got.Was != "observed" || got.Now != "constrained" {
+		t.Errorf("stage = %+v", got)
+	}
+	if got := fact[schema.FactPlatform]; !slices.Equal(got.Added, []string{"entra"}) {
+		t.Errorf("platform = %+v", got)
+	}
+	if got := fact["tool"].Removed; len(got) != 2 || !slices.Contains(got, "Search") || strings.Contains(strings.Join(got, " "), "Dana") {
+		t.Errorf("tools removed = %q", got)
+	}
+
+	gone := map[string]schema.GoneAgent{}
+	for _, g := range c.Gone {
+		gone[g.Name] = g
+	}
+	if g := gone["Windsurf"]; g.Owner != dana || !slices.Equal(g.Devices, []string{r.Machine("lp-0142")}) {
+		t.Errorf("the agent that is gone from a machine = %+v", g)
+	}
+	// Its id could be a hash of a name, and nothing in the report shows it is not.
+	for _, g := range in.Changes.Gone {
+		if strings.Contains(written(t, out), g.ID) {
+			t.Errorf("the id %s of %s is still there", g.ID, g.Name)
+		}
+	}
+	if g := gone["Old Bot"]; g.Repo != "github.com/acme/agents" {
+		t.Errorf("the agent that is gone from a repo = %+v", g)
+	}
+}
+
+// The run that finds an agent gone may not know any more who it was called after:
+// they left with it. Every word of its name that could be a person's goes.
+func TestReport_GoneAgentsOfPeopleNobodyNames(t *testing.T) {
+	raw := goldenReports(t)["report-compared.json"]
+	for name, want := range map[string]string{
+		"kevin-test-bot":     "%s-test-bot",
+		"Smithers":           "%s",
+		"Support Bot":        "Support Bot",
+		"Acme Support Bot":   "Acme Support Bot",
+		"Claude Code":        "Claude Code",
+		"Weekly KevinReport": "Weekly %s-Report",
+	} {
+		in, _ := parsed(t, raw)
+		in.Changes.Gone = in.Changes.Gone[1:]
+		in.Changes.Gone[0].Name = name
+		r := New()
+		r.UseKey(testKey(t))
+		r.Keep("Claude Code")
+		out := readsBack(t, r.Report(in))
+		word := "Kevin"
+		if name == "Smithers" {
+			word = name
+		}
+		if want = strings.Replace(want, "%s", r.Person(word), 1); out.Changes.Gone[0].Name != want {
+			t.Errorf("%q is now %q, want %q", name, out.Changes.Gone[0].Name, want)
+		}
+	}
+
+	// Nor may the repo it was in, unless the report shows that repo anyway.
+	in, _ := parsed(t, raw)
+	in.Changes.Gone = in.Changes.Gone[1:]
+	in.Changes.Gone[0].Repo = "github.com/acme/kevin-playground"
+	r := New()
+	r.UseKey(testKey(t))
+	if got := readsBack(t, r.Report(in)).Changes.Gone[0].Repo; strings.Contains(got, "kevin") || !strings.HasPrefix(got, "github.com/acme/") {
+		t.Errorf("repo = %q", got)
+	}
+	in.Setups = []schema.Setup{{Repo: "github.com/acme/kevin-playground", Client: "claude-code"}}
+	if got := r.Report(in).Changes.Gone[0].Repo; got != "github.com/acme/kevin-playground" {
+		t.Errorf("repo = %q, and the report names it in its setups", got)
 	}
 }

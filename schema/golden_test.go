@@ -387,7 +387,7 @@ func TestGoldenSet_Versions(t *testing.T) {
 		names = append(names, e.Name())
 	}
 	assertEqual(t, []string{"digests.txt", "refused.json", "report-clean-machine.json", "report-cloud.json", "report-coding-agent-parts.json",
-		"report-identity-org.json", "report-machine-agents.json", "report-merged-agent.json",
+		"report-compared.json", "report-first-run.json", "report-identity-org.json", "report-machine-agents.json", "report-merged-agent.json",
 		"report-pseudonymized.json", "valid.json"}, names)
 	for _, v := range []string{"3", ""} {
 		_, err := GoldenSet(v)
