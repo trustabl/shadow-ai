@@ -77,6 +77,9 @@ type Controls struct {
 	// Enforced are controls other sources show in force. A Console passes its
 	// proven policy: strength 3 in place, 4 in an isolated sandbox.
 	Enforced []schema.Control
+	// Observed are the mechanisms other sources show that stop nothing, as far as
+	// they can tell, such as a policy that only logs. Each is strength 1.
+	Observed []string
 	// Read is true when a source that sees the agent's controls, other than its
 	// managed settings, read it in full.
 	Read bool
@@ -142,7 +145,8 @@ func stageOf(strength int) string {
 // controlOf works out the strongest control and the stage. When no source saw
 // the controls, the stage is empty and not_checked names it. Managed settings
 // that were not all read could hide a control, so with none in force from any
-// source the stage is not checked either.
+// source the stage is not checked either. A control that is only observed is not
+// in force.
 func controlOf(c Controls) governance {
 	checked := c.Read
 	best, bestMech := 0, ""
@@ -163,14 +167,21 @@ func controlOf(c Controls) governance {
 		checked = true
 		consider(e.Strength, e.Mechanism)
 	}
-	if !checked || (c.Managed != nil && !c.Managed.AllRead && best == 0) {
+	for _, m := range c.Observed {
+		if reportMechanisms[m] {
+			checked = true
+			consider(1, m)
+		}
+	}
+	inForce := best > 1
+	if !checked || (c.Managed != nil && !c.Managed.AllRead && !inForce) {
 		return governance{notChecked: []string{NotCheckedStage}}
 	}
 	g := governance{strength: best, stage: stageOf(best)}
 	if best > 0 {
 		g.control = &schema.Control{Mechanism: bestMech, Strength: best}
 	}
-	if best == 0 && c.Managed != nil && c.Managed.AllRead {
+	if !inForce && c.Managed != nil && c.Managed.AllRead {
 		g.notChecked = []string{NotCheckedServerPolicy}
 	}
 	return g

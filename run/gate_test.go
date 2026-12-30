@@ -44,6 +44,26 @@ func TestShapes_IgnoresLines(t *testing.T) {
 	}
 }
 
+// Taking a policy off an agent, or letting it only log, changes the agent.
+// Moving the code that calls it does not.
+func TestShapes_Controls(t *testing.T) {
+	const fp = "repo:github.com/acme/a:src/a.py#agt_1"
+	shape := func(controls ...code.Control) string {
+		return Shapes([]schema.Observation{{Kind: schema.KindAgent, Connector: code.ConnectorID, Fingerprint: fp}},
+			map[string]code.Agent{fp: {Path: "src/a.py", Controls: controls}})[fp]
+	}
+	enforced := shape(code.Control{Mechanism: "agt", Enforced: true, Path: "src/gov.py"})
+	if enforced == shape() {
+		t.Error("an agent that lost its control has the same shape")
+	}
+	if enforced == shape(code.Control{Mechanism: "agt", Path: "src/gov.py"}) {
+		t.Error("an agent whose control only logs now has the same shape")
+	}
+	if enforced != shape(code.Control{Mechanism: "agt", Enforced: true, Path: "src/moved.py"}) {
+		t.Error("an agent whose control moved has another shape")
+	}
+}
+
 func TestObservationAnchor(t *testing.T) {
 	const fp = "repo:github.com/acme/a:src/a.py#agt_1"
 	got, ok := ObservationAnchor(schema.Observation{Kind: schema.KindAgent, Connector: code.ConnectorID, Fingerprint: fp})

@@ -180,6 +180,35 @@ func TestControl_ManagedAndEnforced(t *testing.T) {
 	}
 }
 
+// A control that only logs is one that was found, and it is not in force: what
+// could still hide one that is stays named.
+func TestControl_ObservedOnly(t *testing.T) {
+	agt := schema.Control{Mechanism: "agt", Strength: 1}
+	cases := map[string]struct {
+		in         Controls
+		want       *schema.Control
+		stage      string
+		notChecked []string
+	}{
+		"alone":           {Controls{Observed: []string{"agt"}}, &agt, StageObserved, nil},
+		"with all read":   {Controls{Observed: []string{"agt"}, Read: true}, &agt, StageObserved, nil},
+		"two":             {Controls{Observed: []string{"mcp-gateway", "agt"}}, &agt, StageObserved, nil},
+		"managed, read":   {Controls{Observed: []string{"agt"}, Managed: &Managed{AllRead: true}}, &agt, StageObserved, []string{NotCheckedServerPolicy}},
+		"managed, unread": {Controls{Observed: []string{"agt"}, Managed: &Managed{}}, nil, "", []string{NotCheckedStage}},
+		"unknown":         {Controls{Observed: []string{"bogus", ""}}, nil, "", []string{NotCheckedStage}},
+		"beside one in force": {Controls{Observed: []string{"agt"}, Enforced: []schema.Control{{Mechanism: "mcp-gateway", Strength: 2}}},
+			&schema.Control{Mechanism: "mcp-gateway", Strength: 2}, StageConstrained, nil},
+		"beside a managed hook": {Controls{Observed: []string{"agt"}, Managed: &Managed{AllRead: true, Hooks: []Hook{otherHook}}},
+			&schema.Control{Mechanism: MechanismHooks, Strength: 2}, StageConstrained, nil},
+	}
+	for name, c := range cases {
+		g := controlOf(c.in)
+		if g.stage != c.stage || !reflect.DeepEqual(g.control, c.want) || !reflect.DeepEqual(g.notChecked, c.notChecked) {
+			t.Errorf("%s: stage %q, control %+v, not checked %v", name, g.stage, g.control, g.notChecked)
+		}
+	}
+}
+
 func TestControl_IgnoresBadEnforced(t *testing.T) {
 	bad := []schema.Control{
 		{Mechanism: "agt", Strength: 0}, {Mechanism: "agt", Strength: 5}, {Mechanism: "agt", Strength: -1},

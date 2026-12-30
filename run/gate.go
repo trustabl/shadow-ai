@@ -60,6 +60,8 @@ type agentShape struct {
 	Opaque      bool            `json:"opaque"`
 	Events      []string        `json:"events,omitempty"`
 	Writes      []string        `json:"writes,omitempty"`
+	Enforced    []string        `json:"enforced,omitempty"`
+	Observed    []string        `json:"observed,omitempty"`
 }
 
 func shapeOfAgent(a code.Agent) string {
@@ -69,6 +71,13 @@ func shapeOfAgent(a code.Agent) string {
 	}
 	if w := a.Workflow; w != nil {
 		s.Events, s.Writes = w.Events, w.Writes
+	}
+	for _, c := range a.Controls {
+		if c.Enforced {
+			s.Enforced = append(s.Enforced, c.Mechanism)
+		} else {
+			s.Observed = append(s.Observed, c.Mechanism)
+		}
 	}
 	b, _ := json.Marshal(s)
 	return string(b)

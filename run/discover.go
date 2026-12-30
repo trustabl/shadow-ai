@@ -155,9 +155,8 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 				return slices.Contains(res.Output.OwnerNotRead, k)
 			})
 			src := Source{ID: res.ID, Looked: looked && !notRead}
-			if c, ok := claims[obs.Fingerprint]; ok && isRepo[res.ID] {
-				src.Claim = correlate.Claim{Via: c.Via, Person: c.Person, Account: c.Account}
-				src.Looked = used && c.OwnerLooked
+			if isRepo[res.ID] {
+				src = fromRepo(src, obs, claims, used)
 			}
 			observations = append(observations, obs)
 			from = append(from, src)
@@ -325,6 +324,19 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		Report: built.Report, Passes: results, Code: codeRes, Gate: built.Gate, HeadShapes: headShapes,
 		Machine: machine, Took: took, DeviceAliases: built.DeviceAliases,
 	}, nil
+}
+
+// fromRepo adds what the code scan of a repo connector says of the owner of an
+// observation. A control says nothing of one: the row of its agent does.
+func fromRepo(src Source, obs schema.Observation, claims map[string]code.OwnerClaim, used bool) Source {
+	if c, ok := claims[obs.Fingerprint]; ok {
+		src.Claim = correlate.Claim{Via: c.Via, Person: c.Person, Account: c.Account}
+		src.Looked = used && c.OwnerLooked
+	}
+	if obs.Kind == schema.KindControl {
+		src.Looked = false
+	}
+	return src
 }
 
 // newRunner builds the connector runner of a run. Its pass limit is

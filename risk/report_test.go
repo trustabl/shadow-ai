@@ -128,7 +128,7 @@ func everyValueCases() map[string]Facts {
 		"nothing known":          {Confidence: 100},
 		"low, move to constrain": with(func(f *Facts) { f.EnforcementPoint = true }),
 		"observed": with(func(f *Facts) {
-			f.Controls.Enforced = []schema.Control{{Mechanism: MechanismVendorPolicy, Strength: 1}}
+			f.Controls.Observed = []string{MechanismVendorPolicy}
 		}),
 		"managed hooks": with(func(f *Facts) {
 			f.EnforcementPoint = true
@@ -238,6 +238,7 @@ func listsFacts() Facts {
 				{Mechanism: "mcp-gateway", Strength: 3},
 				{Mechanism: "agt", Strength: 3},
 			},
+			Observed: []string{"openshell", "identity"},
 		},
 	}
 }
@@ -248,6 +249,7 @@ func reorder(f Facts, perm func(n int, swap func(i, j int))) Facts {
 	g.Risks = slices.Clone(f.Risks)
 	g.SignalsChecked = slices.Clone(f.SignalsChecked)
 	g.Controls.Enforced = slices.Clone(f.Controls.Enforced)
+	g.Controls.Observed = slices.Clone(f.Controls.Observed)
 	m := *f.Controls.Managed
 	m.Hooks = slices.Clone(m.Hooks)
 	g.Controls.Managed = &m
@@ -255,6 +257,9 @@ func reorder(f Facts, perm func(n int, swap func(i, j int))) Facts {
 	perm(len(g.SignalsChecked), func(i, j int) { g.SignalsChecked[i], g.SignalsChecked[j] = g.SignalsChecked[j], g.SignalsChecked[i] })
 	perm(len(g.Controls.Enforced), func(i, j int) {
 		g.Controls.Enforced[i], g.Controls.Enforced[j] = g.Controls.Enforced[j], g.Controls.Enforced[i]
+	})
+	perm(len(g.Controls.Observed), func(i, j int) {
+		g.Controls.Observed[i], g.Controls.Observed[j] = g.Controls.Observed[j], g.Controls.Observed[i]
 	})
 	perm(len(m.Hooks), func(i, j int) { m.Hooks[i], m.Hooks[j] = m.Hooks[j], m.Hooks[i] })
 	return g
