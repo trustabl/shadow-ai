@@ -25,7 +25,8 @@
 // same reason to propose isolation. That a session ran without asking
 // must be on the page of its own agent only. What is new, changed or gone since the
 // last run must be listed as such, and what could not be compared must be counted
-// apart from it. The keyboard alone must reach an
+// apart from it. The page of an agent that an admin controls on its platform must
+// name the platform. The keyboard alone must reach an
 // agent and open it. In the agent table, on screen and on paper, every cell must
 // hold its own text. Printing draws every agent, and no page loses a text at the
 // edge of the paper. It prints one line per file and each problem, and exits 1
@@ -202,6 +203,7 @@ async function checkFile(name, url) {
   if (name === 'full.html') await checkNewGrant(context, page, name, url, agents);
   if (name === 'full.html') await checkIsolationReason(context, name, url, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
+  if (name === 'full.html') await checkPlatforms(page, name, agents);
   if (name === 'full.html') await checkKeyboard(page, name, url);
   await checkChanges(page, name, url, data);
   if (agents.length) {
@@ -627,6 +629,28 @@ async function checkIsolationReason(context, name, url, agents) {
     if (!text.includes(onPage)) problem(where, 'does not say "' + onPage + '"');
     if (text.includes('nothing to move into a sandbox')) problem(where, 'also says that there is nothing to move into a sandbox');
     await page.close();
+  }
+}
+
+// checkPlatforms: an admin controls the agents of these platforms there, so the page of such
+// an agent names the platform and says that it is not moved into a sandbox. The first one is
+// known only from its Entra agent identity, and the registry lists the second as well.
+async function checkPlatforms(page, name, agents) {
+  for (const [agent, where] of [
+    ['Invoice reconciler', 'Microsoft Entra'],
+    ['Acme Sales Agent', 'Microsoft Agent 365'],
+    ['Researcher', 'Microsoft Agent 365'],
+    ['Customer Service Agent', 'Salesforce Agentforce'],
+    ['HR helper', 'Microsoft Agent 365 and Microsoft Copilot Studio'],
+  ]) {
+    const a = agents.find((x) => x.name === agent);
+    if (!a) {
+      problem(name, 'has no agent ' + agent);
+      continue;
+    }
+    const own = 'agent/' + encodeURIComponent(a.id);
+    await checkSays(page, name, own, 'an admin can control it in ' + where + '.');
+    await checkSays(page, name, own, 'control it in ' + where + ', not to move it into a sandbox.');
   }
 }
 

@@ -105,6 +105,8 @@ func (c *Connector) Info() connector.Info {
 		Category: connector.CategoryBuilder,
 		Mode:     connector.ModeSnapshot,
 		Tested:   connector.Tested{Date: "2026-12-17", Tenant: connector.TenantDeveloper},
+		// The permissions of the user an agent runs as say what it may do.
+		GovernsAgents: true,
 		Spec: connector.Spec{
 			Settings: []connector.Field{
 				{Name: "my_domain_url", Required: true},

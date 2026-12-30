@@ -5,6 +5,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/correlate"
 	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/risk"
@@ -111,6 +112,32 @@ func TestFactsOf_VendorHosted(t *testing.T) {
 	} {
 		if got := factsOf(tc.rec, Gathered{Bundle: embeddedBundle(t)}, nil, nil).facts.VendorHosted; got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// An admin can limit or block an agent in Copilot Studio, Agentforce and Agent 365, so each
+// is an enforcement point for the agents it lists. A company can run n8n itself, and the
+// code in an AgentCore runtime is its own, so neither of the two counts.
+func TestFactsOf_OnPlatform(t *testing.T) {
+	g := Gathered{Bundle: embeddedBundle(t)}
+	for _, c := range all.Connectors() {
+		g.Catalog = append(g.Catalog, c.Info())
+	}
+	for _, tc := range []struct {
+		sources []string
+		want    bool
+	}{
+		{[]string{"copilot-studio"}, true},
+		{[]string{"agentforce"}, true},
+		{[]string{"agent-365"}, true},
+		{[]string{"agent-365", "entra"}, true},
+		{[]string{"n8n"}, false},
+		{[]string{"bedrock-agentcore"}, false},
+	} {
+		rec := correlate.Record{AgentType: "builder_agent", Layer: 3, Name: "Triage", Sources: tc.sources}
+		if f := factsOf(rec, g, nil, nil).facts; f.EnforcementPoint != tc.want || f.OnPlatform != tc.want {
+			t.Errorf("%v: enforcement point %v, on its platform %v; want both %v", tc.sources, f.EnforcementPoint, f.OnPlatform, tc.want)
 		}
 	}
 }

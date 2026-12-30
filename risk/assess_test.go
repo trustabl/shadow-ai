@@ -132,6 +132,7 @@ func TestNextStep(t *testing.T) {
 	workload := Facts{AgentType: "workload", OnPersonsMachine: true}
 	browser := Facts{AgentType: "personal_agent", InBrowser: true}
 	hosted := Facts{AgentType: "personal_agent", VendorHosted: true}
+	governed := Facts{AgentType: "builder_agent", OnPlatform: true}
 	installed := Facts{AgentType: "personal_agent"}
 	with := func(f Facts, point bool) Facts { f.EnforcementPoint = point; return f }
 	tests := []struct {
@@ -159,6 +160,8 @@ func TestNextStep(t *testing.T) {
 		{"vendor hosted, high", with(hosted, true), 0, 90, ActionMoveToConstrain},
 		{"vendor hosted, no point", with(hosted, false), 0, 30, ActionMoveToConstrain},
 		{"vendor hosted, constrained", with(hosted, true), 2, 90, ActionManageInTrustabl},
+		{"governed on its platform, high", with(governed, true), 0, 90, ActionMoveToConstrain},
+		{"governed on its platform, constrained", with(governed, true), 2, 90, ActionManageInTrustabl},
 		{"personal agent installed, high", with(installed, true), 0, 90, ActionProposeIsolation},
 	}
 	for _, tt := range tests {

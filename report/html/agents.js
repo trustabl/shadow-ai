@@ -327,7 +327,7 @@ function agStageCell(badge, plainText, plainQuiet, note, good) {
   return agCell(null, [body, note ? h('div', { class: 'hint' }, note) : null]);
 }
 
-// agWhy is the reason for an agent's next step. An agent that scores high is sent to
+// agWhy is the reason for an agent's next step. An agent that scores high can be sent to
 // isolation also when it has an enforcement point, and the report does not say
 // whether it has one, so the reason is its score.
 function agWhy(r) {

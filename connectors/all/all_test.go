@@ -143,21 +143,26 @@ func TestConnectors_LiveOnlyAfterALiveCheck(t *testing.T) {
 }
 
 // The report page has its own list of the gateways, whose agents it words as the
-// gateway's, and of the sources of traces, whose records it shows as what an agent was
-// seen using.
+// gateway's, of the sources of traces, whose records it shows as what an agent was
+// seen using, and of the platforms that govern their agents, which it names as the place
+// to control one.
 func TestConnectors_ThePageKnowsEveryGatewayAndTraceSource(t *testing.T) {
 	js, err := os.ReadFile("../../report/html/core.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for list, category := range map[string]string{"GATEWAYS": connector.CategoryGateway, "TRACE_SOURCES": connector.CategoryTelemetry} {
+	for list, holds := range map[string]func(connector.Info) bool{
+		"GATEWAYS":      func(info connector.Info) bool { return info.Category == connector.CategoryGateway },
+		"TRACE_SOURCES": func(info connector.Info) bool { return info.Category == connector.CategoryTelemetry },
+		"PLATFORMS":     func(info connector.Info) bool { return info.GovernsAgents },
+	} {
 		named := regexp.MustCompile(`const ` + list + ` = \[(.*)\]`).FindSubmatch(js)
 		if named == nil {
 			t.Fatalf("core.js has no %s", list)
 		}
 		var ids []string
 		for _, c := range all.Connectors() {
-			if info := c.Info(); info.Category == category {
+			if info := c.Info(); holds(info) {
 				ids = append(ids, "'"+info.ID+"'")
 			}
 		}

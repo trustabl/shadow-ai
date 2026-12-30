@@ -46,8 +46,9 @@ import (
 //     of what else an app touches.
 //
 // What a grant or a platform record lists counts even when its source was read
-// in part. The enforcement point of each agent comes from the detection data, and
-// 1Password is one for every app it lists.
+// in part. The enforcement point of each agent comes from the detection data.
+// 1Password is one for every app it lists, and a platform that governs its agents is
+// one for each of them.
 // Vault items, known vulnerabilities and departed owners have no source in this
 // build: what they would fill stays "not checked", and the score says so.
 
@@ -416,7 +417,9 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	// them. So can a toolkit that an agent's code has already, also one that only
 	// logs today.
 	inCode := len(enforced)+len(observed) > 0
-	f.EnforcementPoint = used || throughGateway || inCode || enforcementPoint(g.Bundle, rec, codeAgents)
+	// An admin can limit or block an agent on the platform that governs it.
+	f.OnPlatform = slices.ContainsFunc(rec.Sources, func(id string) bool { return infoOf(g.Catalog, id).GovernsAgents })
+	f.EnforcementPoint = used || throughGateway || inCode || f.OnPlatform || enforcementPoint(g.Bundle, rec, codeAgents)
 	return agentFacts{facts: f, touches: acc.touches, notChecked: notChecked,
 		parts: partsOf(rec.Members, observations), partsRead: partsWereRead(g.Bundle, clientsOf(rec.Keys), machineRead),
 		thirdPartyOnly: len(rec.Devices) > 0 && !slices.Contains(rec.Sources, "endpoint")}
