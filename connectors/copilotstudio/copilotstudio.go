@@ -157,8 +157,9 @@ func splitDataverse(item string) (env, raw string, ok bool) {
 }
 
 // checkDataverseItem says what is wrong with one item of the dataverse
-// setting, or "". Whether the URL is https is decided when the pass reads,
-// since only the pass's client knows whether a plain one is allowed.
+// setting, or "". Whether the URL is https is for the client to say, at setup
+// (connector.Client.CheckAddresses) and when a pass reads it, since only the
+// client knows whether a plain one is allowed.
 func checkDataverseItem(item string) string {
 	_, raw, ok := splitDataverse(item)
 	if !ok {

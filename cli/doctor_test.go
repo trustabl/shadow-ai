@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"strconv"
@@ -119,6 +120,47 @@ func TestDoctor_BuiltInConnectors(t *testing.T) {
 	}
 	if strings.Count(out, untestedFootnote) != 1 {
 		t.Errorf("the untested line is not printed once:\n%s", out)
+	}
+}
+
+// TestDoctor_PlainHTTPInAList: a run refuses the whole source when one address
+// in a list is plain http, so doctor does not show such a source as connected.
+func TestDoctor_PlainHTTPInAList(t *testing.T) {
+	reg, err := all.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id, setting, list string
+		// others are what the source needs besides the list.
+		others map[string]string
+	}{
+		{"a2a-cards", "hosts", "agents.corp.test,%s://cards.corp.test", nil},
+		{"cloud-ecs", "registries", "ghcr.io,%s://registry.corp.test", map[string]string{"regions": "us-east-1"}},
+		{"cluster-kubernetes", "registries", "ghcr.io,%s://registry.corp.test",
+			map[string]string{"api_url": "https://k8s.corp.test", "token_file": "/home/dana/token"}},
+		{"copilot-studio", "dataverse", "env1=%s://acme.crm.corp.test", map[string]string{
+			"tenant_id": "11111111-1111-1111-1111-111111111111", "client_id": "app", "client_secret": planted()}},
+	} {
+		for scheme, want := range map[string]string{"https": detect.StatusReady, "http": detect.StatusIncomplete} {
+			m := machine()
+			m.Path["kubectl"] = "/usr/bin/kubectl"
+			m.Vars = map[string]string{detect.VarName(tc.id, tc.setting): fmt.Sprintf(tc.list, scheme)}
+			for name, v := range tc.others {
+				m.Vars[detect.VarName(tc.id, name)] = v
+			}
+			code, out, errOut := runDeps(testDeps(t, reg, m), "doctor", "--only", tc.id)
+			if code != 0 {
+				t.Fatalf("%s, %s: exit %d: %s", tc.id, scheme, code, errOut)
+			}
+			if !regexp.MustCompile(`(?m)^` + tc.id + ` +` + want + ` `).MatchString(out) {
+				t.Errorf("%s with an %s address in %s is not %q:\n%s", tc.id, scheme, tc.setting, want, out)
+			}
+			why := tc.id + ": settings." + tc.setting + " must hold no http:// address, because a run reads over https only\n"
+			if (scheme == "http") != strings.Contains(out, why) {
+				t.Errorf("%s, %s: doctor gives the wrong reason:\n%s", tc.id, scheme, out)
+			}
+		}
 	}
 }
 

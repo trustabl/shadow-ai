@@ -727,10 +727,9 @@ func (c *Client) BaseURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// CheckAddresses says which address setting holds a plain http URL and why c
-// would refuse it, or "" for both. Setup asks this before it keeps or uses a
-// setting, so it never takes an address the run refuses. A nil c stands for a
-// real one.
+// CheckAddresses says which setting holds a plain http address and why c would
+// refuse it, or "" for both. Setup asks this before it keeps or uses a setting,
+// so it never takes an address the run refuses. A nil c stands for a real one.
 func (c *Client) CheckAddresses(spec Spec, settings map[string]string) (field, reason string) {
 	if c != nil && c.allowPlainHTTP {
 		return "", ""
@@ -738,6 +737,13 @@ func (c *Client) CheckAddresses(spec Spec, settings map[string]string) (field, r
 	for _, name := range spec.AddressSettings {
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(settings[name])), "http://") {
 			return "settings." + name, "must start with https://, because a credential is never sent over plain http"
+		}
+	}
+	// An item of a list may be a server too: a host, a registry, or what follows
+	// the id in <id>=<URL>. No list takes an http address for anything else.
+	for _, f := range spec.Settings {
+		if f.List && strings.Contains(strings.ToLower(settings[f.Name]), "http://") {
+			return "settings." + f.Name, "must hold no http:// address, because a run reads over https only"
 		}
 	}
 	return "", ""
