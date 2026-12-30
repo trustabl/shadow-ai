@@ -51,7 +51,10 @@ func (s *scanner) appRPM() []Finding {
 				continue
 			}
 			if err != nil {
-				return nil // counted by ReadParts
+				if !errors.Is(err, safefs.ErrSkipped) && !errors.Is(err, safefs.ErrDenied) && !errors.Is(err, safefs.ErrDeadline) {
+					s.fs.Count(GapUnparsed, 1) // ReadParts counts only these three
+				}
+				return nil
 			}
 			var got rpmRead
 			if json.Unmarshal(data, &got) != nil {

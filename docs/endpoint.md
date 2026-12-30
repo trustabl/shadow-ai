@@ -48,7 +48,7 @@ What this does not see:
 - An MSIX package that is on the machine but that no account the scan read has. For an account that is not signed in, Windows keeps a second list, which can be shorter. `registry_unloaded` is then in the report.
 - The settings of a snap. A snap keeps them in a folder of its own, `~/snap/<name>`, so its parts and MCP servers are not read. The report names that as `snap_settings`. A snap with classic confinement uses the usual places, and those are read.
 - A Flatpak app that is installed in any other folder.
-- What an rpm install that runs during the scan is changing. It is counted as `skipped_unparsed`.
+- What an rpm install that runs during the scan is changing. With the SQLite form of the database it is counted as `skipped_unparsed`. The other two forms do not show that an install is running.
 
 A WSL distribution is a Linux system of its own on a Windows machine. Most keep their files in a disk image that only a running distribution can open, and the scan never starts one. So it reads nothing inside, and names each distribution of a signed-in account in the report as `wsl.<name>`. To see what is in one, run the scan inside it, with a `--machine` name of its own, because a distribution takes the name of the Windows machine.
 
@@ -123,7 +123,7 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_placeholder` | A file that is only a cloud placeholder (not on disk) was not read. |
 | `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. So has an rpm database (64 MiB read from it) and the registry (20,000 keys in one list, and 1 MiB for one value). |
 | `skipped_outside` | An installed plugin listed a folder outside the home it belongs to, so it was not read. |
-| `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once, and so is an rpm database that is damaged or that an install is changing. What could be read before the damage is still reported. |
+| `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once, and so is an rpm database that is damaged, or an SQLite one that an install is changing. What could be read before the damage is still reported. |
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. |
 | `skipped_invalid` | An observation could not be made valid and was dropped. |
 | `read_denied.<class>` | The account running the scan was not allowed to read part of a class of places: `home`, `config`, `managed`, `plugins`, `apps`, `packages`, `extensions`, `browser_extensions`, `jetbrains_plugins`, `registry` or `processes`. |

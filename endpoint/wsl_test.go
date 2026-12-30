@@ -3,6 +3,7 @@ package endpoint
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/winreg"
@@ -21,13 +22,20 @@ func TestWSL_NamesEachDistribution(t *testing.T) {
 		list + "{2}":                distribution("docker-desktop", `\\?\`+disk+"two"),
 		list + "{3}":                distribution("Removed", disk+"gone"), // its folder is gone
 		list + "{4}":                distribution("My <b>Linux</b>", disk+"one"),
-		list + "{5}":                distribution("Shared", `\\files.corp.test\wsl`), // cannot be checked
+		list + "{5}":                distribution("Shared", `\\files.corp.test\wsl`),    // cannot be checked
+		list + "{6}":                distribution("a1b2c3d4e5f6a7b8c9d0e1", disk+"one"), // could be a secret
+		list + "{7}":                distribution(strings.Repeat("long", 16), disk+"one"),
 		list + "AppxInstallerCache": {"Note": "not a distribution"},
 	}, disk+"one", disk+"two")
 	s.wslDistributions()
-	want := map[string]int{"wsl.ubuntu-22.04": 1, "wsl.docker-desktop": 1, "wsl.shared": 1, "wsl": 1}
+	want := map[string]int{"wsl.ubuntu-22.04": 1, "wsl.docker-desktop": 1, "wsl.shared": 1, "wsl": 3}
 	if got := s.fs.Gaps(); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+	for code := range s.fs.Gaps() {
+		if !schema.ValidGap(code) {
+			t.Errorf("a report with the gap %q is refused", code)
+		}
 	}
 }
 

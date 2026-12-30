@@ -1,10 +1,10 @@
 package endpoint
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/winreg"
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 // This file names the Linux systems (WSL distributions) on a Windows machine.
@@ -16,11 +16,8 @@ const (
 	maxWSLNames = 16
 )
 
-// wslName is a distribution's name as a gap code can hold it.
-var wslName = regexp.MustCompile(`^[a-z0-9._-]{1,60}$`)
-
 // wslDistributions counts each distribution of each signed-in account, as
-// "wsl.<name>", or as "wsl" when its name does not fit.
+// "wsl.<name>", or as "wsl" when a gap cannot hold its name.
 func (s *scanner) wslDistributions() {
 	reg := s.env.Registry
 	if reg == nil {
@@ -49,9 +46,9 @@ func (s *scanner) wslDistributions() {
 				continue // not a distribution, or one that was removed
 			}
 			code := GapWSL
-			if n := strings.ToLower(vals["DistributionName"]); wslName.MatchString(n) && (named[n] || len(named) < maxWSLNames) {
+			if n := GapWSL + "." + strings.ToLower(vals["DistributionName"]); schema.ValidGap(n) && (named[n] || len(named) < maxWSLNames) {
 				named[n] = true
-				code += "." + n
+				code = n
 			}
 			s.fs.Count(code, 1)
 		}
