@@ -29,12 +29,12 @@ This holds for everything the command makes: the JSON, SARIF and HTML files, wha
 
 A field that names a person, an account or a machine is always replaced. Every other text is searched, such as the names of agents, tools, skills, files and repos. What goes is:
 
-- **The names the run knows.** They come from what the sources answered, the accounts of the machine, who committed an agent and the report itself. They are found the way people write them: `dana.smith`, `Dana Smith`, `danaSmith`, `dsmith` and `danas-bot`.
+- **The names the run knows.** They come from what the sources answered, the accounts of the machine, the commits and CODEOWNERS files of the repos it scans, and the report itself. They are found the way people write them: `dana.smith`, `Dana Smith`, `danaSmith`, `dsmith` and `danas-bot`.
 - **Any address,** and the account in the path of any home folder.
 - **The serial number of a machine,** and the id a service gave a person or a machine.
 - **A word written as somebody's,** such as the first word of `Kevin's helper`.
 
-A shared mailbox and the account of a bot count as a person: `hr-team@corp.test` gets a stand-in like any other address.
+A shared mailbox and the account of a bot count as a person: `hr-team@corp.test` gets a stand-in like any other address. So does an owner in a tag, unless a word in it shows that it is a team.
 
 The report says that it is pseudonymized: in `run.pseudonymized` of the JSON, in a property of the SARIF run, at the top of the HTML page and in the summary. Schema version 1, which a push sends and `--schema 1` writes, has no field for it. There, only the domain `pseudonymized.invalid` shows it.
 
@@ -68,7 +68,7 @@ Somebody who has only the report cannot tell who a stand-in is. Trying every nam
 - **Another report of the same company with the names in it.** What is the same in both, such as an agent's name, its repo or a time, shows who is who.
 - **Somebody who can look things up.** Whoever can read a repo sees who wrote a file in it. Whoever can sign in to a service sees who made an app there.
 - **A small group.** When few people could be meant, their agents can give them away.
-- **A name the run was never told.** An agent called `Smithers` keeps its name when no source, account or address has that name. `endpoint` and `code` know only the names on that machine or in those repos, so they find fewer than a whole run does.
+- **A name the run was never told.** An agent called `Smithers` keeps its name when no source, account or address has that name. `endpoint` and `code` know only the names on that machine or in those repos, so they find fewer than a whole run does. Of a repo that the run clones from an organization, it knows who made the newest commit and who is in CODEOWNERS, and not who else wrote in it.
 - **A spelling nobody can foresee:** a nickname, a code such as `dsm42` that no source gives as an account, or a name that a language bends, such as `Ewy` for `Ewa`.
 - **A plain word or a product that is also a name,** where the text does not show that a person is meant.
 
