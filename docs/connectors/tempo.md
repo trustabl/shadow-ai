@@ -2,7 +2,7 @@
 
 Source id `tempo`. Fills: found, access. Mode: snapshot.
 
-**Untested, use at your own risk.** This connector has never run against a real Tempo server. Its tests run against a fake server written from Tempo's public source and documentation, version 3.1. If you run it, please [send feedback](#feedback).
+**Live-tested on 2026-12-30 against a self-hosted Tempo.** The live check ran against Tempo 3.0.0 with two tenants, behind a proxy with TLS. Each agent of a tenant was there with its tools, models and MCP servers, and none of the other tenant's. One with a quote and a bar in its name was found too, but shows without that name, which does not fit the report. It read one tenant and two at once, 7 days and 30, and signed in with a token and with a user and a password. A wrong one, none, and a run without a tenant were refused. The live check found two bugs, fixed before this banner: an agent that Tempo lists and gives no trace of was passed over in silence, and traces that were sent late were not found. Tempo 2 and Grafana Cloud were not part of it. Its tests also run against a fake server written from Tempo's public source and documentation, version 3.1. If you run it on another version, please [send feedback](#feedback).
 
 It reads the traces one Grafana Tempo server keeps, and reports each instrumented agent in them: the tools, MCP servers, models and data sources it was seen using, and when it last ran. Traces in files are read by the [OpenTelemetry](opentelemetry.md) source, and those in Jaeger by [its own](jaeger.md). All three read a trace in the same way.
 
@@ -62,7 +62,7 @@ Read access to the three paths above, with `GET` only, for the tenant you want t
 | Call | How many per run | Notes |
 |---|---|---|
 | `GET /api/v2/search/tag/{tag}/values` | 6 x W, and up to 7 x W more for each service with agents | W is the number of weeks to read, rounded up: 1 for the default 7 days. Sends `q`, `start` and `end`. |
-| `GET /api/search` | 1 to 3 x Q with the default 7 days, 1 to 7 x Q with 30 | Q is the number of agents looked for, 500 at most: each name in each service, and each service with an agent's run, which need not have a name. An id that is new for each run is no name. The last hour is searched first, then the last day, then the rest, until 20 traces are found. An agent that was busy and has not run for some hours takes up to 6 more. Sends `q`, `start`, `end`, `limit` and `spss`. |
+| `GET /api/search` | 1 to 3 x Q with the default 7 days, 1 to 7 x Q with 30 | Q is the number of agents looked for, 500 at most: each name in each service, and each service with an agent's run, which need not have a name. An id that is new for each run is no name. The last hour is searched first, then the last day, the last week and the rest, until 20 traces are found. Tempo files a trace that was sent late under the time it came, so each of these up to the last week also covers the ones before it. One that is more than a week old and was sent late can be missed. An agent that was busy and has not run for some hours takes up to 6 more. Sends `q`, `start`, `end`, `limit` and `spss`. |
 | `GET /api/v2/traces/{id}` | up to 20 x Q, 1,000 at most | The newest trace of every agent is read before the second of any. |
 
 A question covers a week at most, which is what Tempo allows unless it is set up otherwise. After three questions in a row with no answer, nothing more is asked.
@@ -88,22 +88,11 @@ Named when it happens:
 
 - `older-traces-not-read`: an agent has more traces than one run reads. It is in the report. A tool that it used only in the others is not. Tempo gives the first traces it finds, which need not be the newest, so for a busy agent the time it was last seen can be off by up to an hour, or by a tenth of how long ago that was.
 - `agents-not-looked-for`: some agents were not looked for, so they may be missing. There are more than 500 of them, or of services with agents. Or a list of their names could not be read, or was so long that Tempo may have cut it, which it does at 1 MB unless it is set up otherwise. Or the run came to another limit before them, or the server had stopped answering.
+- `agents-without-traces`: Tempo lists an agent, or a service with an agent's run, and its search gave no trace of it, so it is missing from the report. Tempo lists an agent before its search finds the traces. On version 3.0.0 with its default settings that took about half a minute, and about a quarter of an hour for traces that were sent long after they ended. A later run finds them, unless they are more than a week old and were sent late.
 - `traces-unreadable`: some traces could not be read, or only a part of one, because the server did not give them, gave something other than its API documents, or had been sent all the requests of the budget.
 - `no-spans`, `spans-not-recognized`, `spans-without-agent`, `services-not-named`, `agents-left-out`, `workloads-not-joined`, `values-left-out`: as [for trace files](opentelemetry.md#what-it-cannot-see).
 
 The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize. The HTML report shows the same numbers under Sources.
-
-## The live check it still needs
-
-Nobody has run this source against a real server. A live check would:
-
-1. Start Tempo with multi-tenancy, behind a proxy with TLS, and send it the traces of three agents for one tenant: one that runs all the time, one that ran once some days ago, and one that uses a tool, a model and an MCP server. Send a fourth agent's traces for another tenant.
-2. Run `trustabl-discover --only tempo` with the first tenant. The three agents should be there with what they used, and when Grafana shows each last. The fourth should not.
-3. Run it with no tenant, with two joined by a bar, and with 30 days.
-4. Have the proxy want a token, then a user and a password, and run it with each, with a wrong one and with none.
-5. Give an agent, a service and a tool names with a space, a quote and a bar in them, and check that each is found.
-6. Search the report, the log and the feedback file for the prompts, the answers and the tool arguments in the traces, and for the token and the password. None should be there.
-7. Do step 2 once more on Tempo 2.6 and on Grafana Cloud.
 
 ## Feedback
 

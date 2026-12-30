@@ -29,13 +29,15 @@ const plantedOwner = "firstname.lastname.contractor@subsidiary.example.com"
 // full under the agent's name, so it must not widen the table.
 const plantedHost = "customer_support_escalation_and_refunds_build_host"
 
-// TestHTMLSamples writes the HTML report of three runs to the folder the
+// TestHTMLSamples writes the HTML report of these runs to the folder the
 // variable names: the whole fixture org, pushed to a stand-in Console
 // (full.html); this machine and a repo, with no tool connected (local.html);
-// and a run in the Docker image that read nothing (nothing.html), where each
-// source says how it is set up without a keychain. planted.html is the whole org's
-// report with a script planted in an agent's name, and an owner, a machine
-// and risks as long as a cell of the agent table may have to hold.
+// and a run in the Docker image that skips Okta and reads nothing
+// (nothing.html), where each source says how it is set up without a keychain.
+// one.html is the org again, with every tool set up and a caller who names
+// one that is untested. planted.html is the whole org's report with a script
+// planted in an agent's name, and an owner, a machine and risks as long as a
+// cell of the agent table may have to hold.
 // controls.html and observed.html are a repo and a machine with a policy
 // toolkit, which blocks on the machine in the first and only logs there in the
 // second. The check in CI reads them. Without the variable the test is skipped.
@@ -95,7 +97,13 @@ func TestHTMLSamples(t *testing.T) {
 	agents.AdminOnly = func(path string) (bool, error) { return !strings.Contains(path, "gemini-cli"), nil }
 	keep(discover(t, org{now: now, bundle: b, machine: agents, args: html}), "agents.html")
 
-	keep(discover(t, org{now: now, bundle: b, image: true, args: html}), "nothing.html")
+	keep(discover(t, org{now: now, bundle: b, image: true, args: append([]string{"--skip", "okta"}, html...)}), "nothing.html")
+
+	keep(discover(t, org{
+		now: now, bundle: b,
+		jobs: fake.Jobs, endpoints: fake.Endpoints, hosts: fake.Hosts, client: fake.Client, vendors: fake.Vendors,
+		args: append([]string{"--only", "slack"}, html...),
+	}), "one.html")
 
 	for mode, name := range map[string]string{"enforce": "controls.html", "advisory": "observed.html"} {
 		o := governed(t, mode)

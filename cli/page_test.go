@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
@@ -158,5 +159,45 @@ func TestPage_StandingGaps(t *testing.T) {
 	p := pageFacts{catalog: []connector.Info{info}, res: &discover.Result{Report: &schema.Report{Sources: []schema.SourceEntry{src}}}}.page()
 	if got, want := p.Sources["x"].Standing, []string{"never-seen", "seldom-said"}; !slices.Equal(got, want) {
 		t.Errorf("standing gaps %v, want %v", got, want)
+	}
+}
+
+// A source that a flag left out may well be set up, so the page names the flag. It
+// still says how Okta is set up here: without a keychain the page must not offer to
+// store a credential, whatever the run left out.
+func TestPage_NamesTheFlagThatLeftASourceOut(t *testing.T) {
+	reg, err := all.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const only, skip, noEndpoint = "not named with --only", "left out with --skip", "left out with --no-endpoint"
+	for args, want := range map[string]map[string]string{
+		"--no-endpoint":                     {endpointID: noEndpoint, code.ConnectorID: "", "okta": "", "fleet": ""},
+		"--no-endpoint --only okta":         {endpointID: noEndpoint, code.ConnectorID: "", "okta": "", "fleet": only},
+		"--only code":                       {endpointID: only, code.ConnectorID: "", "okta": only, "fleet": only},
+		"--skip okta,endpoint,code":         {endpointID: skip, code.ConnectorID: skip, "okta": skip, "fleet": ""},
+		"--no-endpoint --skip fleet,github": {endpointID: noEndpoint, "github": skip, "okta": "", "fleet": skip},
+	} {
+		d := testDeps(t, reg, container(nil))
+		kr := detecttest.BrokenKeyring(t, errors.New("no keychain"))
+		d.keyring = func(bool) detect.Keyring { return kr }
+		dir := filepath.Join(t.TempDir(), "r")
+		if exit, _, errOut := runDeps(d, append(strings.Fields(args), "--yes", "--out", dir)...); exit != 5 {
+			t.Fatalf("%s: exit %d: %s", args, exit, errOut)
+		}
+		sources, _ := pageData(t, dir)["sources"].(map[string]any)
+		for id, why := range want {
+			src, ok := sources[id].(map[string]any)
+			if !ok {
+				t.Fatalf("%s: the page has no source %s", args, id)
+			}
+			got, _ := src["left_out"].(string)
+			if got != why {
+				t.Errorf("%s: %s is left out by %q, want %q", args, id, got, why)
+			}
+		}
+		if okta, _ := sources["okta"].(map[string]any); okta["setup"] == nil {
+			t.Errorf("%s: the page does not know that nothing can be stored here", args)
+		}
 	}
 }

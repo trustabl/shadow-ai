@@ -37,6 +37,9 @@ const (
 	// are too many, because their names were not given, or because the run came to
 	// another limit before them.
 	GapNotLookedFor = "agents-not-looked-for"
+	// GapNoTraces: the store lists an agent, or a service with an agent's run, and its
+	// search gave no trace of it. So it is not in the report.
+	GapNoTraces = "agents-without-traces"
 )
 
 // limits bound one run.
@@ -64,6 +67,7 @@ func (*Connector) Info() connector.Info {
 		Category: connector.CategoryTelemetry,
 		Free:     true,
 		Mode:     connector.ModeSnapshot,
+		Tested:   connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 		Spec: tracestore.Spec("Grafana Tempo 2.6 or later, with the address of its HTTP API",
 			"A sign-in that may read traces, when something in front of the server wants one. Tempo itself has none",
 			connector.Field{Name: "tenant", Check: checkTenant}),
@@ -138,13 +142,21 @@ const maxMisses = 3
 // ends early the most agents are in the report.
 func (p *pass) run(ctx context.Context) {
 	questions := p.questions(ctx)
+	named := map[string]bool{} // the agents, by name, that have a trace
 	for _, q := range questions {
 		if p.over != "" {
 			tracestore.AddGap(ctx, p.out, GapNotLookedFor, p.over)
 			break
 		}
 		p.find(ctx, q)
+		if q.agent != "" && len(q.found) > 0 {
+			named[q.agent] = true
+		}
 		p.next(ctx, q)
+	}
+	missing := func(q *question) bool { return q.none && len(q.where) > 0 && !(q.loose && named[q.agent]) }
+	if slices.ContainsFunc(questions, missing) {
+		p.out.AddGap(GapNoTraces, connector.CodePartial)
 	}
 	for range p.limits.each {
 		for _, q := range questions {

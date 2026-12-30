@@ -100,6 +100,7 @@ func (*Connector) Info() connector.Info {
 		Roles:    []connector.Role{connector.RoleFound, connector.RoleAccess},
 		Category: connector.CategoryTelemetry,
 		Mode:     connector.ModeSnapshot,
+		Tested:   connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 		Spec: connector.Spec{
 			Settings:     []connector.Field{{Name: "path", Required: true, Check: checkPath}},
 			Requirements: []string{"Files of traces or log records written by an OpenTelemetry Collector's file exporter, as JSON with no compression"},

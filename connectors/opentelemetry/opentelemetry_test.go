@@ -27,8 +27,8 @@ func TestInfo(t *testing.T) {
 	if err := connector.CheckInfo(info); err != nil {
 		t.Fatal(err)
 	}
-	if info.Tested != (connector.Tested{}) {
-		t.Error("no file a Collector wrote was ever read, so the source is untested")
+	if info.Tested != (connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted}) {
+		t.Errorf("Tested = %+v", info.Tested)
 	}
 	if len(info.Spec.Credentials) != 0 || len(info.Probes) != 0 {
 		t.Error("the source asks for no credential and looks for nothing by itself")

@@ -153,6 +153,7 @@ func TestHTML_PageData(t *testing.T) {
 		Sources: map[string]PageSource{
 			"okta":          {Name: "Okta", Origin: "env", Where: "acme.okta.com", Took: 3 * time.Second, Timed: true},
 			"opentelemetry": {Name: "OpenTelemetry", Counts: []connector.Count{{What: "spans read", N: 1200}, {What: "spans not recognized", N: 0}}, Standing: []string{"log-only-tools"}},
+			"slack":         {Name: "Slack", LeftOut: "left out with --skip"},
 		},
 		Names:          map[string]string{"claude-code": "Claude Code"},
 		BlockingEvents: map[string][]string{"claude-code": {"PreToolUse"}},
@@ -181,6 +182,9 @@ func TestHTML_PageData(t *testing.T) {
 	}
 	if never := got.Sources["opentelemetry"].Standing; len(okta.Standing) != 0 || !slices.Equal(never, []string{"log-only-tools"}) {
 		t.Errorf("gaps that stand in every run: %v and %v", okta.Standing, never)
+	}
+	if okta.LeftOut != "" || got.Sources["slack"].LeftOut != "left out with --skip" {
+		t.Errorf("left out: okta %q, slack %q", okta.LeftOut, got.Sources["slack"].LeftOut)
 	}
 	if got.Names["claude-code"] != "Claude Code" {
 		t.Errorf("names %v", got.Names)
