@@ -48,6 +48,7 @@ Terms used below:
 | `configs` | path endings that start with `/`, unique across products |
 | `paths` | patterns |
 | `no_product_version` | true when the binary's own version must not be read |
+| `reader` | which reader takes the parts on a machine: `claude`, `codex`, `copilot`, `cursor` or `gemini`; required when a layout has the scope `user` or `managed`, refused otherwise |
 | `layouts` | where the parts of a coding agent live (below) |
 | `blocking_hook_events` | names of hook events that can block an action |
 | `sources`, `note` | sources (required), a note of up to 512 characters |
@@ -56,7 +57,9 @@ A product needs at least one of `npm`, `python`, `brew`, `packages`, `snap`, `fl
 
 `packages` holds the names of deb and rpm packages, `snap` those of snaps, and `flatpak` the ids of Flatpak apps. `msix` holds package family names, `Name_PublisherId`. Windows makes the publisher id, 13 characters, from the name on the publisher's certificate, so a package by anyone else has another one.
 
-A layout has `part` (`settings`, `skill`, `subagent`, `plugins`, `marketplaces`), `scope` (`user`, `project`, `local`, `managed`), `managed_source` (`file`, `mdm`, `user_policy`; required for `managed`, refused otherwise), `os` (any of `darwin`, `linux`, `windows`; empty means all), `kind`, `format` and `sources`. Kind `file` or `folder` takes a `path`. Kind `plist` takes a reverse-DNS `domain` and `os` of `["darwin"]`. Kind `registry` takes a `key` (an `HKLM` or `HKCU` path) and a `value`, and `os` of `["windows"]`.
+A layout has `part` (`settings`, `hooks`, `policy`, `skill`, `subagent`, `plugins`, `marketplaces`, `instructions`), `scope` (`user`, `project`, `local`, `managed`), `managed_source` (`file`, `mdm`, `user_policy`; required for `managed`, refused otherwise), `os` (any of `darwin`, `linux`, `windows`; empty means all), `kind`, `format` and `sources`. Kind `file` or `folder` takes a `path`. Kind `plist` takes a reverse-DNS `domain` and `os` of `["darwin"]`. Kind `registry` takes a `key` (an `HKLM` or `HKCU` path) and a `value`, and `os` of `["windows"]`. A key that ends in `\*` means each key below it, and the value `*` means that each setting is a value of its own.
+
+In the `path` of a `file` with the scope `user` or `managed`, one segment may be `**`: any number of folders, or none. At least two folders come before it. `defaults` is true for managed settings a person's own settings win over. `shared` is true for a folder of skills that several agents read; it is read for an agent only when the agent was found on the machine.
 
 ### The other lists
 
