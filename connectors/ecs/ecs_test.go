@@ -92,6 +92,9 @@ func TestInfo_IsValid(t *testing.T) {
 	if _, why := connector.CheckSettings(info.Spec, map[string]string{"regions": "east"}, nil); why == "" {
 		t.Error("spec takes a bad region")
 	}
+	if field, _ := connector.CheckSettings(info.Spec, map[string]string{"regions": "us-east-1", "registries": "ghcr.io,ghcr.io/acme"}, nil); field != "settings.registries" {
+		t.Error("spec takes a registry with a path, which a pass refuses")
+	}
 }
 
 func TestDetect_ReadsTheAWSVariables(t *testing.T) {
