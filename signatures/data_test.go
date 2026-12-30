@@ -595,27 +595,6 @@ func TestData_GitHubApps(t *testing.T) {
 	}
 }
 
-// TestData_MCPElsewhere holds the rule that the run says a client has no MCP
-// server only when the scan read every place the client takes servers from. A
-// client whose plugins no reader takes has mcp_elsewhere. The clients in inFull
-// keep their servers in the listed places alone.
-func TestData_MCPElsewhere(t *testing.T) {
-	b, _ := loadData(t)
-	inFull := map[string]bool{"claude-desktop": true, "cline": true, "roo-code": true, "continue": true, "warp-agent": true}
-	listed := map[string]bool{}
-	for _, c := range b.MCPConfigs {
-		listed[c.Client] = true
-	}
-	for _, p := range b.Products {
-		switch {
-		case p.MCPElsewhere && !listed[p.ID]:
-			t.Errorf("%s: mcp_elsewhere says nothing for a client with no mcp_configs entry", p.ID)
-		case listed[p.ID] && p.Reader == "" && !p.MCPElsewhere && !inFull[p.ID]:
-			t.Errorf("%s: set mcp_elsewhere when plugins, skills or another tool's file can give it MCP servers", p.ID)
-		}
-	}
-}
-
 // TestData_NoDetectionListInGoCode holds the rule that no detection list
 // lives in Go code: no string literal in the module's code equals a name,
 // host, path or program the bundle holds.

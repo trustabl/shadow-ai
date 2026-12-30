@@ -200,7 +200,7 @@ env = { "TOKEN" = "PLANTED" }
 [[models]]
 name = "PLANTED"
 `,
-	"hermes-agent mcp_servers": `
+	"hermes-agent mcp_servers": `---
 model:
   default: "acme/model"
 mcp_servers:
@@ -214,7 +214,7 @@ mcp_servers:
     headers:
       Authorization: "Bearer PLANTED"
 `,
-	"continue mcpServers": `
+	"continue mcpServers": `--- # made by hand
 name: local
 mcpServers:
   - name: files

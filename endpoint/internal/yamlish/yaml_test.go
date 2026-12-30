@@ -68,6 +68,11 @@ func TestParse_Forms(t *testing.T) {
 		{"seq of seq", "- - a\n  - b\n- c\n", []any{[]any{"a", "b"}, "c"}},
 		{"crlf", "a: 1\r\nb:\r\n  - x\r\n", map[string]any{"a": "1", "b": []any{"x"}}},
 		{"empty doc", "# nothing\n", nil},
+		{"start marker", "---\na: 1\n", map[string]any{"a": "1"}},
+		{"start marker, comments", "# top\n\n--- # the document\na: 1\n", map[string]any{"a": "1"}},
+		{"start marker, list", "---\n- a\n- b\n", []any{"a", "b"}},
+		{"start marker, crlf", "\xef\xbb\xbf---\r\na: 1\r\n", map[string]any{"a": "1"}},
+		{"start marker alone", "---\n", nil},
 	}
 	for _, c := range cases {
 		got, err := Parse([]byte(c.in))
@@ -89,7 +94,8 @@ func TestParse_Refuses(t *testing.T) {
 	}
 	nested.WriteString(strings.Repeat(" ", 70) + "v\n")
 	for _, in := range []string{
-		"a: &x 1", "b: *x", "c: !!str 1", "a:\n\tb: 1\n", "---\na: 1\n", "a: 1\n---\nb: 2\n",
+		"a: &x 1", "b: *x", "c: !!str 1", "a:\n\tb: 1\n", "a: 1\n---\nb: 2\n",
+		"---\n---\na: 1\n", "---\na: 1\n---\nb: 2\n", "---\na: 1\n---\n", "--- a: 1\n", "--- text\n", " ---\na: 1\n",
 		"a: 1\na: 2\n", "a: [1, 2", "a: \"x", "a: b: c\n", "a:\n  b: 1\n c: 2\n", "x: " + deep + "\n",
 		nested.String(), "a: |2\n  x\n", "\xff\xfe", "? a\n: b\n", "a: [&x 1]\n",
 	} {
@@ -102,7 +108,7 @@ func TestParse_Refuses(t *testing.T) {
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{
 		"name: deploy\n", "a:\n  - b\n  - c: d\n    e: [1, {x: y}]\n", "d: |\n  x\n  y\n", "- - a\n- 'b'\n",
-		"a: \"x\\u0041\" # c\n", "a: >+\n  x\n\n", "[", "{a: [", "a: &x", "\t",
+		"a: \"x\\u0041\" # c\n", "a: >+\n  x\n\n", "[", "{a: [", "a: &x", "\t", "---\na: 1\n", "---",
 	} {
 		f.Add([]byte(s))
 	}

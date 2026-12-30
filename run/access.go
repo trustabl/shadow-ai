@@ -9,7 +9,6 @@ import (
 	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/risk"
 	"github.com/trustabl/shadow-ai/schema"
-	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // maxTouches is how many touches one agent keeps.
@@ -115,40 +114,23 @@ func scopeTouches(scopes []string) []schema.Touch {
 	return out
 }
 
-// machineView is what this machine's MCP configs say about the coding agents
-// of the given clients. It is judged only when the bundle names an MCP config
-// location of one of the clients on this OS, and none of them takes servers
-// from a place that is not read, such as its plugins.
-func machineView(b *signatures.Bundle, m *endpoint.Result, clients []string) view {
+// machineView is what the scan of this machine says about the agents of the given
+// clients: the MCP servers in their config files and plugins, and what their
+// settings switch off. It judges no touches and no reach. An agent also takes
+// servers from places the scan does not read, such as a project folder or the
+// person's account with the maker, so one with none found can still have some.
+func machineView(m *endpoint.Result, clients []string) view {
+	v := view{priv: settingsPriv(m.Setups, clients)}
 	var names []string
-	matched := false
 	// A client has one record per machine, so the servers of every home on
 	// the machine join that record.
 	for _, u := range m.MCP {
-		if !slices.Contains(clients, u.Client) {
-			continue
-		}
-		matched = true
-		names = append(names, u.Server.Name)
-	}
-	v := view{touches: tokenTouches("mcp_server", names), priv: settingsPriv(m.Setups, clients)}
-	for _, c := range b.MCPConfigs {
-		if slices.Contains(clients, c.Client) && (len(c.OS) == 0 || slices.Contains(c.OS, m.Machine.OS)) {
-			v.judged = true
-			break
+		if slices.Contains(clients, u.Client) {
+			v.reach = risk.Found
+			names = append(names, u.Server.Name)
 		}
 	}
-	for _, id := range clients {
-		if p, ok := b.ProductByID(id); ok && p.MCPElsewhere {
-			v.judged = false
-		}
-	}
-	switch {
-	case matched:
-		v.reach = risk.Found
-	case v.judged:
-		v.reach = risk.NoneFound
-	}
+	v.touches = tokenTouches("mcp_server", names)
 	return v
 }
 

@@ -139,9 +139,10 @@ func TestBuild_WorkedExample(t *testing.T) {
 	}
 }
 
-// A coding agent with no MCP server, on a client whose MCP configs the scan
-// reads, touches nothing: reach none found.
-func TestBuild_NoMCPServerIsNoneFound(t *testing.T) {
+// A coding agent with no MCP server in the files the scan read can still have some
+// in a place the scan does not read. So its touches and its reach are not checked,
+// however well the scan went.
+func TestBuild_NoMCPServerIsNotChecked(t *testing.T) {
 	b := embeddedBundle(t)
 	res := workedMachine(b)
 	res.MCP = nil
@@ -149,7 +150,7 @@ func TestBuild_NoMCPServerIsNoneFound(t *testing.T) {
 	if len(a.Touches) != 0 {
 		t.Fatalf("touches = %+v", a.Touches)
 	}
-	if slices.Contains(a.NotChecked, "touches") || slices.Contains(a.NotChecked, risk.FactorSensitiveReach) {
+	if !slices.Contains(a.NotChecked, "touches") || !slices.Contains(a.NotChecked, risk.FactorSensitiveReach) {
 		t.Fatalf("not checked = %v", a.NotChecked)
 	}
 	if got := points(a, risk.FactorSensitiveReach); got != 0 {
@@ -157,15 +158,32 @@ func TestBuild_NoMCPServerIsNoneFound(t *testing.T) {
 	}
 }
 
-// A scan that is partial judges nothing.
-func TestBuild_PartialMachineKeepsNotChecked(t *testing.T) {
+// What the scan found is found, also when it could not read all of the machine: one
+// folder it may not open takes no server off an agent. With nothing found, a scan
+// that is partial says nothing.
+func TestBuild_PartialMachineKeepsWhatWasFound(t *testing.T) {
 	b := embeddedBundle(t)
-	a := buildMachine(t, workedMachine(b), b, true)
-	if len(a.Touches) != 0 {
-		t.Fatalf("touches = %+v", a.Touches)
+	whole, part := buildMachine(t, workedMachine(b), b, false), buildMachine(t, workedMachine(b), b, true)
+	if len(part.Touches) != 3 || !slices.Equal(part.Touches, whole.Touches) {
+		t.Fatalf("touches = %+v, want %+v", part.Touches, whole.Touches)
 	}
-	if !slices.Contains(a.NotChecked, "touches") || !slices.Contains(a.NotChecked, risk.FactorSensitiveReach) {
-		t.Fatalf("not checked = %v", a.NotChecked)
+	if got := points(part, risk.FactorSensitiveReach); got != 20 {
+		t.Fatalf("sensitive reach points %d", got)
+	}
+	if !slices.Contains(part.NotChecked, risk.FactorPrivileged) || points(part, risk.FactorPrivileged) != 0 {
+		t.Fatalf("no flag: privileged points %d, not checked = %v", points(part, risk.FactorPrivileged), part.NotChecked)
+	}
+
+	res := workedMachine(b)
+	res.Setups[0].Claude.ApprovalsOff = true
+	if a := buildMachine(t, res, b, true); points(a, risk.FactorPrivileged) == 0 || slices.Contains(a.NotChecked, risk.FactorPrivileged) {
+		t.Fatalf("approvals off: privileged points %d, not checked = %v", points(a, risk.FactorPrivileged), a.NotChecked)
+	}
+
+	res = workedMachine(b)
+	res.MCP = nil
+	if a := buildMachine(t, res, b, true); len(a.Touches) != 0 || !slices.Contains(a.NotChecked, "touches") || !slices.Contains(a.NotChecked, risk.FactorSensitiveReach) {
+		t.Fatalf("no server: touches = %+v, not checked = %v", a.Touches, a.NotChecked)
 	}
 }
 
@@ -178,7 +196,7 @@ func TestAccess_OddNamesLeftOut(t *testing.T) {
 		{Client: "claude", Server: parts.MCPServer{Name: "my server"}},
 		{Client: "claude", Server: parts.MCPServer{Name: "ghp_" + strings.Repeat("a", 36)}},
 	}
-	v := machineView(b, res, []string{"claude"})
+	v := machineView(res, []string{"claude"})
 	if len(v.touches) != 0 || v.reach != risk.Found {
 		t.Fatalf("view = %+v", v)
 	}
@@ -188,20 +206,29 @@ func TestAccess_OddNamesLeftOut(t *testing.T) {
 	}
 }
 
-// A client that also takes servers from places the scan does not read, such as
-// its plugins, is never said to have none.
-func TestAccess_ServersElsewhere(t *testing.T) {
+// The machine scan says which servers it found, and never that there is none, for
+// any client of the bundle.
+func TestAccess_MachineNeverSaysNone(t *testing.T) {
 	b := embeddedBundle(t)
 	res := workedMachine(b)
-	res.MCP = nil
-	clients := []string{"opencode"}
-	if v := machineView(b, res, clients); v.judged || v.reach != risk.NotChecked || len(v.touches) != 0 {
-		t.Fatalf("no server: view = %+v", v)
+	seen := map[string]bool{}
+	for _, c := range b.MCPConfigs {
+		if seen[c.Client] {
+			continue
+		}
+		seen[c.Client] = true
+		res.MCP = nil
+		if v := machineView(res, []string{c.Client}); v.judged || v.reach != risk.NotChecked || len(v.touches) != 0 {
+			t.Errorf("%s, no server: view = %+v", c.Client, v)
+		}
+		res.MCP = []endpoint.MCPUse{{Client: c.Client, Server: parts.MCPServer{Name: "docs"}}}
+		want := []schema.Touch{{Kind: "mcp_server", Value: "docs"}}
+		if v := machineView(res, []string{c.Client}); v.judged || v.reach != risk.Found || !slices.Equal(v.touches, want) {
+			t.Errorf("%s, one server: view = %+v", c.Client, v)
+		}
 	}
-	res.MCP = []endpoint.MCPUse{{Client: "opencode", Server: parts.MCPServer{Name: "docs"}}}
-	want := []schema.Touch{{Kind: "mcp_server", Value: "docs"}}
-	if v := machineView(b, res, clients); v.judged || v.reach != risk.Found || !slices.Equal(v.touches, want) {
-		t.Fatalf("one server: view = %+v", v)
+	if len(seen) == 0 {
+		t.Fatal("no client")
 	}
 }
 

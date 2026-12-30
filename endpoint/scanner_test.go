@@ -41,7 +41,7 @@ func TestValidLabel(t *testing.T) {
 
 func TestLaterGaps(t *testing.T) {
 	want := []string{"browser_builtin_ai", "jetbrains_bundled", "other_browsers",
-		"parts.codex-plugins", "parts.codex-rules",
+		"parts.claude-claude.ai-connectors", "parts.codex-plugins", "parts.codex-rules",
 		"parts.cursor-marketplace-plugins", "parts.cursor-run-mode", "parts.cursor-user-rules",
 		"parts.github-copilot-editor-policies", "parts.github-copilot-saved-approvals", "parts.github-copilot-settings-in-other-editors"}
 	if got := LaterGaps("linux"); !reflect.DeepEqual(got, want) {
@@ -76,8 +76,8 @@ func TestCollectorGaps(t *testing.T) {
 			}
 		}
 	}
-	if len(got) != 13 || !seen[GapWSL] {
-		t.Errorf("got %d gaps, want 13 with %q: %v", len(got), GapWSL, got)
+	if len(got) != 14 || !seen[GapWSL] {
+		t.Errorf("got %d gaps, want 14 with %q: %v", len(got), GapWSL, got)
 	}
 }
 

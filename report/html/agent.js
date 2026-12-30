@@ -168,6 +168,14 @@ function adSignature(a) {
   return f ? f.slice(8) : '';
 }
 
+// adOnMachine is true for a coding agent or an assistant the machine scan found. The
+// scan knows a settings file with MCP servers for some of them, and for hardly any
+// every place. So with none found the page says that some can be missing, and never
+// that the scan looked for them.
+function adOnMachine(a) {
+  return (a.agent_type === 'coding_agent' || a.agent_type === 'personal_agent') && (a.sources || []).indexOf('endpoint') >= 0;
+}
+
 function adRepo(source) {
   if (!source || source.indexOf('repo:') !== 0) return '';
   const p = source.slice(5).split('/');
@@ -551,6 +559,7 @@ function adTouchesCard(m) {
     const hint = flat.slice(0, 3).join(', ') + (flat.length > 3 ? ' and ' + (flat.length - 3) + ' more' : '');
     return [parts.join(', '), hint];
   }
+  if (notChecked(a, 'touches') && adOnMachine(a)) return [NOT_CHECKED, 'The scan does not see every MCP server it can have'];
   if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
   if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) || m.obs.some(adIsLog) ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
@@ -699,6 +708,7 @@ function adFactorText(m, f) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
+        if (adOnMachine(a)) return 'Not checked. The machine scan does not see every MCP server it can have: one can be in a project folder, a plugin or an account.';
         return a.agent_type === 'coding_agent' ? 'Not checked. No source read what it can reach.'
           : 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
       }
@@ -1106,7 +1116,7 @@ function adPartsSection(m) {
     head,
     note.length ? h('div', { class: 'alert ad-alert', role: 'note' }, h('p', null, h('span', { class: 't' }, 'Not checked'), h('span', { class: 'd ad-block' }, note[0].replace(/^Not checked\. /, '')))) : null,
     !none && body.length ? h('div', { class: 'ad-parts-grid' }, body) : null,
-    !none && !body.length ? adNote('No plugins, MCP servers, skills, subagents, instructions, hooks or permission settings were found' + (gaps.length ? ' in what was read.' : '.')) : null);
+    !none && !body.length ? adNote('No plugins, MCP servers, skills, subagents, instructions, hooks or permission settings were found in what was read.') : null);
 }
 
 // ------------------------------------------------------------ the side column
@@ -1149,7 +1159,7 @@ function adNextCard(m) {
   if (fl.length && priv > 0) {
     const words = list([].concat.apply([], fl.map((x) => x.words)).filter((w, i, arr) => arr.indexOf(w) === i));
     paras.push('The score includes privileged access because its settings ' + words + '. Put approvals back and remove those allowances' +
-      (ran ? '.' : ', and privileged access is none found and the score drops to ' + (a.score_partial ? 'at least ' : '') + Math.max(a.score - priv, 0) + '.'));
+      (ran ? '.' : ', and the score drops to ' + (a.score_partial ? 'at least ' : '') + Math.max(a.score - priv, 0) + '.'));
   }
   if (ran && priv > 0) {
     paras.push(ran + ', which counts as privileged access' + (fl.length ? ' too' : '') + '. A person can turn them off for one session without any setting. Its managed settings can stop that.');

@@ -31,10 +31,10 @@ type parser struct {
 	pos   int
 }
 
-// Parse reads one YAML document. Every scalar comes back as a string, a block
-// mapping or flow mapping as map[string]any, a sequence as []any, and an
-// empty value as nil. An empty document returns nil. Duplicate keys are an
-// error.
+// Parse reads one YAML document, which may start with a "---" line. Every scalar
+// comes back as a string, a block mapping or flow mapping as map[string]any, a
+// sequence as []any, and an empty value as nil. An empty document returns nil.
+// Duplicate keys are an error.
 func Parse(data []byte) (any, error) {
 	if len(data) > maxInput {
 		return nil, errors.New("yamlish: input too large")
@@ -44,6 +44,7 @@ func Parse(data []byte) (any, error) {
 	}
 	s := strings.TrimPrefix(string(data), "\xef\xbb\xbf")
 	p := &parser{}
+	started := false // a marker or content was seen, so another marker starts a second document
 	for i, raw := range strings.Split(s, "\n") {
 		raw = strings.TrimRight(raw, " \t\r")
 		if raw == "" {
@@ -59,8 +60,14 @@ func Parse(data []byte) (any, error) {
 		}
 		text := raw[n:]
 		if n == 0 && (text == "---" || strings.HasPrefix(text, "--- ")) {
-			return nil, fmt.Errorf("yamlish: line %d: document marker inside the document", i+1)
+			if rest := strings.TrimLeft(text[3:], " "); started || rest != "" && rest[0] != '#' {
+				return nil, fmt.Errorf("yamlish: line %d: document marker inside the document", i+1)
+			}
+			started = true
+			p.lines = append(p.lines, line{blank: true, num: i + 1})
+			continue
 		}
+		started = started || text[0] != '#'
 		p.lines = append(p.lines, line{indent: n, text: text, num: i + 1})
 	}
 	if _, ok := p.peek(); !ok {

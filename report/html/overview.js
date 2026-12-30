@@ -235,7 +235,7 @@ const OV_LATER = {
 };
 // The coding agents a gap can name: one part of them, or as a report of an
 // earlier version does, all of them.
-const OV_PARTS = { codex: 'Codex', cursor: 'Cursor', 'gemini-cli': 'Gemini CLI', 'github-copilot': 'GitHub Copilot', vscode: 'VS Code' };
+const OV_PARTS = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', 'gemini-cli': 'Gemini CLI', 'github-copilot': 'GitHub Copilot', vscode: 'VS Code' };
 
 // ovGap is the sentence of one gap code. An unknown code gets a general
 // sentence that names it.
@@ -791,7 +791,7 @@ function ovTouches(x) {
     else bits.push('A ' + sev + 'risk: ' + String(r.signal || 'unknown').replace(/_/g, ' ') + '.');
   });
   if (!head.length) {
-    return h('td', null, h('div', { class: 'c3' }, notChecked(a, 'touches') ? NOT_CHECKED : a.agent_type === 'coding_agent' ? 'No MCP servers' : 'No tools found'),
+    return h('td', null, h('div', { class: 'c3' }, notChecked(a, 'touches') ? NOT_CHECKED : 'No tools found'),
       bits.length ? h('div', { class: 'hint' }, bits.join(' ')) : null);
   }
   return h('td', null, h('div', null, head.join(', ')), bits.length ? h('div', { class: 'hint' }, bits.join(' ')) : null);
