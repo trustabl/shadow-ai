@@ -39,7 +39,7 @@ Each report is one line of JSON, in version 2 of the [report schema](report-sche
 | `reported_at` | When the scan ran, in UTC. |
 | `machine` | The device name. Machine scan only. |
 | `tool` | The tool's name and version, and the date of its detection data (`signatures`). |
-| `run` | The run's id. Code scan only. |
+| `run` | The run's id. Code scan only, and any report made with [`--pseudonymize`](pseudonymize.md), which has `pseudonymized: true` here. |
 | `sources` | One entry per source: its `status` (`used`, or `partial` when part of it was not read or not checked; a gap that leaves what is known of the listed agents as it is, such as `setup_parts_not_read`, is in `gaps` but does not make it partial), whether it was `tested` against a real account, how many `observations` it made, and its `gaps`. |
 | `not_covered` | What the scan knows it could not see. |
 | `observations` | What the scan found. |

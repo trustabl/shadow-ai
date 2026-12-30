@@ -31,6 +31,12 @@ The last line on stderr is a summary of counts and codes, such as `endpoint: 18 
 
 From a device management tool, pass the address of the machine's assigned user with `--person`, or your mail domain with `--person-domain` when account names match mail names. "Who owns what" in [endpoint.md](endpoint.md) has the full rules.
 
+## Leave the names out
+
+With `--pseudonymize`, the report has a stand-in for each person, account and machine, and the two hashed ids are made with a key. The same person and the same machine have the same stand-in in every report made with that key. Set one key for all machines, in `TRUSTABL_PSEUDONYM_KEY`, and keep it as you keep a password: whoever has it can find out who a stand-in is.
+
+A report like that can still be data about people. [pseudonymize.md](pseudonymize.md) says what it protects against and what it does not.
+
 ## The reminder
 
 When `--person` or `--person-domain` is set, `endpoint` prints one line on stderr before its summary. It names the flags that were given:
@@ -39,7 +45,7 @@ When `--person` or `--person-domain` is set, `endpoint` prints one line on stder
 note: the report names people (--person-domain), and staff may need to be told about the scan. See https://github.com/trustabl/shadow-ai/blob/main/docs/deploying-to-employees.md
 ```
 
-A release build links this page as it stands at that release. The summary stays the last line on stderr.
+With `--pseudonymize`, the line says that the report has a stand-in for each person. A release build links this page as it stands at that release. The summary stays the last line on stderr.
 
 ## A notice for staff
 
@@ -71,7 +77,7 @@ Questions: [contact].
 
 ## Retention
 
-- `endpoint` keeps nothing on the machine. It prints its report on stdout and writes no file, no copy and no state. Whoever keeps the report decides how long it lives. The discovery run is different: it writes report files and keeps state on the machine (see [run.md](run.md)).
+- `endpoint` keeps nothing on the machine. It prints its report on stdout and writes no file, no copy and no state. Only with `--pseudonymize`, and no key in `TRUSTABL_PSEUDONYM_KEY`, does it keep the key it made, and a note in the [state](state.md) folder of where the key is. Whoever keeps the report decides how long it lives. The discovery run is different: it writes report files and keeps state on the machine (see [run.md](run.md)).
 - From a device management tool, write the report to a file that only root can read, push it from there, and delete the file when the script ends. Then the report sits neither on the machine nor in the tool's script log. [push.md](push.md) covers the push.
 - A report pushed to a Trustabl Console is kept there. Ask the Console's operator how long it keeps them.
 - Pick a period, put it in the notice, and delete older reports. For a daily scan, the newest report of each machine says what is on it now. Older ones only show history.

@@ -16,7 +16,9 @@ trustabl-discover code --no-analyze
 Analyzer (see below). The report is schema version 2, collector `discover`,
 or the name `--collector NAME` gives. `--push URL` sends the report to a
 Trustabl Console once it is printed, with the collector token in
-`TRUSTABL_COLLECTOR_TOKEN` (see [push.md](push.md)). The command exits 0
+`TRUSTABL_COLLECTOR_TOKEN` (see [push.md](push.md)). `--pseudonymize` puts a
+stand-in in place of the name of each person, account and machine (see
+[pseudonymize.md](pseudonymize.md)). The command exits 0
 when the report is written, 2 when it is not (for example, a repo path that
 is not a readable folder) and 6 when `--push` could not send it. Run it with
 the `--signatures` flag to use a newer signatures bundle.

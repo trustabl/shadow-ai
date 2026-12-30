@@ -294,16 +294,26 @@ func TestReport_Pseudonyms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "report.json")
+	home := t.TempDir()
+	path := filepath.Join(home, "dana", "report.json")
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	o := serving(path)
+	o.Home = home
 	putRaw(t, path, raw)
-	if got := at(t, ask(t, serving(path), "get_report_summary", ""), "report.names"); got != nil {
-		t.Errorf("a plain report says of its names: %v", got)
+	v := ask(t, o, "get_report_summary", "")
+	if names, file := at(t, v, "report.names"), at(t, v, "report.file"); names != nil || file != "~/dana/report.json" {
+		t.Errorf("a plain report says of its names %v and is in %v", names, file)
 	}
 	putRaw(t, path, []byte(strings.Replace(string(raw), `"run":{`, `"run":{"pseudonymized":true,`, 1)))
 	for tool, args := range everyTool {
-		got, _ := at(t, ask(t, serving(path), tool, args), "report.names").(string)
-		if !strings.Contains(got, "pseudonyms") {
+		v := ask(t, o, tool, args)
+		if got, _ := at(t, v, "report.names").(string); !strings.Contains(got, "pseudonyms") {
 			t.Errorf("%s: report.names = %q", tool, got)
+		}
+		if got := at(t, v, "report.file"); got != "report.json" {
+			t.Errorf("%s: report.file = %v, and a folder can be called after a person", tool, got)
 		}
 	}
 }

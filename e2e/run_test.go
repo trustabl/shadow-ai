@@ -93,6 +93,12 @@ type org struct {
 	// push is the Console address to push to, empty for no push. token is
 	// the collector token.
 	push, token string
+	// heard, when set, is given every answer a source gives, and the run reads
+	// what it returns.
+	heard func(body []byte) []byte
+	// keyring is the keychain, when it has to live through more than one run.
+	// Nil is a new empty one.
+	keyring detect.Keyring
 	// args are more command line words, after the ones above.
 	args []string
 }
@@ -302,7 +308,17 @@ func discover(t testing.TB, o org) outcome {
 	if len(o.vendors) > 0 {
 		client.Transport = vendorFakes{vendors: o.vendors, next: http.DefaultTransport}
 	}
-	kr := detecttest.MockKeyring(t)
+	if o.heard != nil {
+		next := client.Transport
+		if next == nil {
+			next = http.DefaultTransport
+		}
+		client.Transport = listener{next: next, heard: o.heard}
+	}
+	kr := o.keyring
+	if kr == nil {
+		kr = detecttest.MockKeyring(t)
+	}
 	if o.image { // a container has none
 		kr = detecttest.BrokenKeyring(t, errors.New("no keychain"))
 	}

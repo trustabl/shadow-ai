@@ -952,7 +952,7 @@ function ovLocal() {
     h('section', { class: 'alert ov-alert-accent', 'aria-label': 'Share this report' },
       icon('send', 'ic ov-alert-ic'),
       h('div', null, h('p', { class: 't' }, 'Not an admin?'),
-        h('p', { class: 'd' }, 'This report is one file' + (ovMachineRead() ? ', and it names this machine and its account' : '') + '. Share it only inside your company, with whoever runs your identity provider or your machines. They can run Discover with read-only access to see the whole company.'))),
+        h('p', { class: 'd' }, 'This report is one file' + (ovMachineRead() && !PSEUDONYMIZED ? ', and it names this machine and its account' : '') + '. Share it only inside your company, with whoever runs your identity provider or your machines. They can run Discover with read-only access to see the whole company.'))),
   ];
   return h('div', { class: 'ov' }, kids);
 }

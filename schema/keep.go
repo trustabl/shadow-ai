@@ -104,3 +104,21 @@ func evidenceFieldCheck(kind, field string) func(json.RawMessage, time.Time) (an
 	}
 	return nil
 }
+
+// KeepAttributeValue applies the rule for a field of the attributes of an
+// observation of kind, as KeepEvidenceValue does for evidence. value is a string,
+// or a list of strings for a field that holds one.
+func KeepAttributeValue(kind, field string, value any) bool {
+	for _, f := range attributeSchema[kind] {
+		if f.name != field {
+			continue
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return false
+		}
+		_, why := f.check(raw, time.Time{})
+		return why == ""
+	}
+	return false
+}

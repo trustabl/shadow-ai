@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/pseudonym"
 )
 
 // collectorToken is the variable that holds the collector's own token. No
@@ -41,15 +42,15 @@ func VarPrefix(id string) string {
 }
 
 // Env is the connector.Env for the connector with this id. Its variables hide
-// every one that starts with VarPrefix(id) and the collector token, so a
-// connector cannot read what detect reads for it.
+// every one that starts with VarPrefix(id), the collector token and the key of
+// the stand-ins, so a connector cannot read what detect reads for it.
 func (m Machine) Env(id string, client *connector.Client, log *slog.Logger) connector.Env {
 	prefix := VarPrefix(id)
 	env := connector.Env{GOOS: m.GOOS, Home: m.Home, Client: client, Log: log}
 	if m.Getenv != nil {
 		env.Vars = func(key string) (string, bool) {
 			up := strings.ToUpper(key)
-			if strings.HasPrefix(up, prefix) || up == collectorToken {
+			if strings.HasPrefix(up, prefix) || up == collectorToken || up == pseudonym.KeyVariable {
 				return "", false
 			}
 			return m.Getenv(key)

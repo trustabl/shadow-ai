@@ -216,6 +216,9 @@ func SARIF(r *schema.Report) ([]byte, error) {
 	if s.Tool != nil && s.Tool.Signatures != "" {
 		props["signatures"] = s.Tool.Signatures
 	}
+	if pseudonymized(s) {
+		props["pseudonymized"] = true
+	}
 	if len(agentProps) > 0 {
 		props["agents"] = agentProps
 	}

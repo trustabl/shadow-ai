@@ -25,7 +25,7 @@ func usageError(format string, args ...any) error {
 	return &exitError{code: ExitError, msg: fmt.Sprintf(format, args...)}
 }
 
-func newEndpointCommand(now func() time.Time) *cobra.Command {
+func newEndpointCommand(now func() time.Time, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "endpoint",
 		Short: "Scan this machine for AI agents",
@@ -33,14 +33,15 @@ func newEndpointCommand(now func() time.Time) *cobra.Command {
 			"The scan reads names and settings only, never the contents of your files,\n" +
 			"and installs nothing. Run it as an administrator to read every account.\n" +
 			"With --person or --person-domain the report names people, and a note on\n" +
-			"stderr says that staff may need to be told.\n" +
+			"stderr says that staff may need to be told. With --pseudonymize it holds a\n" +
+			"stand-in for each person, account and machine instead.\n" +
 			"A one-line summary goes to stderr. With --push the report is also sent to a\n" +
 			"Trustabl Console, with the collector token from TRUSTABL_COLLECTOR_TOKEN.\n\n" +
 			"Exit codes: 0 read in full, 2 bad usage, 3 no home could be read, 5 report\n" +
 			"printed but part of the machine was not read in full, 6 the push failed.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runEndpoint(cmd, now)
+			return withNames(cmd, d, func(n *names) error { return runEndpoint(cmd, now, d, n) })
 		},
 	}
 	f := cmd.Flags()
@@ -51,13 +52,14 @@ func newEndpointCommand(now func() time.Time) *cobra.Command {
 	f.Int("interval-seconds", 0, "how often this report repeats, in seconds; 0 leaves it out")
 	f.String("schema", "2", "report schema version, 1 or 2")
 	f.String("collector", "discover-endpoint", "collector name to put in the report and push under")
+	f.Bool(pseudonymFlag, false, pseudonymUsage)
 	f.String("push", "", "send the report to the Trustabl Console at `URL` (token in TRUSTABL_COLLECTOR_TOKEN)")
 	f.String("osqueryi", "", "ignored in this build")
 	f.Bool("print-pack", false, "ignored in this build")
 	return cmd
 }
 
-func runEndpoint(cmd *cobra.Command, now func() time.Time) error {
+func runEndpoint(cmd *cobra.Command, now func() time.Time, d deps, n *names) error {
 	f := cmd.Flags()
 	stderr := cmd.ErrOrStderr()
 	machine, _ := f.GetString("machine")
@@ -120,11 +122,15 @@ func runEndpoint(cmd *cobra.Command, now func() time.Time) error {
 	}
 	warnIfStale(stderr, b, now())
 	info := endpointScanInfo()
+	if err := n.prepare(cmd, d, b); err != nil {
+		return err
+	}
 
-	env, err := localEnv()
+	env, err := d.endpoint()
 	if err != nil {
 		return fmt.Errorf("reading this machine: %w", err)
 	}
+	n.learnEnv(env)
 	if machine == "" {
 		if _, err := endpoint.DeviceName(env.Hostname); err != nil {
 			return usageError("this machine's host name is not a valid device name; pass --machine")
@@ -155,6 +161,17 @@ func runEndpoint(cmd *cobra.Command, now func() time.Time) error {
 	}
 
 	report := out.Report
+	if n != nil {
+		// The run block is where a report says that it is pseudonymized.
+		id, err := d.runID()
+		if err != nil {
+			return err
+		}
+		named := *report
+		named.Run = &schema.Run{ID: id, Part: 1, Parts: 1}
+		n.learnHomes(res)
+		report = n.report(&named)
+	}
 	if schemaFlag == "1" {
 		v1, _ := schema.V1Form(report, now())
 		if v1 == nil {
@@ -171,8 +188,7 @@ func runEndpoint(cmd *cobra.Command, now func() time.Time) error {
 	if err != nil {
 		return err
 	}
-	w := cmd.OutOrStdout()
-	if _, err := w.Write(append(canon, '\n')); err != nil {
+	if _, err := n.stdout(cmd).Write(append(canon, '\n')); err != nil {
 		return err
 	}
 	// The notes and the push go before the summary, which stays the last
@@ -185,13 +201,17 @@ func runEndpoint(cmd *cobra.Command, now func() time.Time) error {
 		namedBy = append(namedBy, "--person-domain")
 	}
 	if len(namedBy) > 0 {
-		fmt.Fprintf(stderr, "note: the report names people (%s), and staff may need to be told about the scan. See %s\n",
-			strings.Join(namedBy, " and "), docsFile(currentBuildInfo().Version, "docs/deploying-to-employees.md"))
+		holds := "names people"
+		if n != nil {
+			holds = "has a stand-in for each person"
+		}
+		fmt.Fprintf(stderr, "note: the report %s (%s), and staff may need to be told about the scan. See %s\n",
+			holds, strings.Join(namedBy, " and "), docsFile(currentBuildInfo().Version, "docs/deploying-to-employees.md"))
 	}
 	untestedNotice(stderr, info)
 	pushFailed := false
 	if f.Changed("push") {
-		line, err := sendReport(cmd, report, target, "", now())
+		line, err := sendReport(cmd, report, target, collector, now())
 		if err != nil {
 			fmt.Fprintf(stderr, "trustabl-discover: %v\n", err)
 			pushFailed = true

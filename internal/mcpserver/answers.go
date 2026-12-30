@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -89,6 +90,7 @@ func (q *question) envelope(l *limits) envelope {
 		},
 	}
 	if r.pseudonyms {
+		e.Report.File = l.text(filepath.Base(r.path)) // people call folders after themselves
 		e.Report.Names = "pseudonyms: this run replaced the names of people, accounts and machines. The same one has the same pseudonym everywhere."
 	}
 

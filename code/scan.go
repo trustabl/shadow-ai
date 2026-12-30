@@ -35,6 +35,10 @@ type Options struct {
 	AnalyzerTimeout time.Duration
 	Limits          Limits
 	Now             time.Time
+	// Heard, when set, is given whom each repo with agents names, as one JSON
+	// text: who wrote its newest commits and who is in CODEOWNERS. A report names
+	// fewer.
+	Heard func(body []byte)
 }
 
 // RepoInput is one repo to scan. Name is any form schema.RepoName reads; Local
@@ -231,6 +235,9 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		return r, nil
 	}
 	own := newOwnerLookup(ctx, opt, in, abs, f, git, useGit, gitOK, g)
+	if opt.Heard != nil {
+		own.tell(opt.Heard)
+	}
 	if a != nil {
 		r.Agents = slices.Clone(a.Agents)
 		for i := range r.Agents {
@@ -276,8 +283,9 @@ type ownerLookup struct {
 	now       time.Time
 	git       *gitRunner
 	co        codeOwners
-	coRead    bool // CODEOWNERS was read, or there is none
-	committer bool // committers apply (local repo inside a work tree)
+	owners    []owner // every person and account in CODEOWNERS
+	coRead    bool    // CODEOWNERS was read, or there is none
+	committer bool    // committers apply (local repo inside a work tree)
 	gitOK     bool
 	broken    bool
 	lookups   int
@@ -295,6 +303,7 @@ func newOwnerLookup(ctx context.Context, opt Options, in RepoInput, abs string, 
 		rfs := newRepoFS(abs, opt.Limits, g)
 		if data, ok := rfs.read(f.CodeOwnersPath, opt.Limits.MaxFileBytes); ok {
 			o.co = parseCodeOwners(data)
+			o.owners = namedOwners(data)
 		} else {
 			o.coRead = false
 		}

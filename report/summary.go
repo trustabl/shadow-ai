@@ -61,6 +61,9 @@ func bandWord(band string) string {
 	return "Not scored"
 }
 
+// pseudonymized reports whether r says that its names are stand-ins.
+func pseudonymized(r *schema.Report) bool { return r.Run != nil && r.Run.Pseudonymized }
+
 // Summary prints what the run found and what it could not see: how much was
 // read, the agents by band, what was not checked, the sources, the
 // connectors that would fill blank columns, and where the files went.
@@ -295,8 +298,13 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 	for _, p := range out.Paths {
 		line("Report: %s", clean(p))
 	}
+	holds := "names people and devices"
+	if pseudonymized(r) {
+		holds = "lists your agents and their risks"
+		line("Pseudonymized: the names of people, accounts and machines in the report are stand-ins.")
+	}
 	if out.InWorkTree {
-		line("Warning: the report folder is inside a git work tree. The report names people and devices: keep it out of commits.")
+		line("Warning: the report folder is inside a git work tree. The report %s: keep it out of commits.", holds)
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

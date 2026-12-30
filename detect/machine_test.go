@@ -200,6 +200,7 @@ func TestMachineEnv_HidesOwnVariables(t *testing.T) {
 		"TRUSTABL_OKTA_TOKEN":      "a",
 		"TRUSTABL_ENTRA_CLIENT_ID": "b",
 		"TRUSTABL_COLLECTOR_TOKEN": "c",
+		"TRUSTABL_PSEUDONYM_KEY":   "k",
 		"OKTA_ORG":                 "d",
 		"trustabl_okta_token":      "e",
 		"TRUSTABL_AGENT_365_X":     "f",
@@ -207,7 +208,7 @@ func TestMachineEnv_HidesOwnVariables(t *testing.T) {
 	}
 	m := Machine{Getenv: func(k string) (string, bool) { v, ok := vars[k]; return v, ok }}
 	env := m.Env("okta", nil, nil)
-	for _, k := range []string{"TRUSTABL_OKTA_TOKEN", "trustabl_okta_token", "TRUSTABL_COLLECTOR_TOKEN", "trustabl_collector_token"} {
+	for _, k := range []string{"TRUSTABL_OKTA_TOKEN", "trustabl_okta_token", "TRUSTABL_COLLECTOR_TOKEN", "trustabl_collector_token", "TRUSTABL_PSEUDONYM_KEY"} {
 		if _, ok := env.Getenv(k); ok {
 			t.Errorf("%s is visible to okta", k)
 		}

@@ -55,6 +55,9 @@ type ClientOptions struct {
 	// Transport sends the requests. Nil means one shared transport that needs
 	// TLS 1.2 at least and uses the proxy the environment names.
 	Transport http.RoundTripper
+	// Heard, when set, is given the body of every answer. It may not keep it: an
+	// answer can hold a token. A run also gives it whom the code of a repo names.
+	Heard func(body []byte)
 	// Budgets cap the requests per API for the life of the client.
 	Budgets []Budget
 	// Log gets one line per event. Nil discards them.
@@ -74,6 +77,7 @@ type Client struct {
 	http           *http.Client
 	timeout        time.Duration
 	maxBody        int64
+	heard          func(body []byte)
 	allowPlainHTTP bool
 	shared         *sharedState
 	log            *slog.Logger
@@ -164,6 +168,7 @@ func NewClient(o ClientOptions) *Client {
 	c := &Client{
 		timeout:        o.Timeout,
 		maxBody:        o.MaxBody,
+		heard:          o.Heard,
 		allowPlainHTTP: o.AllowPlainHTTP,
 		shared:         &sharedState{limits: map[string]int{}, used: map[string]int{}, log: &InteractionLog{}},
 		log:            o.Log,
@@ -435,6 +440,9 @@ func (c *Client) send(ctx context.Context, r *Request, method, template string) 
 	}
 	if int64(len(data)) > limit {
 		return nil, "too_large", Problemf(CodeProviderError, "the provider's answer was larger than the limit")
+	}
+	if c.heard != nil {
+		c.heard(data)
 	}
 	out := &Response{Status: resp.StatusCode, Header: resp.Header, Body: data}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {

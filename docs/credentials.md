@@ -52,7 +52,7 @@ None of this works in the Docker image. Outside it, such as on your own machine 
 
 ## The keychain
 
-Each source has one item, with service `trustabl-discover` and the source id as the account. It uses the macOS Keychain, the Windows Credential Manager, or the Linux Secret Service. There is no plaintext fallback. An item is kept under 2,000 bytes, and a credential that does not fit is refused.
+Each source has one item, with service `trustabl-discover` and the source id as the account. It uses the macOS Keychain, the Windows Credential Manager, or the Linux Secret Service. There is no plaintext fallback. One more item, `pseudonym-key`, holds the key of [`--pseudonymize`](pseudonymize.md). An item is kept under 2,000 bytes, and a credential that does not fit is refused.
 
 On Linux, the keychain is used only when a D-Bus session exists. Without one, and in most CI, credentials come from variables only. If the keychain does not answer or refuses, Discover carries on with variables and `doctor` says why.
 

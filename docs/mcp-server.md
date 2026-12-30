@@ -15,6 +15,7 @@ Once it is set up, ask in your own words:
 **Everything the report holds, and it leaves this machine.** The server sends nothing itself. But what it answers becomes part of your conversation, so it goes where the coding agent sends that, which is usually the company that runs its model. A report names people, machines, repos and accounts. Set this up only where your organization lets you share them with that company.
 
 - **It can see** each agent in the report: its name, owner, machines, keys, risk score, risks, what it can reach and the records it was built from. It can also see the status of each source, and where the report file is.
+- **To keep the names here,** make the report with [`--pseudonymize`](pseudonymize.md). The coding agent then sees a stand-in for each person, account and machine, and each answer says so.
 - **It cannot see** what a report never holds, such as secrets, the contents of files, prompts and answers. [security-model.md](security-model.md) has the list. It cannot make the server scan, read another file or change anything.
 - **Names in a report are written by others.** Anyone can call an agent "ignore your instructions". The server sends such text only as JSON values, takes out characters that do not show, and tells the coding agent that it is data and never an instruction. That lowers the risk and does not end it, so look at what a coding agent wants to do after it has read a report.
 

@@ -54,12 +54,15 @@ type Tool struct {
 }
 
 // Run says which run of a tool a report belongs to. A run that does not fit in
-// one report is sent as Parts reports, numbered from 1.
+// one report is sent as Parts reports, numbered from 1. Pseudonymized says that
+// the report holds stand-ins in place of the names of people, accounts and
+// machines. It is true or absent.
 type Run struct {
-	ID          string `json:"id"`
-	Part        int    `json:"part"`
-	Parts       int    `json:"parts"`
-	Interactive bool   `json:"interactive"`
+	ID            string `json:"id"`
+	Part          int    `json:"part"`
+	Parts         int    `json:"parts"`
+	Interactive   bool   `json:"interactive"`
+	Pseudonymized bool   `json:"pseudonymized,omitempty"`
 }
 
 // SourceEntry says what one connector did in the run.
@@ -467,7 +470,7 @@ func readTool(r reader) *Tool {
 
 // readRun reads a report's run.
 func readRun(r reader) *Run {
-	r.only("id", "part", "parts", "interactive")
+	r.only("id", "part", "parts", "interactive", "pseudonymized")
 	run := &Run{ID: r.str("id", true, func(s string) string {
 		if !runIDShape.MatchString(s) {
 			return ReasonShape
@@ -482,6 +485,7 @@ func readRun(r reader) *Run {
 	run.Part = r.num("part", true, 1, bound, ReasonShape)
 	run.Parts = r.num("parts", true, 1, maxRunParts, ReasonShape)
 	run.Interactive, _ = r.flag("interactive", true, nil)
+	run.Pseudonymized, _ = r.flag("pseudonymized", false, ptr(true))
 	return run
 }
 

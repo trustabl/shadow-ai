@@ -36,6 +36,8 @@ The report goes in schema version 1, the form every Console reads (see [report-s
 - An agent or lead that version 1 cannot hold is left out, and each one is listed on stderr, for example `push: left out: observations[4]: evidence.kind is not a known value`.
 - If every agent and lead is left out, nothing is sent and the push fails. An empty report would read as a machine with nothing on it.
 
+With `--pseudonymize`, the run, `endpoint` and `code` send stand-ins for the names of people, accounts and machines. The collector name goes as it is, because the token belongs to it. A Console keeps a stand-in like any other name, so send it either reports with stand-ins or reports without. `push` itself sends a file as it is. See [pseudonymize.md](pseudonymize.md).
+
 The address must be https. Plain http is taken only for this machine (`localhost`, `127.0.0.1` or `::1`). An address with a user name, a password, a query or a fragment is refused. The tool adds the collector route (`/api/collect/inventory/observations`) to the address, unless the address already ends with it.
 
 ## Parts

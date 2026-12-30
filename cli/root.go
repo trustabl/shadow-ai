@@ -61,7 +61,9 @@ func newRootWith(now func() time.Time, d deps) *cobra.Command {
 			if showVersion {
 				return printVersion(cmd, now())
 			}
-			return runDiscovery(cmd, &flags, now, d)
+			return withNames(cmd, d, func(n *names) error {
+				return runDiscovery(cmd, &flags, now, d, n)
+			})
 		},
 	}
 	addDiscoverFlags(root, &flags)
@@ -76,8 +78,8 @@ func newRootWith(now func() time.Time, d deps) *cobra.Command {
 	root.AddCommand(newDoctorCommand(now, d))
 	root.AddCommand(newConnectCommand(d))
 	root.AddCommand(newDisconnectCommand(d))
-	root.AddCommand(newCodeCommand(now))
-	root.AddCommand(newEndpointCommand(now))
+	root.AddCommand(newCodeCommand(now, d))
+	root.AddCommand(newEndpointCommand(now, d))
 	root.AddCommand(newSourcesCommand(d))
 	root.AddCommand(newFeedbackCommand(now, d))
 	root.AddCommand(newPushCommand(now))

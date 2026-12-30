@@ -40,6 +40,7 @@ The HTML report names the variables of each source that is not set up. Each sour
 
 - **No machine scan.** A container cannot see the machine it runs on, so the image adds `--no-endpoint` to the run. To scan a machine, run the program on it.
 - **No stored credentials.** `connect` needs a terminal and a keychain. Use variables.
+- **No keychain for the key of `--pseudonymize`.** The run keeps it in `/state`. Put a volume there, or pass the key in `TRUSTABL_PSEUDONYM_KEY`, to get the same stand-ins in the next run. See [pseudonymize.md](pseudonymize.md).
 - **AWS with an IAM role only.** The sources `cloud-ecs` and `bedrock-agentcore` use the role of the task, pod or instance the image runs on. See below.
 
 ## Read AWS with an IAM role
