@@ -23,11 +23,27 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 | JetBrains plugins | `META-INF/plugin.xml`, the file that says which plugin it is, in each plugin installed in a JetBrains editor or Android Studio. |
 | Config files | Whether each product's config file exists in a home. Nothing is read from it. |
 | Processes | The name and program path of each running process, and on Windows the account that runs it, which ties a program outside every home to that account. A path outside every home stays in the report only under a machine-wide program folder (such as `/usr`, `/opt` or Program Files); otherwise only the name is kept. |
-| MCP configs | The MCP server lists at the locations the bundle names. |
+| MCP configs | The MCP server lists at the locations the bundle names, in each home and in the folders an organization manages. |
 | Parts | What Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot run with: settings, hooks, skills, subagents, plugins and the names of instruction files, in the user's home and in the machine's managed locations (files, macOS managed preferences, the Windows registry). See "What a coding agent runs with". |
 | Owner | The git email of each home, from the files the bundle names. |
 
 Product names and the paths of their config files come from the signatures file, not from the program. The program holds only a few fixed facts: the folders it walks for packages, editor extensions, browser profiles and editor plugins. Kernel files under `/proc` and `/sys` are read directly, because no user can change them (and `/proc/<pid>/exe` is a link by design).
+
+## Which agents it knows
+
+On a machine, the scan goes by the names of the agents, apps and MCP servers in the signatures bundle. One that is not listed here is not named and not counted. A [Fleet](connectors/fleet.md) server's inventory is matched with the same list.
+
+| Kind | Names |
+|---|---|
+| Coding agents | Aider, Amazon Q, Amp, Auggie, Claude Code, Cline, CodeBuddy, Codex, Continue, Crush, Cursor, Cursor Agent, DeepSeek Harness, Devin CLI, Factory Droid, Gemini CLI, GitHub Copilot, Google Antigravity, Goose, Grok Build, Jcode, JetBrains Air, Junie, Kilo Code, Kimi Code, Kiro, Letta Code, Mistral Vibe, Muse Code, oh-my-pi, Open Interpreter, OpenCode, OpenHands, Pi, Qoder, Qoder CLI, Qwen Code, Roo Code, TRAE, Warp Agent CLI, Windsurf, ZCode |
+| Coding agents in an editor only | Augment Code, Cody, DevoxxGenie, Firebender, Gemini Code Assist, GitLab Duo, JetBrains AI Assistant, ProxyAI, Qoder CN, Qodo, Refact, Sweep, Tabnine, Zencoder |
+| Personal agents | Hermes Agent, LM Studio Bionic, NemoClaw, OpenClaw |
+| Desktop apps people sign in to | ChatGPT desktop app, Claude desktop app, Claude Duet, Gemini desktop app, Grok desktop app, Manus desktop app, Muse desktop app, Perplexity desktop app, WorkBuddy |
+| AI browsers | Aside, BrowserOS, ChatGPT Atlas, Comet, Dia |
+| AI browser extensions | Bardeen, ChatGPT browser extension, Claude for Chrome, Do Browser, Genspark browser extension, Glean browser extension, HARPA AI, Manus Browser Operator, Merlin AI, Microsoft Browser Operator, Monica, Nanobrowser, Perplexity browser extension, Retriever AI, Sider |
+| MCP servers | Brave Search MCP server, Browser MCP server, Chrome DevTools MCP server, Context7 MCP server, Fetch MCP server, Filesystem MCP server, Git MCP server, GitHub MCP server, mcp-remote bridge, Memory MCP server, Notion MCP server, Playwright MCP server, PostgreSQL MCP server, Puppeteer MCP server, Sentry MCP server, Sequential Thinking MCP server, Slack MCP server |
+
+[This machine](connectors/endpoint.md) says which of them were found on a real machine so far.
 
 ## Installed apps
 
@@ -259,6 +275,8 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 - On macOS, managed preferences are read at the device level only (`/Library/Managed Preferences/<domain>.plist`). The per-user folders under it name an account, so they are not read.
 - A signed-in command line tool's address is not read. The owner fields in the bundle hold git only.
 - Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, and what is inside a WSL distribution are not read in this release. Neither are some parts of Codex, Cursor and GitHub Copilot (see "What a coding agent runs with"), nor the parts of any other coding agent.
+- The MCP servers a plugin brings are read for Claude Code, Cursor, Gemini CLI and GitHub Copilot only. Most other coding agents can take servers from their plugins, their skills or another tool's files too. An agent the bundle marks so (`mcp_elsewhere`) says "not checked" when no server was found, not "none found".
+- A coding agent that a script installed has no record with a package manager. It is found while it runs, or by the settings file it writes in the home. Not every one writes a file of its own.
 - What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
 
 ## Moving from the V1 endpoint collector

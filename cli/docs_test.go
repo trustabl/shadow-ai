@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/detect"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // The setup pages live in the repo, beside the code they describe.
@@ -89,6 +91,43 @@ func TestDocs_IndexListsEveryPage(t *testing.T) {
 		if name != "README.md" && !ids[strings.TrimSuffix(name, ".md")] {
 			t.Errorf("%s is not the page of any source", name)
 		}
+	}
+}
+
+// The machine page names every product the bundle knows and no other one, and
+// the README counts the clients whose MCP servers are read.
+func TestDocs_KnownAgentsAreListed(t *testing.T) {
+	b, err := signatures.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(readPage(t, "../endpoint.md"), "\n## Which agents it knows\n")
+	list, _, _ = strings.Cut(list, "\n## ")
+	listed := map[string]bool{}
+	for _, row := range strings.Split(list, "\n") {
+		cells := strings.Split(row, "|")
+		if len(cells) != 4 || cells[1] == " Kind " || cells[1] == "---" {
+			continue
+		}
+		for _, name := range strings.Split(cells[2], ",") {
+			listed[strings.TrimSpace(name)] = true
+		}
+	}
+	for _, p := range b.Products {
+		if !listed[p.Name] {
+			t.Errorf("docs/endpoint.md does not list %s", p.Name)
+		}
+		delete(listed, p.Name)
+	}
+	for name := range listed {
+		t.Errorf("docs/endpoint.md lists %s, which the bundle does not know", name)
+	}
+	clients := map[string]bool{}
+	for _, c := range b.MCPConfigs {
+		clients[c.Client] = true
+	}
+	if want := fmt.Sprintf("the MCP config locations of %d clients", len(clients)); !strings.Contains(readPage(t, "../../README.md"), want) {
+		t.Errorf("README.md does not say %q", want)
 	}
 }
 
