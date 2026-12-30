@@ -159,9 +159,11 @@ func TestParts_CopilotInVSCodeOnWindows(t *testing.T) {
 		"C/Users/dana/.vscode/agent-plugins/installed.json": `{"version": 1, "installed": [
 			{"pluginUri": "file:///c%3A/Users/dana/.vscode/agent-plugins/github.com/a/b", "marketplace": "https://github.com/a/b.git", "name": "b"},
 			{"pluginUri": "file:///c%3A/Users/lee/x", "marketplace": "a/b", "name": "x"},
+			{"pluginUri": "file:///c%3A/users/dana/bare", "marketplace": "a/b"},
 			{"pluginUri": "file://server/share/x", "relativePath": "npm\\..\\..\\x", "marketplace": "a/b", "name": "x"}]}`,
 		"C/Users/dana/.vscode/agent-plugins/github.com/a/b/.mcp.json": `{"mcpServers": {"b": {"command": "x"}}}`,
-		"C/Users/dana/AppData/Roaming/Code/User/settings.json":        `{"chat.pluginLocations": {"C:\\Users\\dana\\own": true, "~\\tilde": true}}`,
+		"C/Users/dana/AppData/Roaming/Code/User/settings.json":        `{"chat.pluginLocations": {"C:\\Users\\dana\\own": true, "~\\tilde": true, "~/./Tilde/": true, "~/x/../Bare": true, "~/../lee/x": true}}`,
+		"C/Users/dana/bare/.mcp.json":                                 `{"mcpServers": {"bare": {"command": "x"}}}`,
 		"C/Users/dana/own/plugin.json":                                `{"name": "own"}`,
 		"C/Users/dana/tilde/plugin.json":                              `{"name": "tilde"}`,
 	})
@@ -169,13 +171,14 @@ func TestParts_CopilotInVSCodeOnWindows(t *testing.T) {
 	checkSchema(t, ps)
 	wantLines(t, partLines(ps, "github-copilot"),
 		`plugin user "b" marketplace=a/b | ~/.vscode/agent-plugins/installed.json`,
+		`plugin user "bare" marketplace=a/b | ~/.vscode/agent-plugins/installed.json`,
 		`plugin user "own" | ~/own/plugin.json`,
-		`plugin user "tilde" | ~/tilde/plugin.json`,
+		`plugin user "tilde" | ~/Tilde/plugin.json`,
 	)
-	if got := serverNames(uses, "github-copilot"); !reflect.DeepEqual(got, []string{"b"}) {
+	if got := serverNames(uses, "github-copilot"); !reflect.DeepEqual(got, []string{"b", "bare"}) {
 		t.Errorf("servers %v", got)
 	}
-	if gaps := s.fs.Gaps(); gaps[GapOutside] != 2 || len(gaps) != 1 {
+	if gaps := s.fs.Gaps(); gaps[GapOutside] != 3 || len(gaps) != 1 {
 		t.Errorf("gaps %v", gaps)
 	}
 }

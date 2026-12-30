@@ -56,21 +56,23 @@ func foldPath(p string) string {
 	return strings.ToLower(strings.TrimRight(strings.ReplaceAll(p, `\`, "/"), "/"))
 }
 
-// homeOf returns the home p sits in, the longest match when homes nest.
-// Case is folded only where the file system ignores it (Windows, macOS):
-// on Linux, /home/Dana and /home/dana are two homes.
-func (s *scanner) homeOf(p string) *Home {
-	key := func(v string) string {
-		if s.env.OS == "windows" || s.env.OS == "darwin" {
-			return foldPath(v)
-		}
-		return strings.TrimRight(strings.ReplaceAll(v, `\`, "/"), "/")
+// pathKey is a path as the system tells two of them apart. Case is folded only
+// where the file system ignores it (Windows, macOS).
+func (s *scanner) pathKey(p string) string {
+	if s.env.OS == "windows" || s.env.OS == "darwin" {
+		return foldPath(p)
 	}
-	fp := key(p)
+	return strings.TrimRight(strings.ReplaceAll(p, `\`, "/"), "/")
+}
+
+// homeOf returns the home p sits in, the longest match when homes nest. On
+// Linux, /home/Dana and /home/dana are two homes.
+func (s *scanner) homeOf(p string) *Home {
+	fp := s.pathKey(p)
 	var best *Home
 	bestLen := -1
 	for i := range s.homes {
-		fh := key(s.homes[i].Path)
+		fh := s.pathKey(s.homes[i].Path)
 		if fh == "" {
 			continue
 		}

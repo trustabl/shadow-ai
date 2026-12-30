@@ -249,8 +249,8 @@ type namedPlugin struct {
 // pluginAt is the plugin in a folder that VS Code's settings name.
 func (s *scanner) pluginAt(w where, dir string) namedPlugin {
 	w.class = classPlugins
-	dir = strings.TrimRight(strings.ReplaceAll(dir, `\`, "/"), "/")
-	return namedPlugin{w: w, dir: s.homePath(*w.h, dir), name: path.Base(dir)}
+	dir = path.Clean(s.homePath(*w.h, strings.ReplaceAll(dir, `\`, "/")))
+	return namedPlugin{w: w, dir: dir, name: path.Base(dir)}
 }
 
 // pluginList is what VS Code's list of the plugins it installed holds.
@@ -270,7 +270,8 @@ func (s *scanner) pluginList(w where, list string) []namedPlugin {
 		if p.Below == "" || !insideDir(dir, root) {
 			dir = p.Path
 		}
-		out = append(out, namedPlugin{w: w.at(list), dir: strings.TrimRight(dir, "/"), name: p.Name, marketplace: p.Marketplace})
+		dir = path.Clean(dir)
+		out = append(out, namedPlugin{w: w.at(list), dir: dir, name: cmp.Or(p.Name, path.Base(dir)), marketplace: p.Marketplace})
 	}
 	return out
 }
@@ -294,17 +295,18 @@ func (s *scanner) vscodePlugins(w where, named []namedPlugin, r clientRules, out
 	}
 	seen := map[string]bool{}
 	for _, p := range append(all, named...) {
+		key := s.pathKey(p.dir)
 		switch {
 		case !insideDir(p.dir, w.h.Path) || s.homeOf(p.dir) != w.h:
 			s.fs.Count(GapOutside, 1)
 			continue
-		case seen[p.dir] || slices.ContainsFunc(tool, func(root string) bool { return insideDir(p.dir+"/plugin.json", root) }):
+		case seen[key] || slices.ContainsFunc(tool, func(root string) bool { return insideDir(p.dir+"/plugin.json", root) }):
 			continue
 		case len(seen) >= s.limits.names:
 			s.fs.Count(schema.GapSkippedCap, 1)
 			return
 		}
-		seen[p.dir] = true
+		seen[key] = true
 		if _, err := s.fs.ReadDir(p.dir, w.class); err == nil {
 			s.copilotPlugin(p.w, p.dir, p.name, p.marketplace, parts.CopilotView{}, r, out)
 		}
