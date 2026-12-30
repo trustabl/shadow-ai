@@ -414,12 +414,9 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	// them. So can a toolkit that an agent's code has already, also one that only
 	// logs today.
 	inCode := len(enforced)+len(observed) > 0
-	// An admin can limit or block an agent on the platform that governs it. One that
-	// another source shows somewhere else could be moved all the same, but no source
-	// joins such a record yet.
-	governed := slices.ContainsFunc(rec.Sources, func(id string) bool { return infoOf(g.Catalog, id).GovernsAgents })
-	f.OnPlatform = governed && len(codeAgents) == 0 && len(rec.Devices) == 0 && !workload
-	f.EnforcementPoint = used || throughGateway || inCode || governed || enforcementPoint(g.Bundle, rec, codeAgents)
+	// An admin can limit or block an agent on the platform that governs it.
+	f.OnPlatform = slices.ContainsFunc(rec.Sources, func(id string) bool { return infoOf(g.Catalog, id).GovernsAgents })
+	f.EnforcementPoint = used || throughGateway || inCode || f.OnPlatform || enforcementPoint(g.Bundle, rec, codeAgents)
 	return agentFacts{facts: f, touches: acc.touches, notChecked: notChecked,
 		parts: partsOf(rec.Members, observations), partsRead: partsWereRead(g.Bundle, clientsOf(rec.Keys), machineRead),
 		thirdPartyOnly: len(rec.Devices) > 0 && !slices.Contains(rec.Sources, "endpoint")}

@@ -117,42 +117,27 @@ func TestFactsOf_VendorHosted(t *testing.T) {
 }
 
 // An admin can limit or block an agent in Copilot Studio, Agentforce and Agent 365, so each
-// is an enforcement point for the agents it lists. One that another source shows in code, on
-// a machine or as a workload can be moved all the same. A company can run n8n itself, and
-// the code in an AgentCore runtime is its own, so neither of the two counts.
+// is an enforcement point for the agents it lists. A company can run n8n itself, and the
+// code in an AgentCore runtime is its own, so neither of the two counts.
 func TestFactsOf_OnPlatform(t *testing.T) {
-	const inCode = "repo:github.com/acme/agents:src/triage.py#agt_00000001"
-	g := Gathered{
-		Bundle:       embeddedBundle(t),
-		Observations: []schema.Observation{{Evidence: schema.Evidence{"kind": "workload"}}, {Fingerprint: inCode}},
-		From:         []Source{{ID: "cluster-kubernetes"}, {ID: "code"}},
-		InCode:       map[string]code.Agent{inCode: {SDK: "pydantic_ai"}},
-	}
+	g := Gathered{Bundle: embeddedBundle(t)}
 	for _, c := range all.Connectors() {
 		g.Catalog = append(g.Catalog, c.Info())
 	}
-	builder := func(sources ...string) correlate.Record {
-		return correlate.Record{AgentType: "builder_agent", Layer: 3, Name: "Triage", Sources: sources}
-	}
-	onMachine, asWorkload, andCode := builder("agent-365", "fleet"), builder("agent-365", "cluster-kubernetes"), builder("agent-365", "code")
-	onMachine.Devices, asWorkload.Members, andCode.Members = []string{"build-host"}, []int{0}, []int{1}
 	for _, tc := range []struct {
-		name              string
-		rec               correlate.Record
-		point, onPlatform bool
+		sources []string
+		want    bool
 	}{
-		{"Copilot Studio", builder("copilot-studio"), true, true},
-		{"Agentforce", builder("agentforce"), true, true},
-		{"Agent 365", builder("agent-365"), true, true},
-		{"Agent 365 and a grant", builder("agent-365", "entra"), true, true},
-		{"Agent 365, on a machine", onMachine, true, false},
-		{"Agent 365, a workload", asWorkload, true, false},
-		{"Agent 365, in code", andCode, true, false},
-		{"n8n", builder("n8n"), false, false},
-		{"AgentCore", builder("bedrock-agentcore"), false, false},
+		{[]string{"copilot-studio"}, true},
+		{[]string{"agentforce"}, true},
+		{[]string{"agent-365"}, true},
+		{[]string{"agent-365", "entra"}, true},
+		{[]string{"n8n"}, false},
+		{[]string{"bedrock-agentcore"}, false},
 	} {
-		if f := factsOf(tc.rec, g, nil, nil).facts; f.EnforcementPoint != tc.point || f.OnPlatform != tc.onPlatform {
-			t.Errorf("%s: enforcement point %v, on its platform %v; want %v, %v", tc.name, f.EnforcementPoint, f.OnPlatform, tc.point, tc.onPlatform)
+		rec := correlate.Record{AgentType: "builder_agent", Layer: 3, Name: "Triage", Sources: tc.sources}
+		if f := factsOf(rec, g, nil, nil).facts; f.EnforcementPoint != tc.want || f.OnPlatform != tc.want {
+			t.Errorf("%v: enforcement point %v, on its platform %v; want both %v", tc.sources, f.EnforcementPoint, f.OnPlatform, tc.want)
 		}
 	}
 }

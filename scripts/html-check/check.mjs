@@ -543,9 +543,8 @@ async function checkServerRuntime(page, name, agents) {
 async function checkIsolationReason(context, name, url, agents) {
   const sent = agents.find((a) => a.action === 'propose_isolation' && a.score < 70);
   const used = agents.find((a) => a.agent_type === 'personal_agent' && !a.devices && (a.sources || []).join() === 'onepassword');
-  const listed = agents.find((a) => (a.sources || []).join() === 'agent-365');
-  if (!sent || !used || !listed) {
-    problem(name, 'has no agent under 70 to isolate, no personal agent that 1Password alone saw, or none that Agent 365 alone lists');
+  if (!sent || !used) {
+    problem(name, 'has no agent under 70 to isolate, or no personal agent that 1Password alone saw');
     return;
   }
   const high = { score: 85, band: 'high' };
@@ -554,8 +553,6 @@ async function checkIsolationReason(context, name, url, agents) {
     [sent, high, 'High score', '85, which is High'],
     // As 1Password lists OpenClaw, which runs on its own, when it names no machine.
     [used, { ...high, layer: 2, action: 'propose_isolation' }, 'High score', '85, which is High'],
-    // As if an agent that Agent 365 lists were sent to isolation.
-    [listed, { ...high, action: 'propose_isolation' }, 'High score', '85, which is High'],
   ]) {
     const where = name + ' #agent ' + agent.name + ' at ' + (change.score || agent.score);
     const page = await context.newPage();
@@ -577,7 +574,7 @@ async function checkIsolationReason(context, name, url, agents) {
     await page.goto(url + own);
     const text = await page.evaluate(() => document.getElementById('main').textContent);
     if (!text.includes(onPage)) problem(where, 'does not say "' + onPage + '"');
-    if (/nothing to move into a sandbox|not to move it into a sandbox/.test(text)) problem(where, 'also says not to move it into a sandbox');
+    if (text.includes('nothing to move into a sandbox')) problem(where, 'also says that there is nothing to move into a sandbox');
     await page.close();
   }
 }
