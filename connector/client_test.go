@@ -587,6 +587,28 @@ func TestCheckAddresses(t *testing.T) {
 	}
 }
 
+// Each item of a list names a server, alone or as id=address. A setting that is
+// not a list may hold an http URL that no run calls, such as an external id.
+func TestCheckAddresses_List(t *testing.T) {
+	spec := Spec{Settings: []Field{{Name: "hosts", List: true}, {Name: "external_id"}}}
+	for value, refused := range map[string]bool{
+		"": false,
+		"agents.corp.test,https://cards.corp.test:8443":    false,
+		"http://agents.corp.test":                          true,
+		"agents.corp.test, HTTP://cards.corp.test":         true,
+		"env1=https://a.corp.test,env2=http://b.corp.test": true,
+	} {
+		settings := map[string]string{"hosts": value, "external_id": "http://corp.test/id"}
+		field, why := (*Client)(nil).CheckAddresses(spec, settings)
+		if refused != (field == "settings.hosts") || refused != strings.HasPrefix(why, "must hold no http:// address") {
+			t.Errorf("%q: got %q, %q", value, field, why)
+		}
+		if field, why := plainClient(ClientOptions{}).CheckAddresses(spec, settings); field != "" || why != "" {
+			t.Errorf("a client that sends plain http, %q: got %q, %q", value, field, why)
+		}
+	}
+}
+
 func TestSameOrigin(t *testing.T) {
 	for next, want := range map[string]bool{
 		"https://a.corp.test/api/v1/logs?after=2":     true,

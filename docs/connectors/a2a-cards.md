@@ -28,7 +28,7 @@ No account is needed. The connector sends no credential and no `Authorization` h
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| hosts | `TRUSTABL_A2A_CARDS_HOSTS` | no | A comma-separated list of hosts to read, for example `agents.corp.test,agent2.corp.test:8443`. A host is a name or an https origin, with no path, query or user. An `http://` origin passes the setting check but is refused when the run starts. |
+| hosts | `TRUSTABL_A2A_CARDS_HOSTS` | no | A comma-separated list of hosts to read, for example `agents.corp.test,agent2.corp.test:8443`. A host is a name or an https origin, with no path, query or user. An `http://` origin is refused: `doctor` shows the source as incomplete, and a run does not start it. |
 
 The connector counts as detected on every run, because its input is the run itself. The connector has no credential field, so there is nothing to store in the keychain, and nothing to connect: the run tells you about it once it has a host to read, without asking for anything.
 

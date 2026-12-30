@@ -164,8 +164,9 @@ func (c *Connector) Info() connector.Info {
 	}
 }
 
-// checkHost is the spec's rule for a listed host. http is allowed here and
-// refused at Sync unless the client sends plain HTTP.
+// checkHost is the spec's rule for a listed host. It lets http pass, for the
+// stand-in servers of tests: connector.Client.CheckAddresses refuses that at
+// setup for everyone else, and Sync refuses it too.
 func checkHost(v string) string {
 	if _, err := hostURL(v, true); err != nil {
 		return "is not a host name or an https origin"
