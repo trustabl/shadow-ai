@@ -31,14 +31,14 @@ The run reads all of the sources below. The machine and the local repos also hav
 
 Both scans have had a live check, on the project's own machines and repos: the code scan over real repos (live 2026-12-17, own) and the machine scan on Windows 11 and on Ubuntu 22.04 under WSL2 (live 2026-12-16, own). The machine scan has not run on a real Mac, so on macOS it is marked Untested.
 
-The run reads the services below with their connectors. Fleet, Kubernetes, n8n and A2A agent cards have had a live check against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. The others have not run against a real account yet, so each one is marked Untested. `sources` lists every source with what it fills, its test status and its setup page in [docs/connectors](docs/connectors/README.md).
+The run reads the services below with their connectors. Fleet, Kubernetes, n8n, A2A agent cards, OpenTelemetry traces, Jaeger, Grafana Tempo, LiteLLM and IBM ContextForge have had a live check against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. The others have not run against a real account yet, so each one is marked Untested. `sources` lists every source with what it fills, its test status and its setup page in [docs/connectors](docs/connectors/README.md).
 
 - **Repositories across an organization:** GitHub, GitLab and Bitbucket Cloud (live 2026-12-17, free); Azure DevOps (Untested)
 - **Device management:** Fleet (live 2026-12-17, self-hosted); Chrome Enterprise and 1Password Device Trust (Untested)
 - **Identity and SaaS:** Okta (live 2026-12-18, free); Microsoft Entra ID, Microsoft 365, Google Workspace and Slack (Untested)
 - **Agent platforms and cloud:** Microsoft Agent 365, Microsoft Copilot Studio, OpenAI Frontier, Amazon Bedrock AgentCore and Amazon ECS (Untested), Salesforce Agentforce (live 2026-12-17, developer), Kubernetes and A2A agent cards (live 2026-12-17, self-hosted), and n8n (live 2026-12-18, self-hosted)
-- **AI and MCP gateways:** LiteLLM and IBM ContextForge (Untested)
-- **What agents did:** traces, from the files of an OpenTelemetry Collector, Jaeger or Grafana Tempo (Untested), which show the tools, MCP servers, models and data sources each instrumented agent used. Prompts, answers and what a tool was given or gave back are never kept
+- **AI and MCP gateways:** LiteLLM and IBM ContextForge (live 2026-12-30, self-hosted)
+- **What agents did:** traces, from the files of an OpenTelemetry Collector, Jaeger or Grafana Tempo (live 2026-12-30, self-hosted), which show the tools, MCP servers, models and data sources each instrumented agent used. Prompts, answers and what a tool was given or gave back are never kept
 
 ## Quick start
 
@@ -131,7 +131,7 @@ Alpha. The newest build, `v1.0.0-alpha.2`, is on the [releases page](https://git
 - The `endpoint` and `code` commands can also be run on their own, and `push` sends a report file to a Trustabl Console.
 - `mcp` answers a coding agent's questions about the newest report.
 - `doctor` shows the age of the detection data, whether the OS keychain can be used, and, for each source, which credential it would use and whether it was tested. `connect` stores a source's credential in the OS keychain and `disconnect` removes it. `sources` lists every source, and `feedback` writes a source's call log to a local file, with a link to tell us how it went. The run keeps what each connector sent, and `feedback` writes it out.
-- Fleet, Kubernetes, n8n and A2A agent cards have had a live check against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. Every other connector is marked Untested until it has had one.
+- Fleet, Kubernetes, n8n, A2A agent cards, OpenTelemetry traces, Jaeger, Grafana Tempo, LiteLLM and IBM ContextForge have had a live check against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. Every other connector is marked Untested until it has had one.
 
 ## Contributing
 

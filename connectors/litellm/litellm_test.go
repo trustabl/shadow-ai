@@ -116,7 +116,7 @@ func TestInfo_IsValid(t *testing.T) {
 	if err := connector.CheckInfo(info); err != nil {
 		t.Fatal(err)
 	}
-	if info.Category != connector.CategoryGateway || info.Tested.Status() != "untested" {
+	if info.Category != connector.CategoryGateway || info.Tested != (connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted}) {
 		t.Errorf("info = %+v", info)
 	}
 	if field, why := connector.CheckSettings(info.Spec, map[string]string{"url": "https://llm.corp.test"}, map[string]string{"api_key": "sk-1"}); why != "" {

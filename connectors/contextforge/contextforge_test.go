@@ -121,7 +121,7 @@ func TestInfo_IsValid(t *testing.T) {
 	if err := connector.CheckInfo(info); err != nil {
 		t.Fatal(err)
 	}
-	if info.Category != connector.CategoryGateway || info.Tested.Status() != "untested" || slices.Contains(info.Roles, connector.RoleControl) {
+	if info.Category != connector.CategoryGateway || info.Tested != (connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted}) || slices.Contains(info.Roles, connector.RoleControl) {
 		t.Errorf("info = %+v", info)
 	}
 	for _, c := range []struct {

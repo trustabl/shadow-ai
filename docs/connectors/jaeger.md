@@ -2,7 +2,7 @@
 
 Source id `jaeger`. Fills: found, access. Mode: snapshot.
 
-**Untested, use at your own risk.** This connector has never run against a real Jaeger server. Its tests run against a fake server written from Jaeger's public source, version 2.23. If you run it, please [send feedback](#feedback).
+**Live-tested on 2026-12-30 against a self-hosted Jaeger.** The live check ran against Jaeger 2.23.0, which kept its traces in memory. Each agent was there with its tools, models and MCP servers and the time it was last seen, also one that ran before hundreds of web requests of its service. One with a quote and a bar in its name was found too, but shows without that name, which does not fit the report. It signed in to Jaeger with a user and a password, and to a proxy with a token, and was refused with a wrong one. When the server stopped answering during a run, the report said so. Jaeger 1 and other storage, such as Cassandra, were not part of it. Its tests also run against a fake server written from Jaeger's public source, version 2.23. If you run it on another version, please [send feedback](#feedback).
 
 It reads the traces one Jaeger server keeps, and reports each instrumented agent in them: the tools, MCP servers, models and data sources it was seen using, and when it last ran. Traces in files are read by the [OpenTelemetry](opentelemetry.md) source, and those in Grafana Tempo by [its own](tempo.md). All three read a trace in the same way.
 
@@ -65,7 +65,7 @@ The request budget for the `jaeger` API is 5,000 per pass. One answer may hold 3
 
 ## Audit events
 
-Jaeger's documentation names no audit log, and the code of its query server writes no log line per request (read in version 2.23, not verified on a server). A proxy in front of it may log each request, with the name of the service and the times it asks for.
+Jaeger's documentation names no audit log, and the code of its query server writes no log line per request (seen on version 2.23.0). A proxy in front of it may log each request, with the name of the service and the times it asks for.
 
 ## What it cannot see
 
@@ -84,18 +84,6 @@ Named when it happens:
 - `no-spans`, `spans-not-recognized`, `spans-without-agent`, `services-not-named`, `agents-left-out`, `workloads-not-joined`, `values-left-out`: as [for trace files](opentelemetry.md#what-it-cannot-see).
 
 The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize. The HTML report shows the same numbers under Sources.
-
-## The live check it still needs
-
-Nobody has run this source against a real server. A live check would:
-
-1. Start Jaeger with TLS and send it the traces of two agents that use a tool, a model and an MCP server, and those of a web service with more than 100 requests and one agent's run before them.
-2. Run `trustabl-discover --only jaeger`. Each agent should be there with what it used, and when Jaeger's own page shows it last.
-3. Do step 2 on Jaeger 1.76, which cannot look for an attribute. The run should name `older-traces-not-read`.
-4. Do step 2 with Cassandra as Jaeger's storage, and with an agent that ran once before 20 traces of 100 spans each in its service. It should be there.
-5. Turn on a user and a password in Jaeger, then a proxy that wants a token, and run it with each, with a wrong one and with none.
-6. Stop Jaeger's storage during a run and check that the report says what was not read.
-7. Search the report, the log and the feedback file for the prompts, the answers and the tool arguments in the traces, and for the token and the password. None should be there.
 
 ## Feedback
 
