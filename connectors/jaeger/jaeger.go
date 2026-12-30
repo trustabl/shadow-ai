@@ -80,6 +80,7 @@ func (*Connector) Info() connector.Info {
 		Category: connector.CategoryTelemetry,
 		Free:     true,
 		Mode:     connector.ModeSnapshot,
+		Tested:   connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 		Spec: tracestore.Spec("Jaeger 1.55 or later, with the address of its query service",
 			"A sign-in that may read traces, when the server has one. Jaeger itself has no narrower one"),
 		Gaps: []string{traces.GapNotInstrumented, traces.GapSampledOut, traces.GapLogOnlyTools, traces.GapServersNotNamed,

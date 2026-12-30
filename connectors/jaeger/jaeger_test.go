@@ -50,7 +50,7 @@ func TestInfo(t *testing.T) {
 	if err := connector.CheckInfo(info); err != nil {
 		t.Fatal(err)
 	}
-	if info.Category != connector.CategoryTelemetry || info.Tested.Status() != "untested" {
+	if info.Category != connector.CategoryTelemetry || info.Tested != (connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted}) {
 		t.Errorf("info = %+v", info)
 	}
 }

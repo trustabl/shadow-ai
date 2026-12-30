@@ -2,7 +2,7 @@
 
 Source id `contextforge`. Fills: found, identity, access. Mode: snapshot.
 
-**Untested, use at your own risk.** This connector has never run against a real ContextForge gateway. Its tests run against a fake server written from ContextForge's public source, version 1.1.4. If you run it, please [send feedback](#feedback).
+**Live-tested on 2026-12-30 against a self-hosted ContextForge.** The live check ran against ContextForge 1.1.4 with SQLite. The gateway had two real MCP servers, one of them turned off, a tool of its own, two agents, two teams and four virtual servers: a public one, one of each team and a private one. Every record matched the gateway's own, with its owner and team, and only the other team's virtual server and the private one were missing. A token without `tools.read` and a gateway with A2A turned off gave what is described below. An admin's token and a wrong one were refused. Version 1.0.5 was not part of it. Its tests also run against a fake server written from ContextForge's public source, version 1.1.4. If you run it on another version, please [send feedback](#feedback).
 
 It reads the registry of one ContextForge gateway and reports the agents and the virtual servers registered there, the tools and MCP servers behind them, and the person and the team that own them.
 
@@ -50,17 +50,17 @@ Make a user that is not an admin, put it in the team you want to see, and make a
 
 ```sh
 curl "$CONTEXTFORGE_URL/v1/auth/email/admin/users" -H "Authorization: Bearer $ADMIN_SESSION" -H "Content-Type: application/json" \
-  -d '{"email": "discover@corp.test", "password": "<a long random one>", "is_admin": false}'
+  -d '{"email": "discover@example.com", "password": "<a long random one>", "is_admin": false}'
 curl "$CONTEXTFORGE_URL/v1/teams/$TEAM_ID/members" -H "Authorization: Bearer $ADMIN_SESSION" -H "Content-Type: application/json" \
-  -d '{"email": "discover@corp.test", "role": "member"}'
+  -d '{"email": "discover@example.com", "role": "member"}'
 curl "$CONTEXTFORGE_URL/v1/tokens" -H "Authorization: Bearer $ADMIN_SESSION" -H "Content-Type: application/json" \
-  -d '{"name": "trustabl-discover", "user_email": "discover@corp.test", "team_id": "'"$TEAM_ID"'", "expires_in_days": 90,
+  -d '{"name": "trustabl-discover", "user_email": "discover@example.com", "team_id": "'"$TEAM_ID"'", "expires_in_days": 90,
        "scope": {"permissions": ["servers.read", "tools.read", "gateways.read", "a2a.read"]}}'
 ```
 
 The last answer shows the token once, as `access_token`.
 
-**One token sees one team.** ContextForge shows it the public records and those of its team, and never says what it left out. For another team, make a token for that team and run again. Each run is a report of its own.
+**One token sees one team.** ContextForge shows it the public records and those of its team, and never says what it left out. For another team, make a token for that team and run again. Each run is a report of its own. A restart of the gateway can change what is public: each time it starts, version 1.1.4 gives every record without a team to its admin's own team and makes it public, private ones too.
 
 Run `trustabl-discover connect contextforge` to store the token in the keychain. Detect finds no credential. It only notices the program `mcpgateway` on this machine, so you still give the address and the token.
 
@@ -84,7 +84,7 @@ All four counts include what is turned off. The request budget for the `contextf
 
 ## Audit events
 
-ContextForge logs what each API token is used for, and that log is on by default: the path, method, status and time of each request, and the address and client it came from. So every call of this source shows in the usage of its token. ContextForge's audit trail and its log of permission checks are off by default. When an admin turns them on, these reads can add entries there too.
+ContextForge has a log of what each API token is used for, and it is on by default: the path, method, status and time of each request, and the address and client it came from. In the live check on version 1.1.4 that log stayed empty. Only the time each token was last used was there. At log level `INFO` the gateway's own output has a line for each request. ContextForge's audit trail and its log of permission checks are off by default. When an admin turns them on, these reads can add entries there too.
 
 ## What it cannot see
 
@@ -102,17 +102,6 @@ Named when a run meets them:
 - `contextforge-mcp-servers`: the MCP servers could not be read in full.
 - `contextforge-agents`: the agents could not be read in full, or a tool or a virtual server leads to one that this token does not show. Version 1.0.5 lists such an agent on a virtual server. Version 1.1.4 leaves it out, so only a tool made of it can show that it is there.
 - `values-left-out`: a name or id did not fit the report format, or a record had more than 200 tools or servers.
-
-## The live check it still needs
-
-Nobody has run this source against a real gateway. A live check would:
-
-1. Start a ContextForge gateway and add two MCP servers, one of them turned off, a tool of the gateway's own, two agents, and four virtual servers: one public, one of the viewer's team, one of another team and one private.
-2. Make the viewer's token as above and run `trustabl-discover --only contextforge`. Every record should match the gateway's admin pages, with its owner and team, and only the other team's and the private one should be missing.
-3. Run it with an admin's token. It should be refused.
-4. Make a token without `tools.read` and check that the run names `contextforge-tools` and still lists the rest. Turn A2A off and check that no agent is asked for.
-5. Search the report, the log and the feedback file for the token, the credentials and the addresses of the agents and servers. None should be there.
-6. Do step 2 once more on version 1.0.5.
 
 ## Feedback
 

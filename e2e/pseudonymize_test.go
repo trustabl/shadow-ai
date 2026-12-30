@@ -589,12 +589,16 @@ func (n *nameList) in(text string) bool {
 
 var wordForms sync.Map // a name to the three patterns that find it as a word
 
+// hash is what a hash looks like, or a part of one. A short id can be in it by chance.
+var hash = regexp.MustCompile(`[0-9a-f]{12,}`)
+
 func (v name) in(text string) bool {
-	if !v.word {
-		return strings.Contains(strings.ToLower(text), v.value)
-	}
-	if !strings.Contains(strings.ToLower(text), v.value) {
+	low := strings.ToLower(text)
+	if !strings.Contains(low, v.value) {
 		return false
+	}
+	if !v.word {
+		return len(v.value) >= 12 || strings.Contains(hash.ReplaceAllString(low, "#"), v.value)
 	}
 	forms, ok := wordForms.Load(v.value)
 	if !ok {
@@ -627,7 +631,7 @@ func (n *nameList) leaks(t *testing.T, outs []output) []leak {
 		for _, v := range names {
 			if i := slices.IndexFunc(texts, v.in); i >= 0 {
 				found = append(found, leak{v, o.name, clipped(texts[i], v.value)})
-			} else if !v.word && !strings.HasSuffix(o.name, ".html") && strings.Contains(raw, v.value) {
+			} else if !v.word && !strings.HasSuffix(o.name, ".html") && v.in(raw) {
 				found = append(found, leak{v, o.name, clipped(raw, v.value)})
 			}
 		}

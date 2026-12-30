@@ -2,7 +2,7 @@
 
 Source id `litellm`. Fills: found, access, control. Mode: snapshot.
 
-**Untested, use at your own risk.** This connector has never run against a real LiteLLM proxy. Its tests run against a fake server written from LiteLLM's public source, version 1.115.1. If you run it, please [send feedback](#feedback).
+**Live-tested on 2026-12-30 against a self-hosted LiteLLM.** The live check ran against LiteLLM 1.110.4 with PostgreSQL. The proxy had two real MCP servers, one of them with a list of allowed tools, five agents, one of them turned off, a team with a list of models, and keys of agents, people, a team and a service, one of them blocked and one expired. Every record and every limit matched what was set up there. An agent that no key names showed once this source's key had it in an access group, and no MCP server went missing. The master key, an admin's key and a wrong one were refused. Older versions, such as 1.80, were not part of it. Its tests also run against a fake server written from LiteLLM's public source, version 1.115.1. If you run it on another version, please [send feedback](#feedback).
 
 It reads the management API of one LiteLLM proxy and reports the agents registered there, who holds its virtual keys, the models and MCP servers each may use, and which of them the gateway holds to a limit.
 
@@ -94,11 +94,11 @@ The master key, a sign-in token and an admin's key are refused, because each can
 
 The request budget for the `litellm` API is 5,000 per pass. A listing stops at 1,000 pages. A pass stops after 10 minutes.
 
-LiteLLM 1.75 to 1.80 connects to every MCP server and lists its tools each time its server list is read, to show whether the server answers. This source cannot turn that off. Later versions do not do it.
+LiteLLM 1.75 to 1.80 connects to every MCP server and lists its tools each time its server list is read, to show whether the server answers. This source cannot turn that off. Later versions do not do it (seen on 1.110.4: the servers got no request).
 
 ## Audit events
 
-LiteLLM's own audit log, an option of its paid edition, has entries for records that are created, changed, deleted, blocked or rotated, and this source does none of that. Whether a proxy keeps a log of these reads in another place, such as its web server's access log, is not verified.
+LiteLLM's own audit log, an option of its paid edition, has entries for records that are created, changed, deleted, blocked or rotated, and this source does none of that. The proxy's own output has a line for each request, with its path and status and the address it came from (seen on 1.110.4). A request with a key that is refused also shows as a failed one in LiteLLM's request logs.
 
 ## What it cannot see
 
@@ -120,17 +120,6 @@ Named when a run meets them:
 - `values-left-out`: a name or id did not fit the report format, or a record had more than 200 tools or servers.
 
 The gateway's own list of models is not read: a model shows only where a key, a team, a user or an agent names it.
-
-## The live check it still needs
-
-Nobody has run this source against a real proxy. A live check would:
-
-1. Start a LiteLLM proxy with its Postgres database and add two MCP servers, a team with a list of models, two agents (one with a key that has a budget, one with a key that has none), a person's key, a team's key, a blocked key and an expired key.
-2. Make the viewer's key as above and run `trustabl-discover --only litellm`. Every record should match the dashboard, and only the agent whose key has the budget should have a control.
-3. Run it with the master key and with an admin's key. Both should be refused.
-4. Put an agent that no key names in an access group, give the viewer's key that group, and check that the agent then shows and that no MCP server went missing.
-5. Search the report, the log and the feedback file for the keys, their hashes and the servers' addresses. None should be there.
-6. Do steps 2 and 3 once more on an older version, such as 1.80, and look at what its server list calls.
 
 ## Feedback
 

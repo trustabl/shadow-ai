@@ -90,6 +90,7 @@ func (*Connector) Info() connector.Info {
 		Category: connector.CategoryGateway,
 		Free:     true,
 		Mode:     connector.ModeSnapshot,
+		Tested:   connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 		Spec: connector.Spec{
 			Settings: []connector.Field{{Name: "url", Required: true, Check: platform.CheckURL}},
 			Credentials: []connector.CredentialForm{{Name: "api_key",

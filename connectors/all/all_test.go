@@ -116,11 +116,16 @@ var liveChecks = map[string]connector.Tested{
 	"agentforce":         {Date: "2026-12-17", Tenant: connector.TenantDeveloper},
 	"bitbucket":          {Date: "2026-12-17", Tenant: connector.TenantFree},
 	"cluster-kubernetes": {Date: "2026-12-17", Tenant: connector.TenantSelfHosted},
+	"contextforge":       {Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 	"fleet":              {Date: "2026-12-17", Tenant: connector.TenantSelfHosted},
 	"github":             {Date: "2026-12-17", Tenant: connector.TenantFree},
 	"gitlab":             {Date: "2026-12-17", Tenant: connector.TenantFree},
+	"jaeger":             {Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
+	"litellm":            {Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 	"n8n":                {Date: "2026-12-18", Tenant: connector.TenantSelfHosted},
 	"okta":               {Date: "2026-12-18", Tenant: connector.TenantFree},
+	"opentelemetry":      {Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
+	"tempo":              {Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 }
 
 func TestConnectors_LiveOnlyAfterALiveCheck(t *testing.T) {

@@ -216,6 +216,7 @@ const OV_GAPS = {
   'services-not-read': 'Some services were not asked about, so agents may be missing.',
   'traces-without-agent-not-read': 'Only traces that name an agent or mark its run are asked for, so a call to a model outside of one is not seen.',
   'agents-not-looked-for': 'Some agents were not looked for, so they may be missing.',
+  'agents-without-traces': 'The server lists agents that it gave no trace of, so they are missing. A later run may find them.',
   'workloads-not-joined': 'Some workloads run more than one agent, so what another source says of the workload is not tied to any of them.',
   // Any source
   'pass-timeout': 'It reached its time limit before it finished.',
