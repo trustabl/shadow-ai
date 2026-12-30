@@ -47,7 +47,7 @@ TRUSTABL_TEMPO_URL=https://tempo.corp.test TRUSTABL_TEMPO_TENANT=team-a trustabl
 
 Or run `trustabl-discover connect tempo` to keep the address and the sign-in in the keychain. Leave the key empty when there is none. `connect` does not ask for `tenant` and `days`, so set their variables when you need them.
 
-Grafana Cloud keeps traces in Tempo too. Its documentation names the scope `traces:read` for a token. Whether this source can read it was not tried.
+Grafana Cloud keeps traces in Tempo too. Its documentation gives the address as `https://tempo-REGION.grafana.net/tempo`, the instance id of your stack as the user, and a Cloud Access Policy token with the scope `traces:read` as the password. This source was not tried with it.
 
 ### Join it with your other sources
 
