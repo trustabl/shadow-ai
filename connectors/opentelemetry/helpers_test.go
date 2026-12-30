@@ -7,12 +7,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // attrs are attributes by name: a string, an int or a list of strings.
@@ -98,6 +100,18 @@ func toolCall(id, parent, tool string) testSpan {
 	return testSpan{id: id, parent: parent, kind: 1, attrs: attrs{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": tool}}
 }
 
+var embedded = sync.OnceValues(signatures.Embedded)
+
+// bundle is the detection data that a run is given.
+func bundle(t testing.TB) *signatures.Bundle {
+	t.Helper()
+	b, err := embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 // write puts content in a file under dir, making folders on the way, and sets
 // when it was changed.
 func write(t *testing.T, dir, name, content string, ago time.Duration) string {
@@ -120,7 +134,9 @@ func write(t *testing.T, dir, name, content string, ago time.Duration) string {
 func run(t *testing.T, l limits, path string) *connector.Output {
 	t.Helper()
 	c := &Connector{limits: l}
-	out, err := c.Sync(t.Context(), connectortest.Input(map[string]string{"path": path}, nil))
+	in := connectortest.Input(map[string]string{"path": path}, nil)
+	in.Signatures = bundle(t)
+	out, err := c.Sync(t.Context(), in)
 	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
