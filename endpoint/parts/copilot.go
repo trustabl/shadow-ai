@@ -20,6 +20,9 @@ type CopilotSettings struct {
 	ManagedHooksOnly bool
 
 	SkillFolders int // more folders of skills it names, anywhere on the disk
+	// PluginFolders are the plugins that VS Code's settings name by their
+	// folder, with a path from the root or from the home ("~/").
+	PluginFolders []string
 
 	skillsOff map[string]bool
 	plugins   map[string]bool
@@ -112,6 +115,12 @@ func ReadCopilotSettings(doc map[string]any) CopilotSettings {
 	c.HasPolicy = c.HasPolicy || c.HooksOff != nil || only
 
 	c.SkillFolders = len(stringList(doc["skillDirectories"]))
+	folders := asMap(doc["chat.pluginLocations"])
+	for _, key := range sortedKeys(folders) {
+		if dir := strings.TrimSpace(key); dir != "" && folders[key] != false {
+			c.PluginFolders = append(c.PluginFolders, dir)
+		}
+	}
 	c.skillsOff = map[string]bool{}
 	for _, name := range stringList(doc["disabledSkills"]) {
 		c.skillsOff[name] = true

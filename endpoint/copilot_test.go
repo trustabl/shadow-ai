@@ -90,6 +90,96 @@ func TestParts_Copilot(t *testing.T) {
 	}
 }
 
+// TestParts_CopilotInVSCode reads the plugins VS Code installed itself, and the
+// ones its settings name by their folder.
+func TestParts_CopilotInVSCode(t *testing.T) {
+	const list = `{"version": 1, "installed": [
+		{"pluginUri": "file:///old/place/db", "relativePath": "github.com/acme/plugins/db", "marketplace": "acme/plugins#v2", "name": "db"},
+		{"pluginUri": "file:///old/place/db", "relativePath": "github.com/acme/plugins/db", "marketplace": "acme/plugins", "name": "db"},
+		{"pluginUri": "file:///home/dana/.vscode/agent-plugins/git/my%20plugins/review", "marketplace": "https://dana:` + planted + `@Git.corp.test/team/p.git", "name": "review"},
+		{"pluginUri": "file:///home/dana/.vscode/agent-plugins/npm/tidy", "marketplace": "file:///home/dana/work", "name": "tidy"},
+		{"pluginUri": "file:///home/dana/.vscode/agent-plugins/npm/gone", "marketplace": "acme/plugins", "name": "gone"},
+		{"pluginUri": "file:///opt/shared", "relativePath": "../../../lee/x", "marketplace": "acme/plugins", "name": "shared"},
+		{"pluginUri": "file:///home/lee/x", "marketplace": "acme/plugins", "name": "of-lee"},
+		{"pluginUri": "vscode-remote://ssh-remote/home/dana/y", "marketplace": "acme/plugins", "name": "remote"},
+		{"pluginUri": "file:///home/dana/off", "name": "no-marketplace"}, "x"]}`
+	const at = "home/dana/.vscode/agent-plugins/"
+	s := partScanner(t, "linux", map[string]string{
+		at + "installed.json":                                      list,
+		at + "github.com/acme/plugins/db/plugin.json":              `{"name": "db", "version": "1.2.0"}`,
+		at + "github.com/acme/plugins/db/.mcp.json":                `{"mcpServers": {"orders": {"command": "x"}}}`,
+		at + "github.com/acme/plugins/db/hooks/hooks.json":         `{"hooks": {"preToolUse": [{"type": "command", "bash": "ptuf"}]}}`,
+		at + "github.com/acme/plugins/other/plugin.json":           `{"name": "not-installed"}`,
+		at + "git/my plugins/review/agents/reviewer.agent.md":      "---\nname: reviewer\n---\n",
+		at + "git/my plugins/review/.mcp.json":                     `{"mcpServers": {"notes": {"command": "x"}}}`,
+		at + "npm/tidy/.claude-plugin/plugin.json":                 `{"name": "tidy", "mcpServers": {"broom": {"command": "x"}}}`,
+		at + "vscode-synced-customization-1/2/.mcp.json":           `{"mcpServers": {"copy": {"command": "x"}}}`,
+		at + "vscode-synced-customization-1/2/.plugin/plugin.json": `{"name": "VS Code Synced Data"}`,
+		"home/lee/x/plugin.json":                                   `{"name": "of-lee"}`,
+
+		// What switches off a plugin of the command line tool has no say here.
+		"etc/github-copilot/managed-settings.json":                  `{"enabledPlugins": {"tidy": false}}`,
+		"home/dana/.copilot/settings.json":                          `{"enabledPlugins": {"db": false}}`,
+		"home/dana/.copilot/installed-plugins/acme/cli/plugin.json": `{"name": "cli"}`,
+
+		"home/dana/.config/Code/User/settings.json": `{"chat.pluginLocations": {"~/work/own": true, "/home/dana/off": false,
+			"/home/dana/.copilot/installed-plugins/acme/cli": true, "~/.copilot/installed-plugins/": true, "beside/the/work": true}}`,
+		"home/dana/.config/Code/User/profiles/p1/settings.json": `{"chat.pluginLocations": {"~/work/own": true, "/home/dana/broken/": true}}`,
+		"home/dana/work/own/skills/tune/SKILL.md":               "---\nname: tune\n---\n",
+		"home/dana/broken/plugin.json":                          `{`,
+		"home/dana/off/plugin.json":                             `{"name": "off"}`,
+	})
+	ps, _, _, uses := s.agentParts()
+	checkSchema(t, ps)
+	const p, vs = "~/.vscode/agent-plugins/", "~/.config/Code/User/"
+	wantLines(t, partLines(ps, "github-copilot"),
+		`plugin user "cli" marketplace=acme | ~/.copilot/installed-plugins/acme/cli/plugin.json`,
+		`plugin user "db" marketplace=acme/plugins version=1.2.0 | `+p+`github.com/acme/plugins/db/plugin.json`,
+		`hook plugin "preToolUse" event=preToolUse handler=command plugin=db program=ptuf | `+p+`github.com/acme/plugins/db/hooks/hooks.json`,
+		`plugin user "review" marketplace=git.corp.test | `+p+`installed.json`,
+		`subagent plugin "reviewer" plugin=review | `+p+`git/my plugins/review/agents/reviewer.agent.md`,
+		`plugin user "tidy" | `+p+`npm/tidy/.claude-plugin/plugin.json`,
+		`plugin user "own" | `+vs+`settings.json`,
+		`skill plugin "tune" plugin=own | ~/work/own/skills/tune/SKILL.md`,
+		`plugin user "broken" | `+vs+`profiles/p1/settings.json`,
+	)
+	if got := serverNames(uses, "github-copilot"); !reflect.DeepEqual(got, []string{"broom", "notes", "orders"}) {
+		t.Errorf("servers %v", got)
+	}
+	// Outside: three on the list, and the folder with no root in the settings.
+	if gaps := s.fs.Gaps(); gaps[GapOutside] != 4 || gaps[GapUnparsed] != 1 || len(gaps) != 2 {
+		t.Errorf("gaps %v", gaps)
+	}
+}
+
+// TestParts_CopilotInVSCodeOnWindows reads paths as Windows and VS Code write
+// them there.
+func TestParts_CopilotInVSCodeOnWindows(t *testing.T) {
+	s := partScanner(t, "windows", map[string]string{
+		"C/Users/dana/.vscode/agent-plugins/installed.json": `{"version": 1, "installed": [
+			{"pluginUri": "file:///c%3A/Users/dana/.vscode/agent-plugins/github.com/a/b", "marketplace": "https://github.com/a/b.git", "name": "b"},
+			{"pluginUri": "file:///c%3A/Users/lee/x", "marketplace": "a/b", "name": "x"},
+			{"pluginUri": "file://server/share/x", "relativePath": "npm\\..\\..\\x", "marketplace": "a/b", "name": "x"}]}`,
+		"C/Users/dana/.vscode/agent-plugins/github.com/a/b/.mcp.json": `{"mcpServers": {"b": {"command": "x"}}}`,
+		"C/Users/dana/AppData/Roaming/Code/User/settings.json":        `{"chat.pluginLocations": {"C:\\Users\\dana\\own": true, "~\\tilde": true}}`,
+		"C/Users/dana/own/plugin.json":                                `{"name": "own"}`,
+		"C/Users/dana/tilde/plugin.json":                              `{"name": "tilde"}`,
+	})
+	ps, _, _, uses := s.agentParts()
+	checkSchema(t, ps)
+	wantLines(t, partLines(ps, "github-copilot"),
+		`plugin user "b" marketplace=a/b | ~/.vscode/agent-plugins/installed.json`,
+		`plugin user "own" | ~/own/plugin.json`,
+		`plugin user "tilde" | ~/tilde/plugin.json`,
+	)
+	if got := serverNames(uses, "github-copilot"); !reflect.DeepEqual(got, []string{"b"}) {
+		t.Errorf("servers %v", got)
+	}
+	if gaps := s.fs.Gaps(); gaps[GapOutside] != 2 || len(gaps) != 1 {
+		t.Errorf("gaps %v", gaps)
+	}
+}
+
 // TestParts_CopilotManaged reads what an organization sets on each system. It
 // gives no control: with a policy there, what holds Copilot back is not known.
 func TestParts_CopilotManaged(t *testing.T) {

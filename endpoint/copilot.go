@@ -1,12 +1,15 @@
 package endpoint
 
 import (
+	"cmp"
 	"encoding/json"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/winreg"
 	"github.com/trustabl/shadow-ai/endpoint/parts"
+	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
 
@@ -59,6 +62,7 @@ func (s *scanner) copilotParts(p *signatures.Product, out *agentOut) {
 			hooks []parts.Hook
 		}
 		var inline []source
+		var named []namedPlugin
 		for _, l := range s.layouts(p, "settings", "user") {
 			for _, fp := range s.files(s.place(w, l.Path), w.class) {
 				doc, st := s.readSmallJSON(fp, w.class)
@@ -78,6 +82,9 @@ func (s *scanner) copilotParts(p *signatures.Product, out *agentOut) {
 					s.fs.Count(GapOutside, set.SkillFolders)
 				}
 				inline = append(inline, source{w: w.at(fp), hooks: set.Hooks(form, s.programFunc())})
+				for _, dir := range set.PluginFolders {
+					named = append(named, s.pluginAt(w.at(fp), dir))
+				}
 			}
 		}
 		out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Flags: view.Flags(), ManagedRead: setup.ManagedRead, Unseen: true})
@@ -100,6 +107,7 @@ func (s *scanner) copilotParts(p *signatures.Product, out *agentOut) {
 		s.subagentParts(w, r, out)
 		s.instructionParts(w, nil, out)
 		s.copilotPlugins(w, view, r, out)
+		s.vscodePlugins(w, named, r, out)
 	}
 }
 
@@ -212,24 +220,100 @@ func (s *scanner) copilotPolicyHooks(p *signatures.Product, form parts.HookForm,
 	return found
 }
 
-// copilotPlugins adds the plugins of one home, by the marketplace each came
-// from, and what they bring.
+// copilotPlugins adds the plugins of the command line tool in one home, by the
+// marketplace each came from, and what they bring.
 func (s *scanner) copilotPlugins(w where, view parts.CopilotView, r clientRules, out *agentOut) {
 	w.class = classPlugins
 	for _, l := range s.layouts(w.p, "plugins", w.scope) {
+		if l.Kind != "folder" {
+			continue
+		}
 		for _, market := range s.folders(s.place(w, l.Path), w.class) {
 			marketplace := path.Base(market)
 			if marketplace == "_direct" {
 				marketplace = "" // installed straight from its source
 			}
 			for _, dir := range s.folders(market, w.class) {
-				s.copilotPlugin(w, dir, marketplace, view, r, out)
+				s.copilotPlugin(w, dir, "", marketplace, view, r, out)
 			}
 		}
 	}
 }
 
-func (s *scanner) copilotPlugin(w where, dir, marketplace string, view parts.CopilotView, r clientRules, out *agentOut) {
+// namedPlugin is a plugin of VS Code, and the file that names it.
+type namedPlugin struct {
+	w                      where
+	dir, name, marketplace string
+}
+
+// pluginAt is the plugin in a folder that VS Code's settings name.
+func (s *scanner) pluginAt(w where, dir string) namedPlugin {
+	w.class = classPlugins
+	dir = strings.TrimRight(strings.ReplaceAll(dir, `\`, "/"), "/")
+	return namedPlugin{w: w, dir: s.homePath(*w.h, dir), name: path.Base(dir)}
+}
+
+// pluginList is what VS Code's list of the plugins it installed holds.
+func (s *scanner) pluginList(w where, list string) []namedPlugin {
+	data, st := s.readSmall(list, w.class)
+	if st != readOK {
+		return nil
+	}
+	installed, err := parts.ReadPluginList(data)
+	if err != nil {
+		s.fs.Count(GapUnparsed, 1)
+	}
+	root := path.Dir(list)
+	var out []namedPlugin
+	for _, p := range installed {
+		dir := root + "/" + p.Below
+		if p.Below == "" || !insideDir(dir, root) {
+			dir = p.Path
+		}
+		out = append(out, namedPlugin{w: w.at(list), dir: strings.TrimRight(dir, "/"), name: p.Name, marketplace: p.Marketplace})
+	}
+	return out
+}
+
+// vscodePlugins adds the plugins VS Code has in one home, those on its list and
+// those its settings name, each once. One outside the home is counted. One
+// that is no longer there is left out, as VS Code does, and so is the folder
+// of the command line tool. Whether one is on is not known: a person's
+// switches are in VS Code's database, and an organization's go by the names
+// it gave its marketplaces.
+func (s *scanner) vscodePlugins(w where, named []namedPlugin, r clientRules, out *agentOut) {
+	w.class = classPlugins
+	var all []namedPlugin
+	var tool []string
+	for _, l := range s.layouts(w.p, "plugins", w.scope) {
+		if fp := s.place(w, l.Path); l.Kind == "file" {
+			all = append(all, s.pluginList(w, fp)...)
+		} else {
+			tool = append(tool, fp)
+		}
+	}
+	seen := map[string]bool{}
+	for _, p := range append(all, named...) {
+		switch {
+		case !insideDir(p.dir, w.h.Path) || s.homeOf(p.dir) != w.h:
+			s.fs.Count(GapOutside, 1)
+			continue
+		case seen[p.dir] || slices.ContainsFunc(tool, func(root string) bool { return insideDir(p.dir+"/plugin.json", root) }):
+			continue
+		case len(seen) >= s.limits.names:
+			s.fs.Count(schema.GapSkippedCap, 1)
+			return
+		}
+		seen[p.dir] = true
+		if _, err := s.fs.ReadDir(p.dir, w.class); err == nil {
+			s.copilotPlugin(p.w, p.dir, p.name, p.marketplace, parts.CopilotView{}, r, out)
+		}
+	}
+}
+
+// copilotPlugin adds the plugin in the folder dir. One that a file of VS Code
+// names has that name when it has no manifest that gives one.
+func (s *scanner) copilotPlugin(w where, dir, name, marketplace string, view parts.CopilotView, r clientRules, out *agentOut) {
 	// A manifest of the open format at the root comes before every other. One
 	// of the older format there comes second.
 	form := copilotOpenPlugin
@@ -243,13 +327,13 @@ func (s *scanner) copilotPlugin(w where, dir, marketplace string, view parts.Cop
 			man, fp, st = s.pluginManifest(dir, w.class, r.hooks, ".github/plugin/plugin.json", ".claude-plugin/plugin.json")
 		}
 	}
-	if st != readOK {
+	switch {
+	case st == readOK:
+		w = w.at(fp)
+	case name == "":
 		return
 	}
-	w = w.at(fp)
-	if w.plugin = man.Name; w.plugin == "" {
-		w.plugin = path.Base(dir)
-	}
+	w.plugin = cmp.Or(man.Name, name, path.Base(dir))
 	on := view.Plugin(w.plugin, marketplace)
 	if s.pluginPart(w, w.plugin, man.Version, marketplace, on, out) {
 		s.pluginContents(w, dir, man, form, r, on != nil && !*on, out)

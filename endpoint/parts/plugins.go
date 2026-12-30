@@ -1,6 +1,7 @@
 package parts
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -43,6 +44,62 @@ func ReadInstalledPlugins(data []byte) ([]InstalledPlugin, error) {
 		}
 	}
 	return out, nil
+}
+
+// ListedPlugin is one entry of the list VS Code keeps of the plugins it
+// installed. Below is its folder as seen from the folder of the list, and
+// Path the one it was put in: an older list has that one only.
+type ListedPlugin struct{ Name, Marketplace, Below, Path string }
+
+// ReadPluginList reads that list, in its own order.
+func ReadPluginList(data []byte) ([]ListedPlugin, error) {
+	doc, err := decodeObject(data)
+	if err != nil {
+		return nil, err
+	}
+	list, _ := doc["installed"].([]any)
+	var out []ListedPlugin
+	for _, e := range list {
+		m := asMap(e)
+		at, market := str(m["pluginUri"]), str(m["marketplace"])
+		if at == "" || market == "" {
+			continue // VS Code passes over it too
+		}
+		out = append(out, ListedPlugin{
+			Name: str(m["name"]), Marketplace: marketplaceName(market),
+			Below: str(m["relativePath"]), Path: filePath(at),
+		})
+	}
+	return out, nil
+}
+
+// filePath is the path that a file address names, "" for any other address.
+func filePath(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "file" || u.Host != "" {
+		return ""
+	}
+	if len(u.Path) > 2 && u.Path[0] == '/' && u.Path[2] == ':' {
+		return u.Path[1:] // a drive
+	}
+	return u.Path
+}
+
+// marketplaceName is what a report calls the marketplace that VS Code took a
+// plugin from: "owner/repo" for one on GitHub, and the host for any other
+// address, with nothing else of it. A folder on the machine has no name.
+func marketplaceName(raw string) string {
+	raw, _, _ = strings.Cut(strings.TrimSpace(raw), "#") // a branch or a tag
+	if repoRe.MatchString(raw) {
+		return raw
+	}
+	host := hostOf(raw)
+	if u, err := url.Parse(raw); err == nil && host == "github.com" {
+		if repo := strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git"); repoRe.MatchString(repo) {
+			return repo
+		}
+	}
+	return host
 }
 
 // Marketplace is one known plugin marketplace. Source is "owner/repo" for a

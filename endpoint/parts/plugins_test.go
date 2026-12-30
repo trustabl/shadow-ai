@@ -24,6 +24,31 @@ func TestReadInstalledPlugins(t *testing.T) {
 	}
 }
 
+// TestReadPluginList names a marketplace without what else its address holds,
+// and reads a path as each system writes it.
+func TestReadPluginList(t *testing.T) {
+	for _, c := range []struct{ uri, below, market, path, name string }{
+		{"file:///home/dana/p", "github.com/acme/p", "acme/plugins#v2", "/home/dana/p", "acme/plugins"},
+		{"file:///home/dana/my%20plugins/p", "", "https://dana:s3cret@GitHub.com/acme/p.git#main", "/home/dana/my plugins/p", "acme/p"},
+		{"file:///c%3A/Users/dana/p", "", "https://s3cret@git.corp.test/x/y.git", "c:/Users/dana/p", "git.corp.test"},
+		{"file://server/share/p", "", "git@git.corp.test:x/y.git", "", "git.corp.test"},
+		{"vscode-remote://box/p", "", "file:///home/dana/work", "", ""},
+	} {
+		src := `{"version": 1, "installed": [{"pluginUri": "` + c.uri + `", "relativePath": "` + c.below + `", "marketplace": "` + c.market + `", "name": "p"}]}`
+		got, err := ReadPluginList([]byte(src))
+		if want := (ListedPlugin{Name: "p", Marketplace: c.name, Below: c.below, Path: c.path}); err != nil || len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %+v %v", src, got, err)
+		}
+	}
+	got, err := ReadPluginList([]byte(`{"installed": ["x", {"pluginUri": "file:///p"}, {"marketplace": "a/b"}]}`))
+	if err != nil || got != nil {
+		t.Errorf("%+v %v", got, err)
+	}
+	if _, err := ReadPluginList([]byte(`{`)); err == nil {
+		t.Error("no error for a broken list")
+	}
+}
+
 func TestReadMarketplaces(t *testing.T) {
 	src := `{
 	 "gh":{"source":{"source":"github","repo":"acme/tools"}},

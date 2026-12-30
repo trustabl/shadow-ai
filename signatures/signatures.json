@@ -1704,6 +1704,16 @@
           ]
         },
         {
+          "part": "plugins",
+          "scope": "user",
+          "kind": "file",
+          "path": "~/.vscode/agent-plugins/installed.json",
+          "format": "json",
+          "sources": [
+            "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/chat/common/plugins/AGENTS_PLUGINS.md"
+          ]
+        },
+        {
           "part": "instructions",
           "scope": "user",
           "kind": "file",
