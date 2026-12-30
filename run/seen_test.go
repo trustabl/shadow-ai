@@ -322,6 +322,25 @@ func TestSeen_LocalRepos(t *testing.T) {
 		local(code.RepoInput{Path: workflowRepo(t, fewer), Name: app.Name}), local(app))
 }
 
+func TestNamesAll(t *testing.T) {
+	for _, c := range []struct {
+		a    code.Agent
+		want bool
+	}{
+		{code.Agent{}, true},
+		{code.Agent{Tools: []string{"get_weather"}, HostedTools: []string{"WebSearchTool"}, MCPServers: []string{"MCPServerStdio"}}, true},
+		{code.Agent{Tools: []string{"get_weather"}, Unlisted: true}, false},
+		// The report lists no name like this.
+		{code.Agent{Tools: []string{"/home/dana/run.sh"}}, false},
+		{code.Agent{HostedTools: []string{"/home/dana/run.sh"}}, false},
+		{code.Agent{MCPServers: []string{"/home/dana/run.sh"}}, false},
+	} {
+		if got := namesAll(c.a); got != c.want {
+			t.Errorf("%+v: %v", c.a, got)
+		}
+	}
+}
+
 // A workflow file that leaves the permissions to the settings of the repo does not say
 // that its agent has none.
 func TestSeen_PermissionsNotGiven(t *testing.T) {

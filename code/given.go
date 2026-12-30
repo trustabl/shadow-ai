@@ -52,6 +52,9 @@ var (
 
 const claudeSDK = "claude_agent_sdk"
 
+// serverLists are the arguments that give an agent a list of MCP servers.
+var serverLists = nameSet(`mcp_servers mcpServers mcps`)
+
 // declaration is how the code of one framework makes an agent.
 type declaration struct {
 	// needs is the argument that must be given by name for an agent with no tools listed to
@@ -102,6 +105,7 @@ var adkFlow = nameSet(`name description sub_agents max_iterations before_agent_c
 type argument struct {
 	kind  string
 	items int  // without comments
+	named bool // a list, and each item is a name, a text or a call
 	empty bool // None, or a list with nothing in it
 	on    bool // True
 	parts map[string]argument
@@ -120,10 +124,11 @@ func (a *argument) UnmarshalJSON(data []byte) error {
 	}
 	_ = json.Unmarshal(data, &raw)
 	v := raw.Value
-	*a = argument{kind: v.Kind, on: v.Kind == "literal_bool" && bool(v.Text), parts: raw.Children}
+	*a = argument{kind: v.Kind, on: v.Kind == "literal_bool" && bool(v.Text), parts: raw.Children, named: v.Kind == "list"}
 	for _, i := range v.List {
 		if !i.comment {
 			a.items++
+			a.named = a.named && i.named
 		}
 	}
 	a.empty = v.Kind == "literal_none" || v.Kind == "list" && a.items == 0
@@ -131,12 +136,12 @@ func (a *argument) UnmarshalJSON(data []byte) error {
 }
 
 // item is what is read of an item of a list.
-type item struct{ comment bool }
+type item struct{ comment, named bool }
 
 func (i *item) UnmarshalJSON(data []byte) error {
-	var raw struct{ Text string }
+	var raw struct{ Kind, Text string }
 	_ = json.Unmarshal(data, &raw)
-	*i = item{comment: isComment(raw.Text)}
+	*i = item{comment: isComment(raw.Text), named: raw.Kind == "name_ref" || raw.Kind == "literal_string" || raw.Kind == "call"}
 	return nil
 }
 
@@ -181,6 +186,34 @@ func (a rawAgent) namesAll() bool {
 		}
 	}
 	return true
+}
+
+// unlisted reports whether a list that the code gives the agent can hold more than the
+// Analyzer ties to it: it is not written out there, or an item of it is worked out while the
+// code runs. A framework can bring a tool in other ways too, such as a decorator, which this
+// does not say.
+func (a rawAgent) unlisted() bool {
+	tools, given := a.Kwargs.parts["tools"]
+	switch {
+	case a.Opaque:
+		return true
+	case a.SDK == claudeSDK && (!given || tools.empty): // it can have every tool there is
+		return true
+	case !given && a.Language != "python": // see namesAll
+		return true
+	case given && !tools.empty && (!tools.named || tools.items != len(a.ToolRefs)+len(a.HostedToolRefs)):
+		return true
+	}
+	servers, listed := 0, false
+	for name := range serverLists {
+		if arg, given := a.Kwargs.parts[name]; given && !arg.empty {
+			if !arg.named {
+				return true
+			}
+			servers, listed = servers+arg.items, true
+		}
+	}
+	return listed && servers != len(a.MCPServerRefs)
 }
 
 // runsCode reports whether the agent runs commands or code by what it is, with no tool that
@@ -354,7 +387,7 @@ func mcpTool(name string) (server, tool string, ok bool) {
 func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
 	ra.ToolRefs = slices.DeleteFunc(ra.ToolRefs, func(r rawToolRef) bool { return isComment(r.Name) })
 	ra.MCPServerRefs = slices.DeleteFunc(ra.MCPServerRefs, func(r rawClassRef) bool { return isComment(r.Class) })
-	all, runs := ra.namesAll(), ra.runsCode()
+	all, unlisted, runs := ra.namesAll(), ra.unlisted(), ra.runsCode()
 	refs := map[toolAt]bool{}
 	tools, hosted, servers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	// A name can come with more: what a tool may do, as in Bash(git:*), or the call that
@@ -363,13 +396,13 @@ func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
 		if name = cutTool(name); validLabel(name, 128) {
 			set[name] = true
 		} else {
-			all = false
+			all, unlisted = false, true
 		}
 	}
 	for _, r := range ra.ToolRefs {
 		name := ra.spelled(r.Name)
 		if name == "" {
-			all = false
+			all, unlisted = false, true
 			continue
 		}
 		named := inRepo.byName[name]
@@ -415,6 +448,6 @@ func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
 		all = false // what its tools do is not in the code
 	}
 	ag.Tools, ag.HostedTools, ag.MCPServers = sortedKeys(tools), sortedKeys(hosted), sortedKeys(servers)
-	ag.Privileged, ag.AllRead = runs, all
+	ag.Privileged, ag.AllRead, ag.Unlisted = runs, all, unlisted
 	return refs
 }

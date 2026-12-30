@@ -337,6 +337,13 @@ For any other agent, what was not found is "not checked". That holds for every
 agent in TypeScript, because the Analyzer does not list what `{ tools }` or
 `{ ...options }` gives it.
 
+The [comparison with the last run](run.md#new-changed-and-gone-agents) asks for
+less. A tool or a server that was there is called removed when the lists in the
+code are written out and each entry is a name, a text or a call. It is not when a
+list is held in a variable, when an entry was left out for having no name, for an
+agent in TypeScript with no `tools`, or for one of the Claude Agent SDK with no
+list, since that one can use every tool.
+
 Two things are not seen: a tool that the code adds after it made the agent
 (`agent.tools.append(...)`), and a command that a tool starts through another
 function. Code that a tool in Python runs with `exec` or `eval` does not make

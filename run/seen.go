@@ -92,14 +92,16 @@ func (g Gathered) seen(rec correlate.Record, a schema.Agent, f agentFacts, touch
 	return out
 }
 
-// namesAll reports whether the code names all that an agent reaches. It does not when the
-// tools are only known while it runs, or when a workflow file leaves the permissions to
-// the settings of the repo.
+// namesAll reports whether the report lists all that the code of an agent gives it. It does
+// not when the tools, or some of them, are only known while the code runs, or when a
+// workflow file leaves the permissions to the settings of the repo.
 func namesAll(a code.Agent) bool {
 	if a.Workflow != nil {
 		return a.Workflow.PermissionsGiven
 	}
-	return !a.Opaque
+	_, tools := namedTouches("tool", slices.Concat(a.Tools, a.HostedTools))
+	_, servers := namedTouches("mcp_server", a.MCPServers)
+	return !a.Unlisted && tools && servers
 }
 
 // sighting is where these observations of one source were found, all in all.

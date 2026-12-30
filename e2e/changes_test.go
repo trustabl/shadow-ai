@@ -353,15 +353,22 @@ func TestChanges_ToolsThatTheCodeDoesNotName(t *testing.T) {
 		if err := json.Unmarshal(analyzerFile(t, []string{"support_agent"}, false), &doc); err != nil {
 			t.Fatal(err)
 		}
-		refs := []any{}
+		// The list has a hosted shell too, and is held in a variable when it is opaque.
+		refs, items := []any{}, []any{map[string]any{"kind": "call", "text": "ShellTool()"}}
 		for _, name := range tools {
-			refs = append(refs, map[string]any{"name": name})
+			kind := "name_ref"
+			if strings.HasPrefix(name, "*") {
+				kind = "unknown"
+			}
+			refs, items = append(refs, map[string]any{"name": name}), append(items, map[string]any{"kind": kind, "text": name})
 		}
 		agent := doc["agents"].([]any)[0].(map[string]any)
-		agent["tool_refs"], agent["opaque"] = refs, opaque
+		list := map[string]any{"kind": "list", "list": items}
 		if opaque {
-			agent["hosted_tool_refs"] = nil
+			agent["hosted_tool_refs"], list = nil, map[string]any{"kind": "name_ref", "text": "TOOLS"}
 		}
+		agent["tool_refs"], agent["opaque"] = refs, opaque
+		agent["kwargs"].(map[string]any)["children"].(map[string]any)["tools"] = map[string]any{"value": list}
 		b, err := json.Marshal(doc)
 		if err != nil {
 			t.Fatal(err)
@@ -395,6 +402,13 @@ func TestChanges_ToolsThatTheCodeDoesNotName(t *testing.T) {
 	wantChanges(t, r, nil, []string{"support_agent"}, nil)
 	if want := []schema.ChangedFact{{Fact: "tool", Removed: []string{"refund"}}}; !reflect.DeepEqual(r.Changes.Changed[0].Facts, want) {
 		t.Errorf("changed %+v, want %+v (and nothing of %s)", r.Changes.Changed[0].Facts, want, shell)
+	}
+
+	// One entry of the list is enough, such as another list.
+	r, _ = run(4, false, "*more")
+	wantChanges(t, r, nil, nil, nil)
+	if got := r.Changes.NotChecked; !slices.Equal(got, notNamed) {
+		t.Errorf("not checked %+v", got)
 	}
 }
 

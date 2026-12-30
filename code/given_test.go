@@ -192,13 +192,59 @@ func TestGiven_CommentsInLists(t *testing.T) {
 		"of a subagent":   {"python", "claude_agent_sdk AgentDefinition", []string{`literal_string "Read"`, `unknown # "Bash",`}, []string{"Read"}, true},
 		"in TypeScript":   {"typescript", "openai_agents Agent", []string{"name_ref lookup", "unknown // no_arguments,", "unknown /* more */"}, []string{"lookup"}, false},
 	} {
-		if got := inLists(t, tc.language, tc.kind, tc.entries, nil); !slices.Equal(got.Tools, tc.want) || got.AllRead != tc.all {
+		if got := inLists(t, tc.language, tc.kind, tc.entries, nil); !slices.Equal(got.Tools, tc.want) || got.AllRead != tc.all || got.Unlisted {
 			t.Errorf("%s: %+v, want %q", name, got, tc.want)
 		}
 	}
 	got := inLists(t, "python", "openai_agents Agent", nil, []string{"name_ref files", "unknown # the shared drive"})
-	if !slices.Equal(got.MCPServers, []string{"files"}) {
+	if !slices.Equal(got.MCPServers, []string{"files"}) || got.Unlisted {
 		t.Errorf("servers: %+v", got)
+	}
+}
+
+// What an earlier scan named and this one does not was taken out of the code only when its
+// lists show all that they hold.
+func TestGiven_Unlisted(t *testing.T) {
+	const openai, crew, subagent = "openai_agents Agent", "crewai Agent", "claude_agent_sdk AgentDefinition"
+	lookup := []string{"name_ref lookup"}
+	for name, tc := range map[string]struct {
+		language, kind string
+		tools, servers []string
+		want           bool
+	}{
+		"no list":                       {"python", openai, nil, nil, false},
+		"an empty list":                 {"python", crew, []string{}, nil, false},
+		"names":                         {"python", crew, []string{"name_ref lookup", "name_ref kit.find"}, nil, false},
+		"calls":                         {"python", crew, []string{"call Search(limit=2)", "call make()"}, nil, false},
+		"another list in it":            {"python", crew, []string{"name_ref lookup", "unknown *more"}, nil, true},
+		"an expression in it":           {"python", crew, []string{"name_ref lookup", "unknown find or more"}, nil, true},
+		"a text, which names no tool":   {"python", crew, []string{"name_ref lookup", `literal_string "find"`}, nil, true},
+		"beside a server":               {"python", openai, lookup, []string{"name_ref files"}, false},
+		"beside other servers":          {"python", openai, lookup, []string{"unknown *servers"}, true},
+		"in TypeScript":                 {"typescript", openai, lookup, nil, false},
+		"another list, in TypeScript":   {"typescript", openai, []string{"name_ref lookup", "unknown ...more"}, nil, true},
+		"no list, in TypeScript":        {"typescript", openai, nil, nil, true}, // { tools } is not told from none
+		"an empty list, in TypeScript":  {"typescript", openai, []string{}, nil, false},
+		"tools of a subagent":           {"python", subagent, []string{`literal_string "Read"`}, nil, false},
+		"no list, which is every tool":  {"python", subagent, nil, nil, true},
+		"an empty list of a subagent":   {"python", subagent, []string{}, nil, true},
+		"a tool that has no name in it": {"python", subagent, []string{`literal_string "a<b"`}, nil, true},
+	} {
+		if got := inLists(t, tc.language, tc.kind, tc.tools, tc.servers); got.Unlisted != tc.want {
+			t.Errorf("%s: %+v, want unlisted %v", name, got, tc.want)
+		}
+	}
+	for name, args := range map[string]string{
+		"tools=TOOLS": "name=literal_string tools=name_ref", "tools=make()": "name=literal_string tools=call",
+		"mcp_servers=SERVERS": "name=literal_string mcp_servers=name_ref", "an item that is not listed": "name=literal_string tools=list:1",
+	} {
+		if got := given(t, openai, args); !got.Unlisted {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	a, err := decodeAnalysis([]byte(`{"agents":[{"sdk":"openai_agents","class":"Agent","language":"python","file_path":"a.py","start_line":1,"opaque":true}]}`))
+	if err != nil || len(a.Agents) != 1 || !a.Agents[0].Unlisted {
+		t.Errorf("not read by the Analyzer: %+v %v", a, err)
 	}
 }
 
