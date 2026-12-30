@@ -1,0 +1,123 @@
+[
+  {"resourceLogs": [
+    {"resource": {"attributes": [
+      {"key": "service.name", "value": {"stringValue": "qwen-code"}},
+      {"key": "service.version", "value": {"stringValue": "0.35.0"}},
+      {"key": "enduser.id", "value": {"stringValue": "lin@corp.test"}},
+      {"key": "department", "value": {"stringValue": "{{secret department}}"}}
+    ]}, "scopeLogs": [{"scope": {"name": "qwen-code"}, "logRecords": [
+      {"timeUnixNano": "{{ago 13h}}", "observedTimeUnixNano": "{{ago 13h}}", "body": {"stringValue": "CLI configuration loaded."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001"}},
+        {"key": "event.name", "value": {"stringValue": "qwen-code.config"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 13h}}"}},
+        {"key": "model", "value": {"stringValue": "qwen3-coder-plus"}},
+        {"key": "sandbox_enabled", "value": {"boolValue": false}},
+        {"key": "core_tools_enabled", "value": {"stringValue": "{{secret a rule for a tool}}"}},
+        {"key": "approval_mode", "value": {"stringValue": "yolo"}},
+        {"key": "file_filtering_respect_git_ignore", "value": {"boolValue": true}},
+        {"key": "debug_mode", "value": {"boolValue": false}},
+        {"key": "truncate_tool_output_threshold", "value": {"intValue": "25000"}},
+        {"key": "truncate_tool_output_lines", "value": {"intValue": "1000"}},
+        {"key": "mcp_servers", "value": {"stringValue": "jira,postgres"}},
+        {"key": "mcp_servers_count", "value": {"intValue": "2"}},
+        {"key": "mcp_tools", "value": {"stringValue": "{{secret tools of a server}}"}},
+        {"key": "mcp_tools_count", "value": {"intValue": "4"}},
+        {"key": "hooks", "value": {"stringValue": "PreToolUse"}},
+        {"key": "ide_enabled", "value": {"boolValue": false}},
+        {"key": "interactive_shell_enabled", "value": {"boolValue": true}},
+        {"key": "output_format", "value": {"stringValue": "text"}},
+        {"key": "skills", "value": {"stringValue": "{{secret skill}}"}},
+        {"key": "subagents", "value": {"stringValue": "{{secret subagent}}"}}
+      ]},
+      {"timeUnixNano": "{{ago 13h}}", "observedTimeUnixNano": "{{ago 13h}}", "body": {"stringValue": "Session started."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001"}},
+        {"key": "event.name", "value": {"stringValue": "session.start"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 13h}}"}}
+      ]},
+      {"timeUnixNano": "{{ago 13h}}", "observedTimeUnixNano": "{{ago 13h}}", "body": {"stringValue": "User prompt. Length: 21."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001"}},
+        {"key": "event.name", "value": {"stringValue": "qwen-code.user_prompt"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 13h}}"}},
+        {"key": "prompt_length", "value": {"intValue": "21"}},
+        {"key": "prompt_id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001########0"}},
+        {"key": "auth_type", "value": {"stringValue": "openai"}},
+        {"key": "model", "value": {"stringValue": "qwen3-coder-plus"}},
+        {"key": "prompt", "value": {"stringValue": "{{secret prompt}}"}}
+      ]},
+      {"timeUnixNano": "{{ago 12h}}", "observedTimeUnixNano": "{{ago 12h}}", "body": {"stringValue": "Tool call: run_shell_command. Decision: auto_accept. Success: true. Duration: 61ms."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001"}},
+        {"key": "event.name", "value": {"stringValue": "qwen-code.tool_call"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 12h}}"}},
+        {"key": "call_id", "value": {"stringValue": "call-1"}},
+        {"key": "function_name", "value": {"stringValue": "run_shell_command"}},
+        {"key": "duration_ms", "value": {"intValue": "61"}},
+        {"key": "status", "value": {"stringValue": "success"}},
+        {"key": "execution_status", "value": {"stringValue": "success"}},
+        {"key": "success", "value": {"boolValue": true}},
+        {"key": "decision", "value": {"stringValue": "auto_accept"}},
+        {"key": "prompt_id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001########0"}},
+        {"key": "tool_type", "value": {"stringValue": "native"}},
+        {"key": "content_length", "value": {"intValue": "700"}},
+        {"key": "function_args", "value": {"stringValue": "{\"command\":\"{{secret command}}\"}"}},
+        {"key": "metadata", "value": {"stringValue": "{{secret metadata of a call}}"}}
+      ]},
+      {"timeUnixNano": "{{ago 12h}}", "observedTimeUnixNano": "{{ago 12h}}", "body": {"stringValue": "API response from qwen3-coder-plus. Status: 200. Duration: 800ms."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001"}},
+        {"key": "event.name", "value": {"stringValue": "qwen-code.api_response"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 12h}}"}},
+        {"key": "response_id", "value": {"stringValue": "r-1"}},
+        {"key": "model", "value": {"stringValue": "qwen3-coder-plus"}},
+        {"key": "status_code", "value": {"intValue": "200"}},
+        {"key": "duration_ms", "value": {"intValue": "800"}},
+        {"key": "input_token_count", "value": {"intValue": "600"}},
+        {"key": "output_token_count", "value": {"intValue": "50"}},
+        {"key": "cached_content_token_count", "value": {"intValue": "0"}},
+        {"key": "thoughts_token_count", "value": {"intValue": "0"}},
+        {"key": "total_token_count", "value": {"intValue": "650"}},
+        {"key": "prompt_id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001########0"}},
+        {"key": "auth_type", "value": {"stringValue": "openai"}},
+        {"key": "response_text", "value": {"stringValue": "{{secret answer}}"}}
+      ]},
+      {"timeUnixNano": "{{ago 12h}}", "observedTimeUnixNano": "{{ago 12h}}", "body": {"stringValue": "Session ended."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000001"}},
+        {"key": "event.name", "value": {"stringValue": "session.end"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 12h}}"}}
+      ]}
+    ]}]}
+  ]},
+  {"resourceLogs": [
+    {"resource": {"attributes": [
+      {"key": "service.name", "value": {"stringValue": "qwen-code"}},
+      {"key": "service.version", "value": {"stringValue": "0.35.0"}}
+    ]}, "scopeLogs": [{"scope": {"name": "qwen-code"}, "logRecords": [
+      {"timeUnixNano": "{{ago 15h}}", "observedTimeUnixNano": "{{ago 15h}}", "body": {"stringValue": "CLI configuration loaded."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000002"}},
+        {"key": "event.name", "value": {"stringValue": "qwen-code.config"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 15h}}"}},
+        {"key": "model", "value": {"stringValue": "qwen3-coder-plus"}},
+        {"key": "sandbox_enabled", "value": {"boolValue": false}},
+        {"key": "core_tools_enabled", "value": {"stringValue": "{{secret a rule for a tool}}"}},
+        {"key": "approval_mode", "value": {"stringValue": "default"}},
+        {"key": "file_filtering_respect_git_ignore", "value": {"boolValue": true}},
+        {"key": "debug_mode", "value": {"boolValue": false}},
+        {"key": "truncate_tool_output_threshold", "value": {"intValue": "25000"}},
+        {"key": "truncate_tool_output_lines", "value": {"intValue": "1000"}},
+        {"key": "mcp_servers", "value": {"stringValue": ""}},
+        {"key": "mcp_servers_count", "value": {"intValue": "0"}},
+        {"key": "mcp_tools", "value": {"stringValue": "{{secret tools of a server}}"}},
+        {"key": "mcp_tools_count", "value": {"intValue": "4"}},
+        {"key": "hooks", "value": {"stringValue": "PreToolUse"}},
+        {"key": "ide_enabled", "value": {"boolValue": false}},
+        {"key": "interactive_shell_enabled", "value": {"boolValue": true}},
+        {"key": "output_format", "value": {"stringValue": "text"}},
+        {"key": "skills", "value": {"stringValue": "{{secret skill}}"}},
+        {"key": "subagents", "value": {"stringValue": "{{secret subagent}}"}}
+      ]},
+      {"timeUnixNano": "{{ago 15h}}", "observedTimeUnixNano": "{{ago 15h}}", "body": {"stringValue": "Session started."}, "attributes": [
+        {"key": "session.id", "value": {"stringValue": "44444444-aaaa-4aaa-8aaa-000000000002"}},
+        {"key": "event.name", "value": {"stringValue": "session.start"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 15h}}"}}
+      ]}
+    ]}]}
+  ]}
+]

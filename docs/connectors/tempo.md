@@ -79,7 +79,8 @@ Traces show what ran while they were recorded, not everything an agent can do. S
 
 Always named:
 
-- `agents-not-instrumented`, `log-only-tools`, `mcp-servers-not-named`: as [for trace files](opentelemetry.md#what-it-cannot-see).
+- `agents-not-instrumented`, `mcp-servers-not-named`: as [for trace files](opentelemetry.md#what-it-cannot-see).
+- `log-only-tools`: some tools report what they do as log records only, and Tempo keeps none. The [OpenTelemetry](opentelemetry.md#who-uses-a-coding-agent) source reads those of Claude Code, Codex, Gemini CLI and Qwen Code from files.
 - `spans-sampled-out`: a sampler can drop a trace before it is kept. Tempo also refuses what goes over its size limit for one trace, 5 MB unless it is set up otherwise, and a search skips a trace that is over it. No answer says so.
 - `traces-before-window`: only the last days are read, as many as `days` says. An agent that has not run since then is not seen. A server may also keep its traces for a shorter time than that, and does not say so.
 - `traces-without-agent-not-read`: only traces that name an agent or mark its run are asked for. A call to a model or a tool outside of one is not seen.

@@ -224,6 +224,58 @@ func TestSync_LimitsLeaveOutTheOldest(t *testing.T) {
 	}
 }
 
+// Traces and log records each have room of their own. A flood of one of them hides
+// nothing of the other.
+func TestSync_AFullKindLeavesTheOther(t *testing.T) {
+	person := func(i int) string {
+		return logLine(claudeLogs, nil, event("user_prompt", attrs{"session.id": fmt.Sprint(i), "user.email": fmt.Sprintf("p%02d@corp.test", i)}))
+	}
+	var spans, people strings.Builder
+	for i := range 20 {
+		spans.WriteString(oneAgent(fmt.Sprintf("%x", i+1), fmt.Sprintf("A%02d", i), "t"))
+		people.WriteString(person(i))
+	}
+	oldAgent, oldPerson := oneAgent("ff", "Old", "t"), person(99)
+	both := strings.TrimSuffix(oldAgent, "}\n") + "," + strings.TrimPrefix(oldPerson, "{")
+	small := defaultLimits
+	small.spans = 10 // five agents of two spans, and five people of one session
+
+	for name, c := range map[string]struct {
+		files          []string // the newest first
+		agents, people []int
+		gaps           []string
+	}{
+		"many spans, then a person":     {[]string{spans.String(), oldPerson}, []int{15, 16, 17, 18, 19}, []int{99}, nil},
+		"many people, then an agent":    {[]string{people.String(), oldAgent}, []int{255}, []int{15, 16, 17, 18, 19}, nil},
+		"in one file":                   {[]string{oldPerson + spans.String()}, []int{15, 16, 17, 18, 19}, []int{99}, nil},
+		"many spans, then both":         {[]string{spans.String(), both}, []int{15, 16, 17, 18, 19}, []int{99}, nil},
+		"many people, then both":        {[]string{people.String(), both}, []int{255}, []int{15, 16, 17, 18, 19}, nil},
+		"many of one, then a bad file":  {[]string{spans.String(), oldPerson, "neither"}, []int{15, 16, 17, 18, 19}, []int{99}, []string{GapFilesNotTraces}},
+		"many of both, then a bad file": {[]string{spans.String(), people.String(), "neither"}, []int{15, 16, 17, 18, 19}, []int{15, 16, 17, 18, 19}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for i, content := range c.files {
+				write(t, dir, fmt.Sprintf("%d.json", i), content, time.Duration(i)*time.Hour)
+			}
+			out := run(t, small, dir)
+			want := map[string][]string{}
+			for _, i := range c.agents {
+				if i == 255 {
+					want["bot/Old"] = []string{"t"}
+				} else {
+					want[fmt.Sprintf("bot/A%02d", i)] = []string{"t"}
+				}
+			}
+			for _, i := range c.people {
+				want["claude/person/"+shortHash(fmt.Sprintf("p%02d@corp.test", i))] = []string{}
+			}
+			wantAgents(t, out, want)
+			wantGaps(t, out, append(c.gaps, GapOlderTraces, GapAgentParts, GapWithoutMachine)...)
+		})
+	}
+}
+
 // A line can hold far more than its length says: each item of a list of nothing
 // takes two bytes there and a hundred in memory.
 func TestSync_ALineWithTooManyValues(t *testing.T) {

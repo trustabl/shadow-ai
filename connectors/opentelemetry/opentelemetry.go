@@ -1,19 +1,22 @@
-// Package opentelemetry reads the trace files an OpenTelemetry Collector writes,
-// and records what each instrumented agent in them did: the tools, MCP servers,
-// models and data sources it used, and when it last ran.
+// Package opentelemetry reads the files an OpenTelemetry Collector writes. From
+// traces it records what each instrumented agent did: the tools, MCP servers, models
+// and data sources it used, and when it last ran. From the log records that coding
+// agents send about themselves it records who uses each, its MCP servers, and when
+// it last ran without asking or outside of its sandbox.
 //
 // The files are the output of the Collector's file exporter: lines of OTLP JSON,
 // one export each, in one file or a folder of them. Nothing is received over a
 // network, and nothing is asked of a Collector.
 //
-// Traces of agents hold prompts, answers, and what tools were given and gave
-// back. Only names and ids are read. What is read of a span, and how its agent is
-// found, is in connectors/internal/traces, which the sources that read a trace
-// store use too.
+// Both hold prompts, answers, and what tools were given and gave back. Only names
+// and ids are read. What is read of a span, and how its agent is found, is in
+// connectors/internal/traces, which the sources that read a trace store use too.
+// What is read of a log record is in records.go.
 package opentelemetry
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -40,7 +43,22 @@ const (
 	GapAgentsLeftOut    = traces.GapAgentsLeftOut
 	GapNotJoined        = traces.GapNotJoined
 
-	// GapOtherLines: logs, metrics or profiles were in the files.
+	// Named when log records of coding agents were read. The first two are about what
+	// such records never say, so a source with only these was read in full.
+	//
+	// GapAgentParts: they do not list an agent's parts, such as skills and hooks.
+	GapAgentParts = "agent-parts"
+	// GapWithoutMachine: some give no machine that another source can know, so one
+	// coding agent can be listed twice: by its person here, and by its machine there.
+	GapWithoutMachine = "coding-agents-without-machine"
+	// GapServerNamesOff: a coding agent has an MCP server and was told to leave out
+	// its name.
+	GapServerNamesOff = "mcp-server-names-off"
+	// GapPeopleNotNamed: some do not say who uses the coding agent.
+	GapPeopleNotNamed = "people-not-named"
+
+	// GapOtherLines: metrics, profiles or log records of other programs were in the
+	// files.
 	GapOtherLines = "log-and-metric-lines"
 	// GapFilesCompressed, GapFilesProtobuf, GapFilesNotTraces and
 	// GapFilesUnreadable: files that were not read, by the reason.
@@ -69,7 +87,7 @@ var defaultLimits = limits{
 	agents:  traces.DefaultLimits.Agents,
 }
 
-// Connector reads OpenTelemetry trace files.
+// Connector reads the files of an OpenTelemetry Collector.
 type Connector struct{ limits limits }
 
 // New returns the connector.
@@ -79,21 +97,22 @@ func New() *Connector { return &Connector{limits: defaultLimits} }
 func (*Connector) Info() connector.Info {
 	return connector.Info{
 		ID:       ID,
-		Name:     "OpenTelemetry traces",
+		Name:     "OpenTelemetry",
 		Roles:    []connector.Role{connector.RoleFound, connector.RoleAccess},
 		Category: connector.CategoryTelemetry,
 		Mode:     connector.ModeSnapshot,
 		Tested:   connector.Tested{Date: "2026-12-30", Tenant: connector.TenantSelfHosted},
 		Spec: connector.Spec{
 			Settings:     []connector.Field{{Name: "path", Required: true, Check: checkPath}},
-			Requirements: []string{"Trace files written by an OpenTelemetry Collector's file exporter, as JSON with no compression"},
+			Requirements: []string{"Files of traces or log records written by an OpenTelemetry Collector's file exporter, as JSON with no compression"},
 			Permissions:  []string{"Read access to those files"},
 		},
-		Gaps: []string{GapNotInstrumented, GapSampledOut, GapLogOnlyTools, GapServersNotNamed},
+		Gaps:     []string{GapNotInstrumented, GapSampledOut, GapLogOnlyTools, GapServersNotNamed},
+		SideGaps: []string{GapAgentParts, GapWithoutMachine},
 	}
 }
 
-// Detect finds nothing by itself: where trace files are is the user's to say.
+// Detect finds nothing by itself: where the files are is the user's to say.
 func (*Connector) Detect(context.Context, connector.Env) (connector.Availability, error) {
 	return connector.Availability{}, nil
 }
@@ -110,14 +129,21 @@ func checkPath(path string) string {
 	return ""
 }
 
-// Sync reads the trace files and gives the agents in them.
+// Sync reads the files and gives the agents in them.
 func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
 	out := &connector.Output{}
 	spans := traces.New(traces.Limits{Spans: c.limits.spans, Sayings: c.limits.sayings, Agents: c.limits.agents})
-	files := &reader{limits: c.limits, out: out, take: spans.Add}
+	users := newPeople(c.limits)
+	files := &reader{limits: c.limits, out: out, bundle: in.Signatures, spans: spans.Add, logs: users.add}
 	files.read(ctx, strings.TrimSpace(in.Settings["path"]))
 	out.Notes = files.notes()
 	spans.Report(out, ID, in.Now)
+	users.report(out, in.Now)
+	if users.records > 0 {
+		// Every run says that an agent which sends no traces is not seen. With log
+		// records alone the files were read all the same.
+		out.Gaps = slices.DeleteFunc(out.Gaps, func(g connector.Gap) bool { return g.Name == GapNoSpans })
+	}
 	if files.cut > 0 {
 		out.Counts = append(out.Counts, connector.Count{What: "last lines cut off, in files still being written", N: files.cut})
 	}

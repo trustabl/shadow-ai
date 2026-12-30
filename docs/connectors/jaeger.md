@@ -73,7 +73,8 @@ Traces show what ran while they were recorded, not everything an agent can do. S
 
 Always named:
 
-- `agents-not-instrumented`, `spans-sampled-out`, `log-only-tools`, `mcp-servers-not-named`: as [for trace files](opentelemetry.md#what-it-cannot-see).
+- `agents-not-instrumented`, `spans-sampled-out`, `mcp-servers-not-named`: as [for trace files](opentelemetry.md#what-it-cannot-see).
+- `log-only-tools`: some tools report what they do as log records only, and Jaeger keeps none. The [OpenTelemetry](opentelemetry.md#who-uses-a-coding-agent) source reads those of Claude Code, Codex, Gemini CLI and Qwen Code from files.
 - `traces-before-window`: only the last days are read, as many as `days` says. An agent that has not run since then is not seen. A server may also keep its traces for a shorter time than that, and does not say so.
 
 Named when it happens:

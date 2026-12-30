@@ -59,7 +59,7 @@ func (f pageFacts) page() report.Page {
 	}
 	for _, entry := range f.res.Report.Sources {
 		info := infoFor(f.catalog, entry.ID)
-		ps := report.PageSource{Name: info.Name, Counts: counts[entry.ID]}
+		ps := report.PageSource{Name: info.Name, Counts: counts[entry.ID], Standing: slices.Concat(info.Gaps, info.SideGaps)}
 		if ps.Name == "" {
 			ps.Name = entry.ID
 		}

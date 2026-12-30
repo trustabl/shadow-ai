@@ -31,6 +31,7 @@ type Bundle struct {
 	PolicyToolkits      []PolicyToolkit      `json:"policy_toolkits"`
 	Correlation         Correlation          `json:"correlation"`
 	OwnerFields         []OwnerField         `json:"owner_fields"`
+	LogRecords          []LogRecords         `json:"log_records"`
 
 	date time.Time
 
@@ -301,6 +302,20 @@ type OwnerField struct {
 	Sources []string `json:"sources"`
 }
 
+// LogRecords says how the log records that a client sends over OpenTelemetry are
+// told from those of other programs, and which reader takes them. One of two signs
+// is enough: Scope is how the name of its logger begins, and Event how the names of
+// its events begin. The name of the service is no sign: anyone can change it.
+type LogRecords struct {
+	Client  string   `json:"client"`
+	Reader  string   `json:"reader"`
+	Scope   string   `json:"scope"`
+	Event   string   `json:"event"`
+	Sources []string `json:"sources"`
+
+	product *Product
+}
+
 var (
 	idShape       = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	processShape  = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]{0,63}$`)
@@ -321,6 +336,7 @@ var (
 	pluginShape   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 	msixShape     = regexp.MustCompile(`^[A-Za-z0-9.-]{3,50}_[0-9a-hjkmnp-tv-z]{13}$`)
 	hostLabel     = regexp.MustCompile(`^[a-z0-9*-]+$`)
+	logSignShape  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{3,127}$`)
 	pep503Runs    = regexp.MustCompile(`[-_.]+`)
 	spaceRuns     = regexp.MustCompile(`\s+`)
 )
@@ -698,7 +714,10 @@ func (b *Bundle) validate() error {
 	if err := b.validateCorrelation(); err != nil {
 		return err
 	}
-	return b.validateOwnerFields()
+	if err := b.validateOwnerFields(); err != nil {
+		return err
+	}
+	return b.validateLogRecords()
 }
 
 func (b *Bundle) validateProduct(loc string, p *Product, ids map[string]bool, configs map[string]string) error {
@@ -1171,6 +1190,44 @@ func validateMCPConfig(loc string, c *MCPConfig, productIDs map[string]bool) err
 		}
 	}
 	return checkSources(field(loc, "sources"), c.Sources)
+}
+
+// validateLogRecords also refuses a sign that begins with another one: a record
+// with the longer one would be of two clients.
+func (b *Bundle) validateLogRecords() error {
+	for i := range b.LogRecords {
+		l, loc := &b.LogRecords[i], at("log_records", i)
+		p, ok := b.ProductByID(l.Client)
+		if !ok {
+			return perr(field(loc, "client"), "%q is not a product id", l.Client)
+		}
+		l.product = p
+		if err := checkEnum(field(loc, "reader"), l.Reader, "claude", "codex", "gemini"); err != nil {
+			return err
+		}
+		if l.Scope == "" && l.Event == "" {
+			return perr(loc, "needs a scope or an event")
+		}
+		for _, sign := range []string{l.Scope, l.Event} {
+			if sign != "" && !logSignShape.MatchString(sign) {
+				return perr(loc, "%q must match %s", sign, logSignShape)
+			}
+		}
+		for _, other := range b.LogRecords[:i] {
+			if other.Client == l.Client {
+				return perr(field(loc, "client"), "%q is listed twice", l.Client)
+			}
+			for _, signs := range [][2]string{{l.Scope, other.Scope}, {l.Event, other.Event}} {
+				if one, of := signs[0], signs[1]; one != "" && of != "" && (strings.HasPrefix(one, of) || strings.HasPrefix(of, one)) {
+					return perr(loc, "%q and %q of %q begin the same way", one, of, other.Client)
+				}
+			}
+		}
+		if err := checkSources(field(loc, "sources"), l.Sources); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (b *Bundle) validateHosts() error {

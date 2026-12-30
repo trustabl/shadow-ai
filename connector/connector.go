@@ -93,7 +93,8 @@ type Info struct {
 	Gaps []string
 	// SideGaps are the gaps a pass may name without being partial: each is about
 	// something the pass reads beside its agents, so the agents it lists were
-	// still read in full. A pass that names one lists it like any other.
+	// still read in full, or about what some of its records can never say. A pass
+	// that names one lists it like any other.
 	SideGaps []string
 	// Needs says what it takes from phase 1. When it is not empty the
 	// connector runs in phase 2.

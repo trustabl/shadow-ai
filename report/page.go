@@ -72,6 +72,9 @@ type PageSource struct {
 	// Counts says how much of what the pass read it could use, for a source
 	// that counts it.
 	Counts []connector.Count
+	// Standing are the gaps that do not make the source partly read: what it can
+	// never see. The others say what this run left out.
+	Standing []string
 	// Setup is a sentence that says what a source that was not read needs,
 	// for one that the connect command cannot set up here. It may name
 	// variables and files, and holds no value. Empty for any other source.
@@ -116,12 +119,13 @@ type pushData struct {
 }
 
 type pageSource struct {
-	Name   string            `json:"name"`
-	Origin string            `json:"origin,omitempty"`
-	Where  string            `json:"where,omitempty"`
-	Ms     *int64            `json:"ms,omitempty"`
-	Counts []connector.Count `json:"counts,omitempty"`
-	Setup  string            `json:"setup,omitempty"`
+	Name     string            `json:"name"`
+	Origin   string            `json:"origin,omitempty"`
+	Where    string            `json:"where,omitempty"`
+	Ms       *int64            `json:"ms,omitempty"`
+	Counts   []connector.Count `json:"counts,omitempty"`
+	Standing []string          `json:"standing,omitempty"`
+	Setup    string            `json:"setup,omitempty"`
 	// LeftOut is why a flag left the source out of the run.
 	LeftOut string `json:"left_out,omitempty"`
 }
@@ -151,7 +155,7 @@ func dataOf(s *schema.Report, p Page) pageData {
 	if len(p.Sources) > 0 {
 		d.Sources = make(map[string]pageSource, len(p.Sources))
 		for id, src := range p.Sources {
-			ps := pageSource{Name: src.Name, Origin: src.Origin, Where: src.Where, Counts: src.Counts, Setup: src.Setup, LeftOut: src.LeftOut}
+			ps := pageSource{Name: src.Name, Origin: src.Origin, Where: src.Where, Counts: src.Counts, Standing: src.Standing, Setup: src.Setup, LeftOut: src.LeftOut}
 			if src.Timed {
 				ps.Ms = millis(src.Took)
 			}

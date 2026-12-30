@@ -156,6 +156,9 @@ func TestData_EveryEntryNamesASource(t *testing.T) {
 	for _, o := range b.OwnerFields {
 		check("owner field "+o.ID, o.Sources)
 	}
+	for _, l := range b.LogRecords {
+		check("log records of "+l.Client, l.Sources)
+	}
 }
 
 func TestData_EveryPatternCompiles(t *testing.T) {
@@ -633,6 +636,10 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 	}
 	for _, c := range b.MCPConfigs {
 		add(c.Path)
+	}
+	for _, l := range b.LogRecords {
+		add(l.Scope)
+		add(l.Event)
 	}
 	for _, h := range b.AIHosts {
 		if !strings.Contains(h.Host, "*") {
