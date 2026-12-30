@@ -25,7 +25,7 @@ const (
 func LaterGaps(os string) []string {
 	out := []string{
 		"browser_builtin_ai", "jetbrains_bundled", "other_browsers",
-		"parts.codex-plugins", "parts.codex-rules",
+		"parts.claude-claude.ai-connectors", "parts.codex-plugins", "parts.codex-rules",
 		"parts.cursor-marketplace-plugins", "parts.cursor-run-mode", "parts.cursor-user-rules",
 		"parts.github-copilot-editor-policies", "parts.github-copilot-saved-approvals", "parts.github-copilot-settings-in-other-editors",
 	}

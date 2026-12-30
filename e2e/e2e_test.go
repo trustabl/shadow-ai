@@ -204,8 +204,8 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 	if p, _ := points(codex, risk.FactorPrivileged); p != 20 {
 		t.Errorf("Codex privileged_access scores %d, want 20", p)
 	}
-	if len(codex.Touches) != 0 || has(codex.NotChecked, "touches") {
-		t.Errorf("Codex touches %v, not_checked %v; want none found and checked", codex.Touches, codex.NotChecked)
+	if len(codex.Touches) != 0 || !has(codex.NotChecked, "touches") || !has(codex.NotChecked, risk.FactorSensitiveReach) {
+		t.Errorf("Codex touches %v, not_checked %v; want none, and not checked", codex.Touches, codex.NotChecked)
 	}
 	if codex.Action != "move_to_constrain" {
 		t.Errorf("Codex action %q, want move_to_constrain", codex.Action)

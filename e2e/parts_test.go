@@ -66,7 +66,7 @@ func TestRun_CodingAgentParts(t *testing.T) {
 		if seen != len(want) {
 			t.Errorf("%d of the %d agents", seen, len(want))
 		}
-		for _, code := range []string{"parts.codex-plugins", "parts.cursor-marketplace-plugins", "parts.github-copilot-saved-approvals"} {
+		for _, code := range []string{"parts.claude-claude.ai-connectors", "parts.codex-plugins", "parts.cursor-marketplace-plugins", "parts.github-copilot-saved-approvals"} {
 			if !slices.ContainsFunc(out.report.Sources, func(s schema.SourceEntry) bool { return slices.Contains(s.Gaps, code) }) {
 				t.Errorf("the report does not name %s as not read", code)
 			}

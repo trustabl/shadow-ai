@@ -51,7 +51,6 @@ Terms used below:
 | `reader` | which reader takes the parts on a machine: `claude`, `codex`, `copilot`, `cursor` or `gemini`; required when a layout has the scope `user` or `managed`, refused otherwise |
 | `layouts` | where the parts of a coding agent live (below) |
 | `blocking_hook_events` | names of hook events that can block an action |
-| `mcp_elsewhere` | true when the client also takes MCP servers from a place no `mcp_configs` entry covers, such as its plugins; the run then never says that it has none |
 | `sources`, `note` | sources (required), a note of up to 512 characters |
 
 A product needs at least one of `npm`, `python`, `brew`, `packages`, `snap`, `flatpak`, `extensions`, `mac_apps`, `msix`, `jetbrains`, `browser`, `process`, `win_apps`, `configs`, `paths`.
@@ -119,9 +118,7 @@ An app or a command line tool goes in when its maker says that it is an agent, o
 
 An app that people sign in to is a `lead`, and needs its entry in `personal_agents`. A coding agent is an `agent`, signed in to or not.
 
-One agent is one product: its app, its command line tool and its editor plugin are in the same entry. A command line tool has an entry of its own when the plugin keeps its MCP servers somewhere else. In one entry, someone who only has the plugin would be reported as having no servers.
-
-Set `mcp_elsewhere` on a client with no `reader` that also takes MCP servers from its plugins, its skills or another tool's files.
+One agent is one product: its app, its command line tool and its editor plugin are in the same entry. A command line tool has an entry of its own when the plugin keeps its MCP servers somewhere else, so that each is listed with its own servers.
 
 A process name that other programs have too stays out, or is listed by both products so that the name alone matches neither. Such a program is found by its install path, its package or the settings file it writes.
 

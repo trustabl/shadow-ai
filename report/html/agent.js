@@ -166,6 +166,13 @@ function adSignature(a) {
   return f ? f.slice(8) : '';
 }
 
+// adOnMachine is true for an agent whose MCP servers the machine scan looks for. The
+// scan reads the files it knows, and an agent can take servers from other places too:
+// with none found it can still have some.
+function adOnMachine(a) {
+  return (a.agent_type === 'coding_agent' || a.agent_type === 'personal_agent') && (a.sources || []).indexOf('endpoint') >= 0;
+}
+
 function adRepo(source) {
   if (!source || source.indexOf('repo:') !== 0) return '';
   const p = source.slice(5).split('/');
@@ -521,6 +528,7 @@ function adTouchesCard(m) {
     const hint = flat.slice(0, 3).join(', ') + (flat.length > 3 ? ' and ' + (flat.length - 3) + ' more' : '');
     return [parts.join(', '), hint];
   }
+  if (notChecked(a, 'touches') && adOnMachine(a)) return [NOT_CHECKED, 'No MCP server found, but the scan does not see them all'];
   if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
   if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
@@ -666,6 +674,7 @@ function adFactorText(m, f) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
+        if (adOnMachine(a)) return 'Not checked. No MCP server was found. An agent can have some where the scan does not look: in a project folder, a plugin or an account.';
         return a.agent_type === 'coding_agent' ? 'Not checked. No source read what it can reach.'
           : 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
       }
@@ -1066,7 +1075,7 @@ function adPartsSection(m) {
     head,
     note.length ? h('div', { class: 'alert ad-alert', role: 'note' }, h('p', null, h('span', { class: 't' }, 'Not checked'), h('span', { class: 'd ad-block' }, note[0].replace(/^Not checked\. /, '')))) : null,
     !none && body.length ? h('div', { class: 'ad-parts-grid' }, body) : null,
-    !none && !body.length ? adNote('No plugins, MCP servers, skills, subagents, instructions, hooks or permission settings were found' + (gaps.length ? ' in what was read.' : '.')) : null);
+    !none && !body.length ? adNote('No plugins, MCP servers, skills, subagents, instructions, hooks or permission settings were found in what was read.') : null);
 }
 
 // ------------------------------------------------------------ the side column

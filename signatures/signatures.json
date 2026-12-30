@@ -1196,7 +1196,6 @@
         "/node_modules/@xai-official/grok(?:-[^/]+)?/",
         "/scoop/apps/grok-cli/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://docs.grok.com/build/overview",
         "https://formulae.brew.sh/cask/grok-build",
@@ -1298,7 +1297,6 @@
         "/node_modules/@opencode/cli/"
       ],
       "no_product_version": true,
-      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/opencode-ai/latest",
         "https://formulae.brew.sh/formula/opencode",
@@ -2185,7 +2183,6 @@
         }
       ],
       "publisher": "Codeium",
-      "mcp_elsewhere": true,
       "sources": [
         "https://plugins.jetbrains.com/plugin/20540-windsurf-plugin-for-python-js-java-go--",
         "https://open-vsx.org/extension/Codeium/codeium",
@@ -2278,7 +2275,6 @@
         "/\\.kilo/bin/kilo(?:\\.exe)?$",
         "/node_modules/@kilocode/cli(?:-[^/]+)?/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://plugins.jetbrains.com/plugin/28350-kilo-code",
         "https://chromewebstore.google.com/detail/fpihhpdjnlhjpefblefklcegfmnmbmib",
@@ -2590,7 +2586,6 @@
       "paths": [
         "/scoop/apps/antigravity(?:-cli|-ide)?/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://antigravity.google/download/linux",
         "https://antigravity.google/docs/settings",
@@ -2644,7 +2639,6 @@
         "/\\.local/share/pi-node/",
         "/scoop/apps/pi-coding-agent/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://pi.dev/install.sh",
         "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest",
@@ -2694,7 +2688,6 @@
         "/AppData/Local/omp/omp\\.exe$",
         "/scoop/apps/oh-my-pi/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://omp.sh",
         "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/latest",
@@ -2761,7 +2754,6 @@
       "paths": [
         "/scoop/apps/kiro(?:-cli|crew)?/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://kiro.dev/docs/getting-started/installation.md",
         "https://kiro.dev/docs/reference/settings.md",
@@ -2836,7 +2828,6 @@
         "/scoop/apps/goose/",
         "^/snap/goose/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://goose-docs.ai/docs/getting-started/installation",
         "https://github.com/aaif-goose/goose/releases",
@@ -2879,7 +2870,6 @@
       "configs": [
         "/.qwen/settings.json"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@qwen-code/qwen-code/latest",
         "https://formulae.brew.sh/formula/qwen-code",
@@ -2938,7 +2928,6 @@
         "/\\.kimi-code/bin/kimi(?:\\.exe)?$",
         "/scoop/apps/kimi-(?:code|cli)/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@moonshot-ai/kimi-code/latest",
         "https://pypi.org/pypi/kimi-cli/json",
@@ -2988,7 +2977,6 @@
       "configs": [
         "/.vibe/config.toml"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://pypi.org/pypi/mistral-vibe/json",
         "https://formulae.brew.sh/formula/mistral-vibe",
@@ -3040,7 +3028,6 @@
       "configs": [
         "/.codebuddy/settings.json"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@tencent-ai/codebuddy-code/latest",
         "https://formulae.brew.sh/cask/codebuddy",
@@ -3101,7 +3088,6 @@
         "/\\.local/bin/droid$",
         "/node_modules/@factory/cli(?:-[^/]+)?/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@factory/cli/latest",
         "https://formulae.brew.sh/cask/droid",
@@ -3173,7 +3159,6 @@
       "process": [
         "auggie"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@augmentcode/auggie/latest",
         "https://docs.augmentcode.com/cli/settings",
@@ -3230,7 +3215,6 @@
         "/Cellar/ampcode/([^/]+)/",
         "/node_modules/@(?:ampcode/cli|sourcegraph/amp)(?:-[^/]+)?/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://ampcode.com/docs/cli/settings",
         "https://ampcode.com/docs/customize/plugins",
@@ -3329,7 +3313,6 @@
         "/Caskroom/devin-cli/([^/]+)/",
         "/node_modules/devin(?:-(?:darwin|linux|win32)[^/]*)?/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://docs.devin.ai/cli",
         "https://registry.npmjs.org/devin/latest",
@@ -3372,7 +3355,6 @@
       "paths": [
         "/scoop/apps/qoder-cli/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@qoder-ai/qodercli/latest",
         "https://docs.qoder.com/cli/hooks",
@@ -3496,7 +3478,6 @@
       "configs": [
         "/.jcode/config.toml"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://jcode.sh/docs",
         "https://formulae.brew.sh/formula/jcode"
@@ -3559,7 +3540,6 @@
       "configs": [
         "/.openhands/agent_settings.json"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://pypi.org/pypi/openhands/json",
         "https://pypi.org/pypi/openhands-ai/json",
@@ -3649,7 +3629,6 @@
         "/\\.hermes/hermes-agent/",
         "/AppData/Local/hermes/hermes-agent/"
       ],
-      "mcp_elsewhere": true,
       "sources": [
         "https://hermesagent.com/install.sh",
         "https://github.com/NousResearch/hermes-agent",

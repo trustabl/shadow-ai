@@ -93,7 +93,6 @@ function agTouches(a) {
   if (notChecked(a, 'touches')) return { text: NOT_CHECKED, quiet: true };
   const t = a.touches || [];
   if (!t.length) {
-    if (a.agent_type === 'coding_agent') return { text: 'No MCP servers', quiet: true };
     if (a.agent_type === 'code_agent') return { text: 'No tools found', quiet: true };
     if (a.agent_type === 'personal_agent') return { text: 'No access found', quiet: true };
     return { text: 'None found', quiet: true };

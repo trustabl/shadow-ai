@@ -85,7 +85,6 @@ type Product struct {
 	Reader             string   `json:"reader"`
 	Layouts            []Layout `json:"layouts"`
 	BlockingHookEvents []string `json:"blocking_hook_events"`
-	MCPElsewhere       bool     `json:"mcp_elsewhere"`
 	Sources            []string `json:"sources"`
 	Note               string   `json:"note"`
 
