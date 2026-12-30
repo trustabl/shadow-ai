@@ -1056,7 +1056,9 @@ function adPartsSection(m) {
   const note = [];
   if (none) {
     const why = gaps.length ? ' ' + adUnread(gaps) + '.' : '';
-    note.push('Not checked. Discover did not read what ' + a.name + ' runs with' + devs + ', so its plugins, MCP servers, skills, subagents, instructions, hooks and permission settings are not listed.' + why);
+    // Its config files can be read for MCP servers when its parts are not. The servers are then under Touches.
+    const servers = notChecked(a, 'touches') ? 'MCP servers, ' : '';
+    note.push('Not checked. Discover did not read what ' + a.name + ' runs with' + devs + ', so its plugins, ' + servers + 'skills, subagents, instructions, hooks and permission settings are not listed.' + why);
   } else if (gaps.length) {
     note.push('Not everything was read: ' + adUnread(gaps) + ', so those are not listed.');
   }
