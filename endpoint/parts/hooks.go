@@ -53,8 +53,13 @@ func handlerHook(event, matcher string, h map[string]any, program ProgramFunc) (
 	switch typ {
 	case "command":
 		cmd := str(h["command"])
-		if args := stringList(h["args"]); len(args) > 0 {
-			cmd += " " + strings.Join(args, " ")
+		if args, ok := h["args"].([]any); ok {
+			// With args no shell splits the line: each of them is one word.
+			words := []string{word(cmd)}
+			for _, a := range stringList(args) {
+				words = append(words, word(a))
+			}
+			cmd = strings.Join(words, " ")
 		}
 		id, trustabl := "", false
 		if program != nil {
@@ -69,6 +74,18 @@ func handlerHook(event, matcher string, h map[string]any, program ProgramFunc) (
 		return Hook{}, false
 	}
 	return hook, true
+}
+
+// word quotes a value that holds a space, so that a command line keeps it as
+// one word.
+func word(s string) string {
+	if !strings.ContainsAny(s, " \t") {
+		return s
+	}
+	if strings.Contains(s, `"`) {
+		return "'" + s + "'"
+	}
+	return `"` + s + `"`
 }
 
 // ReadHooksFile reads a hooks file: {"hooks": {...}}.

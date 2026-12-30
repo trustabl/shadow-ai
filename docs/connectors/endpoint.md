@@ -22,6 +22,7 @@ It scans the machine it runs on for AI agents and prints one report. The discove
 - The device name, operating system and version, and a hashed serial number and hardware id where the system gives them. The serial number and hardware id themselves are not kept.
 - Installed applications: macOS app bundles, Windows uninstall keys and MSIX packages, and dpkg, rpm, snap and Flatpak packages. The records are read directly, and no package manager is run.
 - Home folders: global packages, editor extensions, whether each product's config file exists, MCP server lists, and the settings, hooks, skills, subagents and plugins of Claude Code, and the approval and sandbox settings of Codex.
+- The mode in the policy file of Microsoft's Agent Governance Toolkit, when the managed settings run it in Claude Code (see [Controls on Claude Code](../endpoint.md#controls-on-claude-code)).
 - Browsers: the names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile. Only AI extensions the signatures bundle knows are reported. History, cookies, bookmarks, passwords, sign-in data and preferences are never opened.
 - JetBrains editors and Android Studio: the file in each installed plugin that says which plugin it is.
 - The name and program path of each running process, and on Windows the account that runs it. Command lines and environments are never kept.

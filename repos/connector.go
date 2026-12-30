@@ -56,7 +56,7 @@ func (c *Connector) Info() connector.Info {
 		ID:   c.p.id,
 		Name: c.p.name,
 		// The roles are the code scan's, since each pass runs that scan.
-		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk},
+		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk, connector.RoleControl},
 		Category: connector.CategoryCode,
 		Free:     true,
 		Mode:     connector.ModeSnapshot,

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -30,9 +31,10 @@ type ReportMeta struct {
 }
 
 const (
-	agentConfidence = 100
-	leadConfidence  = 50
-	maxBuildRounds  = 8
+	agentConfidence   = 100
+	controlConfidence = 90
+	leadConfidence    = 50
+	maxBuildRounds    = 8
 )
 
 var (
@@ -53,7 +55,7 @@ type entry struct {
 	workflow bool
 }
 
-var kindRank = map[string]int{schema.KindAgent: 0, schema.KindLead: 1, schema.KindPart: 2}
+var kindRank = map[string]int{schema.KindAgent: 0, schema.KindLead: 1, schema.KindPart: 2, schema.KindControl: 3}
 
 // BuildReport turns a scan result into a version 2 report that schema.ParseReport
 // accepts. A name the schema refuses falls back to the next one; any other
@@ -159,7 +161,8 @@ func BuildReport(res *Result, meta ReportMeta) (*schema.Report, error) {
 
 // fit leaves out the entries a report has no room for, and names the gap. The
 // agents of workflow files go first: anyone who can open a pull request can write
-// many of them, and they must not push the others out.
+// many of them, and they must not push the others out. Controls go next: an agent
+// without its control reads as not checked, and one left out is not seen at all.
 func fit(entries []*entry, extra gaps) []*entry {
 	over := len(entries) - schema.MaxObservations
 	if over <= 0 {
@@ -178,6 +181,7 @@ func fit(entries []*entry, extra gaps) []*entry {
 		extra.add(schema.GapSkippedCap)
 	}
 	room := max(0, flows-over) / 2 * 2 // both entries of an agent, or none
+	over -= flows
 	var kept []*entry
 	for _, e := range entries {
 		if e.workflow {
@@ -185,6 +189,10 @@ func fit(entries []*entry, extra gaps) []*entry {
 				continue
 			}
 			room--
+		}
+		if e.obs.Kind == schema.KindControl && over > 0 {
+			over--
+			continue
 		}
 		kept = append(kept, e)
 	}
@@ -213,9 +221,13 @@ func assemble(res *Result, meta ReportMeta, at string, entries []*entry, setups 
 	}
 	sort.Strings(gapList)
 
+	roles := []string{schema.RoleAccess, schema.RoleFound, schema.RoleIdentity, schema.RoleRisk}
+	if slices.ContainsFunc(entries, func(e *entry) bool { return e.obs.Kind == schema.KindControl }) {
+		roles = slices.Insert(roles, 1, schema.RoleControl)
+	}
 	src := schema.SourceEntry{
 		ID:           ConnectorID,
-		Roles:        []string{schema.RoleAccess, schema.RoleFound, schema.RoleIdentity, schema.RoleRisk},
+		Roles:        roles,
 		Status:       "used",
 		Tested:       testedStatus(meta.Tested),
 		Observations: len(entries),
@@ -319,6 +331,18 @@ func repoEntries(rr *RepoResult, meta ReportMeta, at string) ([]*entry, []schema
 			// are one agent.
 			o.Evidence = workflowRecord(a.Workflow)
 			out = append(out, &entry{obs: o, names: names, next: 1, sortKey: o.Fingerprint, workflow: true})
+		}
+		for _, c := range a.Controls {
+			co := base(schema.KindControl)
+			co.Role = schema.RoleControl
+			co.Confidence = controlConfidence
+			co.Keys = []string{o.Fingerprint}
+			co.Evidence = schema.Evidence{"kind": "repo_file", "path": c.Path}
+			co.Attributes = schema.Attributes{"mechanism": c.Mechanism, "strength": 1, "mode": "observe", "target": o.Fingerprint}
+			if c.Enforced {
+				co.Attributes["strength"], co.Attributes["mode"] = 2, "enforce"
+			}
+			out = append(out, &entry{obs: co, sortKey: o.Fingerprint})
 		}
 	}
 

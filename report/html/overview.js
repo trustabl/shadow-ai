@@ -291,7 +291,7 @@ const OV_VIA = {
 
 // The words for what holds an agent in place.
 const OV_MECH = {
-  agt: 'An agent control',
+  agt: 'A policy toolkit',
   hooks: 'A managed hook',
   'mcp-gateway': 'A gateway',
   openshell: 'A sandbox',
@@ -753,8 +753,9 @@ function ovTouches(x) {
 function ovStage(a) {
   if (!a.stage || notChecked(a, 'stage')) return h('td', { class: 'c3' }, NOT_CHECKED);
   const good = stageGood(a);
+  const by = a.control && a.control.mechanism;
   let hint = '';
-  if (good && a.control && a.control.mechanism) hint = OV_MECH[a.control.mechanism] || capital(a.control.mechanism);
+  if (by) hint = (OV_MECH[by] || capital(by)) + (good ? '' : ', not seen to block');
   else if (notChecked(a, 'server_managed_policy')) hint = 'Server policy not visible';
   return h('td', null, h('span', { class: ['badge', good ? 'badge-success' : 'badge-neutral'] }, stageWord(a)),
     hint ? h('div', { class: 'hint' }, hint) : null);
@@ -960,11 +961,12 @@ SCREENS.overview = () => ({
 // ovPhrases count what a source's records hold.
 function ovRead(src) {
   const obs = OBS.filter((o) => o.connector === src.id);
-  const n = { agent: {}, lead: 0, part: 0, control: 0, grant: 0, principal: 0, device: 0 };
+  const n = { agent: {}, lead: 0, part: 0, control: 0, observed: 0, grant: 0, principal: 0, device: 0 };
   obs.forEach((o) => {
     // Chrome writes a second record for each extension on a machine.
     if (src.id === 'chrome-enterprise' && /^device:/.test(o.source) && (o.evidence || {}).kind === 'platform_record') return;
     if (o.kind === 'agent') n.agent[o.agent_type] = (n.agent[o.agent_type] || 0) + 1;
+    else if (src.id === 'endpoint' && o.kind === 'control' && (o.attributes || {}).mode === 'observe') n.observed++;
     else if (n[o.kind] != null) n[o.kind]++;
   });
   const out = [];
@@ -982,7 +984,12 @@ function ovRead(src) {
       : plural(n.lead, 'installed app that may be an agent', 'installed apps that may be agents'));
   }
   if (n.part) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
-  if (n.control) out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit') : plural(n.control, 'managed control', 'managed controls'));
+  if (n.control) {
+    out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit')
+      : src.id === 'endpoint' ? plural(n.control, 'managed control', 'managed controls')
+        : 'a policy toolkit in the code of ' + plural(n.control, 'agent', 'agents'));
+  }
+  if (n.observed) out.push(plural(n.observed, 'managed control not seen to block', 'managed controls not seen to block'));
   if (n.grant) out.push(plural(n.grant, 'app grant', 'app grants'));
   if (n.principal) {
     out.push(src.id === 'contextforge' ? plural(n.principal, 'team that owns some of them', 'teams that own them')

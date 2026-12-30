@@ -1,7 +1,7 @@
 // Package yamlite reads the small subset of YAML that the tool's inputs use:
-// bot component definitions, kubeconfig files and GitHub workflow files. It is
-// strict on purpose. Anything outside the subset is an error, never a guess, so
-// a document is either read exactly or refused.
+// bot component definitions, kubeconfig files, GitHub workflow files and policy
+// files. It is strict on purpose. Anything outside the subset is an error, never
+// a guess, so a document is either read exactly or refused.
 //
 // A document comes back as map[string]any, []any, string or nil. Scalars stay
 // strings as written ("true", "5"); null, ~ and an empty value are nil.

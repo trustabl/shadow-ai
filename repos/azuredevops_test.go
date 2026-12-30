@@ -305,7 +305,7 @@ func TestAzureDevOps_SpecPassesCheckInfo(t *testing.T) {
 	p := azureDevOpsProvider()
 	info := connector.Info{
 		ID: p.id, Name: p.name, Category: connector.CategoryCode, Mode: connector.ModeSnapshot, Free: true,
-		Roles:  []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk},
+		Roles:  []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk, connector.RoleControl},
 		Spec:   p.spec,
 		Probes: p.probes,
 		Gaps:   p.gaps,

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +13,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
+	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // The page names where a source's credential goes, but never a local path.
@@ -46,6 +50,44 @@ func TestPushHost(t *testing.T) {
 		if got := pushHost(in); got != want {
 			t.Errorf("pushHost(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// The page names a control the way it names a hook's program: by its name, not
+// its id. A mechanism the signatures do not name keeps its id.
+func TestNamesOf_Mechanism(t *testing.T) {
+	b, err := signatures.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := func(mechanism string) schema.Observation {
+		return schema.Observation{Kind: schema.KindControl, Attributes: schema.Attributes{"mechanism": mechanism}}
+	}
+	got := namesOf(&schema.Report{Observations: []schema.Observation{control("agt"), control("mcp-gateway")}}, b)
+	if want := map[string]string{"agt": "Microsoft Agent Governance Toolkit (AGT)"}; !maps.Equal(got, want) {
+		t.Errorf("names %v, want %v", got, want)
+	}
+}
+
+// The page gets the hook events that can stop a call for the coding agents whose
+// parts the report holds, and for no other.
+func TestBlockingEvents(t *testing.T) {
+	b, err := signatures.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	part := func(client string) schema.Observation {
+		return schema.Observation{Kind: schema.KindPart, Attributes: schema.Attributes{"client": client, "part_type": "hook"}}
+	}
+	if got := blockingEvents(&schema.Report{Observations: []schema.Observation{part("cursor")}}, b); len(got) != 0 {
+		t.Errorf("events %v for a coding agent with none in the signatures", got)
+	}
+	got := blockingEvents(&schema.Report{Observations: []schema.Observation{part("claude"), part("claude")}}, b)
+	if len(got) != 1 || !slices.Contains(got["claude"], "PreToolUse") || slices.Contains(got["claude"], "SessionStart") {
+		t.Errorf("events %v", got)
+	}
+	if got := blockingEvents(nil, b); got != nil {
+		t.Errorf("events %v without a report", got)
 	}
 }
 

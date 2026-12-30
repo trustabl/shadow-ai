@@ -34,8 +34,10 @@ const plantedHost = "customer_support_escalation_and_refunds_build_host"
 // and a run in the Docker image that read nothing (nothing.html), where each
 // source says how it is set up without a keychain. planted.html is the whole org's
 // report with a script planted in an agent's name, and an owner, a machine
-// and risks as long as a cell of the agent table may have to hold. The check
-// in CI reads them. Without the variable the test is skipped.
+// and risks as long as a cell of the agent table may have to hold.
+// controls.html and observed.html are a repo and a machine with a policy
+// toolkit, which blocks on the machine in the first and only logs there in the
+// second. The check in CI reads them. Without the variable the test is skipped.
 func TestHTMLSamples(t *testing.T) {
 	dir := os.Getenv(samplesVariable)
 	if dir == "" {
@@ -83,6 +85,12 @@ func TestHTMLSamples(t *testing.T) {
 	}), "local.html")
 
 	keep(discover(t, org{now: now, bundle: b, image: true, args: html}), "nothing.html")
+
+	for mode, name := range map[string]string{"enforce": "controls.html", "advisory": "observed.html"} {
+		o := governed(t, mode)
+		o.args = html
+		keep(discover(t, o), name)
+	}
 
 	r := full.report
 	// The agent table opens with the highest scores, a page at a time, so the
