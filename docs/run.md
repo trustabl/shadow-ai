@@ -85,7 +85,7 @@ The hints at the end of the summary name a source for a blank column only when t
 
 ## New, changed and gone agents
 
-The run compares what its sources say with what they said before, in the runs with the same [state folder](state.md). The summary names the agents that are new, changed or gone, and `changes` in the JSON report lists them all. The SARIF file and a push do not have them.
+The run compares what its sources say with what they said before, in the runs with the same [state folder](state.md). The summary names the agents that are new, changed or gone, and `changes` in the JSON report lists them all. The SARIF file, a push and a version 1 JSON report do not have them.
 
 ```
 Since the last run (2026-12-14 09:00 UTC): 1 new, 1 changed, 1 gone.
