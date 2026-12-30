@@ -223,10 +223,10 @@ function adPartsOf(a, obs) {
   };
   obs.forEach(take);
   // Two machines can have the same name, so a source that did not find this agent
-  // gives it no part.
+  // gives it no part. What log records say of a session is with its own agent already.
   if (sig) {
     OBS.forEach((o) => {
-      if (o.kind === 'part' && (o.attributes || {}).client === sig && devs.indexOf(o.source) >= 0 && (a.sources || []).indexOf(o.connector) >= 0) take(o);
+      if (o.kind === 'part' && !adIsLog(o) && (o.attributes || {}).client === sig && devs.indexOf(o.source) >= 0 && (a.sources || []).indexOf(o.connector) >= 0) take(o);
     });
   }
   (a.parts || []).forEach((p) => {
