@@ -61,11 +61,11 @@ func oneName(agents []*agent) bool {
 	return !slices.ContainsFunc(agents, func(a *agent) bool { return a.name != agents[0].name })
 }
 
-// namesRuntime tells whether an agent's own spans name what it runs in: a workload or a
-// part of one, a runtime, or an image. What one session of a coding agent says of that is
-// not true of the others.
+// namesRuntime tells whether the traces name what an agent runs in: a workload or a part
+// of one, a runtime, or an image. What one session of a coding agent says of that is not
+// true of the others.
 func (a *agent) namesRuntime(from resource) bool {
-	return a.program == nil && (from.deployed || from.image != "" || agentCoreRuntime.MatchString(a.arn))
+	return a.program == nil && (a.works && (from.deployed || from.image != "") || agentCoreRuntime.MatchString(a.arn))
 }
 
 // observe is an agent as the schema's object, with the keys that joins gave it, and

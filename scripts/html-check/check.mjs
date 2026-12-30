@@ -528,11 +528,14 @@ async function checkRuntime(context, name, url, agents) {
 // checkTracedRuntime: traces can name what an agent runs in. The page of an agent that
 // nothing else shows then says so, and otherwise that no runtime is known.
 async function checkTracedRuntime(page, name, agents) {
-  const traced = agents.filter((a) => a.agent_type === 'workload' && a.sources.every((s) => ['jaeger', 'opentelemetry', 'tempo'].includes(s)));
-  for (const [level, want] of [[2, 'Its telemetry names what it runs in'], [1, 'No runtime is known.']]) {
-    const a = traced.find((x) => (x.isolation || {}).level === level);
+  for (const [source, level, want] of [
+    ['opentelemetry', 2, 'Its telemetry names what it runs in'],
+    ['opentelemetry', 1, 'No runtime is known.'],
+    ['jaeger', 2, 'Its traces name what it runs in'],
+  ]) {
+    const a = agents.find((x) => x.agent_type === 'workload' && x.sources.join() === source && (x.isolation || {}).level === level);
     if (a) await checkSays(page, name, 'agent/' + encodeURIComponent(a.id), want);
-    else problem(name, 'no agent that only its traces show is at level ' + level);
+    else problem(name, 'no agent that only ' + source + ' shows is at level ' + level);
   }
 }
 

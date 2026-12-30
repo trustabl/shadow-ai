@@ -206,6 +206,9 @@ type said struct {
 	arn string
 	// run is true for an agent's run, named or not.
 	run bool
+	// called is true for a call to an agent, which can run elsewhere: a client's span of
+	// its run, or one that names it and nothing it used.
+	called bool
 	// served is true for the span an MCP server wrote about a call it answered.
 	served bool
 	// uses names what the span used, by kind.
@@ -219,8 +222,11 @@ const unusable = "\x00"
 // noServer is what OpenClaw writes for an MCP server whose name it does not pass on.
 const noServer = "_OTHER"
 
-// OpenTelemetry's kind of a span that answers a call.
-const kindServer = 2
+// OpenTelemetry's kinds of a span that answers a call, and of one that makes it.
+const (
+	kindServer = 2
+	kindClient = 3
+)
 
 // mergedTools is what Google ADK writes as the tool of a span that covers
 // several tool calls. Each call has a span of its own.
@@ -287,6 +293,8 @@ func read(a attributes, k kind) said {
 	s.uses[useData] = a.first(genDataSource, knowledgeBase)
 	s.served = k == kindServer && a.one(mcpMethod) != ""
 	s.uses[useServer] = serverOf(a, s.served)
+	// The span of a run can name the agent's model. That does not say who asks it.
+	s.called = k == kindClient && (s.run || s.agent != "" && s.uses == [useKinds]string{})
 	return s
 }
 

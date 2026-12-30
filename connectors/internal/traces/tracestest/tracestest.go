@@ -141,16 +141,18 @@ func Web(id, parent string) Span {
 	return Span{ID: id, Parent: parent, Kind: 2, Attrs: Attrs{"http.request.method": "POST"}}
 }
 
-// Demo is what a small store keeps: an agent that asks a model, and calls a tool of its
-// own and one of an MCP server, and a shop with no agent.
+// Demo is what a small store keeps: an agent in a pod that asks a model, and calls a tool
+// of its own and one of an MCP server, and a shop with no agent.
 func Demo(service, agent, tool, server, serverTool string) []Trace {
 	ask := Span{ID: "b", Parent: "a", Kind: 3, Attrs: Attrs{"gen_ai.operation.name": "chat", "gen_ai.request.model": "gpt-5"}}
 	call := Tool("d", "a", serverTool)
 	call.Attrs["mcp.method.name"], call.Attrs["server.address"] = "tools/call", server
 	visit := Web("a", "")
 	visit.Trace = "2"
+	inPod := Service(service)
+	inPod["k8s.pod.name"] = service + "-7c9d8b6f5c-x2x7q"
 	return []Trace{
-		{{Resource: Service(service), Spans: []Span{Run("a", "", agent), ask, Tool("c", "a", tool), call}}},
+		{{Resource: inPod, Spans: []Span{Run("a", "", agent), ask, Tool("c", "a", tool), call}}},
 		{{Resource: Service("web-shop"), Spans: []Span{visit}}},
 	}
 }

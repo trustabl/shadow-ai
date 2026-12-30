@@ -271,7 +271,11 @@ An agent in the traces becomes one record with an agent from another source only
 
 The record then keeps what the other source says, and gains the tools and MCP servers from the traces. When several agents run in one workload, or give the same ARN as their id, the one that starts the others is joined. When none does, none is, because the key would make them one agent (`workloads-not-joined`).
 
-An agent whose spans name its pod, container or workload, its AgentCore runtime, or its image by digest has a known runtime, which is level 2 of its isolation readiness. That needs no other source. Any other `cloud.resource_id` does not count, because a Collector can add its own to all that it passes on.
+The traces alone can also say what an agent runs in, which is level 2 of its isolation readiness. They do when the agent's id is the ARN of its AgentCore runtime, or when the program it works in names that runtime, its pod (`k8s.pod.name`), its container in the pod (`k8s.container.name`), its workload, or its image by digest (`container.image.repo_digests`). These do not count:
+
+- A program that only calls the agent, because the agent can run elsewhere. That is a client span with nothing below it that the agent did. Some libraries write the runs of their own agents as client spans too, so there a call to a model or a tool has to be below the run.
+- Any other `cloud.resource_id`, because a Collector can add its own to all that it passes on.
+- What a coding agent sends, because its sessions can run in different places.
 
 The Collector's `k8s_attributes` processor can add the Kubernetes attributes, all but the cluster's name. List the ones you need in its `extract.metadata`. When a pod has several containers, the program itself has to send `k8s.container.name` or `container.id`, for example through `OTEL_RESOURCE_ATTRIBUTES`. A `resource` processor can add the cluster's name.
 

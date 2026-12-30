@@ -60,10 +60,15 @@ type kind int
 
 func (k *kind) UnmarshalJSON(raw []byte) error {
 	var n int
-	if string(raw) == `"SPAN_KIND_SERVER"` {
+	switch string(raw) {
+	case `"SPAN_KIND_SERVER"`:
 		n = kindServer
-	} else if json.Unmarshal(raw, &n) != nil {
-		n = 0
+	case `"SPAN_KIND_CLIENT"`:
+		n = kindClient
+	default:
+		if json.Unmarshal(raw, &n) != nil {
+			n = 0
+		}
 	}
 	*k = kind(n)
 	return nil
