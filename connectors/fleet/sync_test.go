@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,8 +99,8 @@ func TestRun_ReplayedFleet(t *testing.T) {
 	if out.Read != 19 {
 		t.Errorf("Read = %d, want 19", out.Read)
 	}
-	if out.Unattributed != 1 {
-		t.Errorf("Unattributed = %d, want 1", out.Unattributed)
+	if want := []connector.App{{Product: "claude-desktop", Device: "mac-0142"}}; !slices.Equal(out.Apps, want) || out.Unattributed != 0 {
+		t.Errorf("apps = %v, want %v, %d left out", out.Apps, want, out.Unattributed)
 	}
 	if len(out.Gaps) != 0 {
 		t.Errorf("pass gaps = %v, want none", out.Gaps)
@@ -156,6 +157,24 @@ func TestRun_ReplayedFleet(t *testing.T) {
 	if len(eps) != 1 || eps[0].Method != "GET" || eps[0].Template != "/api/v1/fleet/hosts" || eps[0].Requests != 2 {
 		t.Errorf("endpoints = %+v", eps)
 	}
+}
+
+// The agents on a host with no usable name are left out. The source says so, and how many
+// they are.
+func TestRun_HostWithNoName(t *testing.T) {
+	rec := inline(hostsPath, 200, `{"hosts": [{"id": 7, "hostname": "", "computer_name": " ", "platform": "darwin", "software": [{"name": "Cursor.app", "source": "apps"}, {"name": "Codex.app", "source": "apps"}]}]}`)
+	rec.Exchanges = append(rec.Exchanges, inline(hostsPath, 200, `{"hosts": []}`).Exchanges...)
+	for i := range rec.Exchanges {
+		_, rec.Exchanges[i].Query, _ = strings.Cut(pageLine(strconv.Itoa(i)), "?")
+	}
+	res := runOne(t, connectortest.NewServer(t, rec), map[string]string{"token": rec.Token})
+	if res.Status != connector.StatusUsed || !slices.Contains(res.Output.Gaps, connector.Gap{Name: connector.GapRecordsLeftOut, Reason: connector.CodePartial}) {
+		t.Errorf("status %q, problem %+v, gaps %v", res.Status, res.Problem, res.Output)
+	}
+	if want := []connector.Count{{What: "records of agents that name no usable person or machine", N: 2}}; !slices.Equal(res.Output.Counts, want) {
+		t.Errorf("counts %v, want %v", res.Output.Counts, want)
+	}
+	connectortest.Check(t, New().Info(), res.Output)
 }
 
 func TestSync_Requests(t *testing.T) {

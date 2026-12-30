@@ -382,7 +382,12 @@
         }
       }
     ],
-    "gaps": null,
+    "gaps": [
+      {
+        "name": "records-left-out",
+        "reason": "partial"
+      }
+    ],
     "unattributed": 1
   }
 }

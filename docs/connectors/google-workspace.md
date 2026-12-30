@@ -63,6 +63,7 @@ The connector requests access tokens as the admin it acts as, lists users, reads
 - `google-workspace-token-sweep`: grants are read for 1,000 people a run, and this run did not reach everyone. The next run starts again from the top of the list, so it leaves out the same people.
 - `google-workspace-reports`: the token audit log could not be read. Grant delegation of the audit scope, and act as an admin who may read reports.
 - `google-workspace-reports-backlog`: the audit log holds more grants than one run reads. A run reads the newest week first and keeps no cursor, so the oldest weeks are not seen, and the next run stops the same way.
+- `records-left-out`: a grant to an agent names no person with an address the report can use, so it is left out.
 - `values-left-out`: some scopes of a grant were left out because the report does not take them.
 
 ## Feedback

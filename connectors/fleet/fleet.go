@@ -40,7 +40,8 @@ func (fleetConnector) Info() connector.Info {
 			{Kind: connector.ProbeFile, Name: "~/.fleet/config"},
 			{Kind: connector.ProbeCommand, Name: "fleetctl"},
 		},
-		Gaps:    []string{"agent-parts", "mcp-configs", "processes"},
-		Budgets: []connector.Budget{{API: apiName, Requests: 5000}},
+		Gaps:     []string{"agent-parts", "mcp-configs", "processes"},
+		SideGaps: []string{connector.GapRecordsLeftOut},
+		Budgets:  []connector.Budget{{API: apiName, Requests: 5000}},
 	}
 }

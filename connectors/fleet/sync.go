@@ -92,7 +92,10 @@ func (fleetConnector) Sync(ctx context.Context, in connector.Input) (*connector.
 			m := mapHost(h, bundle, in.Now)
 			out.Observations = append(out.Observations, m.Observations...)
 			out.Read += m.Read
-			out.Unattributed += m.Unattributed
+			out.Apps = append(out.Apps, m.Apps...)
+			for range m.Nameless {
+				out.LeaveOut()
+			}
 			leftOut += m.LeftOut
 			if m.NoSoftware {
 				out.AddGap("host-software", connector.CodeNotVisible)

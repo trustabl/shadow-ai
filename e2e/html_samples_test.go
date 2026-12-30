@@ -170,8 +170,9 @@ func TestHTMLSamples(t *testing.T) {
 	}
 	r.Agents[top].NotChecked = slices.DeleteFunc(r.Agents[top].NotChecked, func(what string) bool { return what == "risks" })
 	// More apps than the overview names, and one that another source lists as an agent.
-	page, err := report.HTML(r, report.Page{Apps: []report.PageApp{
+	page, err := report.HTML(r, report.Page{Sources: map[string]report.PageSource{"fleet": {Name: "Fleet"}}, Apps: []report.PageApp{
 		{Name: "ChatGPT desktop app"}, {Name: "Claude Duet"}, {Name: "Claude desktop app", Listed: true}, {Name: "Grok desktop app"}, {Name: "WorkBuddy"},
+		{Name: "ChatGPT desktop app", Source: "fleet", Machines: 214}, {Name: "Claude desktop app", Source: "fleet", Machines: 3, Listed: true}, {Name: "WorkBuddy", Source: "fleet", Machines: 1},
 	}})
 	if err != nil {
 		t.Fatal(err)

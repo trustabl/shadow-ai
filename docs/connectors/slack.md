@@ -11,7 +11,7 @@ It reads a Slack Enterprise organization for personal agents. It adds to your ag
 - `GET /admin.apps.approved.list` on the Web API (1,000 per page): the app id and name of each approved app.
 - `GET /logs` on the Audit Logs API (1,000 per page): the actions `app_installed`, `app_scopes_expanded`, `app_resources_added` and `app_uninstalled`. It uses the time, the action, the actor's email, and the app's id, name and scopes.
 
-It keeps only apps the signatures bundle names as personal agents. An install with no usable person address is counted as unattributed. It reads no messages, channels or files.
+It keeps only apps the signatures bundle names as personal agents. An install with no usable person address is left out (`records-left-out`). It reads no messages, channels or files.
 
 ## Set it up
 
@@ -50,6 +50,7 @@ The connector lists approved apps and reads the audit log with the Owner's token
 - `slack-approved-apps`: the approved apps could not be read. It needs the Enterprise plan and an org admin's token with `admin.apps:read`, installed on the whole organization. It is also named when the organization approved more than 50,000 apps (50 pages).
 - `slack-audit-logs`: the audit log could not be read. It needs the Enterprise plan and an org Owner's token with `auditlogs:read`, installed on the whole organization.
 - `slack-audit-logs-backlog`: the audit log holds more app installs than one run reads, so the rest are not seen, and the next run stops the same way.
+- `records-left-out`: an install of an agent names no person with an address the report can use, so it is left out.
 - `values-left-out`: some scopes were left out because the report cannot hold them.
 
 A refusal of the token itself (such as `invalid_auth` or `token_revoked`) fails the pass instead of becoming a gap. The gap's reason code is `not_licensed`, `missing_permission`, `limit_reached`, `budget_spent` (the request budget ran out) or `provider_error`.

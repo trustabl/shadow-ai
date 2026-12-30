@@ -298,8 +298,14 @@ type Output struct {
 	// Lag is how far behind the source the data is, when the connector can tell.
 	Lag time.Duration
 	// Unattributed counts records left out because they could not be tied to
-	// an agent or a person.
+	// an agent or a person. A pass with any names a gap for them: LeaveOut does
+	// both.
 	Unattributed int
+	// Apps are the apps people sign in to that the pass found on machines, for a
+	// source that does not know who uses a machine. Such an app may be an agent, and
+	// the report holds a sign of one only with a person, so the terminal and the
+	// HTML report name these.
+	Apps []App
 	// OwnerNotRead holds the fingerprints of the agents whose owner the pass
 	// did not look for, in a connector that fills owners for others. The run
 	// says their owner was not checked, not that they have none.
@@ -340,6 +346,13 @@ type Count struct {
 	N    int    `json:"n"`
 }
 
+// App is an app that people sign in to, on one machine: the id of its product in
+// the signatures, and the machine as the pass's other records name it. There is one
+// for each app and machine, so two machines of one name have one each.
+type App struct {
+	Product, Device string
+}
+
 // Gap is something a pass could not read. Name is what the report lists and
 // Reason is a short code, one of the Code constants.
 type Gap struct {
@@ -355,6 +368,13 @@ func (o *Output) AddGap(name, reason string) {
 		}
 	}
 	o.Gaps = append(o.Gaps, Gap{Name: name, Reason: reason})
+}
+
+// LeaveOut counts a record of an agent that names no person or machine the report
+// can use, and names the gap. The run says how many they are.
+func (o *Output) LeaveOut() {
+	o.Unattributed++
+	o.AddGap(GapRecordsLeftOut, CodePartial)
 }
 
 // SortedGaps is a copy of the gaps in name order.
@@ -390,6 +410,11 @@ const (
 // than the field takes, so an agent's lists never read as complete when they
 // are not. Pair it with CodeValuesLeftOut.
 const GapValuesLeftOut = "values-left-out"
+
+// GapRecordsLeftOut is the gap of a pass that left out records of agents, because
+// they name no person or machine the report can use. The pass read them all the same,
+// so a connector lists it in SideGaps.
+const GapRecordsLeftOut = "records-left-out"
 
 // GapNoPublicAPI is the standing gap of a source whose platform publishes no API
 // that lists its agents. Such a source reads nothing and cannot be connected. It

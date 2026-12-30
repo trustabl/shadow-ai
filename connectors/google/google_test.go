@@ -651,6 +651,23 @@ func TestSync_ACancelledPassFails(t *testing.T) {
 	}
 }
 
+// A grant to an agent whose person has no usable address is not kept, and the pass says
+// so.
+func TestSync_GrantOfNobody(t *testing.T) {
+	out := sync(t, newSetup(t, func(g *googletest.Fake) {
+		g.AddActivity(map[string]any{"kind": "admin#reports#activity",
+			"id":    map[string]any{"time": connectortest.Now.Add(-26 * time.Hour).Format(time.RFC3339), "uniqueQualifier": "9", "applicationName": "token"},
+			"actor": map[string]any{"profileId": "100009"},
+			"events": []any{map[string]any{"type": "auth", "name": "authorize", "parameters": []any{
+				map[string]any{"name": "client_id", "value": googletest.GrokClient}, map[string]any{"name": "app_name", "value": "Grok"},
+			}}}})
+	}).in)
+	if got := gapCodes(out); len(got) != 1 || got[connector.GapRecordsLeftOut] != connector.CodePartial || out.Unattributed != 1 {
+		t.Errorf("gaps %v, unattributed %d", out.Gaps, out.Unattributed)
+	}
+	connectortest.Check(t, google.New().Info(), out)
+}
+
 // A token with no client id is not matched by its name alone.
 func TestSync_ATokenWithoutAClientIDIsSkipped(t *testing.T) {
 	s := newSetup(t, func(g *googletest.Fake) {

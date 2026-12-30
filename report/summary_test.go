@@ -145,7 +145,11 @@ func TestSummary_AppsThatMayBeAgents(t *testing.T) {
 		t.Errorf("an app that is listed is named:\n%s", got)
 	}
 	page.Apps = append(page.Apps, PageApp{Name: "Claude desktop app", Servers: []string{"crm"}}, PageApp{Name: "WorkBuddy"})
-	want := "Apps on this machine that may be agents not listed here: 2 (Claude desktop app, WorkBuddy)\n"
+	page.Apps = append(page.Apps, PageApp{Name: "ChatGPT desktop app", Source: "fleet", Machines: 214}, PageApp{Name: "WorkBuddy", Source: "fleet", Machines: 1},
+		PageApp{Name: "Claude desktop app", Source: "fleet", Machines: 3, Listed: true})
+	page.Sources = map[string]PageSource{"fleet": {Name: "Fleet"}}
+	want := "Apps on this machine that may be agents not listed here: 2 (Claude desktop app, WorkBuddy)\n" +
+		"Apps on machines in Fleet that may be agents not listed here: 2 (ChatGPT desktop app on 214 machines, WorkBuddy on 1 machine)\n"
 	if got := summaryWith(t, &schema.Report{}, page, Written{}); !strings.Contains(got, want) {
 		t.Errorf("missing %q in:\n%s", want, got)
 	}

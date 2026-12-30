@@ -1,16 +1,19 @@
 package run
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/code"
+	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/correlate"
 	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/risk"
 	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // maxTouches is how many touches one agent keeps.
@@ -168,6 +171,69 @@ func appsOf(m *endpoint.Result, agents []schema.Agent) []report.PageApp {
 	}
 	slices.SortFunc(out, func(a, b report.PageApp) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+// appsElsewhere are the apps people sign in to that a source saw on machines whose person
+// it does not know: one entry for each app and source, with the machines counted, the most
+// first. The machines on which the report lists the app as an agent, because another source
+// does, are an entry of their own. aliases are the other names of an agent's machines.
+func appsElsewhere(passes []connector.Result, b *signatures.Bundle, agents []schema.Agent, aliases map[string][]string) []report.PageApp {
+	var out []report.PageApp
+	for _, pass := range passes {
+		if pass.Output == nil {
+			continue
+		}
+		on := map[string]map[string]int{} // how many machines have a name, by product
+		for _, app := range pass.Output.Apps {
+			if on[app.Product] == nil {
+				on[app.Product] = map[string]int{}
+			}
+			on[app.Product][app.Device]++
+		}
+		for id, machines := range on {
+			p, ok := b.ProductByID(id)
+			if !ok {
+				continue
+			}
+			listed := 0
+			for _, a := range agents {
+				if !slices.Contains(a.Fingerprints, "process:"+id) {
+					continue
+				}
+				for _, name := range slices.Concat(a.Devices, aliases[a.ID]) {
+					if machines[name] == 1 { // of two with one name, nobody knows which it is
+						delete(machines, name)
+						listed++
+					}
+				}
+			}
+			rest := 0
+			for _, n := range machines {
+				rest += n
+			}
+			if rest > 0 {
+				out = append(out, report.PageApp{Name: p.Name, Source: pass.ID, Machines: rest})
+			}
+			if listed > 0 {
+				out = append(out, report.PageApp{Name: p.Name, Source: pass.ID, Machines: listed, Listed: true})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b report.PageApp) int {
+		return cmp.Or(strings.Compare(a.Source, b.Source), cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Name, b.Name), listedLast(a, b))
+	})
+	return out
+}
+
+// listedLast puts an app that the report lists after the same app where it does not.
+func listedLast(a, b report.PageApp) int {
+	switch {
+	case a.Listed == b.Listed:
+		return 0
+	case a.Listed:
+		return 1
+	}
+	return -1
 }
 
 // settingsPriv judges privileged access from the settings of the given

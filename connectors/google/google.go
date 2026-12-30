@@ -86,7 +86,8 @@ func (*Connector) Info() connector.Info {
 			{Kind: connector.ProbeEnv, Name: "GOOGLE_APPLICATION_CREDENTIALS"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_GOOGLE_WORKSPACE_ADMIN_EMAIL"},
 		},
-		Budgets: []connector.Budget{{API: googleauth.API, Requests: 10}, {API: apiAdmin, Requests: 1500}},
+		SideGaps: []string{connector.GapRecordsLeftOut},
+		Budgets:  []connector.Budget{{API: googleauth.API, Requests: 10}, {API: apiAdmin, Requests: 1500}},
 	}
 }
 
@@ -316,7 +317,7 @@ func (p *pass) userTokens(ctx context.Context, token, userID, person string) ([]
 			continue
 		}
 		if !schema.ValidAddress(person) {
-			p.out.Unattributed++
+			p.out.LeaveOut()
 			continue
 		}
 		evidence := schema.Evidence{"kind": "oauth_grant", "provider": Provider, "client_id": t.ClientID}
@@ -501,7 +502,7 @@ func (p *pass) grantEvents(a activity, seen map[string]bool) []found {
 		}
 		person := strings.ToLower(a.Actor.Email)
 		if !schema.ValidAddress(person) {
-			p.out.Unattributed++
+			p.out.LeaveOut()
 			continue
 		}
 		evidence := schema.Evidence{"kind": "oauth_grant", "provider": Provider, "client_id": client, "granted_at": when}

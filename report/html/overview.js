@@ -155,6 +155,7 @@ const OV_GAPS = {
   'workflow_files_not_read': 'Some GitHub workflow files could not be read in full, so an agent that one of them starts may be missing.',
   'values_left_out': 'Some values were left out of the report because it does not take them.',
   'values-left-out': 'Some values were left out of the report because it does not take them.',
+  'records-left-out': 'Some records of agents name no person or machine the report can use, so they are left out.',
   // GitHub, GitLab, Bitbucket and Azure DevOps repos
   'default-branch-only': 'Only the default branch of each repo was read.',
   'repos-prefiltered': 'Repos whose manifests, workflow files and paths show no sign of an agent were not cloned or scanned.',
@@ -356,12 +357,12 @@ function ovReposRead() {
 
 // ovApp names an app in a sentence: the Claude desktop app.
 function ovApp(app) {
-  return (/ app$/.test(app.name) ? 'the ' : '') + app.name;
+  return (/ app$/.test(app.name) ? 'the ' : '') + app.name + (app.source ? ' on ' + plural(app.machines, 'machine', 'machines') : '');
 }
 
 // ovMaybe says what may hold or be an agent the report does not list: each repository that
 // uses an agent framework, with the file that shows it, one whose name is not known, and
-// each app on this machine that people sign in to.
+// each app that people sign in to, on this machine or on those a source lists.
 function ovMaybe() {
   const files = new Map();
   OBS.forEach((o) => {
@@ -371,13 +372,20 @@ function ovMaybe() {
   const repos = Array.from(files.keys()).sort();
   const named = repos.slice(0, 3).map((r) => ovShort(r) + (files.get(r) ? ' (' + files.get(r) + ')' : ''));
   const noName = SOURCES.some((s) => s.id === 'code' && (s.gaps || []).indexOf('repo_no_remote') >= 0);
-  const apps = (PAGE.apps || []).filter((a) => !a.listed);
-  const found = apps.slice(0, 3).map((a) => ovApp(a) + (a.servers ? ' (' + plural(a.servers.length, 'MCP server', 'MCP servers') + ')' : ''));
+  const from = Array.from(new Set((PAGE.apps || []).map((a) => a.source)));
   return (repos.length ? ' ' + plural(repos.length, 'repository', 'repositories') + ' may hold agents that are not listed' +
     (repos.length > 3 ? ', such as ' : ': ') + list(named) + '.' : '') +
-    (noName ? ' The agents of a repository with no usable remote are not listed.' : '') +
-    (apps.length ? ' ' + plural(apps.length, 'app on this machine may be an agent that is not listed', 'apps on this machine may be agents that are not listed') +
-      (apps.length > 3 ? ', such as ' : ': ') + list(found) + '.' : '');
+    (noName ? ' The agents of a repository with no usable remote are not listed.' : '') + from.map(ovMaybeApps).join('');
+}
+
+// ovMaybeApps says it of the apps on the machines a source lists, or on this one.
+function ovMaybeApps(source) {
+  const apps = PAGE.apps.filter((a) => !a.listed && a.source === source);
+  if (!apps.length) return '';
+  const where = source ? 'on machines in ' + sourceName(source) : 'on this machine';
+  const found = apps.slice(0, 3).map((a) => ovApp(a) + (a.servers ? ' (' + plural(a.servers.length, 'MCP server', 'MCP servers') + ')' : ''));
+  return ' ' + plural(apps.length, 'app ' + where + ' may be an agent that is not listed', 'apps ' + where + ' may be agents that are not listed') +
+    (apps.length > 3 ? ', such as ' : ': ') + list(found) + '.';
 }
 
 // ovShort drops the host from a repository name: acme/support-agents.
@@ -1201,9 +1209,9 @@ function ovRead(src) {
   return out.length ? capital(list(out)) + '.' : 'Nothing found.';
 }
 
-// ovApps are the apps that people sign in to, for the source that scans this machine.
+// ovApps are the apps that people sign in to, as this source saw them.
 function ovApps(src) {
-  return src.id === 'endpoint' ? PAGE.apps || [] : [];
+  return (PAGE.apps || []).filter((a) => (a.source || 'endpoint') === src.id);
 }
 
 // ovServers names the MCP servers of each such app. Those of an agent are on its own page.

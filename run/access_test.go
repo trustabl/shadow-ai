@@ -249,6 +249,43 @@ func TestAppsOf(t *testing.T) {
 	}
 }
 
+// An app that a source saw on machines counts once a machine, the most first. The machines
+// where the report lists it as an agent are counted apart, by any name the machine has. Of
+// two machines with one name, nobody knows on which it is listed, so both may be missing.
+func TestAppsElsewhere(t *testing.T) {
+	seen := func(product string, devices ...string) (out []connector.App) {
+		for _, d := range devices {
+			out = append(out, connector.App{Product: product, Device: d})
+		}
+		return out
+	}
+	passes := []connector.Result{
+		{ID: "okta"},
+		{ID: "slack", Output: &connector.Output{}},
+		{ID: "fleet", Output: &connector.Output{Apps: slices.Concat(
+			seen("claude-desktop", "ws-0142", "ws-0143", "ws-0144", "mac-7"), seen("no-such-product", "ws-0142"),
+			seen("chatgpt-desktop", "ws-0142", "ws-0143", "ws-0144", "ws-0145", "macbook-pro", "macbook-pro"), seen("workbuddy", "mac-7"))}},
+	}
+	agents := []schema.Agent{
+		{ID: "a1", Fingerprints: []string{"process:claude-desktop"}, Devices: []string{"ws-0143", "danas-mac", "ws-0999"}},
+		{ID: "a2", Fingerprints: []string{"process:claude"}, Devices: []string{"ws-0142"}},
+		{ID: "a3", Fingerprints: []string{"process:workbuddy"}, Devices: []string{"mac-7"}},
+		{ID: "a4", Fingerprints: []string{"process:chatgpt-desktop"}, Devices: []string{"macbook-pro"}},
+	}
+	want := []report.PageApp{
+		{Name: "ChatGPT desktop app", Source: "fleet", Machines: 6},
+		{Name: "Claude desktop app", Source: "fleet", Machines: 2},
+		{Name: "Claude desktop app", Source: "fleet", Machines: 2, Listed: true},
+		{Name: "WorkBuddy", Source: "fleet", Machines: 1, Listed: true},
+	}
+	if got := appsElsewhere(passes, embeddedBundle(t), agents, map[string][]string{"a1": {"mac-7"}, "a2": {"ws-0143"}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("apps %+v\nwant %+v", got, want)
+	}
+	if got := appsElsewhere(passes[:2], embeddedBundle(t), agents, nil); got != nil {
+		t.Errorf("no app was seen: %+v", got)
+	}
+}
+
 // Two settings files can write one server's name in two ways. It is listed once.
 func TestBuild_OneServerListedOnce(t *testing.T) {
 	b := embeddedBundle(t)

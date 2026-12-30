@@ -234,6 +234,9 @@ func (r *Runner) pass(ctx context.Context, phase int, job Job, info Info, run Ru
 		own = cleanGaps(out.SortedGaps())
 		// The output keeps the cleaned gaps too, so no raw name reaches a report.
 		out.Gaps = own
+		if hasGap(own, GapRecordsLeftOut) {
+			out.Counts = append(out.Counts, Count{What: "records of agents that name no usable person or machine", N: out.Unattributed})
+		}
 		out.Counts = cleanCounts(out.Counts)
 		out.Notes = cleanNotes(out.Notes)
 		for i := range out.Observations {
@@ -303,6 +306,10 @@ func safeSync(ctx context.Context, c Connector, in Input, log *slog.Logger) (out
 		}
 	}()
 	return c.Sync(ctx, in)
+}
+
+func hasGap(gaps []Gap, name string) bool {
+	return slices.ContainsFunc(gaps, func(g Gap) bool { return g.Name == name })
 }
 
 // hasOwnGap reports whether the pass named a gap its Info does not list.

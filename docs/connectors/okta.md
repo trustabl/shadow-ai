@@ -12,7 +12,7 @@ It reads your Okta org for personal agents. It finds the OAuth consents people g
 - `GET /api/v1/logs`: the System Log, only for the events `app.oauth2.as.consent.grant`, `app.oauth2.consent.grant` and `user.authentication.sso`. From each event it uses the time, the outcome, the actor (a person's address) and the targets. A sign-in names its app as a target. A consent has one target, the grant, which is named for its scope and holds the app's client id in its detail entry.
 - `POST /oauth2/v1/token`: only with a private key. It asks Okta for an access token.
 
-It skips events that did not succeed. It drops any event for a client or app the bundle does not name as an agent, and any event whose actor is not a person with an address (counted as unattributed). It never reads users, groups or policies.
+It skips events that did not succeed. It drops any event for a client or app the bundle does not name as an agent, and any event whose actor is not a person with an address (`records-left-out`). It never reads users, groups or policies.
 
 ## Set it up
 
@@ -63,6 +63,7 @@ The connector requests an access token (with a private key), lists apps and read
 - `okta-apps`: Okta apps could not be read in full, so a consent to a client may not be tied to an agent. It is named when the credential lacks `okta.apps.read`, when the org has more than 20,000 apps, or when the read failed. App sign-ins are still read.
 - `okta-system-log`: the System Log could not be read, so consents and sign-ins are not seen. Grant `okta.logs.read`. What was read before the failure is kept, and the next run reads the 90 days again.
 - `okta-system-log-backlog`: the last 90 days hold more matching events than one run reads. A run reads the newest first and keeps no cursor, so the oldest events are not seen, and the next run stops the same way.
+- `records-left-out`: a consent to an agent, or a sign-in to one, names no person with an address, such as the sign-in of a service account, so it is left out.
 - `values-left-out`: some scopes were left out because the report does not take them.
 - Sign-ins by OAuth authorization code. The connector reads `user.authentication.sso`, which the live org logged for sign-ins to Okta's own apps. Signing in to an OIDC app through its authorization endpoint was logged as an authorization code request (`app.oauth2.authorize.code`, shown as "OIDC authorization code request") and not as `user.authentication.sso`, so that sign-in is not seen. The person is still seen through the consent they gave.
 

@@ -168,7 +168,10 @@ func Summary(w io.Writer, r *schema.Report, page Page, out Written, catalog []co
 		line("%s not listed here: %d (%s)", what, len(names), named)
 	}
 	unlistedIn("Repos that may hold agents", maybeRepos(r))
-	unlistedIn("Apps on this machine that may be agents", maybeApps(page))
+	unlistedIn("Apps on this machine that may be agents", maybeApps(page, ""))
+	for _, id := range appSources(page) {
+		unlistedIn("Apps on machines in "+cmp.Or(clean(page.Sources[id].Name), clean(id))+" that may be agents", maybeApps(page, id))
+	}
 
 	notChecked := map[string]int{}
 	var unowned, ownerUnknown, weak int
@@ -427,12 +430,29 @@ func topRisk(risks []schema.Risk) schema.Risk {
 	})
 }
 
-// maybeApps are the apps that may be agents and that the report does not list, by name.
-func maybeApps(page Page) []string {
+// maybeApps are the apps that may be agents and that the report does not list, as a source
+// saw them on machines, or on this one when source is empty.
+func maybeApps(page Page, source string) []string {
 	var out []string
 	for _, app := range page.Apps {
-		if !app.Listed {
-			out = append(out, clean(app.Name))
+		if app.Listed || app.Source != source {
+			continue
+		}
+		name := clean(app.Name)
+		if source != "" {
+			name += fmt.Sprintf(" on %d %s", app.Machines, plural(app.Machines, "machine", "machines"))
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+// appSources are the sources that saw such apps on machines, in order.
+func appSources(page Page) []string {
+	var out []string
+	for _, app := range page.Apps {
+		if app.Source != "" && !slices.Contains(out, app.Source) {
+			out = append(out, app.Source)
 		}
 	}
 	return out
