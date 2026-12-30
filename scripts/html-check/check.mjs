@@ -4,7 +4,8 @@
 //
 // DIR holds the sample reports TestHTMLSamples writes: full.html (the whole
 // fixture org, pushed), local.html (no tool connected), nothing.html
-// (nothing read, in the Docker image), agents.html (the coding agents of one
+// (nothing read and Okta skipped, in the Docker image), one.html (every tool set up, and the
+// caller names one that is untested), agents.html (the coding agents of one
 // machine and what each runs with), controls.html and observed.html (agents
 // that a policy toolkit holds, or only watches) and planted.html (a script
 // planted in an agent's name).
@@ -13,7 +14,8 @@
 // break no rule of its content security policy. The planted script must
 // show as text and never run. In the image, which has no keychain, a source
 // that needs a credential or a role must say how it is set up, with no
-// command that stores a credential. An agent's page must say what holds it, and
+// command that stores a credential. A source that a flag left out must name the
+// flag and never read as not set up. An agent's page must say what holds it, and
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
 // server on a machine must name that machine. The keyboard alone must reach an
@@ -34,7 +36,7 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const THEMES = ['dark', 'light'];
-const FILES = ['full.html', 'local.html', 'agents.html', 'nothing.html', 'controls.html', 'observed.html', 'planted.html'];
+const FILES = ['full.html', 'local.html', 'agents.html', 'nothing.html', 'one.html', 'controls.html', 'observed.html', 'planted.html'];
 const TOOLKIT = 'Microsoft Agent Governance Toolkit (AGT)';
 const SENT = 'This run sent the report to the Trustabl Console at ';
 const LOCAL = 'Read-only: nothing in this report left this machine.';
@@ -161,6 +163,7 @@ async function checkFile(name, url) {
   if (name === 'planted.html') await checkPlanted(page, agents);
   if (name === 'agents.html') await checkCodingAgents(page, name, agents);
   if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
+  if (name === 'nothing.html' || name === 'one.html') await checkLeftOut(page, name, data.report.sources, data.page.sources || {});
   if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
   if (name === 'local.html') await checkRuntime(context, name, url, agents);
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
@@ -276,11 +279,11 @@ async function checkCodingAgents(page, name, agents) {
 }
 
 // checkSetup: the image has no keychain, so each source that needs a credential
-// or a role says in its own words how it is set up, and no screen offers the
-// connect command.
+// or a role says in its own words how it is set up, unless a flag left it out, and
+// no screen offers the connect command.
 async function checkSetup(page, name, sources) {
-  const own = Object.keys(sources).filter((id) => sources[id].setup);
-  for (const id of ['cloud-ecs', 'okta', 'slack']) {
+  const own = Object.keys(sources).filter((id) => sources[id].setup && !sources[id].left_out);
+  for (const id of ['cloud-ecs', 'entra', 'slack']) {
     if (!own.includes(id)) problem(name, id + ' does not say how it is set up');
   }
   for (const r of ['sources', 'overview']) {
@@ -291,6 +294,32 @@ async function checkSetup(page, name, sources) {
       if (r === 'sources' && !text.includes(sources[id].setup)) problem(where, 'does not say how ' + id + ' is set up');
     }
     if (text.includes('trustabl-discover connect')) problem(where, 'offers to store a credential');
+  }
+}
+
+// checkLeftOut: a source that a flag left out names the flag, and no screen counts
+// it among those that are not set up. The one source that one.html read is
+// untested, and the page says that it has not run against a real account.
+async function checkLeftOut(page, name, entries, sources) {
+  const left = Object.keys(sources).filter((id) => sources[id].left_out);
+  const ran = entries.filter((s) => ['used', 'partial', 'failed'].includes(s.status));
+  const one = name === 'one.html';
+  const want = one ? Object.keys(sources).filter((id) => id !== 'slack' && id !== 'code') : ['endpoint', 'okta'];
+  if (left.sort().join() !== want.sort().join()) problem(name, 'left out are ' + left.join(', '));
+  await go(page, 'sources');
+  const rows = await page.evaluate(() => [...document.querySelectorAll('table.ov-st tbody tr')].map((r) => r.innerText));
+  for (const id of left) {
+    if (id === 'openai-frontier') continue; // it says that there is nothing to connect
+    const why = sources[id].left_out;
+    const row = rows.find((r) => r.startsWith(sources[id].name + '\n')) || '';
+    if (!row.includes(why[0].toUpperCase() + why.slice(1) + '.') || /not set up/i.test(row)) problem(name + ' #sources', 'does not say that ' + id + ' was left out');
+  }
+  if (!one) return;
+  if (ran.length !== 1 || ran[0].tested === 'live') problem(name, 'not one untested source ran');
+  await go(page, 'overview');
+  const text = await page.evaluate(() => document.getElementById('main').innerText);
+  for (const w of ['1 source ran', left.length + ' more were left out and the code scan had no local repository to read', 'left out of this run', 'The one source that ran is Untested: it has not run against a real account yet.']) {
+    if (!text.includes(w)) problem(name + ' #overview', 'does not say "' + w + '"');
   }
 }
 

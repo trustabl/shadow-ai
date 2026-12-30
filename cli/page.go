@@ -26,7 +26,8 @@ type pageFacts struct {
 	bundle  *signatures.Bundle
 	env     *endpoint.Env // the machine scanned, nil when none was
 	took    time.Duration
-	push    string // the push address, empty when the run does not push
+	push    string                   // the push address, empty when the run does not push
+	leftOut func(scan string) string // why a flag left a built-in scan out, or empty
 }
 
 // page gathers the page data of the HTML report.
@@ -66,6 +67,9 @@ func (f pageFacts) page() report.Page {
 		case entry.ID == "endpoint" || entry.ID == code.ConnectorID:
 			ps.Origin = report.OriginBuiltIn
 			ps.Took, ps.Timed = f.res.Took[entry.ID]
+			if entry.Status == "skipped" {
+				ps.LeftOut = f.leftOut(entry.ID)
+			}
 		default:
 			if d, ok := passes[entry.ID]; ok && entry.Status != "skipped" {
 				ps.Took, ps.Timed = d, true
@@ -74,6 +78,9 @@ func (f pageFacts) page() report.Page {
 			if src != nil && entry.Status != "skipped" {
 				ps.Origin = string(src.Origin)
 				ps.Where = whereOf(info, src.Settings)
+			}
+			if src != nil && src.Status == detect.StatusLeftOut && entry.Status == "skipped" {
+				ps.LeftOut = src.Why
 			}
 			switch {
 			case src != nil && src.Status == detect.StatusNotAllowed:

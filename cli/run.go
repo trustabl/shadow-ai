@@ -64,6 +64,15 @@ func addDiscoverFlags(cmd *cobra.Command, f *discoverFlags) {
 	fl.StringVar(&f.base, "base", "", "with --fail-on, count only agents in local repos that are new or changed since `REF`")
 }
 
+// leftOut says why a flag leaves a built-in scan out of the run, or is empty when
+// the scan runs.
+func (f *discoverFlags) leftOut(scan string) string {
+	if f.noEndpoint && scan == endpointID {
+		return "left out with --no-endpoint"
+	}
+	return f.src.scanLeftOut(scan)
+}
+
 // runDiscovery is the whole run: it checks the flags, detects the sources,
 // reads them, writes the report and sends it. With --pseudonymize, the report
 // that leaves the run is the one n gives; the state keeps the real one's ids.
@@ -98,7 +107,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		return usageError("--base needs --fail-on")
 	}
 	local := localRepoInputs(f, d)
-	if f.src.scanLeftOut(code.ConnectorID) != "" {
+	if f.leftOut(code.ConnectorID) != "" {
 		if f.baseSet {
 			return usageError("--base needs the code scan, which --only or --skip leaves out")
 		}
@@ -205,7 +214,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		NoAnalyze: f.noAnalyze, AnalyzerPath: d.analyzer,
 		ForGate: f.failOn != "", Repos: local, Interactive: plan.Interactive,
 	}
-	if !f.noEndpoint && f.src.scanLeftOut(endpointID) == "" {
+	if f.leftOut(endpointID) == "" {
 		env, err := d.endpoint()
 		if err != nil {
 			opts.MachineErr = err
@@ -256,7 +265,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	// 4. Write, summarize and send.
 	page := n.page(pageFacts{
 		res: res, plan: plan, catalog: opts.Catalog, bundle: bundle, env: opts.Machine,
-		took: time.Since(runStart), push: f.push,
+		took: time.Since(runStart), push: f.push, leftOut: f.leftOut,
 	}.page())
 	written, err := report.Write(final, report.Options{Dir: f.out, Formats: formats, Schema: f.schema, Now: at, Page: page})
 	if err != nil {
