@@ -1855,6 +1855,327 @@
       },
       "want": "aside-browser",
       "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "jetbrains.jetbrains-ai-assistant",
+        "version": "0.0.20"
+      },
+      "want": "jetbrains-ai-assistant",
+      "version": "0.0.20"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "augment.vscode-augment",
+        "version": "0.906.0"
+      },
+      "want": "augment",
+      "version": "0.906.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "augment.vscode-augment-nightly",
+        "version": "0.898.0"
+      },
+      "want": "augment",
+      "version": "0.898.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "amazonwebservices.amazon-q-vscode",
+        "version": "2.13.0"
+      },
+      "want": "amazon-q",
+      "version": "2.13.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "google.geminicodeassist",
+        "version": "2.113.0"
+      },
+      "want": "gemini-code-assist",
+      "version": "2.113.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "codeium.codeium",
+        "version": "1.48.2"
+      },
+      "want": "windsurf",
+      "version": "1.48.2"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "tabnine.tabnine-vscode",
+        "version": "3.335.0"
+      },
+      "want": "tabnine",
+      "version": "3.335.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "tabnine.tabnine-vscode-self-hosted-updater",
+        "version": "0.4.5"
+      },
+      "want": "tabnine",
+      "version": "0.4.5"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "sourcegraph.cody-ai",
+        "version": "1.156.0"
+      },
+      "want": "cody",
+      "version": "1.156.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "kilocode.kilo-code",
+        "version": "7.11.3"
+      },
+      "want": "kilo-code",
+      "version": "7.11.3"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "kilocode.kilo-code-v2",
+        "version": "0.1.393"
+      },
+      "want": "kilo-code",
+      "version": "0.1.393"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "zencoderai.zencoder",
+        "version": "3.92.0"
+      },
+      "want": "zencoder",
+      "version": "3.92.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "codium.codium",
+        "version": "2.2.9"
+      },
+      "want": "qodo",
+      "version": "2.2.9"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "gitlab.gitlab-workflow",
+        "version": "7.14.3"
+      },
+      "want": "gitlab-duo",
+      "version": "7.14.3"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "alibaba-cloud.tongyi-lingma",
+        "version": "2.6.11"
+      },
+      "want": "qoder-cn",
+      "version": "2.6.11"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "marscode.marscode-extension",
+        "version": "1.7.21"
+      },
+      "want": "trae",
+      "version": "1.7.21"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "smallcloud.codify",
+        "version": "8.6.4"
+      },
+      "want": "refact",
+      "version": "8.6.4"
+    },
+    {
+      "row": {
+        "kind": "msix",
+        "name": "Claude_pzs8sxrjxfjjc",
+        "version": "20.10192.0.0"
+      },
+      "want": "claude-desktop",
+      "version": "20.10192.0.0"
+    },
+    {
+      "row": {
+        "kind": "msix",
+        "name": "AnthropicPBC.Claude_fnn82j28hfe8t",
+        "version": "20.10192.0.0"
+      },
+      "want": "claude-desktop",
+      "version": "20.10192.0.0"
+    },
+    {
+      "row": {
+        "kind": "msix",
+        "name": "OpenAI.Codex_2p2nqsd0c76g0",
+        "version": "26.1218.14179.0"
+      },
+      "want": "chatgpt-desktop",
+      "version": "26.1218.14179.0"
+    },
+    {
+      "row": {
+        "kind": "msix",
+        "name": "OpenAI.CodexBeta_2p2nqsd0c76g0",
+        "version": "26.727.4816.0"
+      },
+      "want": "chatgpt-desktop",
+      "version": "26.727.4816.0"
+    },
+    {
+      "row": {
+        "kind": "msix",
+        "name": "OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0",
+        "version": "1.2026.709.0"
+      },
+      "want": "chatgpt-desktop",
+      "version": "1.2026.709.0"
+    },
+    {
+      "row": {
+        "kind": "msix",
+        "name": "Facebook.Muse_8xx8rvfyw5nnt",
+        "version": "7.19.0.0"
+      },
+      "want": "muse-desktop",
+      "version": "7.19.0.0"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "claude-code",
+        "version": "2.1.352"
+      },
+      "want": "claude",
+      "version": "2.1.352"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "cursor-nightly",
+        "version": "3.36.13"
+      },
+      "want": "cursor",
+      "version": "3.36.13"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "opencode",
+        "version": "1.19.6"
+      },
+      "want": "opencode",
+      "version": "1.19.6"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "windsurf"
+      },
+      "want": "windsurf",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "devin-desktop"
+      },
+      "want": "windsurf",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "grok-bot",
+        "version": "1.16.0"
+      },
+      "want": "grok-desktop",
+      "version": "1.16.0"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "claude-code",
+        "version": "2.1.346"
+      },
+      "want": "claude",
+      "version": "2.1.346"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "codex",
+        "version": "0.114.0"
+      },
+      "want": "codex",
+      "version": "0.114.0"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "gemini-cli",
+        "version": "0.73.0"
+      },
+      "want": "gemini-cli",
+      "version": "0.73.0"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "copilot-cli",
+        "version": "1.0.125"
+      },
+      "want": "github-copilot",
+      "version": "1.0.125"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "cline",
+        "version": "3.0.77"
+      },
+      "want": "cline",
+      "version": "3.0.77"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "opencode",
+        "version": "1.19.6"
+      },
+      "want": "opencode",
+      "version": "1.19.6"
+    },
+    {
+      "row": {
+        "kind": "flatpak",
+        "name": "ai.opencode.opencode"
+      },
+      "want": "opencode",
+      "version": ""
     }
   ],
   "negative": [
@@ -1946,6 +2267,26 @@
     {
       "kind": "browser",
       "name": "315f61e5-f0ce-4d6e-a521-70e8da512405"
+    },
+    {
+      "kind": "snap",
+      "name": "claude-ai-desktop"
+    },
+    {
+      "kind": "snap",
+      "name": "chatgpt-desktop"
+    },
+    {
+      "kind": "snap",
+      "name": "grok-desktop"
+    },
+    {
+      "kind": "extension",
+      "name": "sweepai.sweep-nes"
+    },
+    {
+      "kind": "msix",
+      "name": "AmazonVideo.PrimeVideo_pwbj9vvecjh7j"
     }
   ],
   "grants": [

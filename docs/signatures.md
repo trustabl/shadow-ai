@@ -42,7 +42,7 @@ Terms used below:
 | `confidence` | 1 to 100 |
 | `capabilities` | from `shell`, `file_write`, `network`, `browser`, `mcp_client`, `computer_use`; no repeats |
 | `enforcement` | from `hooks`, `mcp_gateway`, `agt`, `identity`; no repeats |
-| `npm`, `python`, `brew`, `packages`, `extensions`, `mac_apps`, `jetbrains`, `browser` | exact names, 1 to 214 printable ASCII; unique across products within the same field, compared in lowercase (`python` compared after PEP 503 normalization) |
+| `npm`, `python`, `brew`, `packages`, `snap`, `flatpak`, `extensions`, `mac_apps`, `msix`, `jetbrains`, `browser` | exact names, 1 to 214 printable ASCII; unique across products within the same field, compared in lowercase (`python` compared after PEP 503 normalization) |
 | `process` | executable names, lowercase, no `.exe`; two products may list the same name |
 | `win_apps` | list of `name` (pattern) and `publisher` (lowercase prefix, may be empty) |
 | `configs` | path endings that start with `/`, unique across products |
@@ -52,7 +52,9 @@ Terms used below:
 | `blocking_hook_events` | names of hook events that can block an action |
 | `sources`, `note` | sources (required), a note of up to 512 characters |
 
-A product needs at least one of `npm`, `python`, `brew`, `packages`, `extensions`, `mac_apps`, `jetbrains`, `browser`, `process`, `win_apps`, `configs`, `paths`.
+A product needs at least one of `npm`, `python`, `brew`, `packages`, `snap`, `flatpak`, `extensions`, `mac_apps`, `msix`, `jetbrains`, `browser`, `process`, `win_apps`, `configs`, `paths`.
+
+`packages` holds the names of deb and rpm packages, `snap` those of snaps, and `flatpak` the ids of Flatpak apps. `msix` holds package family names, `Name_PublisherId`. Windows makes the publisher id, 13 characters, from the name on the publisher's certificate, so a package by anyone else has another one.
 
 A layout has `part` (`settings`, `skill`, `subagent`, `plugins`, `marketplaces`), `scope` (`user`, `project`, `local`, `managed`), `managed_source` (`file`, `mdm`, `user_policy`; required for `managed`, refused otherwise), `os` (any of `darwin`, `linux`, `windows`; empty means all), `kind`, `format` and `sources`. Kind `file` or `folder` takes a `path`. Kind `plist` takes a reverse-DNS `domain` and `os` of `["darwin"]`. Kind `registry` takes a `key` (an `HKLM` or `HKCU` path) and a `value`, and `os` of `["windows"]`.
 
@@ -73,6 +75,12 @@ A layout has `part` (`settings`, `skill`, `subagent`, `plugins`, `marketplaces`)
 An observed row (a package, an app, a process, a file path) is matched against the products in bundle order. Exact names are compared in lowercase. A process name is the executable's file name in lowercase without `.exe`, and a name that two products list never matches by name alone. Paths are matched after they are normalized (forward slashes, each home written as `~/`). The first matching product wins for paths, config files and Windows apps.
 
 The version is the row's own version where its source has one. For a file found by path it is the pattern's capture group, then the binary's Windows product version unless `no_product_version` is set. Otherwise the version is left out, never guessed.
+
+## Which packages go in
+
+A package name goes in when it is confirmed in the maker's own docs or package repository, or on the store's page.
+
+Someone other than the maker may publish the package, as with many Homebrew formulae and most snaps. It goes in when it holds the maker's own program, and the product's `note` says who does not make it. A package that only puts a window around the maker's web page stays out.
 
 ## Which extensions and plugins go in
 

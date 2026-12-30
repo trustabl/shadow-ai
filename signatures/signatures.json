@@ -27,6 +27,12 @@
       "brew": [
         "claude-code"
       ],
+      "packages": [
+        "claude-code"
+      ],
+      "snap": [
+        "claude-code"
+      ],
       "extensions": [
         "anthropic.claude-code"
       ],
@@ -300,9 +306,11 @@
         "https://code.claude.com/docs/en/overview",
         "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
         "https://code.claude.com/docs/en/hooks",
-        "https://plugins.jetbrains.com/plugin/27310-claude-code-beta-"
+        "https://plugins.jetbrains.com/plugin/27310-claude-code-beta-",
+        "https://code.claude.com/docs/en/setup",
+        "https://snapcraft.io/claude-code"
       ],
-      "note": "The JetBrains name 'claude code' is kept from real installs; the marketplace lists the plugin as 'Claude Code [Beta]'."
+      "note": "The JetBrains name 'claude code' is kept from real installs; the marketplace lists the plugin as 'Claude Code [Beta]'. The snap is not made by Anthropic. Its page says it packages Claude Code unchanged."
     },
     {
       "id": "claude-chrome",
@@ -348,6 +356,9 @@
         "@openai/codex"
       ],
       "brew": [
+        "codex"
+      ],
+      "snap": [
         "codex"
       ],
       "extensions": [
@@ -470,9 +481,10 @@
       "sources": [
         "https://registry.npmjs.org/@openai/codex/latest",
         "https://formulae.brew.sh/cask/codex",
-        "https://learn.chatgpt.com/docs/hooks"
+        "https://learn.chatgpt.com/docs/hooks",
+        "https://snapcraft.io/codex"
       ],
-      "note": "In Homebrew, 'codex' is a cask for the command line tool; Codex.app comes from the cask codex-app. The VS Code extension keeps the id openai.chatgpt but is now listed as Codex."
+      "note": "In Homebrew, 'codex' is a cask for the command line tool; Codex.app comes from the cask codex-app. The VS Code extension keeps the id openai.chatgpt but is now listed as Codex. The snap is not made by OpenAI."
     },
     {
       "id": "cursor",
@@ -494,7 +506,8 @@
         "cursor"
       ],
       "packages": [
-        "cursor"
+        "cursor",
+        "cursor-nightly"
       ],
       "mac_apps": [
         "Cursor.app"
@@ -517,7 +530,8 @@
       "sources": [
         "https://cursor.com/download",
         "https://cursor.com/grok-4-5",
-        "https://docs.grok.com/build/agents-window/hooks"
+        "https://docs.grok.com/build/agents-window/hooks",
+        "https://downloads.cursor.com/yumrepo/repodata/repomd.xml"
       ],
       "note": "The vendor now brands Cursor as Grok Build, and the Homebrew cask is now grok-build-app (former name cursor). The names here come from older installs and are kept."
     },
@@ -575,6 +589,9 @@
       "brew": [
         "gemini-cli"
       ],
+      "snap": [
+        "gemini-cli"
+      ],
       "process": [
         "gemini"
       ],
@@ -584,9 +601,10 @@
       "sources": [
         "https://registry.npmjs.org/@google/gemini-cli/latest",
         "https://github.com/google-gemini/gemini-cli",
-        "https://geminicli.com/docs/hooks/"
+        "https://geminicli.com/docs/hooks/",
+        "https://snapcraft.io/gemini-cli"
       ],
-      "note": "Google is replacing Gemini CLI with Antigravity CLI. The Homebrew formula is deprecated and is to be disabled on 2026-12-18."
+      "note": "Google is replacing Gemini CLI with Antigravity CLI. The Homebrew formula is deprecated and is to be disabled on 2026-12-18. The snap is not made by Google. Its page says it packages Gemini CLI unchanged."
     },
     {
       "id": "grok-build",
@@ -660,6 +678,15 @@
       "brew": [
         "opencode"
       ],
+      "packages": [
+        "opencode"
+      ],
+      "snap": [
+        "opencode"
+      ],
+      "flatpak": [
+        "ai.opencode.opencode"
+      ],
       "mac_apps": [
         "OpenCode.app"
       ],
@@ -684,9 +711,12 @@
       "sources": [
         "https://registry.npmjs.org/opencode-ai/latest",
         "https://formulae.brew.sh/formula/opencode",
-        "https://opencode.ai/docs/"
+        "https://opencode.ai/docs/",
+        "https://github.com/anomalyco/opencode/blob/dev/packages/desktop/apps/desktop/scripts/package-linux.sh",
+        "https://snapcraft.io/opencode",
+        "https://flathub.org/apps/ai.opencode.opencode"
       ],
-      "note": "The npm package @opencode/cli is the version 2 line and opencode-ai is the version 1 line; both are published. The Windows file version does not match the product version."
+      "note": "The npm package @opencode/cli is the version 2 line and opencode-ai is the version 1 line; both are published. The Windows file version does not match the product version. Canonical makes the snap, and the Flatpak is not verified as OpenCode's own."
     },
     {
       "id": "github-copilot",
@@ -714,6 +744,9 @@
       "brew": [
         "copilot-cli"
       ],
+      "snap": [
+        "copilot-cli"
+      ],
       "extensions": [
         "github.copilot",
         "github.copilot-chat"
@@ -731,8 +764,10 @@
         "https://marketplace.visualstudio.com/items?itemName=GitHub.copilot",
         "https://plugins.jetbrains.com/plugin/17718-github-copilot",
         "https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli",
-        "https://github.com/github/copilot-cli"
-      ]
+        "https://github.com/github/copilot-cli",
+        "https://snapcraft.io/copilot-cli"
+      ],
+      "note": "The snap is not made by GitHub. Its page says it packages Copilot CLI unchanged."
     },
     {
       "id": "cline",
@@ -751,6 +786,9 @@
       "enforcement": [
         "mcp_gateway"
       ],
+      "snap": [
+        "cline"
+      ],
       "extensions": [
         "saoudrizwan.claude-dev"
       ],
@@ -764,8 +802,10 @@
       "sources": [
         "https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev",
         "https://github.com/cline/cline",
-        "https://plugins.jetbrains.com/plugin/28247-cline"
-      ]
+        "https://plugins.jetbrains.com/plugin/28247-cline",
+        "https://snapcraft.io/cline"
+      ],
+      "note": "The snap is not made by Cline."
     },
     {
       "id": "roo-code",
@@ -887,13 +927,18 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "jetbrains.jetbrains-ai-assistant"
+      ],
       "jetbrains": [
         "com.intellij.ml.llm",
         "jetbrains ai assistant"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/22282-jetbrains-ai-assistant"
-      ]
+        "https://plugins.jetbrains.com/plugin/22282-jetbrains-ai-assistant",
+        "https://marketplace.visualstudio.com/items?itemName=JetBrains.jetbrains-ai-assistant"
+      ],
+      "note": "JetBrains discontinued the VS Code extension on December 11, 2026. An installed copy may still be there."
     },
     {
       "id": "junie",
@@ -937,12 +982,18 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "augment.vscode-augment",
+        "augment.vscode-augment-nightly"
+      ],
       "jetbrains": [
         "com.augmentcode",
         "augment: coding agent built for large, complex codebases"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/24072-augment-coding-agent-built-for-large-complex-codebases"
+        "https://plugins.jetbrains.com/plugin/24072-augment-coding-agent-built-for-large-complex-codebases",
+        "https://marketplace.visualstudio.com/items?itemName=augment.vscode-augment",
+        "https://marketplace.visualstudio.com/items?itemName=augment.vscode-augment-nightly"
       ]
     },
     {
@@ -953,12 +1004,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "amazonwebservices.amazon-q-vscode"
+      ],
       "jetbrains": [
         "amazon.q",
         "amazon q"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/24267-amazon-q"
+        "https://plugins.jetbrains.com/plugin/24267-amazon-q",
+        "https://marketplace.visualstudio.com/items?itemName=AmazonWebServices.amazon-q-vscode"
       ]
     },
     {
@@ -969,12 +1024,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "google.geminicodeassist"
+      ],
       "jetbrains": [
         "com.google.tools.ij.aiplugin",
         "gemini code assist"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/24198-gemini-code-assist"
+        "https://plugins.jetbrains.com/plugin/24198-gemini-code-assist",
+        "https://marketplace.visualstudio.com/items?itemName=Google.geminicodeassist"
       ]
     },
     {
@@ -985,14 +1044,23 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "packages": [
+        "windsurf",
+        "devin-desktop"
+      ],
+      "extensions": [
+        "codeium.codeium"
+      ],
       "jetbrains": [
         "com.codeium.intellij",
         "windsurf plugin for python, js, java, go..."
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/20540-windsurf-plugin-for-python-js-java-go--"
+        "https://plugins.jetbrains.com/plugin/20540-windsurf-plugin-for-python-js-java-go--",
+        "https://open-vsx.org/extension/Codeium/codeium",
+        "https://docs.devin.ai/desktop/install"
       ],
-      "note": "The plugin was called Codeium before, and its id still says so."
+      "note": "The plugin was called Codeium before, and its id still says so. The VS Code extension is deprecated, and only Open VSX still lists it. The Windsurf editor is now called Devin Desktop, and so is its Linux package."
     },
     {
       "id": "tabnine",
@@ -1002,6 +1070,10 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "tabnine.tabnine-vscode",
+        "tabnine.tabnine-vscode-self-hosted-updater"
+      ],
       "jetbrains": [
         "com.tabnine.tabnine",
         "(legacy) tabnine",
@@ -1010,7 +1082,9 @@
       ],
       "sources": [
         "https://plugins.jetbrains.com/plugin/12798--legacy-tabnine",
-        "https://plugins.jetbrains.com/plugin/21531-tabnine-for-enterprise"
+        "https://plugins.jetbrains.com/plugin/21531-tabnine-for-enterprise",
+        "https://marketplace.visualstudio.com/items?itemName=TabNine.tabnine-vscode",
+        "https://marketplace.visualstudio.com/items?itemName=TabNine.tabnine-vscode-self-hosted-updater"
       ]
     },
     {
@@ -1021,12 +1095,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "sourcegraph.cody-ai"
+      ],
       "jetbrains": [
         "com.sourcegraph.jetbrains",
         "cody: ai code assistant"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/9682-cody-ai-code-assistant"
+        "https://plugins.jetbrains.com/plugin/9682-cody-ai-code-assistant",
+        "https://marketplace.visualstudio.com/items?itemName=sourcegraph.cody-ai"
       ]
     },
     {
@@ -1037,6 +1115,10 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "kilocode.kilo-code",
+        "kilocode.kilo-code-v2"
+      ],
       "jetbrains": [
         "ai.kilocode.jetbrains",
         "kilo code"
@@ -1048,7 +1130,9 @@
       "sources": [
         "https://plugins.jetbrains.com/plugin/28350-kilo-code",
         "https://chromewebstore.google.com/detail/fpihhpdjnlhjpefblefklcegfmnmbmib",
-        "https://addons.mozilla.org/en-US/firefox/addon/kilo-code/"
+        "https://addons.mozilla.org/en-US/firefox/addon/kilo-code/",
+        "https://marketplace.visualstudio.com/items?itemName=kilocode.Kilo-Code",
+        "https://marketplace.visualstudio.com/items?itemName=kilocode.kilo-code-v2"
       ]
     },
     {
@@ -1075,12 +1159,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "zencoderai.zencoder"
+      ],
       "jetbrains": [
         "ai.zencoder.plugin",
         "zencoder: your mindful ai coding agent"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/24782-zencoder-your-mindful-ai-coding-agent"
+        "https://plugins.jetbrains.com/plugin/24782-zencoder-your-mindful-ai-coding-agent",
+        "https://marketplace.visualstudio.com/items?itemName=ZencoderAI.zencoder"
       ]
     },
     {
@@ -1091,14 +1179,18 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "codium.codium"
+      ],
       "jetbrains": [
         "codiumai.codiumai",
         "qodo"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/21206-qodo"
+        "https://plugins.jetbrains.com/plugin/21206-qodo",
+        "https://open-vsx.org/extension/Codium/codium"
       ],
-      "note": "The vendor retired this plugin on October 30, 2026. An installed copy may still be there."
+      "note": "The vendor retired its editor plugins on October 30, 2026. An installed copy may still be there. Only Open VSX still lists the VS Code extension."
     },
     {
       "id": "gitlab-duo",
@@ -1108,13 +1200,18 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "gitlab.gitlab-workflow"
+      ],
       "jetbrains": [
         "com.gitlab.plugin",
         "gitlab duo"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/22325-gitlab-duo"
-      ]
+        "https://plugins.jetbrains.com/plugin/22325-gitlab-duo",
+        "https://marketplace.visualstudio.com/items?itemName=GitLab.gitlab-workflow"
+      ],
+      "note": "In VS Code, GitLab Duo is part of GitLab's one extension, so it is reported wherever that extension is installed."
     },
     {
       "id": "sweep",
@@ -1130,7 +1227,8 @@
       ],
       "sources": [
         "https://plugins.jetbrains.com/plugin/26860-sweep-ai-autocomplete--coding-agent"
-      ]
+      ],
+      "note": "Its VS Code extension (sweepai.sweep-nes) only completes code, so it is not listed."
     },
     {
       "id": "qoder",
@@ -1156,12 +1254,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "alibaba-cloud.tongyi-lingma"
+      ],
       "jetbrains": [
         "com.alibabacloud.intellij.cosy",
         "qoder cn (formerly lingma) - alibaba cloud ai coding assistant"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/17809-qoder-cn-formerly-lingma--alibaba-cloud-ai-coding-assistant"
+        "https://plugins.jetbrains.com/plugin/17809-qoder-cn-formerly-lingma--alibaba-cloud-ai-coding-assistant",
+        "https://marketplace.visualstudio.com/items?itemName=Alibaba-Cloud.tongyi-lingma"
       ],
       "note": "Called Lingma before."
     },
@@ -1173,12 +1275,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "marscode.marscode-extension"
+      ],
       "jetbrains": [
         "com.marscode",
         "trae ai: coding assistant"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/24326-trae-ai-coding-assistant"
+        "https://plugins.jetbrains.com/plugin/24326-trae-ai-coding-assistant",
+        "https://marketplace.visualstudio.com/items?itemName=MarsCode.marscode-extension"
       ]
     },
     {
@@ -1205,12 +1311,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "extensions": [
+        "smallcloud.codify"
+      ],
       "jetbrains": [
         "com.smallcloud.codify",
         "refact - open-source ai agent, code generator & chat"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/20647-refact--open-source-ai-agent-code-generator--chat"
+        "https://plugins.jetbrains.com/plugin/20647-refact--open-source-ai-agent-code-generator--chat",
+        "https://marketplace.visualstudio.com/items?itemName=smallcloud.codify"
       ]
     },
     {
@@ -1689,6 +1799,10 @@
       "mac_apps": [
         "Claude.app"
       ],
+      "msix": [
+        "Claude_pzs8sxrjxfjjc",
+        "AnthropicPBC.Claude_fnn82j28hfe8t"
+      ],
       "process": [
         "claude"
       ],
@@ -1706,9 +1820,11 @@
       "sources": [
         "https://formulae.brew.sh/cask/claude",
         "https://code.claude.com/docs/en/desktop-linux",
-        "https://support.claude.com/en/articles/10065433-installing-claude-desktop"
+        "https://support.claude.com/en/articles/10065433-installing-claude-desktop",
+        "https://downloads.claude.ai/releases/enterprise/intune/Claude-Intune-README.md",
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/9p6k58ths811?market=US&languages=en-US"
       ],
-      "note": "The process name claude is shared with Claude Code."
+      "note": "The process name claude is shared with Claude Code. On Windows, the app from Anthropic's site and the one from the Microsoft Store are two packages."
     },
     {
       "id": "chatgpt-desktop",
@@ -1727,6 +1843,11 @@
       "mac_apps": [
         "ChatGPT.app"
       ],
+      "msix": [
+        "OpenAI.Codex_2p2nqsd0c76g0",
+        "OpenAI.CodexBeta_2p2nqsd0c76g0",
+        "OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0"
+      ],
       "process": [
         "chatgpt"
       ],
@@ -1739,9 +1860,13 @@
       "publisher": "OpenAI",
       "sources": [
         "https://formulae.brew.sh/cask/chatgpt",
-        "https://help.openai.com/en/articles/9275200-using-chatgpt-on-macos"
+        "https://help.openai.com/en/articles/9275200-using-chatgpt-on-macos",
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/9plm9xgg6vks?market=US&languages=en-US",
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/9n8cj4w95tbz?market=US&languages=en-US",
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/9nt1r1c2hh7j?market=US&languages=en-US",
+        "https://learn.chatgpt.com/docs/linux/linux-app"
       ],
-      "note": "OpenAI's help page says the earlier Mac app is now called ChatGPT Classic, so the app name may differ between versions."
+      "note": "OpenAI's help page says the earlier Mac app is now called ChatGPT Classic, so the app name may differ between versions. The Microsoft Store lists the package OpenAI.Codex as ChatGPT, which holds Codex too, and OpenAI.ChatGPT-Desktop as ChatGPT Classic."
     },
     {
       "id": "grok-desktop",
@@ -1751,6 +1876,9 @@
       "layer": 4,
       "agent_type": "personal_agent",
       "confidence": 80,
+      "packages": [
+        "grok-bot"
+      ],
       "mac_apps": [
         "Grok.app"
       ],
@@ -1766,9 +1894,11 @@
       "publisher": "xAI",
       "sources": [
         "https://grok.com/product/bot",
-        "https://formulae.brew.sh/cask/grok-build-app"
+        "https://formulae.brew.sh/cask/grok-build-app",
+        "https://docs.grok.com/grok-bot/get-started",
+        "https://downloads.cursor.com/yumrepo/grok-bot/repodata/repomd.xml"
       ],
-      "note": "No official standalone Grok desktop app was found on the vendor pages. These names come from real installs and may be a third-party wrapper. The process name grok is shared with Grok Build."
+      "note": "The vendor's own app is now Grok Bot, and its Linux package is grok-bot. The other names come from real installs and may be a third-party wrapper. The process name grok is shared with Grok Build."
     },
     {
       "id": "muse-desktop",
@@ -1781,6 +1911,9 @@
       "mac_apps": [
         "Muse.app"
       ],
+      "msix": [
+        "Facebook.Muse_8xx8rvfyw5nnt"
+      ],
       "process": [
         "muse"
       ],
@@ -1792,9 +1925,10 @@
       ],
       "publisher": "Meta",
       "sources": [
-        "https://siliconangle.com/2026/09/08/meta-debuts-its-secure-by-design-personal-ai-agent-muse/"
+        "https://siliconangle.com/2026/09/08/meta-debuts-its-secure-by-design-personal-ai-agent-muse/",
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/9ppfk9b2fp5m?market=US&languages=en-US"
       ],
-      "note": "Only press pages describe a Muse Mac app, and they say Windows users use the browser, so the Windows name may be another product. The process name muse is shared with Muse Code."
+      "note": "Only press pages describe a Muse Mac app. On Windows, the Microsoft Store lists it as Muse from Meta. The process name muse is shared with Muse Code."
     },
     {
       "id": "brave-search-mcp-server",
@@ -4090,6 +4224,34 @@
       "key": "mcpServers",
       "sources": [
         "https://modelcontextprotocol.io/docs/develop/connect-local-servers"
+      ]
+    },
+    {
+      "client": "claude-desktop",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/claude_desktop_config.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes",
+        "https://github.com/anthropics/claude-code/issues/26073"
+      ]
+    },
+    {
+      "client": "claude-desktop",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Local/Packages/AnthropicPBC.Claude_fnn82j28hfe8t/LocalCache/Roaming/Claude/claude_desktop_config.json",
+      "format": "json",
+      "key": "mcpServers",
+      "sources": [
+        "https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes",
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/9p6k58ths811?market=US&languages=en-US"
       ]
     },
     {
