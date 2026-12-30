@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/endpoint"
@@ -121,31 +120,12 @@ func (n *names) learnHomes(res *endpoint.Result) {
 	n.r.Learn(people, accounts, nil)
 }
 
-// learnCode learns who committed the agents in the repos. A report leaves out an
-// owner that only a commit gives, and an agent can be called after them.
-func (n *names) learnCode(res *code.Result) {
-	if n == nil || res == nil {
-		return
-	}
-	var people []string
-	for _, r := range res.Repos {
-		for _, a := range r.Agents {
-			people = append(people, a.Owner.Person)
-		}
-		if r.Candidate != nil {
-			people = append(people, r.Candidate.Owner.Person)
-		}
-	}
-	n.r.Learn(people, nil, nil)
-}
-
 // learnRun learns from what a run read, and not only from what it reports.
 func (n *names) learnRun(res *discover.Result) {
 	if n == nil {
 		return
 	}
 	n.learnHomes(res.Machine)
-	n.learnCode(res.Code)
 	for _, pass := range res.Passes {
 		if pass.Output != nil {
 			n.r.LearnFrom(pass.Output.Observations)
@@ -176,6 +156,9 @@ func (n *names) keep(b *signatures.Bundle, catalog []connector.Info) {
 	}
 	for _, p := range b.WorkflowActions {
 		out = append(out, p.ID, p.Name, p.Vendor)
+	}
+	for _, p := range b.PolicyToolkits {
+		out = append(out, p.Mechanism)
 	}
 	n.r.Keep(out...)
 }

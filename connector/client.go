@@ -56,7 +56,7 @@ type ClientOptions struct {
 	// TLS 1.2 at least and uses the proxy the environment names.
 	Transport http.RoundTripper
 	// Heard, when set, is given the body of every answer. It may not keep it: an
-	// answer can hold a token.
+	// answer can hold a token. A run also gives it whom the code of a repo names.
 	Heard func(body []byte)
 	// Budgets cap the requests per API for the life of the client.
 	Budgets []Budget

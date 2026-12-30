@@ -81,12 +81,16 @@ func runCode(cmd *cobra.Command, now func() time.Time, d deps, n *names) error {
 	for _, p := range paths {
 		repos = append(repos, code.RepoInput{Path: p, Local: true})
 	}
-	res, err := code.Scan(cmd.Context(), code.Options{
+	opts := code.Options{
 		Repos:     repos,
 		Bundle:    bundle,
 		NoAnalyze: noAnalyze,
 		Now:       t,
-	})
+	}
+	if n != nil {
+		opts.Heard = n.r.Hear
+	}
+	res, err := code.Scan(cmd.Context(), opts)
 	if err != nil {
 		return err
 	}
@@ -110,7 +114,6 @@ func runCode(cmd *cobra.Command, now func() time.Time, d deps, n *names) error {
 	if err != nil {
 		return err
 	}
-	n.learnCode(res)
 	report = n.report(report)
 	raw, err := report.Canonical()
 	if err != nil {

@@ -106,6 +106,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 	scan := &repoScan{
 		noAnalyze: o.NoAnalyze, analyzer: o.AnalyzerPath,
 		collector: o.Collector, toolVersion: o.ToolVersion, runID: o.RunID,
+		heard: o.Client.Heard,
 	}
 	jobs := swapRepos(o.Jobs, scan)
 	var results []connector.Result
@@ -245,6 +246,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		began := time.Now()
 		res, err := code.Scan(ctx, code.Options{
 			Repos: o.Repos, Bundle: o.Bundle, NoAnalyze: o.NoAnalyze, AnalyzerPath: o.AnalyzerPath, Now: at,
+			Heard: o.Client.Heard,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("code scan: %w", err)

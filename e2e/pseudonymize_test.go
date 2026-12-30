@@ -74,6 +74,13 @@ var joinedUp = []string{"aprillim", "vanderberg"}
 // committer is how GitHub writes the address of somebody who hides theirs.
 const committer = "48213+tobias-wren@users.noreply.github.com"
 
+// repoPeople are named by the repo alone: who committed to it, lately and long
+// ago, and two whom CODEOWNERS has beside the owner of a folder. A subagent there
+// is called after each account.
+var repoPeople = map[string]string{
+	"tobias-wren": "Tobias Wren", "rasmus-vinter": "Rasmus Vinter", "olga-finch": "Olga Finch", "casimir-wojno": "Casimir Wojno",
+}
+
 // ordinary are the parts before the @ that are plain words as well. They are
 // looked for only as whole addresses.
 var ordinary = []string{"discover", "gone"}
@@ -100,8 +107,10 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 	local["code"].files(t, repo)
 	for _, l := range []*nameList{names, local["code"]} {
 		l.add(name{value: committer, from: "the address of a committer"})
-		l.person("Tobias Wren")
-		l.add(name{value: "tobias-wren", from: "the account of a committer"})
+		for account, person := range repoPeople {
+			l.person(person)
+			l.add(name{value: account, from: "an account that the repo names"})
+		}
 	}
 	for _, l := range local {
 		l.account(accountOfThisTest(t), "the account that runs this test")
@@ -218,8 +227,11 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 		check(t, names, outs)
 	})
 	t.Run("the code and endpoint commands", func(t *testing.T) {
-		if found := local["code"].leaks(t, command(t, o, "code", "--repo", repo)); !slices.ContainsFunc(found, func(l leak) bool { return l.name.value == "tobias-wren" }) {
-			t.Error("code without the flag does not hold the account of a committer, so this test shows nothing for it")
+		plain := local["code"].leaks(t, command(t, o, "code", "--repo", repo))
+		for account := range repoPeople {
+			if !slices.ContainsFunc(plain, func(l leak) bool { return l.name.value == account }) {
+				t.Errorf("code without the flag does not hold %s, so this test shows nothing for it", account)
+			}
 		}
 		for _, args := range [][]string{
 			{"code", "--repo", repo, "--pseudonymize"},
@@ -847,7 +859,7 @@ func namedMachine(t *testing.T) *endpoint.Env {
 	return env
 }
 
-// namedRepo is the fixture repo with an agent file and two subagents called after
+// namedRepo is the fixture repo with an agent file and subagents called after
 // people. Tobias committed an agent a few days before now.
 func namedRepo(t *testing.T, now time.Time) string {
 	t.Helper()
@@ -856,13 +868,22 @@ func namedRepo(t *testing.T, now time.Time) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFiles(t, dir, map[string]string{
+	owners, err := os.ReadFile(filepath.Join(dir, "CODEOWNERS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"CODEOWNERS":               string(owners) + "/docs/ dana@corp.test olga.finch@corp.test @casimir-wojno @acme/platform\n",
 		"src/agents/triage_lee.py": string(source),
 		".claude/agents/priya.md":  "---\nname: priya\ntools: Read\n---\nReview.\n",
-		".claude/agents/tobias.md": "---\nname: tobias-wren-notes\ntools: Read\n---\nTake notes.\n",
-	})
+	}
+	for account := range repoPeople {
+		files[".claude/agents/"+account+".md"] = "---\nname: " + account + "-notes\ntools: Read\n---\nTake notes.\n"
+	}
+	writeFiles(t, dir, files)
 	git(t, dir, "add", "-A")
 	commit(t, dir, "files named after people")
+	git(t, dir, "-c", "user.name=Rasmus", "-c", "user.email=rasmus.vinter@corp.test", "commit", "-q", "--allow-empty", "-m", "a change of long ago")
 	// CODEOWNERS gives this one to nobody, so who committed it is its owner.
 	writeFiles(t, dir, map[string]string{"src/rota/tobias.py": string(source)})
 	git(t, dir, "add", "-A")

@@ -17,6 +17,7 @@ import (
 type repoScan struct {
 	noAnalyze                               bool
 	analyzer, collector, toolVersion, runID string
+	heard                                   func(body []byte) // see code.Options
 
 	mu      sync.Mutex
 	claims  map[string]code.OwnerClaim // by observation fingerprint
@@ -34,6 +35,7 @@ func (s *repoScan) scan(ctx context.Context, t repos.Target) (*repos.Found, erro
 		NoAnalyze:    s.noAnalyze,
 		AnalyzerPath: s.analyzer,
 		Now:          t.Now,
+		Heard:        s.heard,
 	})
 	if err != nil {
 		return nil, err
