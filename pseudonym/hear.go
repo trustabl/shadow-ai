@@ -99,16 +99,25 @@ func (h *heard) text(s string) {
 	}
 }
 
-// ofCompany reports whether a name is that of the company whose address it has,
-// alone or with a team's: Acme or Acme Support, for support@acme.test.
+// companyMailbox are the mailboxes of a company that nobody has at a domain of
+// their own, as they have me@, hello@ and mail@.
+var companyMailbox = readWords("eng engineering support help helpdesk noreply billing sales security ops devops team platform opensource oss build ci release releases")
+
+// ofCompany reports whether a name is that of the company whose mailbox it has,
+// alone or with a team's: Acme or Acme Support, for support@acme.test. A name
+// that a person could have is theirs: Dana Smith, for help@danasmith.test.
 func ofCompany(name, address string) bool {
 	local, domain, _ := strings.Cut(strings.ToLower(address), "@")
+	if !companyMailbox[squeeze(local)] {
+		return false
+	}
 	_, own, ok := cutLast(ownDomain(domain), ".")
 	if !ok {
 		own = ownDomain(domain)
 	}
 	words := slices.DeleteFunc(wordsOf(name), func(w string) bool { return teamWords[w] || programWords[w] })
-	return len(words) > 0 && strings.Join(words, "") == squeeze(own) && squeeze(local) != squeeze(own)
+	return strings.Join(words, "") == squeeze(own) &&
+		(len(words) == 1 || !slices.ContainsFunc(words, func(w string) bool { return wordNames[w] || !ordinaryWords[w] }))
 }
 
 // maxDepth is how deep an answer is read. None is as deep as that.

@@ -34,7 +34,7 @@ A field that names a person, an account or a machine is always replaced. Every o
 - **The serial number of a machine,** and the id a service gave a person or a machine.
 - **A word written as somebody's,** such as the first word of `Kevin's helper`.
 
-A shared mailbox and the account of a bot count as a person: `hr-team@corp.test` gets a stand-in like any other address. So does an owner in a tag, unless a word in it shows that it is a team.
+A shared mailbox and the account of a bot count as a person: `hr-team@corp.test` gets a stand-in like any other address. So does an owner in a tag, unless it reads as a team or as the company: `platform-team`, `acme-core`, or plain words with no first name among them, such as `Core Banking`.
 
 The report says that it is pseudonymized: in `run.pseudonymized` of the JSON, in a property of the SARIF run, at the top of the HTML page and in the summary. Schema version 1, which a push sends and `--schema 1` writes, has no field for it. There, only the domain `pseudonymized.invalid` shows it.
 

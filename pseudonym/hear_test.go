@@ -52,9 +52,12 @@ func TestHear(t *testing.T) {
 		{"what traces hold", `{"attributes":[{"key":"user.name","value":{"stringValue":"tarquin.oduya"}},{"key":"service.name","value":{"stringValue":"stockly"}},` +
 			`{"key":"enduser.id","value":{"stringValue":"kokafor"}}]}`,
 			[]string{"tarquin's bot", "toduya", "kokafor-notes"}, []string{"stockly"}},
-		{"a company's own account", `{"authors":[{"name":"Ledgerly","email":"eng@ledgerly.test"},{"name":"Blue Finch Support","email":"help@mail.bluefinch.test"},` +
+		{"a company's own account", `{"authors":[{"name":"Ledgerly","email":"eng@ledgerly.test"},{"name":"Open Grid Support","email":"help@mail.opengrid.test"},` +
 			`{"name":"Mira Vance","email":"mira@vance.test"}],"from":"Stockly Billing <noreply@stockly.test>"}`,
-			[]string{"mira's bot", "mvance", "Vance"}, []string{"ledgerly", "Blue Finch", "bluefinch", "Stockly", "github.com/ledgerly/notes"}},
+			[]string{"mira's bot", "mvance", "Vance"}, []string{"ledgerly", "Open Grid", "opengrid", "Stockly", "github.com/ledgerly/notes"}},
+		{"somebody with a domain of their own", `{"authors":[{"name":"Mira Vance","email":"hello@miravance.test"},{"name":"Zoe Quill","email":"support@zoequill.test"},` +
+			`{"name":"Kokafor","email":"me@kokafor.test"},{"name":"Grant Hill","email":"help@granthill.test"}],"from":"Tarquin Oduya <mail@tarquinoduya.test>"}`,
+			[]string{"Vance helper", "mvance", "zquill", "Quill's bot", "kokafor-notes", "ghill", "Grant Hill bot", "Oduya notes", "toduya"}, nil},
 		{"people with no address", `{"principals":[{"type":"USER","id":"u1","name":"Zoe Quill"},{"@odata.type":"#microsoft.graph.user","displayName":"Kim Okafor"},` +
 			`{"@odata.type":"#microsoft.graph.group","displayName":"Ledger Crowd"},{"givenName":"Mirabel"}]}`,
 			[]string{"zquill", "Okafor's bot", "mirabel-bot"}, []string{"Ledger crowd"}},
