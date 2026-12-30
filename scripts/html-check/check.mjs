@@ -13,11 +13,12 @@
 // show as text and never run. In the image, which has no keychain, a source
 // that needs a credential or a role must say how it is set up, with no
 // command that stores a credential. An agent's page must say what holds it, and
-// a control that only logs must never read as one that enforces. The keyboard
-// alone must reach an agent
-// and open it. In the agent table, on screen and on paper, every cell must
-// hold its own text. Printing draws every agent. It prints one line per file
-// and each problem, and exits 1 when there is a problem.
+// a control that only logs must never read as one that enforces. An agent that
+// only the code scan found must not read as one with a known runtime, and an MCP
+// server on a machine must name that machine. The keyboard alone must reach an
+// agent and open it. In the agent table, on screen and on paper, every cell must
+// hold its own text. Printing draws every agent. It prints one line per file and
+// each problem, and exits 1 when there is a problem.
 //
 // It uses the Chrome installed on the machine and downloads nothing.
 
@@ -159,6 +160,8 @@ async function checkFile(name, url) {
   if (name === 'planted.html') await checkPlanted(page, agents);
   if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
   if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
+  if (name === 'local.html') await checkRuntime(context, name, url, agents);
+  if (name === 'full.html') await checkServerRuntime(page, name, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
   if (agents.length) {
@@ -270,6 +273,52 @@ async function checkControls(page, name, agents) {
     for (const w of want) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
     const slip = strength < 2 && text.match(/.*(?:\benforce|as a control).*/i);
     if (slip) problem(where, 'the page says "' + slip[0] + '"');
+  }
+}
+
+// checkRuntime: level 3 needs only the code, so the page of an agent that only
+// the code scan found says that no runtime is linked, and shows that level as not
+// reached. The same agent with a machine in the data says that one is.
+async function checkRuntime(context, name, url, agents) {
+  const inCode = agents.find((a) => a.agent_type === 'code_agent' && (a.isolation || {}).level === 3 && !(a.devices || []).length);
+  if (!inCode) {
+    problem(name, 'no agent in code is at level 3 with no machine');
+    return;
+  }
+  for (const [device, want] of [['', 'No runtime is linked to this code'], ['build-host', 'A runtime is linked to this code']]) {
+    const page = await context.newPage();
+    await page.addInitScript(([id, d]) => {
+      const parse = JSON.parse;
+      JSON.parse = (text) => {
+        const data = parse(text);
+        for (const a of (data.report || {}).agents || []) if (d && a.id === id) a.devices = [d];
+        return data;
+      };
+    }, [inCode.id, device]);
+    await page.goto(url + '#agent/' + encodeURIComponent(inCode.id));
+    const seen = await page.evaluate(() => {
+      const colour = (level) => {
+        const label = [...document.querySelectorAll('.ad-list .ad-strong2')].find((el) => el.textContent.startsWith(level));
+        return label ? getComputedStyle(label).color : level + ' is not shown';
+      };
+      return { text: document.getElementById('main').textContent, found: colour('L1'), runtime: colour('L2') };
+    });
+    const where = name + ' #agent ' + inCode.name + (device ? ' on a machine' : '');
+    if (!seen.text.includes(want)) problem(where, 'does not say "' + want + '"');
+    if ((seen.found === seen.runtime) !== !!device) problem(where, 'level 2 looks ' + (device ? 'as if it was not reached' : 'like a level that was reached'));
+    await page.close();
+  }
+}
+
+// checkServerRuntime: the page of an MCP server that a machine holds names the
+// machine as its runtime. No platform lists such a server.
+async function checkServerRuntime(page, name, agents) {
+  const servers = agents.filter((a) => a.agent_type === 'mcp_server' && (a.devices || []).length);
+  if (!servers.length) problem(name, 'no MCP server is on a machine');
+  for (const a of servers) {
+    await go(page, 'agent/' + encodeURIComponent(a.id));
+    const text = await page.evaluate(() => document.getElementById('main').textContent);
+    if (!text.includes('Found on ' + a.devices[0])) problem(name + ' #agent ' + a.name, 'does not say "Found on ' + a.devices[0] + '"');
   }
 }
 
