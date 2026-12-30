@@ -52,6 +52,7 @@ func equals(attribute, value string) string { return attribute + " = " + strconv
 type question struct {
 	where []string // what a span must meet, all of it
 	agent string   // the agent's name, unless it is about any run
+	loose bool     // the name may be of an agent in another service: see values
 	turn  int      // its place among the questions about its service
 	found []found  // the traces to read, the newest first
 	more  bool     // there are others
@@ -96,7 +97,8 @@ func (p *pass) questions(ctx context.Context) []*question {
 					if slices.Contains(names, name) {
 						continue // the question about any run finds what only this attribute names
 					}
-					all = append(all, &question{where: slices.Concat(where, []string{equals(scope+attribute, name)}), agent: name, turn: len(names)})
+					all = append(all, &question{where: slices.Concat(where, []string{equals(scope+attribute, name)}), agent: name,
+						loose: strings.ContainsAny(service, unread), turn: len(names)})
 					names = append(names, name)
 				}
 			}
@@ -153,6 +155,10 @@ func about(where []string, from, to time.Time) url.Values {
 // set up otherwise: 1 MB of values and their types. It leaves out the rest and does not
 // say so.
 const fullList = 990_000
+
+// unread are the characters in a value that can keep Tempo from reading a condition of a
+// list. Older versions pass over one with a space.
+const unread = " |{}"
 
 // values lists the names that an attribute holds on the spans that meet the conditions,
 // and stops at one more than a run can look for. Tempo gives what the attribute holds on
@@ -218,7 +224,7 @@ func (p *pass) find(ctx context.Context, q *question) {
 		if n >= most {
 			q.more = true
 			if known == 0 {
-				p.narrow(ctx, q, from, to)
+				p.narrow(ctx, q, from, to, until)
 			}
 			break
 		}
@@ -235,8 +241,9 @@ func (p *pass) find(ctx context.Context, q *question) {
 
 // narrow looks for the newest trace when there are more between two times than Tempo
 // gives. It asks for the newer half of what is left, until the newest one it has is
-// off by an hour at most, or by a tenth of how long ago it was.
-func (p *pass) narrow(ctx context.Context, q *question, from, to time.Time) {
+// off by an hour at most, or by a tenth of how long ago it was. Each question still ends
+// at until, because a trace that was sent late is filed under a later time than its own.
+func (p *pass) narrow(ctx context.Context, q *question, from, to, until time.Time) {
 	for {
 		if len(q.found) > 0 && q.found[0].last.After(from) {
 			from = q.found[0].last
@@ -245,7 +252,7 @@ func (p *pass) narrow(ctx context.Context, q *question, from, to time.Time) {
 			return
 		}
 		half := from.Add(to.Sub(from) / 2)
-		switch n, ok := p.search(ctx, q, p.limits.each, half, to); {
+		switch n, ok := p.search(ctx, q, p.limits.each, half, until); {
 		case !ok:
 			return
 		case n == 0:

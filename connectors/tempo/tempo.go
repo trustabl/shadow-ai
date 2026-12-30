@@ -154,8 +154,8 @@ func (p *pass) run(ctx context.Context) {
 		}
 		p.next(ctx, q)
 	}
-	// An agent found in another service is not missing: see values.
-	if slices.ContainsFunc(questions, func(q *question) bool { return q.none && len(q.where) > 0 && !named[q.agent] }) {
+	missing := func(q *question) bool { return q.none && len(q.where) > 0 && !(q.loose && named[q.agent]) }
+	if slices.ContainsFunc(questions, missing) {
 		p.out.AddGap(GapNoTraces, connector.CodePartial)
 	}
 	for range p.limits.each {

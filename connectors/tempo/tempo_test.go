@@ -269,6 +269,15 @@ func TestSync_MoreTracesThanItReads(t *testing.T) {
 		r.WantAgents(map[string][]string{"shop/Busy": {"tool_0", "tool_1", "tool_2"}})
 		r.WantGaps()
 	})
+	t.Run("just as many, of which a search gives two once more", func(t *testing.T) {
+		all := append(often("shop", "Busy", 2, 0), often("shop", "Busy too", 2, 6*day)...)
+		for _, one := range all[2:] {
+			one[0].Spans[0].Attrs["gen_ai.agent.name"] = "Busy"
+		}
+		r, _ := run(t, setup{limits: small, fixture: tracestest.Fixture{Traces: all}})
+		r.WantAgents(map[string][]string{"shop/Busy": {"tool_0", "tool_1"}})
+		r.WantGaps() // as the search asks for so many more, it is clear that there are no others
+	})
 	t.Run("the first of each agent before the second of any", func(t *testing.T) {
 		few := defaultLimits
 		few.traces = 3
@@ -427,6 +436,7 @@ func TestSync_ListedAndNotFound(t *testing.T) {
 	}
 	unnamed := storetest.Agent("2", "b", "", "y", 0)
 	keep := []trace{storetest.Agent("1", "a", "Early", "x", 0), storetest.Agent("2", "b", "Late", "y", 0)}
+	same := []trace{named("1", "a", "Same"), named("2", "b", "Same")}
 	for _, c := range []struct {
 		name   string
 		traces []trace
@@ -438,6 +448,7 @@ func TestSync_ListedAndNotFound(t *testing.T) {
 		{"one agent", keep, false, `"b"`, map[string][]string{"a/Early": {"x"}}, []string{lost}},
 		{"all of them", keep, false, `{`, map[string][]string{}, []string{lost, traces.GapNoSpans + "=" + connector.CodeNotVisible}},
 		{"a run with no name", []trace{keep[0], unnamed}, false, `"b"`, map[string][]string{"a/Early": {"x"}}, []string{lost}},
+		{"one of two with the same name", same, false, `"b"`, map[string][]string{"a/Same": {"x"}}, []string{lost}},
 		{"the name of an agent in another service, which an old version lists too",
 			[]trace{storetest.Agent("1", "my shop", "Early", "x", 0), storetest.Agent("2", "my desk", "Late", "y", 0)}, true, "none",
 			map[string][]string{"my desk/Late": {"y"}, "my shop/Early": {"x"}}, nil},
@@ -476,6 +487,12 @@ func TestSync_TracesThatCameLate(t *testing.T) {
 			}
 		}
 	}
+	// Of more than one search gives, the newest is still looked for.
+	small := defaultLimits
+	small.each = 4
+	r, _ := run(t, setup{limits: small, fixture: tracestest.Fixture{Answer: late, Traces: often("shop", "Busy", 40, 2*time.Hour)}})
+	r.WantGaps(older)
+	wantSeen(t, r, "Busy", 2*time.Hour, time.Hour)
 }
 
 // OpenInference can give an agent's name twice, and the id of its node can be new for each
@@ -546,6 +563,13 @@ func TestSync_WhatCannotBeRead(t *testing.T) {
 			return true
 		}, "", "", unreadable + connector.CodePartial, 0},
 		{"one trace that breaks the server", refuse(tracePath+"1", 500, "it broke"), "", "", unreadable + connector.CodeProviderError, 0},
+		{"the search for one agent", func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			if r.URL.Path != pathSearch || !strings.Contains(r.URL.Query().Get("q"), `"a"`) {
+				return false
+			}
+			http.Error(w, "it broke "+tracestest.Planted, 500)
+			return true
+		}, "", "", unreadable + connector.CodeProviderError, 0},
 		{"the names of one service", func(w http.ResponseWriter, r *http.Request, n int) bool {
 			if !strings.HasSuffix(r.URL.Path, "/values") || !strings.Contains(r.URL.Query().Get("q"), `"a"`) {
 				return false
