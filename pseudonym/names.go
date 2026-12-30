@@ -129,7 +129,7 @@ func (r *Replacer) rebuild() {
 	}
 	for n := range r.owners {
 		if !isProgram(n, "") && !r.ofSomeTeam(wordsOf(n)) {
-			r.addPerson(n, false)
+			r.addPerson(n, strings.Contains(n, " "))
 		}
 	}
 	for n := range r.said {
@@ -244,10 +244,11 @@ func (r *Replacer) howSpelled(words []string, sure bool) spelling {
 }
 
 // ofSomeTeam reports whether an owner of these words is a team or a company: one
-// of them is a team's or the company's, or all of them are ordinary.
+// of them is a team's or the company's, or none could be a name.
 func (r *Replacer) ofSomeTeam(words []string) bool {
-	return r.howSpelled(words, false) == exactly || r.places[strings.Join(words, "")] ||
-		slices.ContainsFunc(words, func(w string) bool { return teamWords[w] || r.company[w] || r.places[w] })
+	return r.places[strings.Join(words, "")] ||
+		slices.ContainsFunc(words, func(w string) bool { return teamWords[w] || r.company[w] || r.places[w] }) ||
+		!slices.ContainsFunc(words, func(w string) bool { return wordNames[w] || !r.ordinary(w) && !isNumber(w) })
 }
 
 func isNumber(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }

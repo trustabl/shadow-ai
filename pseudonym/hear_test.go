@@ -43,6 +43,12 @@ func TestHear(t *testing.T) {
 		{"who has it, in a tag", `{"tags":[{"key":"Owner","value":"zoe.quill"},{"Key":"team","Value":"ledgerly"},{"key":"corp.test/created-by","value":"kokafor"}],` +
 			`"labels":{"owner":"mira-vance","maintainer":"platform-team","app":"stockly"},"env":[{"name":"LOG_LEVEL","value":"verbosely"},{"name":"USERNAME","value":"tarquin"}]}`,
 			[]string{"zoe-quill-bot", "zquill", "kokafor-bot", "miraVance", "tarquin's bot"}, []string{"ledgerly", "platform-team bot", "stockly", "verbosely"}},
+		{"who has it or made it, in ordinary words", `{"tags":[{"key":"owner","value":"Grant Hill"},{"key":"owner","value":"Core Banking"},{"key":"owner","value":"growth-2"}],` +
+			`"workflows":[{"createdBy":"April Banks"},{"creator":"rose.waters"}]}`,
+			[]string{"Grant Hill bot", "ghill", "April Banks flow", "abanks", "rose.waters"}, []string{"Core Banking assistant", "growth-2 agent", "corebanking"}},
+		{"what traces hold", `{"attributes":[{"key":"user.name","value":{"stringValue":"tarquin.oduya"}},{"key":"service.name","value":{"stringValue":"stockly"}},` +
+			`{"key":"enduser.id","value":{"stringValue":"kokafor"}}]}`,
+			[]string{"tarquin's bot", "toduya", "kokafor-notes"}, []string{"stockly"}},
 		{"a company's own account", `{"authors":[{"name":"Ledgerly","email":"eng@ledgerly.test"},{"name":"Blue Finch Support","email":"help@mail.bluefinch.test"},` +
 			`{"name":"Mira Vance","email":"mira@vance.test"}],"from":"Stockly Billing <noreply@stockly.test>"}`,
 			[]string{"mira's bot", "mvance", "Vance"}, []string{"ledgerly", "Blue Finch", "bluefinch", "Stockly", "github.com/ledgerly/notes"}},

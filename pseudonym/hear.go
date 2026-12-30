@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/trustabl/shadow-ai/schema"
 )
@@ -163,6 +164,9 @@ func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) e
 			case bool:
 				o.program = o.program || v && field == "isbot"
 			default:
+				if field == "value" && o.tag != "" {
+					field = o.tag // {"key": "user.name", "value": {"stringValue": "dana"}}, as traces have it
+				}
 				if err := h.rest(dec, v, field, depth+1); err != nil {
 					return err
 				}
@@ -242,12 +246,21 @@ func (o *record) field(key, v string) {
 		o.serial = v
 	case "operatingsystem", "osversion", "ostype", "osplatformversion":
 		o.system = v
-	case "owner", "createdby", "creator", "modifiedby", "lastmodifiedby", "updatedby", "assignee", "requester", "maintainer", "contact":
+	case "createdby", "creator", "modifiedby", "lastmodifiedby", "updatedby", "assignee", "requester", "enduserid":
+		switch {
+		case strings.Contains(v, " "):
+			o.people = append(o.people, v)
+		case !guid.MatchString(v) && strings.ContainsFunc(v, unicode.IsLetter):
+			o.logins = append(o.logins, v)
+		}
+	case "owner", "maintainer", "contact":
 		o.owners = append(o.owners, v)
 	case "key", "tagkey":
 		o.tag = v
 	case "value", "tagvalue":
 		o.value = v
+	case "stringvalue":
+		o.tag, o.value = o.key, v
 	case "botid", "apiappid":
 		o.program = true
 	case "type", "kind", "object", "@odata.type":
