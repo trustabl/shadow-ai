@@ -21,11 +21,11 @@
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
 // server on a machine must name that machine. The table and an agent's page must give
-// the same reason to propose isolation, and an agent that an admin controls on its
-// platform must name the platform. That a session ran without asking
+// the same reason to propose isolation. That a session ran without asking
 // must be on the page of its own agent only. What is new, changed or gone since the
 // last run must be listed as such, and what could not be compared must be counted
-// apart from it. The keyboard alone must reach an
+// apart from it. The page of an agent that an admin controls on its platform must
+// name the platform. The keyboard alone must reach an
 // agent and open it. In the agent table, on screen and on paper, every cell must
 // hold its own text. Printing draws every agent, and no page loses a text at the
 // edge of the paper. It prints one line per file and each problem, and exits 1
