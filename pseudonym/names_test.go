@@ -56,11 +56,17 @@ func TestText_PeopleOfADirectory(t *testing.T) {
 		{"王伟", []string{"王伟"}, []string{"王伟的发票助手", "helper王伟", "助手王伟和王伟"}},
 		{"田中太郎", []string{"田中", "太郎"}, []string{"田中太郎さんのエージェント", "田中さんの経費", "太郎bot"}},
 		{"김민준", []string{"김민", "민준"}, []string{"김민준의 비서", "민준이의 비서"}},
+		{"高橋みなみ", []string{"高橋", "みなみ"}, []string{"高橋みなみのボット", "高橋さん", "みなみ", "高橋ボット"}},
 		{"Wei Zhang (张伟)", []string{"zhang", "张伟"}, []string{"张伟的助手", "Zhang's helper", "wzhang"}},
 		// What a company adds to a name.
 		{"Dana Moreau - Acme Research", []string{"dana", "moreau"}, []string{"dana.moreau", "dmoreau", "Moreau's bot"}},
 		{"Will Page | Sales", []string{"will", "page"}, []string{"Will Page", "wpage", "will.page"}},
 		{"Dr. Omar Said, PhD", []string{"omar", "said"}, []string{"omar.said", "Omar Said", "osaid"}},
+		{"Dr. Grace Baker PhD", []string{"grace", "baker"}, []string{"Grace Baker desk", "gbaker", "Baker's bot"}},
+		{"Prof. Dipl. Ing. Baker, Grace M.D.", []string{"grace", "baker"}, []string{"Grace Baker desk", "grace.baker"}},
+		// A word of a team or a product is a family name as well.
+		{"Grace Sales", []string{"grace", "sales"}, []string{"Grace Sales desk", "grace.sales", "gsales"}},
+		{"Cody Banks", []string{"cody", "banks"}, []string{"Cody Banks desk", "cody.banks", "Cody's bot"}},
 		{"Иван Петров", []string{"иван", "петров"}, []string{"Иван Петров", "иван-помощник", "помощник_петров"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -82,12 +88,19 @@ func TestText_PeopleOfADirectory(t *testing.T) {
 }
 
 // Ordinary words stay where nothing shows that a person is meant, and so do the
-// names of teams.
+// names of teams and products, and words that a name is only a part of.
 func TestText_OrdinaryWordsStay(t *testing.T) {
-	r := directory(t, "April Lim", "Will Page", "April Banks", "West Sales", "Release Notes", "Support Desk", "Blue Room", "An To", "Anne van der Berg")
+	r := directory(t, "April Lim", "Will Page", "April Banks", "West Sales", "Release Notes", "Support Desk", "Blue Room", "An To", "Anne van der Berg",
+		"Sue Poe", "Joel Noe", "王建设", "陈文化", "マリア", "マイケル", "GitHub Actions", "Claude Code")
+	r.Keep("GitHub", "Claude Code")
+	r.Learn(nil, []string{"claude-code"}, []string{"gpu-oauth2proxy", "runner-ec2metadata", "ci-ubuntu2204lts", "mail-server", "nyc-web01prod02"})
+	r.Hear([]byte(`{"picture":"https://cdn.corp.test/vantiq-logo@2x.png","devices":[{"hostname":"nas","serial":"Unspecified"}]}`))
 	for _, s := range []string{
 		"The April numbers", "an agent that will page you to the bank", "how to page the van der desk", "Release notes agent", "Support desk helper",
 		"West sales forecast", "Notes for an email", "the van and the bank", "a blue room", "Agent to answer",
+		"su wrapper", "Run su - root", "PO approvals", "jo agent", "no agent", "基础建设报告", "企业文化助手", "クリア処理", "マイページの案内", "GitHub Actions reviewer",
+		"Claude Code", "claude-code", "oauth2proxy", "ec2metadata", "image ubuntu2204lts", "Mail Server agent", "web01prod02 image", "Vantiq triage",
+		"logo@2x.png", "Unspecified error",
 	} {
 		if got := r.Text(s); got != s {
 			t.Errorf("Text(%q) = %q", s, got)
@@ -157,6 +170,7 @@ func TestText_Serials(t *testing.T) {
 	r.UseKey(testKey(t))
 	r.Hear([]byte(`{"hosts":[{"hostname":"mac-0142","hardware_serial":"C02ABC123DEF"},{"hostname":"desktop-4f7k2l1","hardware_serial":"5CD1234XYZ"},` +
 		`{"hostname":"vm-1","hardware_serial":"None"},{"hostname":"vm-2","hardware_serial":"0"}]}`))
+	r.Learn(nil, nil, []string{"nyc-pf3kx0ab", "desktop-ab12cdef"})
 	// The scan of a machine gives only the hash of its serial number and hardware id.
 	uuid := "4f1d2c3b-5a6e-4d7c-9b8a-1e2f3a4b5c6d"
 	r.LearnFrom([]schema.Observation{{Keys: []string{sha256Key("device-serial", "HXQPLMWRTY"), sha256Key("device-serial", "7XK9Q"), sha256Key("device-uuid", uuid)}}})
@@ -169,6 +183,8 @@ func TestText_Serials(t *testing.T) {
 		"agent-HXQPLMWRTY":            "agent-" + r.key.id("HXQPLMWRTY"),
 		"kiosk 7xk9q":                 "kiosk " + r.key.id("7XK9Q"),
 		"on " + strings.ToUpper(uuid): "on " + r.key.id(uuid),
+		"PF3KX0AB notes":              r.key.id("PF3KX0AB") + " notes",
+		"runs on AB12CDEF":            "runs on " + r.key.id("AB12CDEF"),
 	} {
 		if got := r.Text(in); got != want {
 			t.Errorf("Text(%q)\n got %s\nwant %s", in, got, want)

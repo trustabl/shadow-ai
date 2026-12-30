@@ -18,6 +18,9 @@ const (
 	// closely: joined up or with capitals, as in will.page, willPage or Will
 	// Page. "The next pass will page" is not a name.
 	closely
+	// onItsOwn: a piece of a name in a script without spaces. 建设 is the given
+	// name of 刘建设, and a part of the word 基础建设.
+	onItsOwn
 	// exactly: only as it was learned. HR owner is not a way to write hr.owner.
 	exactly
 )
@@ -124,6 +127,11 @@ func (r *Replacer) rebuild() {
 			}
 		}
 	}
+	for n := range r.owners {
+		if !isProgram(n, "") && !r.ofSomeTeam(wordsOf(n)) {
+			r.addPerson(n, false)
+		}
+	}
 	for n := range r.said {
 		r.addPerson(n, false)
 	}
@@ -135,7 +143,7 @@ func (r *Replacer) rebuild() {
 		if len(k) >= 2 {
 			r.names.starts[k[:2]] = true
 		}
-		if len(e.machines) == 0 && anywhere(k) {
+		if len(e.machines) == 0 && e.how != onItsOwn && anywhere(k) {
 			sizes[len(k)] = true
 		}
 	}
@@ -161,7 +169,7 @@ func asInt(b bool) int {
 
 // nameEnds is what stands between a person's name and what a company adds to it:
 // Dana Smith - Acme.
-var nameEnds = regexp.MustCompile(`\s+[-–—|/·]+\s+`)
+var nameEnds = regexp.MustCompile(`\s+[-\x{2013}\x{2014}|/\x{00b7}]+\s+`)
 
 // secondLevel are the names that many countries keep under their own domain.
 var secondLevel = readWords("com co org net ac gov edu or ne go")
@@ -212,8 +220,9 @@ var teamWords = readWords(`
 
 // howSpelled says how freely a name of these words may be written. sure says that
 // a source gave it as a person's own name: then two ordinary words are one, as in
-// April Banks, unless one of them is a team's. In an account each word has to be
-// somebody's name too: early.access@ is no person.
+// Blue Sky, unless one of them is a team's or a product's and none is a name, as
+// in Release Notes. In an account each word has to be somebody's name too:
+// early.access@ is no person.
 func (r *Replacer) howSpelled(words []string, sure bool) spelling {
 	name, other, team := false, 0, false
 	for _, w := range words {
@@ -225,13 +234,20 @@ func (r *Replacer) howSpelled(words []string, sure bool) spelling {
 			name = true
 		default:
 			other++
-			team = team || teamWords[w]
+			team = team || teamWords[w] || r.products[w]
 		}
 	}
-	if name && other == 0 || sure && !team && (name || other > 1) {
+	if name && other == 0 || sure && (name || other > 1 && !team) {
 		return closely
 	}
 	return exactly
+}
+
+// ofSomeTeam reports whether an owner of these words is a team or a company: one
+// of them is a team's or the company's, or all of them are ordinary.
+func (r *Replacer) ofSomeTeam(words []string) bool {
+	return r.howSpelled(words, false) == exactly || r.places[strings.Join(words, "")] ||
+		slices.ContainsFunc(words, func(w string) bool { return teamWords[w] || r.company[w] || r.places[w] })
 }
 
 func isNumber(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }
@@ -292,12 +308,20 @@ func wordsOf(n string) []string {
 // addPerson keeps a person's name in every way to spell it. sure says that a
 // source gave it as a person's own name.
 func (r *Replacer) addPerson(n string, sure bool) {
+	if words := wordsOf(n); len(words) > 1 && r.productNames[strings.Join(words, "")] {
+		return // an account that is called after a product, such as Claude Code
+	}
 	spellings := []string{n}
-	if last, first, ok := strings.Cut(n, ", "); ok && !strings.Contains(first, ",") {
-		spellings = append(spellings, first+" "+last) // Smith, Dana
+	if bare := strings.TrimSpace(titles.ReplaceAllString(n, "")); strings.Contains(bare, " ") {
+		spellings = append(spellings, bare)
 	}
 	for _, s := range slices.Clone(spellings) {
-		spellings = append(spellings, withoutUmlauts.Replace(s), withUmlauts.Replace(s))
+		if last, first, ok := strings.Cut(s, ", "); ok && !strings.Contains(first, ",") {
+			spellings = append(spellings, first+" "+last) // Smith, Dana
+		}
+	}
+	for _, s := range slices.Clone(spellings) {
+		spellings = append(spellings, withoutUmlauts(s), withUmlauts.Replace(s))
 	}
 	slices.Sort(spellings)
 	for _, s := range slices.Compact(spellings) {
@@ -305,12 +329,28 @@ func (r *Replacer) addPerson(n string, sure bool) {
 	}
 }
 
+// titles are what people write before and after their name: Dr. Dana Smith, PhD.
+var titles = regexp.MustCompile(`(?i)^(?:(?:dr|prof|mr|mrs|ms|miss|mx|sir|dame|dipl|ing|rev|herr|frau)\.?\s+)+` +
+	`|(?:,?\s+(?:ph\.?\s?d|m\.?d|mba|m\.?sc|b\.?sc|jr|sr|ii|iii|iv|esq|cpa|cfa|pmp|cissp)\.?)+$`)
+
 // Jörg is written Joerg in an address, and often Jorg.
 var (
-	withoutUmlauts = strings.NewReplacer("ae", "a", "oe", "o", "ue", "u")
-	withUmlauts    = strings.NewReplacer("ä", "ae", "ö", "oe", "ø", "oe", "ü", "ue", "å", "aa",
+	withUmlauts = strings.NewReplacer("ä", "ae", "ö", "oe", "ø", "oe", "ü", "ue", "å", "aa",
 		"a\u0308", "ae", "o\u0308", "oe", "u\u0308", "ue", "a\u030a", "aa")
+	spelledOut = strings.NewReplacer("ae", "a", "oe", "o", "ue", "u")
+	aWord      = regexp.MustCompile(`\pL+`)
 )
+
+// withoutUmlauts is what is left of joerg.mueller without the letters that stand
+// for the dots. Sue and Joe keep theirs: su and jo are no way to write them.
+func withoutUmlauts(n string) string {
+	return aWord.ReplaceAllStringFunc(n, func(w string) string {
+		if short := spelledOut.Replace(w); utf8.RuneCountInString(short) >= 4 {
+			return short
+		}
+		return w
+	})
+}
 
 // addName keeps a name whole, word by word, and in the short forms that make a
 // user name of it.
@@ -359,31 +399,39 @@ func (r *Replacer) addName(n string, sure bool) {
 	switch {
 	case len(parts) == 1:
 		for _, w := range partsOfDense(first) {
-			r.add([]string{w}, "", "", anyWay)
+			r.add([]string{w}, "", "", onItsOwn)
 		}
 	case how != exactly && len(parts) <= maxNameWords:
 		for _, f := range shortForms(parts) {
-			if len(strings.Join(f.words, "")) >= 4 {
-				r.add(f.words, "", "", r.howSpelled(f.names, sure))
+			if len(strings.Join(f.words, "")) < 4 {
+				continue
 			}
+			how := r.howSpelled(f.names, sure)
+			if sure {
+				how = min(how, closely) // gsales is Grace Sales, whatever sales is
+			}
+			r.add(f.words, "", "", how)
 		}
 	}
 }
 
 // partsOfDense are the family name and the given name that a name in a script
-// without spaces can be cut into: 王小明 is also called 小明, and 田中太郎 is 田中.
+// without spaces can be cut into: 王小明 is also called 小明, and 田中太郎 is 田中. A
+// name in Katakana comes from another language and is whole: マリア.
 func partsOfDense(name string) []string {
 	c := []rune(name)
-	if !dense(c[0]) {
+	from, to := 0, 0 // where the family name can end and the given name start
+	switch i := slices.IndexFunc(c, func(r rune) bool { return !unicode.In(r, unicode.Han, unicode.Hangul) }); {
+	case i > 0 && dense(c[0]):
+		from, to = i, i // 高橋みなみ
+	case i < 0 && len(c) == 3:
+		from, to = 2, 1
+	case i < 0 && len(c) == 4:
+		from, to = 2, 2
+	default:
 		return nil
 	}
-	switch len(c) {
-	case 3:
-		return []string{string(c[:2]), string(c[1:])}
-	case 4:
-		return []string{string(c[:2]), string(c[2:])}
-	}
-	return nil
+	return slices.DeleteFunc([]string{string(c[:from]), string(c[to:])}, func(w string) bool { return !anywhere(w) })
 }
 
 // maxNameWords is how many words a person's name has at most. What has more is
@@ -475,7 +523,7 @@ func (r *Replacer) addMachines() {
 			label = host
 		}
 		words := wordsOf(label)
-		r.add(words, label, label, r.howSpelled(words, true))
+		r.add(words, label, label, r.howSpelled(words, false))
 		if n := ownMachine.FindStringSubmatch(m); n != nil {
 			r.addOwner(n[1])
 			r.addOwner(n[1] + "s")

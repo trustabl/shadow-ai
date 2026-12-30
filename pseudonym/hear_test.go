@@ -40,6 +40,9 @@ func TestHear(t *testing.T) {
 			[]string{"zoe-quill", "kokafor", "ask zq"}, []string{"Ledger agent"}},
 		{"who made it, in a word", `[{"name":"Ledger","createdBy":"Zoe Quill"},{"name":"Books","created_by":"kokafor"},{"name":"Stock","createdBy":"4f1d2c3b-5a6e-4d7c-9b8a-1e2f3a4b5c6d"}]`,
 			[]string{"zquill", "kokafor-bot"}, []string{"Ledger", "Books", "4f1d2c3b-5a6e-4d7c-9b8a-1e2f3a4b5c6d"}},
+		{"who has it, in a tag", `{"tags":[{"key":"Owner","value":"zoe.quill"},{"Key":"team","Value":"ledgerly"},{"key":"corp.test/created-by","value":"kokafor"}],` +
+			`"labels":{"owner":"mira-vance","maintainer":"platform-team","app":"stockly"},"env":[{"name":"LOG_LEVEL","value":"verbosely"},{"name":"USERNAME","value":"tarquin"}]}`,
+			[]string{"zoe-quill-bot", "zquill", "kokafor-bot", "miraVance", "tarquin's bot"}, []string{"ledgerly", "platform-team bot", "stockly", "verbosely"}},
 		{"people with no address", `{"principals":[{"type":"USER","id":"u1","name":"Zoe Quill"},{"@odata.type":"#microsoft.graph.user","displayName":"Kim Okafor"},` +
 			`{"@odata.type":"#microsoft.graph.group","displayName":"Ledger Crowd"},{"givenName":"Mirabel"}]}`,
 			[]string{"zquill", "Okafor's bot", "mirabel-bot"}, []string{"Ledger crowd"}},

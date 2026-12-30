@@ -270,7 +270,8 @@ func (r *Replacer) shapes(s string, e *edits) {
 }
 
 // addressIn is the address in a piece that looks like one, or "" when it is
-// something else: git@github.com is how git signs in and package@1.2.3 a version.
+// something else: git@github.com is how git signs in, package@1.2.3 a version and
+// logo@2x.png a picture.
 // Entra writes dana@partner.test as dana_partner.test#EXT#@corp.test when Dana is
 // a guest.
 func addressIn(s string) string {
@@ -285,7 +286,7 @@ func addressIn(s string) string {
 			local, domain, a = name, home, name+"@"+home
 		}
 	}
-	if local == "git" || domain == Domain || aVersion.MatchString(domain) {
+	if _, end, _ := cutLast(domain, "."); local == "git" || domain == Domain || aVersion.MatchString(domain) || fileEnds[end] {
 		return ""
 	}
 	return a
@@ -425,6 +426,9 @@ func (r *Replacer) fits(s string, toks []token, i, j int, k known) bool {
 	if len(run) == 1 {
 		return true
 	}
+	if k.how == onItsOwn {
+		return false
+	}
 	joined, close, rare := true, true, false
 	size := 0
 	for n, t := range run {
@@ -472,6 +476,13 @@ func (r *Replacer) inside(w string) (from, to int) {
 	if r.ordinary(w) || r.company[w] {
 		return 0, 0
 	}
+	if first, _ := utf8.DecodeRuneInString(w); dense(first) {
+		for _, at := range afterDense.FindAllStringIndex(w, -1) {
+			if at[0] > 0 && r.names.person(w[:at[0]]) {
+				return 0, at[0]
+			}
+		}
+	}
 	if one, ok := strings.CutSuffix(w, "s"); ok && len(one) >= 3 && r.names.person(one) {
 		return 0, len(one)
 	}
@@ -496,7 +507,7 @@ func (r *Replacer) inside(w string) (from, to int) {
 	}
 	for _, size := range r.names.sizes {
 		for n := 0; n+size <= len(w); n++ {
-			if name := w[n : n+size]; r.names.person(name) && anywhere(name) {
+			if name := w[n : n+size]; r.names.person(name) && r.names.by[name].how != onItsOwn && anywhere(name) {
 				return n, n + size
 			}
 		}

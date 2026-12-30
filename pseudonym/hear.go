@@ -2,12 +2,12 @@ package pseudonym
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
 	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/trustabl/shadow-ai/schema"
 )
@@ -43,6 +43,9 @@ func (r *Replacer) Hear(body []byte) {
 	for _, p := range h.people {
 		r.learnPerson(p)
 	}
+	for _, o := range h.owners {
+		r.learnOwner(o)
+	}
 	for _, m := range h.machines {
 		r.learnMachine(m)
 	}
@@ -71,13 +74,13 @@ func text(fields map[string]any, name string) string {
 	return s
 }
 
-// heard is what one answer names.
+// heard is what one answer names. owners can be people, and teams too.
 type heard struct {
-	addresses, accounts, people, machines, serials []string
+	addresses, accounts, people, owners, machines, serials []string
 }
 
 func (h *heard) empty() bool {
-	return len(h.addresses)+len(h.accounts)+len(h.people)+len(h.machines)+len(h.serials) == 0
+	return len(h.addresses)+len(h.accounts)+len(h.people)+len(h.owners)+len(h.machines)+len(h.serials) == 0
 }
 
 // namedAddress is an address with whose it is in front: Dana Smith <dana@corp.test>.
@@ -135,7 +138,7 @@ func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) e
 			}
 			field, _ := name.(string)
 			h.text(field) // some answers are a table by address
-			field = plainKey.Replace(strings.ToLower(field))
+			field = plain(field)
 			v, err := dec.Token()
 			if err != nil {
 				return err
@@ -159,7 +162,9 @@ func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) e
 	return nil
 }
 
-// plainKey writes user_name, user-name and userName as one.
+// plain writes user_name, user-name and userName as one.
+func plain(field string) string { return plainKey.Replace(strings.ToLower(field)) }
+
 var plainKey = strings.NewReplacer("_", "", "-", "")
 
 // record is what one JSON object says of who or what it is about.
@@ -176,6 +181,11 @@ type record struct {
 	// shows a machine, and so does system, the operating system it has.
 	serial, system string
 	hosts, names   []string
+	// owners are who has it or made it, in a word.
+	owners []string
+	// tag and value are a field that the answer writes as two: a tag of the
+	// thing, such as {"key": "Owner", "value": "dana.smith"}.
+	tag, value string
 	// program is a bot, an app or an organization, and human a person.
 	program, human bool
 }
@@ -219,13 +229,12 @@ func (o *record) field(key, v string) {
 		o.serial = v
 	case "operatingsystem", "osversion", "ostype", "osplatformversion":
 		o.system = v
-	case "createdby", "modifiedby", "lastmodifiedby", "updatedby", "assignee", "requester":
-		switch {
-		case strings.Contains(v, " "):
-			o.people = append(o.people, v)
-		case !guid.MatchString(v) && strings.ContainsFunc(v, unicode.IsLetter):
-			o.logins = append(o.logins, v)
-		}
+	case "owner", "createdby", "creator", "modifiedby", "lastmodifiedby", "updatedby", "assignee", "requester", "maintainer", "contact":
+		o.owners = append(o.owners, v)
+	case "key", "tagkey":
+		o.tag = v
+	case "value", "tagvalue":
+		o.value = v
 	case "botid", "apiappid":
 		o.program = true
 	case "type", "kind", "object", "@odata.type":
@@ -240,6 +249,12 @@ func (o *record) field(key, v string) {
 
 // tell gives what the record says to h.
 func (o *record) tell(h *heard) {
+	if tag := cmp.Or(o.tag, o.name); tag != "" && o.value != "" {
+		var t record
+		t.field(strings.ReplaceAll(plain(tag[strings.LastIndex(tag, "/")+1:]), ".", ""), o.value)
+		t.tell(h)
+	}
+	h.owners = append(h.owners, o.owners...)
 	h.machines = append(h.machines, o.hosts...)
 	if o.serial != "" || o.system != "" {
 		h.machines = append(h.machines, o.names...)

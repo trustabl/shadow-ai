@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -18,9 +19,9 @@ type Replacer struct {
 	// products is the words of the names of products, and productNames each of
 	// those names whole. Some are a person's name too: Cody, Monica, Devin.
 	products, productNames map[string]bool
-	// What was learned: addresses, accounts, people's own names, names said in a
-	// text and machines, in lower case.
-	addresses, accounts, people, said, machines map[string]bool
+	// What was learned: addresses, accounts, people's own names, owners that can
+	// be a team as well, names said in a text and machines, in lower case.
+	addresses, accounts, people, owners, said, machines map[string]bool
 	// ids are the vendors' ids of people and machines, and the kind of stand-in
 	// each gets. serials are the serial numbers of machines, in capitals. Of some
 	// serial numbers and hardware ids a run has only the hash.
@@ -46,7 +47,7 @@ type Replacer struct {
 func New() *Replacer {
 	r := &Replacer{
 		key: NewKey(), products: map[string]bool{}, productNames: map[string]bool{},
-		addresses: map[string]bool{}, accounts: map[string]bool{}, people: map[string]bool{}, said: map[string]bool{}, machines: map[string]bool{},
+		addresses: map[string]bool{}, accounts: map[string]bool{}, people: map[string]bool{}, owners: map[string]bool{}, said: map[string]bool{}, machines: map[string]bool{},
 		ids: map[string]string{}, serials: map[string]bool{}, hashed: map[[sha256.Size]byte]bool{}, made: map[string]string{}, places: map[string]bool{},
 	}
 	r.rebuild()
@@ -175,16 +176,33 @@ func (r *Replacer) learnPerson(n string) {
 	}
 }
 
+// learnOwner learns who has something or made it, as a word in a tag or a field
+// says. rebuild leaves out the teams and the companies.
+func (r *Replacer) learnOwner(o string) {
+	o = strings.ToLower(strings.TrimSpace(inBrackets.ReplaceAllString(o, "")))
+	switch {
+	case wholeAddress.MatchString(o):
+		r.learnAddress(o)
+	case o != "" && !guid.MatchString(o) && !standIn.MatchString(o) && len(wordsOf(o)) <= maxNameWords:
+		r.owners[o] = true
+	}
+}
+
 // serialNumber is one that is found in a text. Some makers write "None" or "To
-// be filled by O.E.M." there. madeSerial is one inside a machine's name, where
-// web01 is none and 4F7K2L1 is.
+// be filled by O.E.M." there. In a machine's name, inName is one: 4F7K2L1 and
+// 5CD1234ABC are, and web01, oauth2proxy and ubuntu2204lts are words. Windows
+// makes a name of defaultName and some letters and digits.
 var (
 	serialNumber = regexp.MustCompile(`^(?:[A-Z0-9]*[A-Z][A-Z0-9]*|[0-9]{8,})$`)
-	madeSerial   = regexp.MustCompile(`[0-9][a-z]`)
+	inName       = regexp.MustCompile(`^[a-z]+[0-9]+[a-z]+[0-9]|^[0-9]+[a-z]+[0-9]`)
+	defaultName  = regexp.MustCompile(`^(?:desktop|win|lap[a-z]{3})-([a-z0-9]{7,})$`)
 )
 
 // learnSerial learns the serial number of a machine.
 func (r *Replacer) learnSerial(s string) {
+	if s = strings.TrimSpace(s); r.ordinary(strings.ToLower(s)) {
+		return // Unspecified
+	}
 	r.learnID(s)
 	s = strings.ToUpper(s)
 	if len(s) >= 5 && serialNumber.MatchString(s) && strings.ContainsAny(s, "0123456789") {
@@ -233,8 +251,12 @@ func (r *Replacer) learnMachine(m string) {
 		return
 	}
 	r.machines[m] = true
-	for _, part := range idPart.FindAllString(m, -1) { // desktop-4f7k2l1
-		if len(part) >= 7 && madeSerial.MatchString(part) {
+	if made := defaultName.FindStringSubmatch(m); made != nil {
+		r.learnSerial(made[1])
+		return
+	}
+	for _, part := range idPart.FindAllString(m, -1) { // nyc-5cd1234abc
+		if len(part) >= 7 && inName.MatchString(part) && !slices.ContainsFunc(wordsOf(part), func(w string) bool { return len(w) >= 4 && r.ordinary(w) }) {
 			r.learnSerial(part)
 		}
 	}
