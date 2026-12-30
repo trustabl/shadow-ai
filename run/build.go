@@ -247,8 +247,12 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	observations, from, machine := g.Observations, g.From, g.Machine
 	roles := map[string]bool{}
 	var codeAgents []code.Agent
-	var fromMachine, throughGateway bool
+	var fromMachine, throughGateway, workload bool
 	for _, m := range rec.Members {
+		// A cluster's record of a workload names the image it runs.
+		if observations[m].Evidence["kind"] == "workload" {
+			workload = true
+		}
 		for _, role := range read[from[m].ID] {
 			roles[role] = true
 		}
@@ -273,7 +277,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 		AgentType:         rec.AgentType,
 		OnPersonsMachine:  rec.AgentType == "coding_agent" && (used || len(rec.Devices) > 0),
 		InBrowser:         inBrowser(g.Bundle, rec, observations),
-		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3,
+		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3 || workload,
 		Repo:              rec.Repo,
 		FrameworkDetected: len(codeAgents) > 0,
 	}

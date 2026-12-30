@@ -182,6 +182,13 @@ function kindWord(type, many) {
   return many ? k[1] : k[0];
 }
 
+// aKind is a kind inside a sentence: "a coding agent", "an MCP server".
+function aKind(type) {
+  const w = kindWord(type);
+  const word = /^[A-Z]{2}/.test(w) ? w : w.charAt(0).toLowerCase() + w.slice(1);
+  return (/^(?:[aeiou]|MCP)/.test(word) ? 'an ' : 'a ') + word;
+}
+
 const BAND = { high: 'High', medium: 'Medium', low: 'Low' };
 const BAND_BADGE = { high: 'badge-warning', medium: 'badge-medium', low: 'badge-info' };
 const BAND_RULE = 'High from 70, Medium 40 to 69, Low under 40';
@@ -426,9 +433,11 @@ let PRINTING = false;
 let firstDraw = true;
 let draws = 0;
 
+// signatureAge is never below 0: the data's date can be a day ahead of a run in UTC.
 function signatureAge() {
   const tool = REPORT.tool || {};
-  return daysBetween(tool.signatures, REPORT.reported_at);
+  const days = daysBetween(tool.signatures, REPORT.reported_at);
+  return days == null ? null : Math.max(0, days);
 }
 
 function header() {

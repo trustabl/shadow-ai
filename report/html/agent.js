@@ -597,13 +597,13 @@ function adControlWords(m) {
   if (a.control && a.control.mechanism === 'mcp-gateway') return 'Its gateway enforces limits on it';
   if (a.control) return 'A control enforces a policy: ' + a.control.mechanism;
   if (throughGateway(a)) return 'No limit read from its gateway';
+  if (notChecked(a, 'stage')) return 'Not checked: no source connected to it reads its controls, so it counts as having none';
   return 'Nothing constrains it';
 }
 
 function adFactorText(m, f) {
   const a = m.a;
   const pts = factorPoints(a, f);
-  const kind = kindWord(a.agent_type).toLowerCase();
   switch (f) {
     case 'no_owner': {
       const o = a.owner;
@@ -627,7 +627,7 @@ function adFactorText(m, f) {
           : m.scopes.length ? 'Not checked. Its workflow lets it sign in to other services, and does not say what it may do there.'
             : 'Not checked. Its workflow file gives no write permission, but the repo\u2019s settings or another credential can.';
       }
-      if (notChecked(a, f)) return 'Not checked. No source in this release reads what a ' + kind + ' can do.';
+      if (notChecked(a, f)) return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can do.';
       if (pts > 0) {
         const fl = adFlagWords(m);
         if (fl.length) {
@@ -647,7 +647,7 @@ function adFactorText(m, f) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
-        return 'Not checked. No source in this release reads what a ' + kind + ' can reach.';
+        return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
       }
       if (pts > 0) {
         const doors = [];
@@ -674,7 +674,7 @@ function adFactorText(m, f) {
       if (r.length) return list(r.map((x) => plural(x.sources || 1, x.severity + ' ' + adSignal(x)[0], x.severity + ' ' + adSignal(x)[1]) + ' from ' + adSignal(x)[2]));
       if (notChecked(a, 'risks')) {
         return 'Not checked. ' + (m.workflow ? 'The Analyzer reads no workflow files, and its repo was not checked for leaked AI keys.'
-          : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full.' : 'No source in this release reads risks for a ' + kind + '.');
+          : a.agent_type === 'code_agent' ? 'The Analyzer did not read it in full.' : 'No source in this release reads risks for ' + aKind(a.agent_type) + '.');
       }
       if (notChecked(a, f)) return m.workflow ? 'No leaked AI key in its repo. No other risk was checked.' : 'No finding from the Analyzer. Not every other risk was checked.';
       return 'None found';
@@ -1087,6 +1087,7 @@ function adLevelRows(m) {
     else if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
     else if (coding || installed(a)) h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + (coding ? ' and its settings' : '');
     else if (a.agent_type === 'code_agent') h2 = 'A runtime is linked to this code';
+    else if (m.obs.some((o) => (o.evidence || {}).kind === 'workload')) h2 = 'Its cluster names the image it runs';
     else h2 = 'Its platform record names where it runs';
   } else {
     h2 = a.agent_type === 'code_agent' ? 'No runtime is linked to this code. Source and framework are enough for L3.' : 'No runtime is known.';
