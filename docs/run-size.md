@@ -10,6 +10,8 @@ At that size the run's own work (correlating, scoring, and writing the JSON, SAR
 
 Time and memory grow in a straight line with the number of agents: each agent adds just under a millisecond and about 35 KiB of memory. The HTML report takes a quarter to a third of both: without it (`--format json,sarif`), two runs of 100,000 agents on Windows took 60 and 65 seconds and at most 2.41 GiB.
 
+[`--pseudonymize`](pseudonymize.md) adds about half a millisecond for each agent, and a little more when the sources know thousands of people. It was measured up to 8,000 agents.
+
 ## Measured
 
 The run's own work, a push of the result to a stand-in Console on the same machine, and the files it wrote. Each agent came with one and a half observations on average.
