@@ -291,7 +291,11 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 				head += " To look further, connect: " + strings.Join(connectNames, ", ") + "."
 			}
 		} else {
-			head = fmt.Sprintf("%s is blank for %d of %d %s.", columnLabel(rec.Column), rec.Agents, total,
+			blank := "blank"
+			if rec.Column == "owner" && weak > 0 {
+				blank = "blank or only suggested"
+			}
+			head = fmt.Sprintf("%s is %s for %d of %d %s.", columnLabel(rec.Column), blank, rec.Agents, total,
 				plural(total, "agent", "agents"))
 			if len(connectNames) > 0 {
 				head += " Connect: " + strings.Join(connectNames, ", ") + "."

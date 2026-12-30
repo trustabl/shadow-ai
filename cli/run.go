@@ -265,7 +265,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	// 4. Write, summarize and send.
 	page := n.page(pageFacts{
 		res: res, plan: plan, catalog: opts.Catalog, bundle: bundle, env: opts.Machine,
-		took: time.Since(runStart), push: f.push, leftOut: f.leftOut,
+		took: time.Since(runStart), push: f.push, leftOut: f.leftOut, powershell: onPowerShell(d.machine()),
 	}.page())
 	written, err := report.Write(final, report.Options{Dir: f.out, Formats: formats, Schema: f.schema, Now: at, Page: page})
 	if err != nil {

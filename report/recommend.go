@@ -147,10 +147,10 @@ func fills(info connector.Info, column string, a schema.Agent) bool {
 		switch {
 		case column == "found" || column == "touches":
 			return false
-		case column == "risks" && inWorkflow(a):
-			return info.ID == "github"
+		case column == "risks" && inWorkflow(a) && info.ID != "github":
+			return false
 		}
-		return inCode(a)
+		return readsRepoOf(info.ID, a)
 	case connector.CategoryEndpoint:
 		switch column {
 		case "found", "owner":
@@ -186,10 +186,29 @@ func builtThere(info connector.Info, a schema.Agent) bool {
 	})
 }
 
-// inCode reports whether the agent has a key that names a file in a repo.
-func inCode(a schema.Agent) bool {
+// repoHosts are the public hosts of the code sources that read a provider.
+var repoHosts = map[string]string{
+	"github.com": "github", "gitlab.com": "gitlab", "bitbucket.org": "bitbucket",
+	"dev.azure.com": "azure-devops", "visualstudio.com": "azure-devops",
+}
+
+// readsRepoOf reports whether the code source can read a repo that holds the agent. The
+// local scan reads any repo, and a provider only those on its own host. A repo on any
+// other host is on a company's own server, and only GitHub and GitLab have one that
+// Discover reads.
+func readsRepoOf(id string, a schema.Agent) bool {
 	for _, k := range a.Keys {
-		if form, ok := schema.ParseKey(k); ok && form == schema.KeyRepo {
+		if form, ok := schema.ParseKey(k); !ok || form != schema.KeyRepo {
+			continue
+		}
+		host, _, _ := strings.Cut(strings.TrimPrefix(k, schema.KeyRepo+":"), "/")
+		provider := ""
+		for h, p := range repoHosts {
+			if host == h || strings.HasSuffix(host, "."+h) {
+				provider = p
+			}
+		}
+		if id == "code" || id == provider || provider == "" && (id == "github" || id == "gitlab") {
 			return true
 		}
 	}

@@ -84,14 +84,17 @@ func TestHTMLSamples(t *testing.T) {
 	})
 	keep(full, "full.html")
 
-	desk := unlistedRepo(t)
-	writeFiles(t, desk, map[string]string{
-		".github/workflows/review.yml": "on: pull_request\njobs:\n  review:\n    steps:\n      - uses: anthropics/claude-code-action@v1\n",
-	})
+	// Both repositories start an agent from a workflow of one name.
+	support, desk := copyRepo(t), unlistedRepo(t)
+	for _, repo := range []string{support, desk} {
+		writeFiles(t, repo, map[string]string{
+			".github/workflows/review.yml": "on: pull_request\njobs:\n  review:\n    steps:\n      - uses: anthropics/claude-code-action@v1\n",
+		})
+	}
 	keep(discover(t, org{
 		now: now, bundle: b,
 		machine:  machineAt(t, hostname),
-		repos:    []string{copyRepo(t), desk, t.TempDir()},
+		repos:    []string{support, desk, t.TempDir()},
 		analyzer: useFakeAnalyzer(t),
 		args:     html,
 	}), "local.html")
@@ -125,6 +128,9 @@ func TestHTMLSamples(t *testing.T) {
 	for mode, name := range map[string]string{"enforce": "controls.html", "advisory": "observed.html"} {
 		o := governed(t, mode)
 		o.args = html
+		if name == "observed.html" {
+			o.goos = "windows"
+		}
 		keep(discover(t, o), name)
 	}
 

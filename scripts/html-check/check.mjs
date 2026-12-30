@@ -174,8 +174,17 @@ async function checkFile(name, url) {
   // A repository that uses an agent framework, with no agent listed in it, and a folder with
   // no remote.
   if (name === 'local.html') await checkSays(page, name, 'overview', '1 repository may hold agents that are not listed: acme/desk (desk.py). The agents of a repository with no usable remote are not listed.');
-  // Two agents of the Analyzer, and one that a workflow starts, which has two records.
-  if (name === 'local.html') await checkSays(page, name, 'sources', '3 agents in code and 1 repository that may hold agents.');
+  // Two agents of the Analyzer, and two that a workflow starts, which have two records each.
+  if (name === 'local.html') await checkSays(page, name, 'sources', '4 agents in code and 1 repository that may hold agents.');
+  // Those two have one name. Nobody installed them.
+  if (name === 'local.html') await checkSays(page, name, 'agents', 'Agent in code · 2 records');
+  // The machine scan writes a record for each place it saw an agent in, seven for these three.
+  if (name === 'local.html') await checkSays(page, name, 'sources', '1 machine, 3 coding agents, 1 MCP server, 1 installed app that may be an agent');
+  // The commands of a first run name the company's domain, when the run knows it, and are
+  // for the shell the command ran in.
+  if (name === 'local.html') await checkSays(page, name, 'overview', 'See the rest of corp.test');
+  if (name === 'local.html') await checkSays(page, name, 'overview', 'TRUSTABL_A2A_CARDS_HOSTS=agents.corp.test trustabl-discover');
+  if (name === 'observed.html') await checkSays(page, name, 'overview', "$env:TRUSTABL_A2A_CARDS_HOSTS = 'HOST'; trustabl-discover");
   if (name === 'nothing.html') await checkSays(page, name, 'agents', 'No agent was found.');
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
