@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,8 +28,8 @@ func TestReport_NoneYetAndThenOne(t *testing.T) {
 	s := start(t, o)
 	for tool, args := range everyTool {
 		text, failed := textOf(t, s.send(call(tool, args)))
-		if !failed || !strings.Contains(text, "run trustabl-discover in a terminal") {
-			t.Errorf("%s: got %q, want the command that makes a report", tool, text)
+		if !failed || !strings.Contains(text, "run trustabl-discover in a terminal") || !strings.Contains(text, "this user account") {
+			t.Errorf("%s: got %q, want whose reports it looked for and the command that makes one", tool, text)
 		}
 	}
 	put(t, path, sample())
@@ -214,6 +215,23 @@ func TestReport_ThatCannotBeUsed(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A report that the user did not name must be their own: another user can put a
+// file where the last run wrote one, once that folder is gone.
+func TestReport_ThatIsNotTheUsersOwn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "report.json")
+	put(t, path, sample())
+	o, own := serving(path), false
+	o.Own = func(info fs.FileInfo) bool { return own && info.Name() == "report.json" }
+	s := start(t, o)
+	for _, mine := range []bool{false, true, false} { // the last with the report in memory
+		own = mine
+		text, failed := textOf(t, s.send(call("get_report_summary", "")))
+		if failed == mine || failed && (!strings.Contains(text, "other user") || !strings.Contains(text, "--report FILE")) {
+			t.Errorf("own is %v: got %q", mine, text)
+		}
 	}
 }
 

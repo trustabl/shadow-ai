@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func TestDiscover_ANoteThatCannotBeSavedIsAWarning(t *testing.T) {
 	if code != 0 || !exists(filepath.Join(out, report.FileJSON)) {
 		t.Fatalf("exit %d, stderr %q, want a report and exit 0", code, stderr)
 	}
-	if !strings.Contains(stderr, "warning: the mcp command will not find this report by itself: ") {
+	if !strings.Contains(stderr, "warning: the mcp command will not find this report by itself, and can still answer from an older one: ") {
 		t.Errorf("stderr %q has no warning", stderr)
 	}
 }
@@ -232,6 +233,33 @@ func TestMCP_ReportFlag(t *testing.T) {
 	c = startMCP(t, onlyReads(t, d), "--report", "none.json")
 	if text, failed := c.ask("get_report_summary", "{}"); !failed || !strings.Contains(text, "is not there") {
 		t.Errorf("a file that does not exist: %q", text)
+	}
+	c.stop()
+}
+
+// Only a report that this user names may be one that others can write to.
+func TestMCP_AReportThatOthersCanWriteTo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file's mode does not say this on Windows")
+	}
+	reg, m, _ := oneSource(t)
+	d := testDeps(t, reg, m)
+	out := filepath.Join(t.TempDir(), "r")
+	if code, _, stderr := runDeps(d, "--no-endpoint", "--yes", "--out", out); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	file := filepath.Join(out, report.FileJSON)
+	if err := os.Chmod(file, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	c := startMCP(t, onlyReads(t, d))
+	if text, failed := c.ask("get_report_summary", "{}"); !failed || !strings.Contains(text, "--report FILE") {
+		t.Errorf("got %q, want a refusal and the flag that goes around it", text)
+	}
+	c.stop()
+	c = startMCP(t, onlyReads(t, d), "--report", file)
+	if got := c.names(); got != "Expense helper" {
+		t.Errorf("with --report the agents are %q", got)
 	}
 	c.stop()
 }

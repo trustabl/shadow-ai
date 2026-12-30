@@ -104,6 +104,7 @@ const (
 	faultMachine  = fault("is of trustabl-discover endpoint, which lists what is on one machine and does not make agents of it." + runAgain)
 	faultRepos    = fault("is of trustabl-discover code, which lists what is in repos and does not make agents of it." + runAgain)
 	faultFile     = fault("is not a plain file.")
+	faultNotOwn   = fault("belongs to another user of this machine, or other users can write to it. To answer from it anyway, name it with --report FILE in this server's settings.")
 )
 
 // load gives the report to answer from, and its open file, which the caller
@@ -122,6 +123,10 @@ func (s *server) load(ctx context.Context) (*report, *os.File, error) {
 	f, info, err := openSoon(ctx, path)
 	if err != nil {
 		return nil, nil, s.unusable(path, err)
+	}
+	if s.Own != nil && !s.Own(info) {
+		_ = f.Close()
+		return nil, nil, s.unusable(path, faultNotOwn)
 	}
 	if last := s.last; last != nil && last.path == path && os.SameFile(last.info, info) &&
 		last.info.Size() == info.Size() && last.info.ModTime().Equal(info.ModTime()) {

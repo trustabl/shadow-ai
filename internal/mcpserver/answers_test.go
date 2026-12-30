@@ -54,6 +54,26 @@ func TestEveryAnswer_SaysWhenTheReportWasMadeAndWhatWasNotRead(t *testing.T) {
 	}
 }
 
+// A refusal is an answer too: what it did not find can be in what was not read.
+func TestARefusal_SaysWhichReportAndWhatWasNotRead(t *testing.T) {
+	o := with(t, sample())
+	for _, c := range [][2]string{
+		{"get_report_agent", `{"id":"dsc_0000000000000000"}`},
+		{"list_report_agents", `{"source":"no-such-source"}`},
+		{"list_report_agents", `{"cursor":"x"}`},
+		{"list_report_sources", `{"cursor":"x"}`},
+	} {
+		got := refused(t, o, c[0], c[1])
+		for _, want := range []string{
+			"2026-12-30T09:00:00Z", "3 hours", "5 of 9 sources were read in full and 1 in part. 3 were not read.", "unknown, not clean",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s %s: %q does not say %q", c[0], c[1], got, want)
+			}
+		}
+	}
+}
+
 func TestSummary_Counts(t *testing.T) {
 	v := ask(t, with(t, sample()), "get_report_summary", "")
 	want := map[string]any{
@@ -169,7 +189,7 @@ func TestList_NoOwnerTellsTheTwoKindsApart(t *testing.T) {
 	if got := column(t, v, "agents", "owner_status"); got != "none_found,not_checked,not_checked" {
 		t.Errorf("owner_status = %s", got)
 	}
-	for _, want := range []string{"1 was looked at and has none", "2 were not checked", "1 more has only a suggested owner"} {
+	for _, want := range []string{"1 was looked at and has none", "2 were not checked", "1 with only a suggested owner, which nobody has confirmed, is left out"} {
 		if !strings.Contains(notes(t, v), want) {
 			t.Errorf("the notes %q do not say %q", notes(t, v), want)
 		}
@@ -190,6 +210,35 @@ func TestList_ABandSaysHowManyScoresAreMinimums(t *testing.T) {
 		if want == "" && strings.Contains(got, "minimum") || !strings.Contains(got, want) {
 			t.Errorf("%s: notes = %q, want %q", band, got, want)
 		}
+	}
+}
+
+// With both filters the notes are about agents without an owner alone. When the
+// band holds none, "0 have none" would read as if somebody had looked.
+func TestList_ABandWithNoOwner(t *testing.T) {
+	o := with(t, sample())
+	for band, want := range map[string]string{
+		"high":       "None of the 5 agents in this report matches|1 agent below this band has a score that is a minimum|2 agents in the report have no score",
+		"medium":     "None of the 5 agents|1 agent below this band|1 with only a suggested owner|2 agents in the report have no score",
+		"low":        "1 was looked at and has none. 0 were not checked|2 agents in the report have no score",
+		"not_scored": "0 were looked at and have none. 2 were not checked",
+	} {
+		v := ask(t, o, "list_report_agents", `{"band":"`+band+`","no_owner":true}`)
+		got, all := strings.Split(notes(t, v), "\n"), strings.Split(want, "|")
+		if len(got) != len(all) {
+			t.Errorf("%s: notes = %q, want %d of them: %q", band, got, len(all), all)
+			continue
+		}
+		for _, w := range all {
+			if !strings.Contains(notes(t, v), w) {
+				t.Errorf("%s: notes = %q, want %q", band, got, w)
+			}
+		}
+	}
+	v := ask(t, o, "list_report_agents", `{"band":"high","no_owner":true}`)
+	want := map[string]any{"known": 1., "suggested": 1., "none_found": 1., "not_checked": 2.}
+	if got := at(t, v, "looked_at.by_owner"); !reflect.DeepEqual(got, want) {
+		t.Errorf("looked_at.by_owner = %v, want %v", got, want)
 	}
 }
 
@@ -464,6 +513,29 @@ func TestSources_SayWhatEachCouldNotSee(t *testing.T) {
 		if w := want[got["id"].(string)]; w != nil && !reflect.DeepEqual(got, w) {
 			t.Errorf("%s =\n%v, want\n%v", got["id"], got, w)
 		}
+	}
+}
+
+// The schema allows a report 64 of these, and a first run connects few sources.
+func TestSources_ShowAllThatWasNotRead(t *testing.T) {
+	r := sample()
+	var gaps []string
+	for i := range 64 {
+		gaps = append(gaps, fmt.Sprintf("gap-%02d", i))
+	}
+	r.NotCovered = &gaps
+	for i := range 40 {
+		r.Sources = append(r.Sources, schema.SourceEntry{ID: fmt.Sprintf("more-%02d", i), Roles: []string{"found"}, Status: "not_connected", Tested: "live"})
+	}
+	v := ask(t, with(t, r), "list_report_sources", "")
+	if got := at(t, v, "coverage.not_covered").([]any); len(got) != 64 {
+		t.Errorf("%d of 64 gaps are shown", len(got))
+	}
+	if got := at(t, v, "coverage.not_connected").([]any); len(got) != 41 {
+		t.Errorf("%d of 41 sources that are not connected are shown", len(got))
+	}
+	if left := v["coverage"].(map[string]any)["left_out"]; left != nil {
+		t.Errorf("left_out = %v", left)
 	}
 }
 

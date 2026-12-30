@@ -178,6 +178,34 @@ func TestClean(t *testing.T) {
 	}
 }
 
+// A value that nests deeper than any in a real report is cut there and counted.
+func TestValue_ADeepOne(t *testing.T) {
+	for name, wrap := range map[string]func(v any) any{
+		"objects": func(v any) any { return map[string]any{"a": v} },
+		"lists":   func(v any) any { return []any{v} },
+	} {
+		var v any = "x"
+		for range 40 {
+			v = wrap(v)
+		}
+		l := &limits{items: 9, runes: 9}
+		raw, err := json.Marshal(l.value("agent", v))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if depth := strings.Count(string(raw), "{") + strings.Count(string(raw), "["); depth != maxDepth {
+			t.Errorf("%s: %d deep, want %d", name, depth, maxDepth)
+		}
+		left := 0
+		for _, n := range l.left {
+			left += n
+		}
+		if left != 1 {
+			t.Errorf("%s: left_out = %v, want one", name, l.left)
+		}
+	}
+}
+
 func TestCut(t *testing.T) {
 	l := &limits{items: 2, runes: 4}
 	if got := l.text("äöüß"); got != "äöüß" {

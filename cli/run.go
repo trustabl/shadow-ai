@@ -249,7 +249,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	// The mcp command finds the newest report by this note.
 	if f.schema == 2 && slices.Contains(formats, report.FormatJSON) {
 		if err := lastreport.Save(stateDir, filepath.Join(f.out, report.FileJSON)); err != nil {
-			fmt.Fprintf(stderr, "warning: the mcp command will not find this report by itself: %v\n", err)
+			fmt.Fprintf(stderr, "warning: the mcp command will not find this report by itself, and can still answer from an older one: %v\n", err)
 		}
 	}
 	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {

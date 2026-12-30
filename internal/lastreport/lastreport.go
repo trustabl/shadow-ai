@@ -121,8 +121,8 @@ func Load(stateDir string) (string, error) {
 	return n.Report, nil
 }
 
-// openFolder opens the state folder. One that other users can write to is
-// refused, because they could name a report of their own in it.
+// openFolder opens the state folder. On Linux and macOS, one that other users can
+// write to is refused, because they could name a report of their own in it.
 func openFolder(dir string) (*os.Root, error) {
 	info, err := os.Stat(dir)
 	if err != nil {

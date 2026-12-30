@@ -9,6 +9,9 @@ import (
 // one, so a field of this type cannot hold a string that was not cleaned.
 type text string
 
+// maxDepth is how deep an entry may nest. Entries of a real report go four deep.
+const maxDepth = 10
+
 // limits is how much one answer shows of what a report holds.
 type limits struct {
 	items int // the entries of one list
@@ -36,6 +39,19 @@ func (l *limits) list(name string, all []string) []text {
 // value is text and list for any decoded JSON value. path names it, and so the
 // lists inside it.
 func (l *limits) value(path string, v any) any {
+	return l.nested(path, v, maxDepth)
+}
+
+// nested is value for one that may still nest depth levels. A deeper one is cut
+// there and counted.
+func (l *limits) nested(path string, v any, depth int) any {
+	switch v.(type) {
+	case []any, map[string]any:
+		if depth == 0 {
+			l.leave(path, 1)
+			return text("…")
+		}
+	}
 	switch v := v.(type) {
 	case string:
 		return l.text(v)
@@ -44,14 +60,14 @@ func (l *limits) value(path string, v any) any {
 		l.leave(path, len(v)-len(shown))
 		out := make([]any, len(shown))
 		for i, e := range shown {
-			out[i] = l.value(path, e)
+			out[i] = l.nested(path, e, depth-1)
 		}
 		return out
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for name, e := range v {
 			name := string(l.text(name))
-			out[name] = l.value(path+"."+name, e)
+			out[name] = l.nested(path+"."+name, e, depth-1)
 		}
 		return out
 	}

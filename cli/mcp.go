@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/internal/lastreport"
 	"github.com/trustabl/shadow-ai/internal/mcpserver"
+	"github.com/trustabl/shadow-ai/internal/owneronly"
 )
 
 func newMCPCommand(now func() time.Time, d deps) *cobra.Command {
@@ -37,7 +39,7 @@ func newMCPCommand(now func() time.Time, d deps) *cobra.Command {
 			return runMCP(cmd, now, d, file, page)
 		},
 	}
-	cmd.Flags().StringVar(&file, "report", "", "answer from the JSON report in `FILE` (default: the newest one a run on this machine wrote)")
+	cmd.Flags().StringVar(&file, "report", "", "answer from the JSON report in `FILE` (default: the newest one your own runs on this machine wrote)")
 	return cmd
 }
 
@@ -65,13 +67,15 @@ func runMCP(cmd *cobra.Command, now func() time.Time, d deps, file, page string)
 		fmt.Fprintf(stderr, "A coding agent starts this command and talks to it on standard input and output.\n"+
 			"See %s for its settings. Press Ctrl-C to stop.\n", page)
 	}
+	find := func() (string, error) { return file, nil }
+	var own func(fs.FileInfo) bool // nil: the user named the report
+	if file == "" {
+		find = func() (string, error) { return newestReport(cmd, d) }
+		own = owneronly.Own
+	}
 	return mcpserver.Serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), mcpserver.Options{
-		Find: func() (string, error) {
-			if file != "" {
-				return file, nil
-			}
-			return newestReport(cmd, d)
-		},
+		Find:        find,
+		Own:         own,
 		SourceNames: names,
 		Version:     toolVersion(),
 		Home:        home,

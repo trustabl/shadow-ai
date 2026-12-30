@@ -21,7 +21,7 @@ const maxAnswer = 20_000
 // fits are the limits an answer is built with: the first, then the next one
 // while the answer is too large.
 var fits = []limits{
-	{items: 40, runes: 1024},
+	{items: 64, runes: 1024}, // the schema allows a report 64 gaps, and they are shown whole
 	{items: 20, runes: 512},
 	{items: 10, runes: 256},
 	{items: 5, runes: 128},
@@ -99,13 +99,9 @@ func (q *question) envelope(l *limits) envelope {
 			ids["gaps"] = append(ids["gaps"], s.ID)
 		}
 	}
-	full, part := len(ids["used"]), len(ids["partial"])
-	unread := len(r.sources) - full - part
-	l = l.within(25, 64)
+	l = l.within(l.items, 64)
 	e.Coverage = coverage{
-		InShort: fmt.Sprintf("%d of %d sources %s read in full and %d in part. %d %s not read. "+
-			"What was not read is unknown, not clean: list_report_sources says what each source could not see.",
-			full, len(r.sources), plural(full, "was", "were"), part, unread, plural(unread, "was", "were")),
+		InShort:      r.inShort(),
 		InPart:       l.list("read_in_part", ids["partial"]),
 		Failed:       l.list("failed", ids["failed"]),
 		NotConnected: l.list("not_connected", ids["not_connected"]),
@@ -115,6 +111,30 @@ func (q *question) envelope(l *limits) envelope {
 	}
 	e.Coverage.LeftOut = l.left
 	return e
+}
+
+// inShort says how much of what there is was read for the report.
+func (r *report) inShort() string {
+	var full, part int
+	for _, s := range r.sources {
+		switch s.Status {
+		case "used":
+			full++
+		case "partial":
+			part++
+		}
+	}
+	unread := len(r.sources) - full - part
+	return fmt.Sprintf("%d of %d sources %s read in full and %d in part. %d %s not read. "+
+		"What was not read is unknown, not clean: list_report_sources says what each source could not see.",
+		full, len(r.sources), plural(full, "was", "were"), part, unread, plural(unread, "was", "were"))
+}
+
+// refuse is a refusal that also says which report was asked and how much was
+// read for it: what is not in the report can be in what was not read.
+func (q *question) refuse(say string) error {
+	return refusal(fmt.Sprintf("%s The report was made at %s, and its age is %s. %s",
+		say, q.report.madeAt.Format(time.RFC3339), age(q.report.madeAt, q.Now()), q.report.inShort()))
 }
 
 // age says how old a report is.
@@ -316,8 +336,9 @@ type listAnswer struct {
 
 // lookedAt says what was there when nothing matched.
 type lookedAt struct {
-	ByBand map[text]int `json:"by_band"`
-	ByType map[text]int `json:"by_type"`
+	ByBand  map[text]int `json:"by_band"`
+	ByType  map[text]int `json:"by_type"`
+	ByOwner map[text]int `json:"by_owner"`
 }
 
 func listAgents(q *question) (func(*limits) any, error) {
@@ -332,32 +353,32 @@ func listAgents(q *question) (func(*limits) any, error) {
 	}
 
 	var (
-		found        []row
-		owners       = map[string]int{}
-		bands, kinds = map[string]int{}, map[string]int{}
-		lower        int // agents below the band that was asked for, with a minimum as their score
-		order        = []string{"low", "medium", "high"}
-		asked        = slices.Index(order, q.text("band"))
+		found                []row
+		bands, kinds, owners = map[string]int{}, map[string]int{}, map[string]int{}
+		inBand               = map[string]int{} // agents in the band that was asked for, by the state of their owner
+		lower                int                // agents below it that would match with a higher score, and whose score is a minimum
+		order                = []string{"low", "medium", "high"}
+		asked                = slices.Index(order, q.text("band"))
 	)
 	for _, w := range r.rows {
 		bands[w.band]++
 		kinds[w.kind]++
+		owners[w.ownerState]++
 		if !q.matches(w) {
 			continue
 		}
+		owned := w.ownerState == ownerKnown || w.ownerState == ownerSuggested
+		leaveOut := q.flag("no_owner") && owned
 		if band := q.text("band"); band != "" && w.band != band {
-			if at := slices.Index(order, w.band); w.minimum && at >= 0 && at < asked {
+			if at := slices.Index(order, w.band); w.minimum && at >= 0 && at < asked && !leaveOut {
 				lower++
 			}
 			continue
 		}
-		if q.flag("no_owner") {
-			owners[w.ownerState]++
-			if w.ownerState == ownerKnown || w.ownerState == ownerSuggested {
-				continue
-			}
+		inBand[w.ownerState]++
+		if !leaveOut {
+			found = append(found, w)
 		}
-		found = append(found, w)
 	}
 	from, err := q.start(len(found))
 	if err != nil {
@@ -390,11 +411,13 @@ func listAgents(q *question) (func(*limits) any, error) {
 			n, plural(n, "agent in the report has", "agents in the report have")))
 	}
 	if q.flag("no_owner") {
-		none, unchecked, suggested := owners[noneFound], owners[notChecked], owners[ownerSuggested]
-		say = append(say, fmt.Sprintf("%d %s none. %d %s not checked and can have an owner.",
-			none, plural(none, "was looked at and has", "were looked at and have"), unchecked, plural(unchecked, "was", "were")))
+		none, unchecked, suggested := inBand[noneFound], inBand[notChecked], inBand[ownerSuggested]
+		if none+unchecked > 0 {
+			say = append(say, fmt.Sprintf("%d %s none. %d %s not checked and can have an owner.",
+				none, plural(none, "was looked at and has", "were looked at and have"), unchecked, plural(unchecked, "was", "were")))
+		}
 		if suggested > 0 {
-			say = append(say, fmt.Sprintf("%d more %s only a suggested owner, which nobody has confirmed.", suggested, plural(suggested, "has", "have")))
+			say = append(say, fmt.Sprintf("%d with only a suggested owner, which nobody has confirmed, %s left out.", suggested, plural(suggested, "is", "are")))
 		}
 	}
 
@@ -406,7 +429,7 @@ func listAgents(q *question) (func(*limits) any, error) {
 			}
 		}
 		if len(found) == 0 && len(r.rows) > 0 {
-			out.LookedAt = &lookedAt{ByBand: l.tally(bands), ByType: l.tally(kinds)}
+			out.LookedAt = &lookedAt{ByBand: l.tally(bands), ByType: l.tally(kinds), ByOwner: l.tally(owners)}
 		}
 		out.Next = q.cursor(len(found))
 		out.Agents = page(sizeOf(out), from, min(from+q.number("limit", usualLimit), len(found)),
@@ -446,7 +469,7 @@ func (q *question) unknownSource() error {
 	if len(ids) > 0 {
 		say += " Among them are " + strings.Join(ids, ", ") + "."
 	}
-	return refusal(say)
+	return q.refuse(say)
 }
 
 type agentAnswer struct {
@@ -473,8 +496,7 @@ func showAgent(q *question) (func(*limits) any, error) {
 	r := q.report
 	i, ok := r.byID[q.text("id")]
 	if !ok {
-		return nil, refusal(fmt.Sprintf("No agent in this report has that id. The report was made at %s, and its age is %s. list_report_agents gives the ids.",
-			r.madeAt.Format(time.RFC3339), age(r.madeAt, q.Now())))
+		return nil, q.refuse("No agent in this report has that id. list_report_agents gives the ids.")
 	}
 	raw, err := r.rows[i].read(q.file)
 	if err != nil {
@@ -685,13 +707,13 @@ func (q *question) start(total int) (int, error) {
 	at, err := strconv.Atoi(parts[len(parts)-1])
 	switch {
 	case len(parts) != 3 || err != nil || at < 1:
-		return 0, refusal("That cursor is not one this server gave." + again)
+		return 0, q.refuse("That cursor is not one this server gave." + again)
 	case parts[0] != q.report.stamp:
-		return 0, refusal("That cursor is of another report: there is a newer report now." + again)
+		return 0, q.refuse("That cursor is of another report: there is a newer report now." + again)
 	case at < total && given != q.cursor(at):
-		return 0, refusal("That cursor is of a question with other filters." + again)
+		return 0, q.refuse("That cursor is of a question with other filters." + again)
 	case at >= total:
-		return 0, refusal("That cursor is not one this server gave to this question." + again)
+		return 0, q.refuse("That cursor is not one this server gave to this question." + again)
 	}
 	return at, nil
 }

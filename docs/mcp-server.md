@@ -92,6 +92,7 @@ Or run **MCP: Add Server** from the Command Palette, choose **Command (stdio)**,
 - **The file already lists other servers.** Add only the `trustablDiscover` entry to them.
 - **The coding agent cannot find the command.** Give its full path, such as `/usr/local/bin/trustabl-discover`. In JSON, write each backslash of a Windows path twice: `C:\\Tools\\trustabl-discover.exe`.
 - **It says there is no report.** Run `trustabl-discover` in a terminal, then ask again. There is no need to restart anything.
+- **On Windows, it does not find the report of your runs, or says that the state folder cannot be used.** Windows can give an installed app, such as the Claude desktop app, its own copy of that folder. Use one `--state-dir` outside AppData for your runs and for the server. See [state.md](state.md).
 
 To take the server out again, delete its entry.
 
@@ -99,10 +100,12 @@ These lines were checked against each tool's own docs on December 30, 2026. Clau
 
 ## Which report it answers from
 
-The newest one. A run notes in the [state](state.md) folder where its JSON report is, and the server looks there for each question. So when a new run ends, the next answer is from the new report.
+The newest one that your own runs wrote. A run notes in the [state](state.md) folder where its JSON report is, and the server looks there for each question. So when a new run ends, the next answer is from the new report.
 
 - `--report FILE` answers from one report file. In the settings: `"args": ["mcp", "--report", "/path/to/report.json"]`.
 - `--state-dir DIR` looks in another state folder. When your runs use it, give the server the same one.
+
+The runs of another account, such as those your IT team schedules, are not looked at. On Linux and macOS, the server also refuses a report that belongs to another user, or that other users can write to, unless you name it with `--report`.
 
 A run that writes no JSON report, or writes schema version 1, leaves the note as it is. The reports of `endpoint` and `code` are not answered from: they list what is on one machine or in some repos, and do not make agents of it.
 
@@ -111,13 +114,13 @@ A run that writes no JSON report, or writes schema version 1, leaves the note as
 | Tool | What it answers | What it takes |
 |---|---|---|
 | `get_report_summary` | How many agents there are, by risk band, type, owner, risks and source, the five highest scores, and which columns are blank | Nothing |
-| `list_report_agents` | The agents, highest score first | `band` (`high`, `medium`, `low` or `not_scored`), `no_owner`, `source`, `type`, `search`, `limit` (up to 50, 20 when left out) and `cursor` |
+| `list_report_agents` | The agents, highest score first | `band` (`high`, `medium`, `low` or `not_scored`), `no_owner`, `source`, `type`, `search` (part of a name, key, id, owner or machine), `limit` (up to 50, 20 when left out) and `cursor` |
 | `get_report_agent` | One agent in full, with the records it was built from | `id` |
 | `list_report_sources` | Whether each source was read in full, in part or not at all, why, and what it could not see | `cursor` |
 
 All of them only read, and are marked so.
 
-Every answer starts with when the report was made (`report`) and what was not read (`coverage`).
+Every answer says when the report was made and what was not read, also when it says that something is not there.
 
 - **Not checked is not clean.** `not_checked` means that no source could tell. `none_found` means that a source looked and found nothing. A score with `score_is_a_minimum` can be higher in truth.
 - **Long answers are cut, and say so.** An answer holds about 20 KB at most. `next_cursor` gives the next page of a list, and `left_out` counts what was cut from an entry. The whole of it is in the report file.

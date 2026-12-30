@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"time"
 )
 
@@ -13,6 +14,9 @@ type Options struct {
 	// It is asked again for every question, so the report of a new run is used
 	// without a restart.
 	Find func() (string, error)
+	// Own reports whether a report file is the user's own. Find can lead to a
+	// file that somebody else put there. Nil takes any file: the user named it.
+	Own func(info fs.FileInfo) bool
 	// SourceNames are the display names of the sources, by id.
 	SourceNames map[string]string
 	// Version is the version of this program.
@@ -31,7 +35,7 @@ type refusal string
 func (r refusal) Error() string { return string(r) }
 
 // ErrNoReport says that no run has made a report, and what makes one.
-const ErrNoReport = refusal("There is no Trustabl Discover report on this machine yet. " +
+const ErrNoReport = refusal("There is no Trustabl Discover report of this user account yet. " +
 	"Ask the person you work with to run trustabl-discover in a terminal: it makes a report, and the next question is answered from it. " +
 	"This server only reads a finished report and never starts a scan.")
 
