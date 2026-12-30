@@ -515,7 +515,7 @@ func TestGitHub_SpecPassesCheckInfo(t *testing.T) {
 	p := githubProvider()
 	info := connector.Info{
 		ID: p.id, Name: p.name,
-		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk},
+		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk, connector.RoleControl},
 		Category: connector.CategoryCode, Free: true, Mode: connector.ModeSnapshot,
 		Spec: p.spec, Probes: p.probes, Gaps: p.gaps,
 	}

@@ -32,6 +32,8 @@ type Finding struct {
 	// WorkflowAgents are the agents the repo's workflow files start. They are
 	// read here in full, so they do not make the repo a candidate.
 	WorkflowAgents []Agent
+
+	toolkits toolkitSigns
 }
 
 // FrameworkHit is an agent framework and the first file that showed it.
@@ -218,6 +220,7 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 			if data, ok := r.readHead(rel, lim.MaxSourceBytes); ok {
 				for _, fw := range scanImports(data, language, b) {
 					addFramework(fw, rel, language)
+					f.toolkits.addCode(b, fw, rel, language, data)
 				}
 			}
 		}
@@ -225,11 +228,15 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 			return
 		}
 		data, ok := r.read(rel, lim.MaxFileBytes)
+		if manifest {
+			f.toolkits.addFolder(rel)
+		}
 		if manifest && ok && b != nil {
 			eco, names := manifestPackages(rel, data)
 			for _, n := range names {
 				if fw, found := b.FrameworkByPackage(eco, n); found {
 					addFramework(fw, rel, ecosystemLanguage(eco))
+					f.toolkits.addPackage(b, fw, rel, ecosystemLanguage(eco))
 				}
 			}
 		}
@@ -259,12 +266,16 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 			for _, k := range linkKeys(data, !isDockerfile(rel)) {
 				keys[k] = true
 			}
+			if b != nil {
+				f.toolkits.addPolicy(b, rel, data)
+			}
 		}
 	})
 	if err != nil {
 		return nil, err
 	}
 	f.Files, f.SkippedDirs = st.Files, st.SkippedDirs
+	f.toolkits.sort()
 
 	for _, h := range frameworks {
 		f.Frameworks = append(f.Frameworks, h)

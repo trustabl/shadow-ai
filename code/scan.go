@@ -233,6 +233,9 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 	own := newOwnerLookup(ctx, opt, in, abs, f, git, useGit, gitOK, g)
 	if a != nil {
 		r.Agents = slices.Clone(a.Agents)
+		for i := range r.Agents {
+			r.Agents[i].Controls = f.controls(r.Agents[i].Path)
+		}
 		r.Setups = repoSetups(f, a, opt.Bundle)
 		if a.FilesSkipped > 0 {
 			g.add(GapAnalyzerFilesSkipped)

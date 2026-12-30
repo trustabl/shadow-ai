@@ -1,6 +1,6 @@
 # Code scan
 
-Source id `code`. Fills: found, identity, access, risk. Mode: snapshot.
+Source id `code`. Fills: found, identity, access, risk, control. Mode: snapshot.
 
 **Live-tested on 2026-12-17 over real repos.** They were the project's own, never a customer's. Its tests also run on fixture repos. If you run it on other repos, please [send feedback](#feedback).
 
@@ -9,6 +9,7 @@ It looks through repos already on your machine for AI agents and prints one repo
 ## What it reads
 
 - Files in each repo you name: manifests, source files (the first 256 KiB of each, for import lines), MCP client configs, coding-agent setup files, A2A agent cards, GitHub workflow files and deploy files. It keeps names and settings, never file contents.
+- For the control of an agent, the calls and policy files of Microsoft's Agent Governance Toolkit (AGT) in the agent's own project. The package alone does not count. See [Controls in the code](../code-scan.md#controls-in-the-code).
 - Never a report Discover wrote. It skips the default report folder, `trustabl-discover-report`, and any JSON report of this tool kept in the repo under another name, so a report kept beside the code does not change the next run.
 - The first address of the `origin` remote in the repo's own git config, to name the repo. The raw address is not stored or printed.
 - CODEOWNERS and the git history of a path (the last 90 days, at most 200 lookups per repo), to name an owner.
