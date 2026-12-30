@@ -23,11 +23,11 @@ type Part struct {
 	Attrs    schema.Attributes // part_type, client, scope, name, then the optional fields
 }
 
-// Control is a control a managed policy proves (spec 5.8). Its mode is
-// always "enforce".
+// Control is a control a managed policy proves (spec 5.8).
 type Control struct {
 	Client, Mechanism, Target, Evidence string
 	Strength                            int
+	LogsOnly                            bool // it stops nothing: its mode is "observe"
 }
 
 // Setup is the effective view of one client for one home, or for the machine
@@ -234,7 +234,7 @@ func (s *scanner) hookPart(client string, h parts.Hook, scope, managedSource, na
 	if off = off || h.Off; off {
 		a["enabled"] = false
 	}
-	if p, ok := s.bundle.ProductByID(client); ok && scope == "managed" && !off && hookStrength(p, h) > 0 {
+	if p, ok := s.bundle.ProductByID(client); ok && scope == "managed" && !off && s.hookStrength(p, h) > 0 {
 		a["control"] = true
 	}
 	return a, true

@@ -215,9 +215,15 @@ func prepareFolder(dir string) error {
 }
 
 // writeFile writes data through a temp file and a rename, so a reader never
-// sees half a file and an old file is replaced whole.
+// sees half a file and an old file is replaced whole. The rename goes through
+// os.Root: on Windows os.Rename fails while the mcp command reads the old file.
 func writeFile(dir, name string, data []byte) (err error) {
 	path := filepath.Join(dir, name)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("report: write %s: %w", path, err)
+	}
+	defer func() { _ = root.Close() }()
 	tmp, err := os.CreateTemp(dir, "."+name+"-*.tmp")
 	if err != nil {
 		return fmt.Errorf("report: write %s: %w", path, err)
@@ -241,7 +247,7 @@ func writeFile(dir, name string, data []byte) (err error) {
 	if err = tmp.Close(); err != nil {
 		return fmt.Errorf("report: write %s: %w", path, err)
 	}
-	if err = os.Rename(tmpPath, path); err != nil {
+	if err = root.Rename(filepath.Base(tmpPath), name); err != nil {
 		return fmt.Errorf("report: write %s: %w", path, err)
 	}
 	return nil

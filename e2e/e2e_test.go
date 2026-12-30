@@ -61,7 +61,7 @@ func TestRun_FixtureOrg(t *testing.T) {
 	}
 	checkScoreFacts(t, out.report)
 	checkAppUse(t, out.report)
-	if !strings.Contains(out.summary, "Owner is blank for 31 of 60 agents. Fix: agent-365 (partly read).") {
+	if !strings.Contains(out.summary, "Owner is blank for 33 of 62 agents. Fix: agent-365 (partly read).") {
 		t.Errorf("the summary hint does not name the one source that can fill the owner:\n%s", out.summary)
 	}
 	checkJSON(t, out)
@@ -263,6 +263,10 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 			{Kind: "tool", Value: "ticket-runtime"}, {Kind: "tool", Value: "tickets"}}},
 		{"opentelemetry", "Support", []schema.Touch{
 			{Kind: "mcp_server", Value: "mcp.corp.test"}, {Kind: "tool", Value: "create_ticket"}, {Kind: "tool", Value: "lookup_order"}}},
+		{"jaeger", "Delivery planner", []schema.Touch{
+			{Kind: "mcp_server", Value: "maps.corp.test"}, {Kind: "tool", Value: "find_address"}, {Kind: "tool", Value: "plan_route"}}},
+		{"tempo", "Weekly digest", []schema.Touch{
+			{Kind: "mcp_server", Value: "warehouse.corp.test"}, {Kind: "tool", Value: "run_report"}, {Kind: "tool", Value: "write_summary"}}},
 	} {
 		a := agentNamed(t, r, tc.name)
 		if !has(a.Sources, tc.source) || !slices.Equal(a.Touches, tc.want) {

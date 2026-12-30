@@ -32,6 +32,9 @@ type Agent struct {
 	Findings    schema.Findings
 	Rules       []string
 	Owner       OwnerClaim
+	// Controls are the policy toolkits that hold the agent. None says that no
+	// toolkit was found, not that nothing holds it.
+	Controls []Control
 	// Workflow is set only for an agent a workflow starts. The Analyzer did not
 	// read such an agent, so its findings are not known.
 	Workflow *Workflow

@@ -52,7 +52,7 @@ Each report is one line of JSON, in version 2 of the [report schema](report-sche
 | `agent` | An AI agent: a coding agent on the machine, such as Claude Code or Cursor, or an agent the Analyzer found in code. |
 | `lead` | A sign that an agent exists, such as a personal AI assistant app, or a candidate repo in code. |
 | `part` | How a coding agent is set up: its settings, hooks, skills, subagents, plugins and instruction files. `attributes.part_type` says which. |
-| `control` | A program on the machine that enforces policy on agents. |
+| `control` | What holds an agent to a policy: a program that the machine's managed settings run, or a policy toolkit in the agent's code. `attributes.mode` is `enforce`, or `observe` for one that is not seen to block anything. |
 
 Each observation has:
 

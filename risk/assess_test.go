@@ -162,6 +162,29 @@ func TestNextStep(t *testing.T) {
 	}
 }
 
+// A policy that is enforced and one that only logs both halve the points for
+// having no contract. Only the enforced one is a control to manage: the other
+// still has to be moved to one.
+func TestAssess_ObservedIsNotEnforced(t *testing.T) {
+	f := Facts{AgentType: "code_agent", EnforcementPoint: true, Owner: OwnerStrong, Privileged: NoneFound, SensitiveReach: NoneFound,
+		FirstSeen: testNow, Confidence: 100}
+	enforced, observed := f, f
+	enforced.Controls.Enforced = []schema.Control{{Mechanism: "agt", Strength: 2}}
+	observed.Controls.Observed = []string{"agt"}
+	for name, c := range map[string]struct {
+		facts         Facts
+		stage, action string
+	}{
+		"enforced": {enforced, StageConstrained, ActionManageInTrustabl},
+		"observed": {observed, StageObserved, ActionMoveToConstrain},
+	} {
+		r := Assess(c.facts, testNow)
+		if factorsOf(r.Factors)[FactorNoContract] != 10 || r.Stage != c.stage || r.Action != c.action {
+			t.Errorf("%s: factors %v, stage %q, action %q", name, r.Factors, r.Stage, r.Action)
+		}
+	}
+}
+
 func TestAssess_CodingAgentOnAPersonsMachineIsNeverSentToIsolation(t *testing.T) {
 	controls := []Controls{
 		{},

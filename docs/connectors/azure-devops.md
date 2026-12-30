@@ -1,6 +1,6 @@
 # Azure DevOps organization repos
 
-Source id `azure-devops`. Fills: found, identity, access, risk. Mode: snapshot.
+Source id `azure-devops`. Fills: found, identity, access, risk, control. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real Azure DevOps account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 

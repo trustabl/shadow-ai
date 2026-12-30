@@ -4,7 +4,7 @@
 
 Discover is written in Go and licensed under Apache-2.0. The newest build is an alpha, `v1.0.0-alpha.2`: download it from the [releases page](https://github.com/trustabl/shadow-ai/releases), run the Docker image `ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2`, or build it from source with Go 1.26 or newer (`go build ./cmd/trustabl-discover`).
 
-With no command, `trustabl-discover` does the whole run (flags such as `--org`, `--repo`, `--push`, `--fail-on` and `--base`). Commands: `endpoint` scans this machine, `code` scans local repositories, `push` sends a report file to a Trustabl Console, `doctor` shows the sources and credentials it finds, `sources` lists every source, `connect` and `disconnect` store and remove a source's credential, `feedback` writes a source's call log to a local file, and `version` prints the build. The run reads services such as GitHub, Okta and Microsoft Entra ID with built-in connectors, and the trace files of an OpenTelemetry Collector when you give it their path.
+With no command, `trustabl-discover` does the whole run (flags such as `--org`, `--repo`, `--push`, `--fail-on` and `--base`). Commands: `endpoint` scans this machine, `code` scans local repositories, `push` sends a report file to a Trustabl Console, `doctor` shows the sources and credentials it finds, `sources` lists every source, `connect` and `disconnect` store and remove a source's credential, `feedback` writes a source's call log to a local file, `mcp` lets a coding agent ask about the newest report over the Model Context Protocol, and `version` prints the build. The run reads services such as GitHub, Okta and Microsoft Entra ID with built-in connectors, and the traces your agents send, from the files of an OpenTelemetry Collector, Jaeger or Grafana Tempo, when you say where they are.
 
 ## Docs
 
@@ -20,6 +20,7 @@ With no command, `trustabl-discover` does the whole run (flags such as `--org`, 
 - [Report schema](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/report-schema.md): what a report holds and how versions work
 - [HTML report](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/html-report.md): the Agent Exposure Report page, what it shows, why it is safe to open, and the data inside it
 - [Push](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/push.md): sending a report to a Trustabl Console, its token, answers and exit codes
+- [MCP server](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/mcp-server.md): letting Claude Code, Codex, Cursor or VS Code ask about the newest report, and what they can then see
 - [Credentials](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/credentials.md): where credentials come from and how they are kept
 - [Connectors](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/connectors/README.md): one setup page per source, with the least permissions it needs
 - [Signatures](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/signatures.md): the dated detection bundle built into the program

@@ -10,6 +10,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/all"
+	"github.com/trustabl/shadow-ai/connectors/internal/awsread"
 	"github.com/trustabl/shadow-ai/detect"
 )
 
@@ -18,8 +19,8 @@ var v1 = []string{
 	"a2a-cards", "agent-365", "agentforce", "azure-devops", "bedrock-agentcore",
 	"bitbucket", "chrome-enterprise", "cloud-ecs", "cluster-kubernetes",
 	"contextforge", "copilot-studio", "entra", "fleet", "github", "gitlab",
-	"google-workspace", "litellm", "m365", "n8n", "okta", "onepassword",
-	"openai-frontier", "opentelemetry", "slack",
+	"google-workspace", "jaeger", "litellm", "m365", "n8n", "okta", "onepassword",
+	"openai-frontier", "opentelemetry", "slack", "tempo",
 }
 
 func TestRegistry_Builds(t *testing.T) {
@@ -81,7 +82,7 @@ func TestRolesOnlyRegistry(t *testing.T) {
 		before := c.Info()
 		other, _ := roles.Get(before.ID)
 		after := other.Info()
-		if before.Spec.Ambient == "" {
+		if before.Spec.Ambient != awsread.Ambient {
 			if !reflect.DeepEqual(plain(before), plain(after)) {
 				t.Errorf("%s differs: %+v", before.ID, after)
 			}
@@ -136,19 +137,26 @@ func TestConnectors_LiveOnlyAfterALiveCheck(t *testing.T) {
 }
 
 // The report page has its own list of the gateways, whose agents it words as the
-// gateway's.
-func TestConnectors_ThePageKnowsEveryGateway(t *testing.T) {
+// gateway's, and of the sources of traces, whose records it shows as what an agent was
+// seen using.
+func TestConnectors_ThePageKnowsEveryGatewayAndTraceSource(t *testing.T) {
 	js, err := os.ReadFile("../../report/html/core.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	named := regexp.MustCompile(`const GATEWAYS = \[(.*)\]`).FindSubmatch(js)
-	if named == nil {
-		t.Fatal("core.js has no GATEWAYS")
-	}
-	for _, c := range all.Connectors() {
-		if info := c.Info(); info.Category == connector.CategoryGateway && !strings.Contains(string(named[1]), "'"+info.ID+"'") {
-			t.Errorf("GATEWAYS in core.js has no %s", info.ID)
+	for list, category := range map[string]string{"GATEWAYS": connector.CategoryGateway, "TRACE_SOURCES": connector.CategoryTelemetry} {
+		named := regexp.MustCompile(`const ` + list + ` = \[(.*)\]`).FindSubmatch(js)
+		if named == nil {
+			t.Fatalf("core.js has no %s", list)
+		}
+		var ids []string
+		for _, c := range all.Connectors() {
+			if info := c.Info(); info.Category == category {
+				ids = append(ids, "'"+info.ID+"'")
+			}
+		}
+		if want := strings.Join(ids, ", "); string(named[1]) != want {
+			t.Errorf("%s in core.js is %s, want %s", list, named[1], want)
 		}
 	}
 }

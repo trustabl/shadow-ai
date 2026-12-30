@@ -353,18 +353,26 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	}
 
 	// Controls. This machine's managed settings are read for the coding agents
-	// on it, and a gateway gives the limits it enforces on the agents that go
-	// through it. Nothing reads any other agent's controls, and a gateway with
-	// no limit on an agent does not say that nothing else holds it, so the stage
-	// of both is not checked.
+	// on it, a gateway gives the limits it enforces on the agents that go through
+	// it, and the code of an agent shows a policy toolkit that holds it. Nothing
+	// reads any other agent's controls. A gateway with no limit on an agent and
+	// code with no toolkit do not say that nothing else holds it, so the stage of
+	// both is not checked.
 	if fromMachine && machine != nil && f.OnPersonsMachine {
 		f.Controls.Managed = &risk.Managed{AllRead: managedRead(machine, clientsOf(rec.Keys))}
 		for _, c := range machine.Controls {
-			if slices.Contains(rec.Keys, c.Target) {
+			switch {
+			case !slices.Contains(rec.Keys, c.Target):
+			case c.LogsOnly:
+				f.Controls.Observed = append(f.Controls.Observed, c.Mechanism)
+			default:
 				f.Controls.Enforced = append(f.Controls.Enforced, schema.Control{Mechanism: c.Mechanism, Strength: c.Strength})
 			}
 		}
 	}
+	enforced, observed := codeControls(codeAgents)
+	f.Controls.Enforced = append(f.Controls.Enforced, enforced...)
+	f.Controls.Observed = append(f.Controls.Observed, observed...)
 	for _, m := range rec.Members {
 		if c, ok := enforcedControl(observations[m]); ok && gateways[from[m].ID] {
 			f.Controls.Enforced = append(f.Controls.Enforced, c)
@@ -376,11 +384,37 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 		machineRead = true
 	}
 	// A gateway sits in the path of the agents that call through it, so it can hold
-	// them.
-	f.EnforcementPoint = used || throughGateway || enforcementPoint(g.Bundle, rec, codeAgents)
+	// them. So can a toolkit that an agent's code has already, also one that only
+	// logs today.
+	inCode := len(enforced)+len(observed) > 0
+	f.EnforcementPoint = used || throughGateway || inCode || enforcementPoint(g.Bundle, rec, codeAgents)
 	return agentFacts{facts: f, touches: acc.touches, notChecked: notChecked,
 		parts: partsOf(rec.Members, observations), partsRead: partsWereRead(g.Bundle, clientsOf(rec.Keys), machineRead),
 		thirdPartyOnly: len(rec.Devices) > 0 && !slices.Contains(rec.Sources, "endpoint")}
+}
+
+// codeControls are the policy toolkits that hold the agents of a record in their
+// code, and those that only log. A record can stand for more than one agent in
+// code, and the one that is held least decides.
+func codeControls(agents []code.Agent) (enforced []schema.Control, observed []string) {
+	if len(agents) == 0 {
+		return nil, nil
+	}
+	for _, c := range agents[0].Controls {
+		inAll, blocks := true, c.Enforced
+		for _, a := range agents[1:] {
+			i := slices.IndexFunc(a.Controls, func(o code.Control) bool { return o.Mechanism == c.Mechanism })
+			inAll = inAll && i >= 0
+			blocks = blocks && i >= 0 && a.Controls[i].Enforced
+		}
+		switch {
+		case blocks:
+			enforced = append(enforced, schema.Control{Mechanism: c.Mechanism, Strength: 2})
+		case inAll:
+			observed = append(observed, c.Mechanism)
+		}
+	}
+	return enforced, observed
 }
 
 // enforcedControl is the control an observation says is in force. A control that

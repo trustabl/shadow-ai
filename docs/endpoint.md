@@ -108,12 +108,6 @@ Flags on a part say what that file switches off. The score looks at all the file
 
 Cursor and GitHub Copilot keep some approvals where the scan does not look. So with no flag, their privileged access says "not checked", not "none found".
 
-A hook counts as a control when an organization manages it, it runs a program the bundle knows, it runs at an event that can stop an action, the agent waits for its answer, no person can switch it off, and every managed place of that agent could be read. That means:
-
-- A managed hook of Codex counts only when a requirements file turns hooks on, because a person can switch them off otherwise.
-- A hook of Gemini CLI never counts, because a person can switch any hook off by its name. A managed policy file that refuses a whole tool does count.
-- A hook of GitHub Copilot never counts. The report has one record for Copilot in every editor, and a policy reaches only some of them. When the machine has a policy for Copilot, its stage says "not checked".
-
 What this does not see:
 
 - What the app or the vendor's server keeps, and a few places the scan does not read yet. The report names each with a `parts.` code (see "What it says it could not cover").
@@ -122,6 +116,35 @@ What this does not see:
 - Whether Gemini CLI refuses an extension because of `security.allowedExtensions` or `security.blockGitExtensions`.
 - Which harness VS Code uses. Only its Local harness reads the `prompts` folder, and Microsoft plans to remove that one in February 2027.
 - The files in a project folder, such as `.claude/` or `.cursor/`. The code scan reads repositories (see [code-scan.md](code-scan.md)).
+
+## What counts as a control
+
+Only what a person cannot change counts as a control: what an organization manages on the machine. What a person or a project sets is listed as a part of the agent, and is no control. When one of an agent's managed places could not be read, no control is named for it.
+
+A managed hook counts when it runs a program the bundle knows, at an event that can stop an action, the agent waits for its answer, and no person can switch it off. That means:
+
+- A managed hook of Codex counts only when a requirements file turns hooks on, because a person can switch them off otherwise.
+- A hook of Gemini CLI never counts, because a person can switch any hook off by its name. A managed policy file that refuses a whole tool does count.
+- A hook of GitHub Copilot never counts. The report has one record for Copilot in every editor, and a policy reaches only some of them. When the machine has a policy for Copilot, its stage says "not checked".
+- A hook that runs a policy toolkit counts as that toolkit, and only in Claude Code, where the scan reads the toolkit's policy.
+
+### Controls on Claude Code
+
+| In the managed settings | Control | Strength |
+|---|---|---|
+| A hook on an event that can stop a call, which runs a program the bundle knows | `hooks` | 2, or 3 for Trustabl's own |
+| A deny rule for a whole tool | `vendor-policy` | 2 |
+| A hook that runs Microsoft's [Agent Governance Toolkit](https://github.com/microsoft/agent-governance-toolkit) (AGT), or AGT's plugin turned on with `enabledPlugins` and installed | `agt` | 2 when its policy is enforced, 1 when it only logs |
+
+AGT's policy file says which of the two it is. With `"mode": "advisory"` it only logs, and with anything else it enforces. The scan reads the file that `AGT_CLAUDE_POLICY_PATH` names in the managed settings, else in the person's settings, else `~/.claude/agt/policy.json`. Where there is no such file, AGT uses its own policy, which enforces. A policy file that is there and cannot be read counts as only logging. So does a path the scan does not open: one that is not a full path on this machine, and one in a person's settings that is not in that person's home. Only the mode is taken from the file, and only that one variable from the settings' `env`.
+
+One record stands for Claude Code in every home of the machine, so the home where AGT does least decides. While one home that uses Claude Code does not have the plugin yet, AGT is not named as a control.
+
+What the scan cannot rule out or does not see:
+
+- A person can change a policy file in their own home, and the copy of the plugin that Claude Code keeps there. The report says what the files said at the time of the scan.
+- `AGT_CLAUDE_POLICY_PATH` set in a shell or in a project's settings, and a plugin loaded for one session with `--plugin-dir`.
+- AGT in other coding agents, such as Codex or GitHub Copilot CLI.
 
 ## What it prints, and what it never keeps
 

@@ -1,4 +1,4 @@
-package opentelemetry
+package traces
 
 import (
 	"cmp"
@@ -72,15 +72,15 @@ func readResource(a attributes) resource {
 type kept struct {
 	parent   spanID
 	hasAbove bool
-	resource int32 // an index into store.resources
-	said     int32 // an index into store.sayings
+	resource int32 // an index into Spans.resources
+	said     int32 // an index into Spans.sayings
 	end      int64 // in nanoseconds since 1970, or 0
 }
 
-// store holds the spans of a run. Spans repeat what they say and where they come
+// Spans holds the spans of a run. Spans repeat what they say and where they come
 // from, so each of those is kept once.
-type store struct {
-	limits    limits
+type Spans struct {
+	limits    Limits
 	spans     []kept
 	index     map[spanID]int32
 	resources distinct[resource]
@@ -106,10 +106,14 @@ func (d *distinct[T]) of(v T) int32 {
 	return i
 }
 
-// add keeps the spans of one line of a file that was written last at written. A
-// span that is there already is not kept again: an export can be tried twice, and
-// a rotated file can be copied. It returns false when no more fit.
-func (s *store) add(batches []resourceSpans, written time.Time) bool {
+// New returns an empty holder with the limits.
+func New(l Limits) *Spans { return &Spans{limits: l} }
+
+// Add keeps the spans of one batch that was written last at written, the newest
+// batch first. A span that is there already is not kept again: an export can be
+// tried twice, a rotated file can be copied, and a store gives a trace for each
+// service in it. It returns false when no more fit.
+func (s *Spans) Add(batches []ResourceSpans, written time.Time) bool {
 	if s.index == nil {
 		s.index = map[spanID]int32{}
 	}
@@ -121,7 +125,7 @@ func (s *store) add(batches []resourceSpans, written time.Time) bool {
 				if _, twice := s.index[id]; twice {
 					continue
 				}
-				if len(s.spans) >= s.limits.spans || len(s.sayings.all)+len(s.resources.all) >= s.limits.sayings {
+				if len(s.spans) >= s.limits.Spans || len(s.sayings.all)+len(s.resources.all) >= s.limits.Sayings {
 					return false
 				}
 				if from == unset {
@@ -129,7 +133,7 @@ func (s *store) add(batches []resourceSpans, written time.Time) bool {
 				}
 				end := max(sp.End.int(), sp.Start.int())
 				if end < earliest.UnixNano() {
-					end = written.UnixNano() // no usable time, and the file is no older than its spans
+					end = written.UnixNano() // no usable time, and what it came in is no older than its spans
 				}
 				s.index[id] = int32(len(s.spans))
 				s.spans = append(s.spans, kept{
@@ -194,7 +198,7 @@ type tally struct{ read, tied, untied, unknown, lost int }
 
 // agents ties each span to its agent, and gives the agents with what their spans
 // used.
-func (s *store) agents() ([]*agent, tally) {
+func (s *Spans) agents() ([]*agent, tally) {
 	var all []*agent
 	numbers := map[identity]int32{}
 	type handover struct {
@@ -362,7 +366,7 @@ func (s *store) agents() ([]*agent, tally) {
 }
 
 // above is the span above a span, when it is here.
-func (s *store) above(i int32) (int32, bool) {
+func (s *Spans) above(i int32) (int32, bool) {
 	if !s.spans[i].hasAbove {
 		return 0, false
 	}
@@ -372,7 +376,7 @@ func (s *store) above(i int32) (int32, bool) {
 
 // saysServer tells whether the call that an MCP server's span answers says which
 // server it went to. Spans of the connection can stand between the two.
-func (s *store) saysServer(i int32) bool {
+func (s *Spans) saysServer(i int32) bool {
 	for range 10 {
 		at, ok := s.above(i)
 		if !ok {
@@ -387,7 +391,7 @@ func (s *store) saysServer(i int32) bool {
 }
 
 // credit adds what its span i says to an agent.
-func (s *store) credit(a *agent, i int32, what said) {
+func (s *Spans) credit(a *agent, i int32, what said) {
 	sp := s.spans[i]
 	from := s.resources.all[sp.resource]
 	// Another service's span says what the agent used, not where it runs.

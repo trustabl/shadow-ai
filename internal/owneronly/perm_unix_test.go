@@ -3,9 +3,11 @@
 package owneronly_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/internal/owneronly"
@@ -58,6 +60,44 @@ func TestCheckFolder_KeepsFolderOthersCannotWrite(t *testing.T) {
 		}
 		if got := modeOf(t, dir); got != m {
 			t.Errorf("mode %o: changed to %o", m, got)
+		}
+	}
+}
+
+// heldBy is a file that belongs to the user with this number.
+type heldBy struct {
+	fs.FileInfo
+	uid uint32
+}
+
+func (f heldBy) Sys() any { return &syscall.Stat_t{Uid: f.uid} }
+
+func TestOwn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	me := uint32(os.Geteuid())
+	for _, c := range []struct {
+		mode os.FileMode
+		uid  uint32
+		want bool
+	}{
+		{0o600, me, true}, {0o644, me, true}, {0o600, 0, true}, // root can change any file as it is
+		{0o600, me + 1, false}, {0o644, me + 1, false}, {0o620, me, false}, {0o602, me, false},
+	} {
+		if err := os.Chmod(path, c.mode); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := owneronly.Own(heldBy{info, c.uid}); got != c.want {
+			t.Errorf("mode %o of user %d, as user %d: Own = %v, want %v", c.mode, c.uid, me, got, c.want)
+		}
+		if c.uid == me && owneronly.Own(info) != c.want {
+			t.Errorf("mode %o: Own = %v for the file itself", c.mode, !c.want)
 		}
 	}
 }

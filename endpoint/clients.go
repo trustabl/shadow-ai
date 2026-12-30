@@ -3,6 +3,7 @@ package endpoint
 import (
 	"errors"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/safefs"
@@ -544,16 +545,18 @@ type sourceHooks struct {
 	evidence string
 }
 
+// canStop reports whether a hook can stop an action: it runs at an event that
+// can, and the agent waits for its answer.
+func canStop(p *signatures.Product, h parts.Hook) bool {
+	return slices.Contains(p.BlockingHookEvents, h.Event) && !h.Async && !h.Off
+}
+
 // hookStrength is the strength of the control a managed hook proves, or 0. The
-// hook has to run a program the bundle knows, at an event that can stop an
-// action, and the agent has to wait for the answer.
-func hookStrength(p *signatures.Product, h parts.Hook) int {
-	stops := false
-	for _, e := range p.BlockingHookEvents {
-		stops = stops || e == h.Event
-	}
+// hook has to run a program the bundle knows, and be able to stop an action. A
+// policy toolkit is a control of its own.
+func (s *scanner) hookStrength(p *signatures.Product, h parts.Hook) int {
 	switch {
-	case !stops || h.Async || h.Off || h.Program == "" || h.Program == "other":
+	case !canStop(p, h) || h.Program == "" || h.Program == "other" || s.isToolkit(h.Program):
 		return 0
 	case h.Trustabl:
 		return 3
@@ -567,7 +570,7 @@ func (s *scanner) hooksControl(p *signatures.Product, sources []sourceHooks, out
 	c := Control{Client: p.ID, Mechanism: "hooks", Target: agentKey(p)}
 	for _, src := range sources {
 		for _, h := range src.hooks {
-			if v := hookStrength(p, h); v > c.Strength {
+			if v := s.hookStrength(p, h); v > c.Strength {
 				c.Strength, c.Evidence = v, src.evidence
 			}
 		}

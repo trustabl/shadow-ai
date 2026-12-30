@@ -23,6 +23,7 @@ It scans the machine it runs on for AI agents and prints one report. The discove
 - Installed applications: macOS app bundles, Windows uninstall keys and MSIX packages, and dpkg, rpm, snap and Flatpak packages. The records are read directly, and no package manager is run.
 - Home folders: global packages, editor extensions, whether each product's config file exists, and MCP server lists.
 - What Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot run with: their settings, hooks, skills, subagents and plugins, and the names of their instruction files, in each home and in the places an organization manages (files, macOS managed preferences, the Windows registry). [The endpoint command](../endpoint.md#what-a-coding-agent-runs-with) lists every place.
+- The mode in the policy file of Microsoft's Agent Governance Toolkit, when the managed settings run it in Claude Code (see [Controls on Claude Code](../endpoint.md#controls-on-claude-code)).
 - Browsers: the names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile. Only AI extensions the signatures bundle knows are reported. History, cookies, bookmarks, passwords, sign-in data and preferences are never opened.
 - JetBrains editors and Android Studio: the file in each installed plugin that says which plugin it is.
 - The name and program path of each running process, and on Windows the account that runs it. Command lines and environments are never kept.

@@ -25,6 +25,7 @@ const userHive = "~/NTUSER.DAT"
 type claudeSrc struct {
 	src      parts.Source
 	evidence string
+	env      map[string]string // the policy files it names, see toolkitEnv
 }
 
 // plistDoc reads a managed preferences plist as a map.
@@ -113,9 +114,11 @@ func (s *scanner) claudeMachine(p *signatures.Product) (srcs []claudeSrc, ok boo
 		if evidence == "" {
 			evidence = reportPath(s.firstManagedFile(p), nil)
 		}
+		doc := parts.MergeFiles(docs)
 		srcs = append(srcs, claudeSrc{
-			src:      parts.Source{Scope: "managed", ManagedSource: "file", Settings: parts.ReadSettings(parts.MergeFiles(docs), prog)},
+			src:      parts.Source{Scope: "managed", ManagedSource: "file", Settings: parts.ReadSettings(doc, prog)},
 			evidence: evidence,
+			env:      s.toolkitEnv(p, doc),
 		})
 	}
 
@@ -143,6 +146,7 @@ func (s *scanner) claudeMachine(p *signatures.Product) (srcs []claudeSrc, ok boo
 			srcs = append(srcs, claudeSrc{
 				src:      parts.Source{Scope: "managed", ManagedSource: l.ManagedSource, Settings: parts.ReadSettings(doc, prog)},
 				evidence: ev,
+				env:      s.toolkitEnv(p, doc),
 			})
 		case readFailed:
 			ok = false
@@ -192,8 +196,12 @@ func (s *scanner) claudeParts(p *signatures.Product, out *agentOut) {
 	}
 
 	loaded := s.loadedSIDs()
+	homes := make([][]claudeSrc, len(s.homes))
 	for i := range s.homes {
-		s.claudeHome(p, &s.homes[i], machine, machineOK, loaded, out)
+		homes[i] = s.claudeHome(p, &s.homes[i], machine, machineOK, loaded, out)
+	}
+	if machineOK {
+		s.toolkitControls(p, machine, homes, meff, out)
 	}
 }
 
@@ -210,7 +218,7 @@ func (s *scanner) claudeControls(p *signatures.Product, machine []claudeSrc, eff
 	}
 	strength := 0
 	for _, h := range eff.ManagedHooks {
-		strength = max(strength, hookStrength(p, h))
+		strength = max(strength, s.hookStrength(p, h))
 	}
 	target := agentKey(p)
 	if strength > 0 {
@@ -269,8 +277,9 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 }
 
 // claudeHome reads one home: its user policy, user settings, skills,
-// subagents and plugins, and builds the home's effective view.
-func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc, machineOK bool, loaded map[string]bool, out *agentOut) {
+// subagents and plugins, and builds the home's effective view. It returns the
+// settings sources that apply there.
+func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc, machineOK bool, loaded map[string]bool, out *agentOut) []claudeSrc {
 	s.fs.Account(h.Account, h.Path)
 	prog := s.programFunc()
 	homeOK := true
@@ -290,6 +299,7 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 				local = append(local, claudeSrc{
 					src:      parts.Source{Scope: "managed", ManagedSource: l.ManagedSource, Settings: parts.ReadSettings(doc, prog)},
 					evidence: userHive,
+					env:      s.toolkitEnv(p, doc),
 				})
 			case readFailed:
 				homeOK = false
@@ -302,6 +312,7 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 			local = append(local, claudeSrc{
 				src:      parts.Source{Scope: "user", Settings: parts.ReadSettings(doc, prog)},
 				evidence: reportPath(fp, h),
+				env:      s.toolkitEnv(p, doc),
 			})
 		}
 	}
@@ -329,6 +340,7 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 		}
 	}
 	s.claudePlugins(p, h, all, eff, out)
+	return all
 }
 
 // headBytes is how much of a markdown file is read for its frontmatter.
@@ -474,7 +486,7 @@ func (s *scanner) claudePlugins(p *signatures.Product, h *Home, all []claudeSrc,
 		}
 		out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
 		if ip.InstallPath != "" {
-			off := eff.UserHooksOff || (en != nil && !*en)
+			off := eff.HooksOff || eff.UserHooksOff && !pluginForced(all, eff, key) || (en != nil && !*en)
 			s.pluginComponents(p, h, ip, strings.TrimRight(strings.ReplaceAll(ip.InstallPath, `\`, "/"), "/"), evidence, off, out)
 		}
 	}
@@ -497,7 +509,7 @@ func uniqueSorted(in []string) []string {
 // pluginComponents reads what one installed plugin bundles: skills,
 // subagents, hooks and MCP servers.
 func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.InstalledPlugin, root, evidence string, off bool, out *agentOut) {
-	prog := s.programFunc()
+	prog := s.pluginPrograms(p, ip)
 	var man parts.PluginManifest
 	if data, st := s.readBytes(root+"/.claude-plugin/plugin.json", classPlugins); st == readOK {
 		m, err := parts.ReadPluginManifest(data, prog)

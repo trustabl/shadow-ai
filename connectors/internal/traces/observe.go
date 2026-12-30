@@ -1,4 +1,4 @@
-package opentelemetry
+package traces
 
 import (
 	"regexp"
@@ -59,10 +59,11 @@ func oneName(agents []*agent) bool {
 }
 
 // observe is an agent as the schema's object, with the keys that joins gave it, and
-// how many values it left out. Last seen is the end of its newest span.
-func observe(a *agent, from resource, joined []string, now time.Time) (schema.Observation, int) {
-	id, leftOut := agentID(a.identity), 0
-	evidence := schema.Evidence{"kind": "platform_record", "platform": ID, "agent_id": id}
+// how many values it left out. Last seen is the end of its newest span. source is
+// the id of the connector that read it.
+func observe(source string, a *agent, from resource, joined []string, now time.Time) (schema.Observation, int) {
+	id, leftOut := agentID(source, a.identity), 0
+	evidence := schema.Evidence{"kind": "platform_record", "platform": source, "agent_id": id}
 	if from.environment != "" {
 		if schema.KeepEvidenceValue("platform_record", "environment", from.environment) {
 			evidence["environment"] = from.environment
@@ -87,11 +88,14 @@ func observe(a *agent, from resource, joined []string, now time.Time) (schema.Ob
 		}
 	}
 
-	name := schema.NameOr(id, a.name)
-	if name == id {
+	name := schema.NameOr("", a.name)
+	if name == "" {
+		// Its id stands in for a name the report does not take. An id of nothing
+		// but hashes is not taken either.
+		name = schema.NameOr("agent "+digest(id)[:8], id)
 		leftOut++
 	}
-	fingerprint := "platform:" + ID + ":" + id
+	fingerprint := "platform:" + source + ":" + id
 	keys := append([]string{fingerprint}, joined...)
 	for _, key := range []string{from.image, from.repo} {
 		if key != "" {
@@ -132,7 +136,7 @@ func serviceOf(id identity) string {
 
 // agentID is an agent's id in the report: its service and its name, with a mark
 // for the place it runs in, because the same agent can run in two.
-func agentID(id identity) string {
+func agentID(source string, id identity) string {
 	parts := []string{idPart(serviceOf(id)), idPart(id.name)}
 	if id.namespace != "" {
 		parts = slices.Insert(parts, 0, idPart(id.namespace))
@@ -141,7 +145,7 @@ func agentID(id identity) string {
 	if id.place != "" {
 		out += "@" + digest(id.place)[:8]
 	}
-	if _, ok := schema.ParseFingerprint("platform:" + ID + ":" + out); !ok {
+	if _, ok := schema.ParseFingerprint("platform:" + source + ":" + out); !ok {
 		return digest(out)
 	}
 	return out

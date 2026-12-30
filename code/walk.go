@@ -1,6 +1,7 @@
 package code
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -48,6 +49,10 @@ var skipDirs = map[string]bool{
 	// images and ARNs that other sources saw, not ones the repo deploys.
 	"trustabl-discover-report": true,
 }
+
+// byteOrderMark can start a text file that an editor on Windows wrote. It is not
+// part of the text.
+var byteOrderMark = []byte("\xef\xbb\xbf")
 
 // walkStats counts what a walk saw.
 type walkStats struct {
@@ -185,7 +190,7 @@ func (r *repoFS) read(rel string, max int64) ([]byte, bool) {
 		return nil, false
 	}
 	r.bytes += int64(len(data))
-	return data, true
+	return bytes.TrimPrefix(data, byteOrderMark), true
 }
 
 // readHead returns the first max bytes of a regular file. Unlike read it never
@@ -235,5 +240,5 @@ func (r *repoFS) readHead(rel string, max int64) ([]byte, bool) {
 		return nil, false
 	}
 	r.bytes += int64(len(data))
-	return data, true
+	return bytes.TrimPrefix(data, byteOrderMark), true
 }

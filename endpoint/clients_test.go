@@ -208,7 +208,8 @@ func TestParts_Instructions(t *testing.T) {
 }
 
 func TestHookStrength(t *testing.T) {
-	p, _ := testBundle(t).ProductByID("cursor")
+	s := partScanner(t, "linux", nil)
+	p, _ := s.bundle.ProductByID("cursor")
 	stop := parts.Hook{Event: "beforeShellExecution", Handler: "command", Program: "cupcake"}
 	for _, c := range []struct {
 		name   string
@@ -222,10 +223,11 @@ func TestHookStrength(t *testing.T) {
 		{"switched off", func(h *parts.Hook) { h.Off = true }, 0},
 		{"an unknown program", func(h *parts.Hook) { h.Program = "other" }, 0},
 		{"no program", func(h *parts.Hook) { h.Program = "" }, 0},
+		{"a policy toolkit, whose policy may only log", func(h *parts.Hook) { h.Program = "agt" }, 0},
 	} {
 		h := stop
 		c.change(&h)
-		if got := hookStrength(p, h); got != c.want {
+		if got := s.hookStrength(p, h); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}

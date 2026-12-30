@@ -4,7 +4,7 @@ This page is for security teams. It says what Trustabl Discover reads, what it n
 
 ## What it is
 
-Trustabl Discover is one program. It runs when you start it, writes or prints its report, and exits. It installs nothing, and it leaves no service, background process or scheduled task. It runs with the rights of the account that starts it. Run as an administrator, the machine scan reads every account's home.
+Trustabl Discover is one program. It runs when you start it, writes or prints its report, and exits. It installs nothing, and it leaves no service, background process or scheduled task. It runs with the rights of the account that starts it. Run as an administrator, the machine scan reads every account's home. The one command that stays up is `mcp`: a coding agent starts it, and it ends with that coding agent.
 
 ## What each command reads and calls
 
@@ -17,6 +17,7 @@ Trustabl Discover is one program. It runs when you start it, writes or prints it
 | `doctor` | Files, installed apps, running processes, programs on PATH and environment variables, to find sources and their credentials, and the OS keychain. To find a signed-in session it may run a service's own command line tool, such as `az` or `sf`, but not when it runs as root, as SYSTEM or elevated. | A read-only call to a service, to check a credential it found. |
 | `connect`, `disconnect` | The credential you type at a hidden prompt, and the OS keychain. | None. |
 | `feedback` | The source's call record in the state folder. | None. It prints a link and uploads nothing. |
+| `mcp` | The newest report of a run, which it finds with a note in the state folder, or the report you name with `--report`. | None, and it opens no port. What it answers goes to the coding agent that started it, which usually sends it on to the company that runs its model. See [mcp-server.md](mcp-server.md). |
 | `sources`, `version` | Nothing on the machine. | None. |
 
 The run, `version`, `doctor`, `endpoint` and `code` also read the signatures file given with `--signatures`, when one is given.
@@ -25,7 +26,7 @@ Connectors for services make read-only calls only, with the least permissions li
 
 ## What it never reads, keeps or sends
 
-- **File contents.** On a machine, Discover reads names and settings, never the contents of your files. In a repo, it reads manifests, configs and import lines. In the trace files you point it at, it keeps a fixed list of names and ids, and drops everything else while it reads a line, such as prompts, answers and what a tool was given or gave back. Reports hold no file contents.
+- **File contents.** On a machine, Discover reads names and settings, never the contents of your files. In a repo, it reads manifests, configs, import lines, and the calls and policy files of a policy toolkit it knows. In the traces you point it at, in files or in a trace store, it keeps a fixed list of names and ids, and drops everything else as it reads them, such as prompts, answers and what a tool was given or gave back. Reports hold no file contents.
 - **Browsing.** In a browser, Discover looks only for AI extensions it knows, by their folder names or by Firefox's list of add-ons. It never opens history, cookies, bookmarks, saved passwords, sign-in data or preferences.
 - **Secrets and commands.** Reports never hold the text of a skill, subagent or instruction file, what an allow or deny list holds, a hook's command line (read in memory only, to match the program it runs), a process's command line or environment, an MCP server's environment values, headers or arguments other than the package it launches or the host it connects to, the prompt or any other value a GitHub workflow gives an agent, or API keys and tokens. When it asks GitHub for leaked AI keys, it asks GitHub to leave the key out of the answer. Credentials are removed from git remote URLs.
 - **Telemetry.** Discover sends no telemetry, no crash report and no update check. The only call it makes to anything Trustabl is the push, `push` or `--push`, and only when you ask for it.
@@ -42,13 +43,13 @@ Connectors for services make read-only calls only, with the least permissions li
 - Links are not followed at the last part of a path, nor at any part below a home. Only regular files are read: pipes, sockets and devices are skipped.
 - The machine scan's reads have limits: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB per account, 2 seconds for one file and 5 minutes for the whole scan. What is skipped is named in the report's `not_covered` list and counted in the summary line.
 - Discover never runs what it reads. In the code scan, `git` does not see the repo's own settings, nor the system or global git config. It runs in a temporary folder with settings that Discover writes, and the stored objects are all it reads from the repo. So it starts no hook or other program that a repo names, and knows no remote to connect to. On Windows, Discover does not read a repo whose git files name a path on another machine's network share, because opening it would connect to that machine. The same goes for a path Discover cannot check.
-- The parsers for JSON with comments, property lists, TOML, YAML and rpm databases have fuzz tests.
+- The parsers for JSON with comments, property lists, TOML, YAML and rpm databases have fuzz tests. So have the `mcp` command's readers of messages and reports.
 - The machine scan starts no program: no package manager, no PowerShell and no WSL distribution.
 
 ## Where data is kept
 
 - **Reports** from `endpoint` and `code` go to stdout, and Discover keeps no copy. The run writes its report as files, each readable by you only (mode 0600), in a folder it makes private (mode 0700) or one that already exists, and warns when that folder is inside a git work tree. `report.html` makes no request when you open it: its content security policy allows only its own inline style and script. See [html-report.md](html-report.md). On Linux and macOS, an existing folder that other users can write to is refused. A report names people and devices, so keep it where only the people who need it can read it. [deploying-to-employees.md](deploying-to-employees.md) lists those fields.
-- **State** lives in a folder only your account can read, holds no credentials and no observations, and is refused on Linux and macOS when other users can write to it. The run keeps it. `endpoint` and `code` do not use it. See [state.md](state.md).
+- **State** lives in a folder only your account can read, holds no credentials and no observations, and is refused on Linux and macOS when other users can write to it. The run keeps it, and notes in it where the newest report is. `endpoint` and `code` do not use it. See [state.md](state.md).
 - **Credentials** live in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service, under the service name `trustabl-discover`. There is no plaintext fallback.
 - **Feedback files** go to `trustabl-discover-feedback/` in the folder where you run `feedback`, readable only by your account. Read one before you share it.
 
