@@ -195,3 +195,32 @@ func TestValidCode(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckInfo_Ways(t *testing.T) {
+	info := func(ways ...Way) Info {
+		i := validInfo()
+		i.Spec = Spec{Settings: []Field{{Name: "domain", Required: true}, {Name: "address"}, {Name: "config"}, {Name: "context"}}, Ways: ways}
+		return i
+	}
+	address, config := Way{Needs: []string{"address"}}, Way{Needs: []string{"config"}, Takes: []string{"context"}}
+	if err := CheckInfo(info(address, config)); err != nil {
+		t.Errorf("two ways were refused: %v", err)
+	}
+	keyed := info(address, config)
+	keyed.Spec.Credentials = validInfo().Spec.Credentials
+	ambient := info(address, config)
+	ambient.Spec.Ambient = "role of this machine"
+	for name, i := range map[string]Info{
+		"only one":                 info(address),
+		"one that needs nothing":   info(address, Way{Takes: []string{"config"}}),
+		"a name that is not known": info(address, Way{Needs: []string{"nope"}}),
+		"a setting in two":         info(address, Way{Needs: []string{"config"}, Takes: []string{"address"}}),
+		"a required setting":       info(address, Way{Needs: []string{"domain"}}),
+		"beside a credential":      keyed,
+		"beside an identity":       ambient,
+	} {
+		if err := CheckInfo(i); err == nil {
+			t.Errorf("%s: passed", name)
+		}
+	}
+}

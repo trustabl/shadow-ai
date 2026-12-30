@@ -39,6 +39,8 @@ type resolved struct {
 	// given is true when this tool was given a setting or a credential for the
 	// source, also when it cannot use it.
 	given bool
+	// byVar names the settings that a variable gave.
+	byVar map[string]bool
 	notes []string
 }
 
@@ -114,7 +116,8 @@ func formSpec(spec connector.Spec, cred map[string]string) connector.Spec {
 	return out
 }
 
-// RequiredVars names the variables of the settings a source needs.
+// RequiredVars names the variables of the settings a source needs: "A and B",
+// or for one that knows more than one way to say what it reads "A and B, or C".
 func RequiredVars(id string, spec connector.Spec) string {
 	var names []string
 	for _, f := range spec.Settings {
@@ -122,7 +125,18 @@ func RequiredVars(id string, spec connector.Spec) string {
 			names = append(names, VarName(id, f.Name))
 		}
 	}
-	return strings.Join(names, " and ")
+	if len(spec.Ways) == 0 {
+		return strings.Join(names, " and ")
+	}
+	ways := make([]string, len(spec.Ways))
+	for i, w := range spec.Ways {
+		of := slices.Clone(names)
+		for _, name := range w.Needs {
+			of = append(of, VarName(id, name))
+		}
+		ways[i] = strings.Join(of, " and ")
+	}
+	return strings.Join(ways, ", or ")
 }
 
 // FormVars names the variables that give a source its credential in one form:
@@ -152,6 +166,52 @@ func hasRequired(spec connector.Spec, settings map[string]string) bool {
 	return true
 }
 
+// goesWith is what of the settings found on this machine goes with own, the ones
+// given to this tool, for a source that knows more than one way to say what it
+// reads (connector.Spec.Ways). One way never joins another: a cluster somebody
+// named by its address is not the one of a kubeconfig that is here too. Where own
+// picks something else by the way that was found, such as another context, only
+// the settings of that way go with it. The rest, such as a name, is of the one
+// that was found.
+func goesWith(spec connector.Spec, own, found map[string]string) map[string]string {
+	given, here := spec.WaysIn(own), spec.WaysIn(found)
+	if len(given) == 0 || len(here) == 0 {
+		return found
+	}
+	if len(given) > 1 || len(here) > 1 || !slices.Equal(given[0].Needs, here[0].Needs) {
+		return nil
+	}
+	if !slices.ContainsFunc(spec.AddressSettings, func(name string) bool { return !blank(own[name]) && blank(found[name]) }) {
+		return found
+	}
+	out := map[string]string{}
+	for _, name := range here[0].Settings() {
+		if v, ok := found[name]; ok {
+			out[name] = v
+		}
+	}
+	return out
+}
+
+// say puts what connector.CheckSettings found into words for a person. A value
+// that is missing is named by the variable that gives it, but not one of a
+// credential that comes from elsewhere: no variable completes that. So is a wrong
+// setting that a variable gave. Two settings that do not go together were both
+// given to this tool, since what was found never joins them (goesWith).
+func (r resolved) say(id, field, why string) string {
+	group, name, _ := strings.Cut(field, ".")
+	if rest, missing := strings.CutPrefix(why, "is required"); missing && (group == "settings" || r.origin == OriginEnv) {
+		return "set " + VarName(id, name) + rest
+	}
+	if other, two := strings.CutPrefix(why, "cannot be combined with "); two {
+		return VarName(id, name) + " cannot be combined with " + VarName(id, other)
+	}
+	if group == "settings" && r.byVar[name] {
+		return VarName(id, name) + " " + why
+	}
+	return field + " " + why
+}
+
 // resolveAmbient settles a source that was given no credential and whose
 // connector can find an identity by itself. own are the settings given to this
 // tool, by variable or keychain item, and merged those and the found ones.
@@ -169,7 +229,7 @@ func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]str
 	}
 	if field, why := connector.CheckSettings(spec, merged, map[string]string{}); why != "" {
 		r.status = StatusIncomplete
-		r.why = field + " " + why
+		r.why = r.say(info.ID, field, why)
 		return r
 	}
 	r.status, r.ambient, r.from = StatusReady, true, spec.Ambient
@@ -185,7 +245,8 @@ func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]str
 // that has any of its fields, and an incomplete one is reported, never
 // completed from a later link. Settings merge field by field in the same
 // order. A link that came with an address setting different from the merged
-// one is skipped. With no credential at all, a source whose connector finds an
+// one is skipped, and so is what Detect found by another way than the one that
+// was set (goesWith). With no credential at all, a source whose connector finds an
 // identity by itself (connector.Spec.Ambient) uses that, when something says
 // the source is here: a setting given to this tool, or a sign on this machine.
 // getenv must be the machine's own, not the one given to
@@ -199,9 +260,10 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	}
 
 	merged := map[string]string{}
+	r.byVar = map[string]bool{}
 	for _, f := range spec.Settings {
 		if v, ok := getenv(VarName(id, f.Name)); ok && !blank(v) {
-			merged[f.Name] = v
+			merged[f.Name], r.byVar[f.Name] = v, true
 		}
 	}
 	envCred := Secret{}
@@ -246,7 +308,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 
 	// What Detect found.
 	var foundCred Secret
-	fs := settingsOf(spec, found.Settings)
+	fs := goesWith(spec, own, settingsOf(spec, found.Settings))
 	if name := addressMismatch(spec, merged, fs); name != "" {
 		if reached && len(itemCred) == 0 && len(found.Credential) > 0 {
 			r.notes = append(r.notes, "the credential found on this machine was given for another "+name)
@@ -261,7 +323,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		r.settings = merged
 		if field, why := connector.CheckSettings(formSpec(spec, cred), merged, cred); why != "" {
 			r.status = StatusIncomplete
-			r.why = field + " " + why
+			r.why = r.say(id, field, why)
 			return r
 		}
 		r.status = StatusReady
@@ -293,11 +355,14 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	case !found.Detected:
 		r.status = StatusNotDetected
 	case len(spec.Credentials) == 0:
-		if field, why := connector.CheckSettings(spec, merged, nil); why != "" {
-			r.status = StatusIncomplete
-			r.why = field + " " + why
-		} else {
+		r.status = StatusIncomplete
+		switch field, why := connector.CheckSettings(spec, merged, nil); {
+		case why == "":
 			r.status = StatusReady
+		case len(spec.Ways) > 0 && len(spec.WaysIn(merged)) == 0:
+			r.why = "set " + RequiredVars(id, spec)
+		default:
+			r.why = r.say(id, field, why)
 		}
 	default:
 		r.status = StatusMissing

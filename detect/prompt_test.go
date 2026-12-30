@@ -296,3 +296,14 @@ func TestPrepare_NoSecretInTranscript(t *testing.T) {
 		t.Error("the transcript holds the credential")
 	}
 }
+
+// A source without a credential is told about once it can run, and not because its
+// tool is here: there is nothing to ask, and it does not add anything yet.
+func TestPrepare_ASourceThatCannotRunYetIsNotAnnounced(t *testing.T) {
+	o := opts(t, registry(t, clusterFake("")), detecttest.Machine{GOOS: "linux", Path: map[string]string{"cli": "/usr/bin/cli"}})
+	term := detecttest.NewTerminal(t)
+	prep(t, o, term)
+	if got := term.Transcript(); got != "" || o.Store.Announced("cluster") {
+		t.Errorf("transcript %q, announced %v", got, o.Store.Announced("cluster"))
+	}
+}

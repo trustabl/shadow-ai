@@ -35,7 +35,23 @@ func sync(t *testing.T, settings map[string]string, view connector.RunView) (*co
 	if view != nil {
 		in.Run = view
 	}
-	return kubernetes.New().Sync(context.Background(), in)
+	return syncInput(t, in)
+}
+
+// syncInput does one pass, and holds Check to it: it says beforehand what a pass
+// refuses in its settings, in the same words, and nothing else.
+func syncInput(t *testing.T, in connector.Input) (*connector.Output, error) {
+	t.Helper()
+	before := kubernetes.New().Check(in)
+	out, err := kubernetes.New().Sync(context.Background(), in)
+	var want string
+	if p := connector.ProblemOf(err); err != nil && p.Code == connector.CodeNotConnected {
+		want = p.Message
+	}
+	if got := connector.ProblemOf(before); (before != nil) != (want != "") || before != nil && (got.Message != want || got.Code != connector.CodeNotConnected) {
+		t.Errorf("Check says %v, the pass %v", before, err)
+	}
+	return out, err
 }
 
 func mustSync(t *testing.T, settings map[string]string, view connector.RunView) *connector.Output {
@@ -281,18 +297,20 @@ func TestSync_RefusesBadSettings(t *testing.T) {
 		"a token with a space":     with("token_file", kubetest.File(t, "token", []byte("two words"))),
 		"a context alone":          with("context", "lab"),
 		"a bad registry":           with("registries", "http://%zz"),
+		"a registry with a path":   with("registries", "ghcr.io/acme"),
+		"an address with no https": with("api_url", "k8s.corp.test:6443"),
+		"an address with a query":  with("api_url", s.URL+"?a=1"),
 	} {
 		_, err := sync(t, settings, nil)
 		if code := problemCode(t, err); code != connector.CodeNotConnected {
 			t.Errorf("%s: code = %s", name, code)
 		}
 	}
-
 	// A plain http API address is refused where plain HTTP is not allowed.
 	in := connectortest.Input(base, nil)
 	in.Client = connector.NewClient(connector.ClientOptions{})
 	in.Settings = with("api_url", strings.Replace(s.URL, "https://", "http://", 1))
-	_, err := kubernetes.New().Sync(context.Background(), in)
+	_, err := syncInput(t, in)
 	if code := problemCode(t, err); code != connector.CodeNotConnected {
 		t.Errorf("plain http: code = %s", code)
 	}

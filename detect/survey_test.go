@@ -132,7 +132,7 @@ func TestSurvey_PlainHTTPAddress(t *testing.T) {
 	}
 	s := find(t, p, "okta")
 	if s.Status != detect.StatusIncomplete || s.Credential != nil || len(p.Jobs()) != 0 ||
-		s.Why != "settings.domain must start with https://, because a credential is never sent over plain http" {
+		s.Why != "TRUSTABL_OKTA_DOMAIN must start with https://, because a credential is never sent over plain http" {
 		t.Errorf("%s, %q, %d jobs", s.Status, s.Why, len(p.Jobs()))
 	}
 	o.Client = connector.NewClient(connector.ClientOptions{AllowPlainHTTP: true})
@@ -688,6 +688,116 @@ func TestSurvey_OrderIsByID(t *testing.T) {
 	for i, id := range []string{"a", "b", "c", "d"} {
 		if p.Sources[i].ID != id {
 			t.Errorf("source %d is %s", i, p.Sources[i].ID)
+		}
+	}
+}
+
+// checked is a source whose connector tells what it would not read (connector.Checker).
+type checked struct {
+	*connectortest.Fake
+	check func(connector.Input) error
+}
+
+func (c checked) Check(in connector.Input) error { return c.check(in) }
+
+// clusterFake is pointed at a cluster by its address or by a config file, and finds
+// the config of this machine when there is one. cli is its command line tool.
+func clusterFake(config string) *connectortest.Fake {
+	f := connectortest.NewFake("cluster")
+	f.Meta.Category = connector.CategoryCloud
+	f.Meta.Probes = []connector.Probe{{Kind: connector.ProbeCommand, Name: "cli"}}
+	f.Meta.Spec = connector.Spec{
+		Settings:        []connector.Field{{Name: "name"}, {Name: "address"}, {Name: "token_file"}, {Name: "config"}},
+		Ways:            []connector.Way{{Needs: []string{"address", "token_file"}}, {Needs: []string{"config"}}},
+		AddressSettings: []string{"address", "token_file", "config"},
+	}
+	f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+		if config == "" {
+			return connector.Availability{}, nil
+		}
+		return connector.Availability{Detected: true, From: "its config", Settings: map[string]string{"config": config}}, nil
+	}
+	return f
+}
+
+// A source with two ways to set it up is connected once one of them is whole, also on
+// a machine that shows no other sign of it, and never because its tool is here. A
+// source that reads the hosts of others waits for one that is really read.
+func TestSurvey_Ways(t *testing.T) {
+	const address, token, config, name = "TRUSTABL_CLUSTER_ADDRESS", "TRUSTABL_CLUSTER_TOKEN_FILE", "TRUSTABL_CLUSTER_CONFIG", "TRUSTABL_CLUSTER_NAME"
+	const how = "set " + address + " and " + token + ", or " + config
+	tool := map[string]string{"cli": "/usr/bin/cli"}
+	for _, c := range []struct {
+		what            string
+		path, vars      map[string]string
+		found           string
+		status, why     string
+		detected, asked bool
+	}{
+		{"nothing", nil, nil, "", detect.StatusNotDetected, "", false, false},
+		{"only its tool", tool, nil, "", detect.StatusIncomplete, how, true, false},
+		{"its config is here", nil, nil, "/c", detect.StatusReady, "", true, false},
+		{"an address and a token", nil, map[string]string{address: "https://a.corp.test", token: "/t"}, "", detect.StatusReady, "", true, true},
+		{"a config", nil, map[string]string{config: "/c"}, "", detect.StatusReady, "", true, true},
+		{"half of one", nil, map[string]string{address: "https://a.corp.test"}, "", detect.StatusIncomplete, "set " + token, true, true},
+		{"only a name", nil, map[string]string{name: "mine"}, "", detect.StatusNotDetected, "", false, true},
+		{"blank", nil, map[string]string{config: " "}, "", detect.StatusNotDetected, "", false, false},
+	} {
+		p, err := detect.Survey(t.Context(), opts(t, registry(t, clusterFake(c.found), a2aFake()), detecttest.Machine{GOOS: "linux", Path: c.path, Vars: c.vars}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := find(t, p, "cluster")
+		if s.Status != c.status || s.Why != c.why || s.Detected != c.detected || s.Asked != c.asked || s.Unusable {
+			t.Errorf("%s: %s (%s), detected %v, asked %v, unusable %v", c.what, s.Status, s.Why, s.Detected, s.Asked, s.Unusable)
+		}
+		want := detect.StatusNoHosts
+		if c.status == detect.StatusReady {
+			want = detect.StatusReady
+		}
+		if got := find(t, p, "a2a").Status; got != want {
+			t.Errorf("%s: the source of hosts is %s, want %s", c.what, got, want)
+		}
+	}
+}
+
+// What a connector would refuse before it asks anybody anything is said here, in its
+// own words, and not found out by a pass.
+func TestSurvey_AsksTheConnector(t *testing.T) {
+	client := connector.NewClient(connector.ClientOptions{AllowPlainHTTP: true})
+	refuse := func(in connector.Input) error {
+		if in.Client != client || in.Settings["config"] != "/c" {
+			return connector.Problemf(connector.CodeNotConnected, "asked with %v and not the run's client", in.Settings)
+		}
+		return connector.Problemf(connector.CodeNotConnected, "the config signs in through a command")
+	}
+	for _, c := range []struct {
+		what     string
+		found    string
+		vars     map[string]string
+		check    func(connector.Input) error
+		status   string
+		why      string
+		unusable bool
+	}{
+		{"found and refused", "/c", nil, refuse, detect.StatusIncomplete, "the config signs in through a command", true},
+		{"set and refused", "", map[string]string{"TRUSTABL_CLUSTER_CONFIG": "/c"}, refuse, detect.StatusIncomplete, "the config signs in through a command", true},
+		{"nothing to ask about", "", nil, refuse, detect.StatusNotDetected, "", false},
+		{"fine", "/c", nil, func(connector.Input) error { return nil }, detect.StatusReady, "", false},
+		{"one that panics is left to its pass", "/c", nil, func(connector.Input) error { panic("boom") }, detect.StatusReady, "", false},
+	} {
+		o := opts(t, registry(t, checked{clusterFake(c.found), c.check}), detecttest.Machine{GOOS: "linux", Vars: c.vars})
+		o.Client = client
+		p, err := detect.Survey(t.Context(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := find(t, p, "cluster")
+		if s.Status != c.status || s.Why != c.why || s.Unusable != c.unusable {
+			t.Errorf("%s: %s (%s), unusable %v", c.what, s.Status, s.Why, s.Unusable)
+		}
+		if jobs := len(p.Jobs()); (jobs == 1) != (c.status == detect.StatusReady) {
+			t.Errorf("%s: %d jobs", c.what, jobs)
 		}
 	}
 }

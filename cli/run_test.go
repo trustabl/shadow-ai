@@ -788,9 +788,9 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 		summary, note string
 	}{
 		{"an address over plain http", map[string]string{"TRUSTABL_ACME_URL": "http://acme.corp.test", "TRUSTABL_ACME_KEY": planted()}, false, nil, nil,
-			"Sources not connected: acme\n", "note: acme is not connected: settings.url must start with https://, because a credential is never sent over plain http\n"},
+			"Sources not connected: acme\n", "note: acme is not connected: TRUSTABL_ACME_URL must start with https://, because a credential is never sent over plain http\n"},
 		{"a setting that is missing", map[string]string{"TRUSTABL_ACME_KEY": planted()}, false, nil, nil,
-			"Sources not connected: acme\n", "note: acme is not connected: settings.url is required\n"},
+			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_URL\n"},
 		{"a stored credential that cannot be read", nil, true, nil, nil,
 			"Sources skipped: ", "note: acme is not connected: the stored credential cannot be read; run \"trustabl-discover connect acme\" again\n"},
 		{"a found credential that was refused", nil, false, found(connector.CodeCredentialRefused), nil,
@@ -798,7 +798,7 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 		{"a detection that failed", nil, false, found(connector.CodeUnreachable), nil,
 			"Sources failed: acme (provider_error)\n", "note: acme failed: detection failed (unreachable)\n"},
 		{"a found credential, named", nil, false, found(""), []string{"--only", "acme"},
-			"Sources not connected: acme\n", "note: acme is not connected: settings.url is required\n"},
+			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_URL\n"},
 		{"a found credential, not named", nil, false, found(""), nil, "Sources not connected: acme\n", ""},
 		{"nothing here", nil, false, nil, nil, "Sources skipped: ", ""},
 	} {

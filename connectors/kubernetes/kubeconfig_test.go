@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes/kubetest"
+	"github.com/trustabl/shadow-ai/detect"
 )
 
 func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
@@ -187,7 +189,7 @@ func TestSync_ExecPluginIsRefusedWithAHint(t *testing.T) {
 		t.Fatalf("code = %s", code)
 	}
 	msg := connector.ProblemOf(err).Message
-	if !strings.Contains(msg, "token_file") || strings.Contains(msg, exe) {
+	if !strings.Contains(msg, detect.VarName(kubernetes.ID, "api_url")+" and "+detect.VarName(kubernetes.ID, "token_file")) || strings.Contains(msg, exe) {
 		t.Errorf("message = %q", msg)
 	}
 	if _, statErr := os.Stat(marker); statErr == nil {
@@ -212,7 +214,7 @@ func TestSync_AuthProviderIsRefused(t *testing.T) {
 	if code := problemCode(t, err); code != connector.CodeNotConnected {
 		t.Fatalf("code = %s", code)
 	}
-	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "token_file") || strings.Contains(msg, "fake-id-token-value") {
+	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "TOKEN_FILE") || strings.Contains(msg, "fake-id-token-value") {
 		t.Errorf("message = %q", msg)
 	}
 }
@@ -238,7 +240,7 @@ func TestSync_InsecureSkipVerifyIsRefused(t *testing.T) {
 	if code := problemCode(t, err); code != connector.CodeNotConnected {
 		t.Fatalf("code = %s", code)
 	}
-	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "token_file") {
+	if msg := connector.ProblemOf(err).Message; !strings.Contains(msg, "TOKEN_FILE") {
 		t.Errorf("message = %q", msg)
 	}
 	// An explicit false is not a refusal.
@@ -436,11 +438,36 @@ func TestDetect_CurrentContext(t *testing.T) {
 		t.Errorf("the detected settings fail the spec: %s %s", field, why)
 	}
 
-	// No current context, a broken file, nothing at all: not detected, no error.
+	// A file whose current context leads nowhere is what is left to name, so that the
+	// context can be set. One that leads somewhere, or a pod's own account, comes first.
+	open := []byte(strings.Replace(text, "current-context: lab\n", "", 1))
+	account := map[string]string{"KUBERNETES_SERVICE_HOST": "10.96.0.1", "KUBERNETES_SERVICE_PORT": "443"}
+	const token, authority = "/var/run/secrets/kubernetes.io/serviceaccount/token", "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+	for name, w := range map[string]struct {
+		files map[string][]byte
+		vars  map[string]string
+		want  map[string]string
+	}{
+		"no current context": {map[string][]byte{homeConfig(): open}, nil, map[string]string{"kubeconfig": homeConfig()}},
+		"a current context that is not there": {map[string][]byte{homeConfig(): []byte(strings.Replace(text, "current-context: lab", "current-context: gone", 1))}, nil,
+			map[string]string{"kubeconfig": homeConfig()}},
+		"none in the first file, one in the home file": {map[string][]byte{"/a": open, homeConfig(): []byte(text)}, map[string]string{"KUBECONFIG": "/a"},
+			map[string]string{"kubeconfig": homeConfig(), "name": "lab-cluster"}},
+		"none in either file": {map[string][]byte{"/a": open, homeConfig(): open}, map[string]string{"KUBECONFIG": "/a"}, map[string]string{"kubeconfig": "/a"}},
+		"none, in a pod": {map[string][]byte{homeConfig(): open, token: []byte("x"), authority: []byte("x")}, account,
+			map[string]string{"name": "in-cluster", "api_url": "https://10.96.0.1:443", "token_file": token, "ca_file": authority}},
+	} {
+		av, err := c.Detect(ctx(), detectEnv(w.files, w.vars))
+		if err != nil || !av.Detected || !maps.Equal(av.Settings, w.want) {
+			t.Errorf("%s: detect = %+v, %v; want %v", name, av, err, w.want)
+		}
+	}
+
+	// A file without contexts, a broken file, nothing at all: not detected, no error.
 	for name, files := range map[string]map[string][]byte{
-		"no current context": {homeConfig(): []byte(strings.Replace(text, "current-context: lab\n", "", 1))},
-		"broken":             {homeConfig(): []byte("a: &x\nb: *x\n")},
-		"nothing":            nil,
+		"no contexts": {homeConfig(): []byte("apiVersion: v1\nkind: Config\ncontexts: []\ncurrent-context: \"\"\n")},
+		"broken":      {homeConfig(): []byte("a: &x\nb: *x\n")},
+		"nothing":     nil,
 	} {
 		av, err := c.Detect(ctx(), detectEnv(files, nil))
 		if err != nil || av.Detected {
@@ -472,6 +499,13 @@ func TestDetect_InCluster(t *testing.T) {
 	}
 	if len(av.Credential) != 0 || strings.Contains(av.From+fmt.Sprint(av.Settings), "fake-sa-token") {
 		t.Errorf("a credential value was returned: %+v", av)
+	}
+	// In a pod both names are links into the folder ..data, and Env reads no link. The
+	// settings still name the links, which follow a new token.
+	const account = "/var/run/secrets/kubernetes.io/serviceaccount/"
+	linked, _ := kubernetes.New().Detect(ctx(), detectEnv(map[string][]byte{account + "..data/token": []byte("x"), account + "..data/ca.crt": []byte("x")}, vars))
+	if !linked.Detected || !maps.Equal(linked.Settings, av.Settings) {
+		t.Errorf("from links: %+v, want the settings %v", linked, av.Settings)
 	}
 	if field, why := connector.CheckSettings(kubernetes.New().Info().Spec, av.Settings, nil); field != "" {
 		t.Errorf("the detected settings fail the spec: %s %s", field, why)

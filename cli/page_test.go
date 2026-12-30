@@ -176,8 +176,10 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 		ecs.ID:          "It reads with the AWS default credential chain: set TRUSTABL_CLOUD_ECS_REGIONS.",
 		"jaeger":        "It reads with the open access of a store with no sign-in: set TRUSTABL_JAEGER_URL.",
 		"github":        nil, // --org sets it up
-		"a2a-cards":     nil, // takes no credential
+		"a2a-cards":     nil, // takes no credential, and the page has its command
 		"opentelemetry": nil,
+		// Takes none either, and there is more than one way to set it up.
+		"cluster-kubernetes": "Set TRUSTABL_CLUSTER_KUBERNETES_API_URL and TRUSTABL_CLUSTER_KUBERNETES_TOKEN_FILE, or TRUSTABL_CLUSTER_KUBERNETES_KUBECONFIG.",
 	} {
 		if got := without(id); got != want {
 			t.Errorf("%s: setup %v, want %v", id, got, want)
@@ -193,8 +195,12 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 
 	with := setupOf(t, false)
 	for _, info := range catalog(reg) {
-		if got := with(info.ID); got != nil {
-			t.Errorf("%s with a keychain: setup %v", info.ID, got)
+		var want any
+		if len(info.Spec.Ways) > 0 {
+			want = without(info.ID)
+		}
+		if got := with(info.ID); got != want {
+			t.Errorf("%s with a keychain: setup %v, want %v", info.ID, got, want)
 		}
 	}
 }

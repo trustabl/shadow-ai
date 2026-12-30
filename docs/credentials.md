@@ -19,9 +19,9 @@ For each source, Discover takes the first of these that has a credential:
 
 The trace stores, `jaeger` and `tempo`, need no credential where the server asks for none. Their address alone sets them up, by variable or with `connect`.
 
-A credential comes whole from one place. If a variable sets only part of a credential, the source shows as incomplete and names the missing field. Discover does not fill the gap from the keychain.
+A credential comes whole from one place. If a variable sets only part of a credential, the source shows as incomplete and names the missing variable. Discover does not fill the gap from the keychain.
 
-Settings, such as a domain, are merged field by field in the same order. A stored credential is used only if the address it was stored for (a domain or tenant) matches the one in use. If not, run `connect` again.
+Settings, such as a domain, are merged field by field in the same order. Kubernetes can be pointed at a cluster in two ways, by an address or by a kubeconfig. The way you set is used alone, and nothing that was found in the other way is added. A stored credential is used only if the address it was stored for (a domain or tenant) matches the one in use. If not, run `connect` again.
 
 ## Roles on AWS
 

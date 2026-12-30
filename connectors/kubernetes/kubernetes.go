@@ -71,12 +71,16 @@ func (*Connector) Info() connector.Info {
 		Spec: connector.Spec{
 			Settings: []connector.Field{
 				{Name: "name", Check: checkName},
-				{Name: "api_url"},
+				{Name: "api_url", Check: platform.CheckURL},
 				{Name: "ca_file"},
 				{Name: "token_file"},
 				{Name: "kubeconfig"},
 				{Name: "context"},
 				{Name: "registries", List: true},
+			},
+			Ways: []connector.Way{
+				{Needs: []string{"api_url", "token_file"}, Takes: []string{"ca_file"}},
+				{Needs: []string{"kubeconfig"}, Takes: []string{"context"}},
 			},
 			AddressSettings: []string{"api_url", "token_file", "kubeconfig", "context"},
 			Requirements: []string{
@@ -147,34 +151,57 @@ type job struct {
 	} `json:"metadata"`
 }
 
+// pass is what one pass goes by, read and checked before it asks the cluster
+// anything.
+type pass struct {
+	name   string
+	client *connector.Client
+	base   *url.URL
+	bearer string
+	images *ociimage.Reader
+}
+
+// begin reads the settings and the files they name, or says why they cannot be used.
+func begin(in connector.Input) (pass, error) {
+	t, err := resolve(in.Settings)
+	if err != nil {
+		return pass{}, err
+	}
+	// One call carries both the authority and the client certificate: each
+	// WithTLS replaces the transport.
+	p := pass{client: in.Client.WithTLS(t.roots, t.certs), bearer: t.bearer}
+	if p.base, err = p.client.BaseURL(t.server); err != nil {
+		return pass{}, refuse("the cluster's API address is not usable: %v", err)
+	}
+	p.name = strings.TrimSpace(in.Settings["name"])
+	if p.name == "" {
+		p.name = t.name
+	}
+	if p.name == "" {
+		return pass{}, refuse("no name could be made from the cluster: set TRUSTABL_CLUSTER_KUBERNETES_NAME")
+	}
+	if checkName(p.name) != "" {
+		return pass{}, refuse("the name setting must be lowercase letters, digits, dots and dashes")
+	}
+	if p.images, err = ociimage.NewReader(in.Client, in.List("registries")); err != nil {
+		return pass{}, refuse("the registries setting names a registry that cannot be read")
+	}
+	return p, nil
+}
+
+// Check says why a pass would be refused before it asks the cluster anything.
+func (*Connector) Check(in connector.Input) error {
+	_, err := begin(in)
+	return err
+}
+
 // Sync reads the cluster once.
 func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
-	t, err := resolve(in.Settings)
+	t, err := begin(in)
 	if err != nil {
 		return nil, err
 	}
-	name := strings.TrimSpace(in.Settings["name"])
-	if name == "" {
-		name = t.name
-	}
-	if name == "" {
-		return nil, refuse("the name setting is not set, and none could be made from the cluster")
-	}
-	if checkName(name) != "" {
-		return nil, refuse("the name setting must be lowercase letters, digits, dots and dashes")
-	}
-
-	// One call carries both the authority and the client certificate: each
-	// WithTLS replaces the transport.
-	client := in.Client.WithTLS(t.roots, t.certs)
-	base, err := client.BaseURL(t.server)
-	if err != nil {
-		return nil, refuse("the cluster's API address is not usable: %v", err)
-	}
-	images, err := ociimage.NewReader(in.Client, in.List("registries"))
-	if err != nil {
-		return nil, refuse("the registries setting names a registry that cannot be read")
-	}
+	name, client, base, images := t.name, t.client, t.base, t.images
 	labels := len(in.List("registries")) > 0
 	repos := map[string]bool{}
 	if in.Run != nil {

@@ -22,21 +22,23 @@ The cluster returns whole pods. The connector decodes only the fields above, so 
 
 ## Set it up
 
-You need a cluster API server this machine can reach, named in one of two ways. Do not mix them: setting `kubeconfig` with `api_url`, `token_file` or `ca_file` is refused.
+You need a cluster API server this machine can reach, named in one of two ways: its address (`api_url`) with a `token_file`, or a `kubeconfig`. Do not mix them: setting `kubeconfig` with `api_url`, `token_file` or `ca_file` is refused.
+
+A kubeconfig that is already on the machine needs no variable, and neither does the service account of the pod Discover runs in. What you set is used in place of what was found: with an address and a token file set, the kubeconfig on the machine is left out. Set `context` alone to read another context of the kubeconfig that was found. `trustabl-discover doctor` says whether the source is set up, and if not, what is missing. It does not call the cluster.
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
 | api_url | `TRUSTABL_CLUSTER_KUBERNETES_API_URL` | with token_file | The API server address, for example `https://k8s.corp.test:6443`. |
 | token_file | `TRUSTABL_CLUSTER_KUBERNETES_TOKEN_FILE` | with api_url | A file holding a bearer token. Read into memory each run. |
 | ca_file | `TRUSTABL_CLUSTER_KUBERNETES_CA_FILE` | no | The cluster's certificate authority, when it is not a system one. |
-| kubeconfig | `TRUSTABL_CLUSTER_KUBERNETES_KUBECONFIG` | with kubeconfig mode | Path to a kubeconfig file. |
+| kubeconfig | `TRUSTABL_CLUSTER_KUBERNETES_KUBECONFIG` | in place of api_url and token_file | Path to a kubeconfig file. |
 | context | `TRUSTABL_CLUSTER_KUBERNETES_CONTEXT` | no | The context in it. The file's current context is used if unset. |
 | name | `TRUSTABL_CLUSTER_KUBERNETES_NAME` | no | A cluster name (lowercase letters, digits, dots, dashes). Taken from the kubeconfig cluster or the API host if unset. |
 | registries | `TRUSTABL_CLUSTER_KUBERNETES_REGISTRIES` | no | Registries whose image labels may be read, for example `ghcr.io`. With none, no label is read. |
 
-There is no credential field: the token, key and certificate stay in your files. In kubeconfig mode the login must be a token, a token file or a client certificate. The connector refuses a kubeconfig whose user logs in through a command (`exec` or `auth-provider`), by a password, or with TLS verification turned off. It never runs a command.
+There is no credential field: the token, key and certificate stay in your files. In kubeconfig mode the login must be a token, a token file or a client certificate. The connector refuses a kubeconfig whose user logs in through a command (`exec` or `auth-provider`), by a password, or with TLS verification turned off. It never runs a command. The kubeconfigs of Amazon EKS and Google GKE log in through a command, so there set the address and a token file, for a service account with the [least permissions](#least-permissions).
 
-Detect reads files only and calls no cluster. It uses the first file of `KUBECONFIG`, else `~/.kube/config` (its current context), else a pod's service account (when `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` are set and the account's token and CA files are readable).
+Detect reads files only and calls no cluster. It uses the first file of `KUBECONFIG`, else `~/.kube/config` (its current context), else a pod's service account (when `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` are set and the account's token and CA files are readable). When a kubeconfig has contexts and no current one, set `context` to the one to read.
 
 ## Least permissions
 

@@ -11,31 +11,43 @@ import (
 
 // The in-cluster service account's files.
 const (
-	inClusterToken = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-	inClusterCA    = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+	inClusterDir   = "/var/run/secrets/kubernetes.io/serviceaccount/"
+	inClusterToken = inClusterDir + "token"
+	inClusterCA    = inClusterDir + "ca.crt"
 )
 
 // Detect finds where a cluster is named on this machine: the first file of
 // KUBECONFIG, else ~/.kube/config (each by its current context), else the
-// service account of a pod it runs in. It reads those files and nothing else:
-// no command runs, no cluster is called, and the TRUSTABL_CLUSTER_KUBERNETES_*
-// variables and the keychain are the detect package's. A cluster has no
-// credential form, so it returns settings only.
+// service account of a pod it runs in, else the first of those files that has
+// contexts and picks none: Check then says what to set. It reads those files and
+// nothing else: no command runs, no cluster is called, and the
+// TRUSTABL_CLUSTER_KUBERNETES_* variables and the keychain are the detect
+// package's. A cluster has no credential form, so it returns settings only.
 func (*Connector) Detect(_ context.Context, env connector.Env) (connector.Availability, error) {
+	const inHome = "~/.kube/config"
+	var open connector.Availability
 	if v, ok := env.Getenv("KUBECONFIG"); ok {
 		if first := firstPath(v, env.GOOS); first != "" {
-			if a, ok := fromFile(env, first, connector.Probe{Kind: connector.ProbeEnv, Name: "KUBECONFIG"}, "KUBECONFIG"); ok {
+			a, current := fromFile(env, first, connector.Probe{Kind: connector.ProbeEnv, Name: "KUBECONFIG"}, "KUBECONFIG")
+			if current {
 				return a, nil
 			}
+			open = a
 		}
 	}
 	if env.Home != "" {
-		path := filepath.Join(env.Home, ".kube", "config")
-		if a, ok := fromFile(env, path, connector.Probe{Kind: connector.ProbeFile, Name: "~/.kube/config"}, "~/.kube/config"); ok {
+		a, current := fromFile(env, filepath.Join(env.Home, ".kube", "config"), connector.Probe{Kind: connector.ProbeFile, Name: inHome}, inHome)
+		if current {
 			return a, nil
 		}
+		if !open.Detected {
+			open = a
+		}
 	}
-	return inCluster(env), nil
+	if a := inCluster(env); a.Detected {
+		return a, nil
+	}
+	return open, nil
 }
 
 // firstPath is the first file of a KUBECONFIG list.
@@ -52,8 +64,9 @@ func firstPath(v, goos string) string {
 	return strings.TrimSpace(first)
 }
 
-// fromFile reads a kubeconfig and returns its current context's settings.
-func fromFile(env connector.Env, path string, signal connector.Probe, from string) (connector.Availability, bool) {
+// fromFile reads a kubeconfig that has contexts. current is true when its current
+// context leads to a cluster, whose name is then in the settings.
+func fromFile(env connector.Env, path string, signal connector.Probe, from string) (a connector.Availability, current bool) {
 	data, err := env.ReadFile(path)
 	if err != nil || len(data) > maxFile {
 		return connector.Availability{}, false
@@ -62,11 +75,11 @@ func fromFile(env connector.Env, path string, signal connector.Probe, from strin
 	if err != nil {
 		return connector.Availability{}, false
 	}
-	kc, err := pick(root, "")
-	if err != nil {
+	if contexts, _ := root["contexts"].([]any); len(contexts) == 0 {
 		return connector.Availability{}, false
 	}
 	settings := map[string]string{"kubeconfig": path}
+	kc, err := pick(root, "")
 	if name := sanitizeName(kc.clusterName); name != "" {
 		settings["name"] = name
 	}
@@ -75,7 +88,7 @@ func fromFile(env connector.Env, path string, signal connector.Probe, from strin
 		Signals:  []connector.Probe{signal},
 		From:     from,
 		Settings: settings,
-	}, true
+	}, err == nil
 }
 
 // inCluster reads the signs of a pod: the service's address in the
@@ -86,12 +99,7 @@ func inCluster(env connector.Env) connector.Availability {
 	if host == "" || port == "" {
 		return connector.Availability{}
 	}
-	// Env offers no stat, only a read, so each file is read and the content is
-	// dropped at once (not held, not logged): it is checked for existence only.
-	if _, err := env.ReadFile(inClusterToken); err != nil {
-		return connector.Availability{}
-	}
-	if _, err := env.ReadFile(inClusterCA); err != nil {
+	if !mounted(env, inClusterToken) || !mounted(env, inClusterCA) {
 		return connector.Availability{}
 	}
 	return connector.Availability{
@@ -105,4 +113,18 @@ func inCluster(env connector.Env) connector.Availability {
 			"ca_file":    inClusterCA,
 		},
 	}
+}
+
+// mounted is true when a pod holds this file of its service account. Env offers
+// no stat, only a read, so the file is read and the content dropped at once (not
+// held, not logged). Env reads no link either, and in a pod the name is one: the
+// file is in the folder ..data beside it, so that a new token can replace the old
+// one at once.
+func mounted(env connector.Env, file string) bool {
+	for _, path := range []string{file, inClusterDir + "..data/" + strings.TrimPrefix(file, inClusterDir)} {
+		if _, err := env.ReadFile(path); err == nil {
+			return true
+		}
+	}
+	return false
 }

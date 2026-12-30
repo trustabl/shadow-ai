@@ -115,6 +115,15 @@ type Connector interface {
 	Sync(ctx context.Context, in Input) (*Output, error)
 }
 
+// Checker is a connector that can tell, before it asks a service anything, that
+// it would not read with what it is given: a file the settings name is not there,
+// or holds a sign-in that is not used here. Check gets the settings and the client
+// that Sync would. It reads those files, calls no service and runs no program. Its
+// error is a Problem with the words a pass would give.
+type Checker interface {
+	Check(in Input) error
+}
+
 // The kinds of local signal.
 const (
 	// ProbeCommand is a program on PATH.

@@ -51,6 +51,9 @@ func CheckURL(v string) string {
 			return "must not hold spaces or control characters"
 		}
 	}
+	if !strings.Contains(v, "://") {
+		return "must start with https://"
+	}
 	u, err := url.Parse(v)
 	if err != nil {
 		return "is not a valid address"
