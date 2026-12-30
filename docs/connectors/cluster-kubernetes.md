@@ -36,7 +36,9 @@ You need a cluster API server this machine can reach, named in one of two ways. 
 
 There is no credential field: the token, key and certificate stay in your files. In kubeconfig mode the login must be a token, a token file or a client certificate. The connector refuses a kubeconfig whose user logs in through a command (`exec` or `auth-provider`), by a password, or with TLS verification turned off. It never runs a command.
 
-Detect reads files only and calls no cluster. It uses the first file of `KUBECONFIG`, else `~/.kube/config` (its current context), else a pod's service account (when `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` are set and the account's token and CA files are readable).
+Naming a cluster in one of these two ways is all it takes, also in a container. The run then reads that cluster and leaves out any other that it finds on the machine.
+
+With neither, Detect looks for a cluster. It reads files only and calls no cluster. It uses the first file of `KUBECONFIG`, else `~/.kube/config`, each only when its current context can be used. The run reads that context, or the one named in `context`. With no such file, Detect uses a pod's service account (when `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` are set and the account's token and CA files are readable).
 
 ## Least permissions
 

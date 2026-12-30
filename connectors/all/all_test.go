@@ -12,6 +12,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/connectors/internal/awsread"
 	"github.com/trustabl/shadow-ai/detect"
+	"github.com/trustabl/shadow-ai/detect/detecttest"
 )
 
 // v1 is every connector the first version ships, in id order.
@@ -162,6 +163,45 @@ func TestConnectors_ThePageKnowsEveryGatewayAndTraceSource(t *testing.T) {
 		}
 		if want := strings.Join(ids, ", "); string(named[1]) != want {
 			t.Errorf("%s in core.js is %s, want %s", list, named[1], want)
+		}
+	}
+}
+
+// A container or a CI runner shows no sign of a source but this tool's own variables for
+// it. Setting them must be enough to have the source looked at.
+func TestConnectors_FoundByTheirOwnVariables(t *testing.T) {
+	for name, registry := range map[string]func() (*connector.Registry, error){"Registry": all.Registry, "RolesOnlyRegistry": all.RolesOnlyRegistry} {
+		reg, err := registry()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range reg.All() {
+			info := c.Info()
+			vars := map[string]string{}
+			for _, f := range info.Spec.Settings {
+				vars[detect.VarName(info.ID, f.Name)] = "x"
+			}
+			for _, form := range info.Spec.Credentials {
+				for _, f := range form.Fields {
+					vars[detect.VarName(info.ID, f.Name)] = "x"
+				}
+			}
+			if len(vars) == 0 {
+				continue // it reads nothing, as OpenAI Frontier
+			}
+			one, err := connector.NewRegistry(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := detect.Survey(t.Context(), detect.Options{
+				Registry: one, Machine: detecttest.Machine{GOOS: "linux", Vars: vars}.Machine(), Keyring: detecttest.MockKeyring(t),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := plan.Sources[0]; s.Status == detect.StatusNotDetected {
+				t.Errorf("%s: %s is %s with every variable of it set", name, info.ID, s.Status)
+			}
 		}
 	}
 }

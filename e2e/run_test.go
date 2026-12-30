@@ -301,7 +301,6 @@ func discover(t testing.TB, o org) outcome {
 
 	// The jobs reach detection as variables, as an operator would set them.
 	vars := map[string]string{}
-	files := map[string][]byte{}
 	var hosts []string
 	for _, j := range o.jobs {
 		id := j.Connector.Info().ID
@@ -311,16 +310,8 @@ func discover(t testing.TB, o org) outcome {
 		for k, v := range j.Credential {
 			vars[detect.VarName(id, k)] = v
 		}
-		switch id {
-		case "a2a-cards":
+		if id == "a2a-cards" {
 			hosts = o.hosts
-		case "cluster-kubernetes":
-			// A cluster is found on the machine, not by a variable, so the
-			// machine is one that runs in a pod: its settings are then
-			// replaced by the job's own.
-			vars["KUBERNETES_SERVICE_HOST"], vars["KUBERNETES_SERVICE_PORT"] = "10.0.0.1", "443"
-			files["/var/run/secrets/kubernetes.io/serviceaccount/token"] = []byte("x")
-			files["/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"] = []byte("x")
 		}
 	}
 	client := o.client
@@ -345,7 +336,7 @@ func discover(t testing.TB, o org) outcome {
 	h := cli.Hooks{
 		Now:      clock,
 		Registry: func() (*connector.Registry, error) { return tracedRegistry(o.image) },
-		Machine:  detecttest.Machine{GOOS: o.goos, Vars: vars, Files: files}.Machine,
+		Machine:  detecttest.Machine{GOOS: o.goos, Vars: vars}.Machine,
 		Keyring:  func(bool) detect.Keyring { return kr },
 		Terminal: func(io.Writer) detect.Terminal { return &detecttest.Terminal{Off: true} },
 		RunID:    func() (string, error) { return runID(at), nil },
