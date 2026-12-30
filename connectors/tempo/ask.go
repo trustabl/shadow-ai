@@ -51,9 +51,11 @@ func equals(attribute, value string) string { return attribute + " = " + strconv
 // service that need not have a name.
 type question struct {
 	where []string // what a span must meet, all of it
+	agent string   // the agent's name, unless it is about any run
 	turn  int      // its place among the questions about its service
 	found []found  // the traces to read, the newest first
 	more  bool     // there are others
+	none  bool     // the server was asked, and gave no trace
 }
 
 // found is a trace that a search gave.
@@ -94,7 +96,7 @@ func (p *pass) questions(ctx context.Context) []*question {
 					if slices.Contains(names, name) {
 						continue // the question about any run finds what only this attribute names
 					}
-					all = append(all, &question{where: slices.Concat(where, []string{equals(scope+attribute, name)}), turn: len(names)})
+					all = append(all, &question{where: slices.Concat(where, []string{equals(scope+attribute, name)}), agent: name, turn: len(names)})
 					names = append(names, name)
 				}
 			}
@@ -197,17 +199,25 @@ func (p *pass) values(ctx context.Context, scope, attribute string, where ...str
 
 // find looks for the newest traces of a question. Tempo gives the first ones it comes
 // upon, which need not be the newest. So the last hour is searched first, then the last
-// day, and then the rest, until there are enough.
+// day, then the last week, and then the rest, until there are enough. Tempo files a trace
+// that was sent late under the time it came, so a question about the last day or week is
+// about all of it: one that left the last hour out would not find what came in that hour.
 func (p *pass) find(ctx context.Context, q *question) {
-	for from, to := range p.stretches(time.Hour, 23*time.Hour) {
-		newestKnown := len(q.found) > 0
-		n, ok := p.search(ctx, q, from, to)
+	answered := true
+	for from, to := range p.stretches(time.Hour, 23*time.Hour, oneQuestion-24*time.Hour) {
+		known, until := len(q.found), to
+		if p.to.Sub(from) <= oneQuestion {
+			until = p.to
+		}
+		most := p.limits.each + known // which may be given once more
+		n, ok := p.search(ctx, q, most, from, until)
 		if !ok {
+			answered = false
 			break
 		}
-		if n >= p.limits.each {
+		if n >= most {
 			q.more = true
-			if !newestKnown {
+			if known == 0 {
 				p.narrow(ctx, q, from, to)
 			}
 			break
@@ -220,6 +230,7 @@ func (p *pass) find(ctx context.Context, q *question) {
 	if len(q.found) > p.limits.each {
 		q.found, q.more = q.found[:p.limits.each], true
 	}
+	q.none = answered && len(q.found) == 0
 }
 
 // narrow looks for the newest trace when there are more between two times than Tempo
@@ -234,7 +245,7 @@ func (p *pass) narrow(ctx context.Context, q *question, from, to time.Time) {
 			return
 		}
 		half := from.Add(to.Sub(from) / 2)
-		switch n, ok := p.search(ctx, q, half, to); {
+		switch n, ok := p.search(ctx, q, p.limits.each, half, to); {
 		case !ok:
 			return
 		case n == 0:
@@ -250,14 +261,14 @@ func (p *pass) narrow(ctx context.Context, q *question, from, to time.Time) {
 // traceID is an id as Tempo writes it, which is without the zeros it starts with.
 var traceID = regexp.MustCompile(`^[0-9a-fA-F]{1,32}$`)
 
-// search adds the traces that it finds between two times to those of the question,
-// and tells how many Tempo gave.
-func (p *pass) search(ctx context.Context, q *question, from, to time.Time) (n int, ok bool) {
+// search adds the traces that it finds between two times to those of the question, and
+// tells how many Tempo gave. It asks for most of them.
+func (p *pass) search(ctx context.Context, q *question, most int, from, to time.Time) (n int, ok bool) {
 	if p.over != "" {
 		return 0, false
 	}
 	query := about(q.where, from, to)
-	query.Set("limit", strconv.Itoa(p.limits.each))
+	query.Set("limit", strconv.Itoa(most))
 	query.Set("spss", "1") // the spans to show of each, which are not read
 	var answer struct {
 		Traces []struct {
