@@ -404,6 +404,10 @@ func checkFieldName(s string) string {
 	return ""
 }
 
+// ValidGap reports whether a report may hold s in not_covered. One gap of
+// another form makes the whole report invalid.
+func ValidGap(s string) bool { return checkGap(s) == "" }
+
 func checkGap(s string) string {
 	if !gapShape.MatchString(s) {
 		return ReasonShape

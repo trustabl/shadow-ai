@@ -68,8 +68,11 @@ type Product struct {
 	Python             []string `json:"python"`
 	Brew               []string `json:"brew"`
 	Packages           []string `json:"packages"`
+	Snap               []string `json:"snap"`
+	Flatpak            []string `json:"flatpak"`
 	Extensions         []string `json:"extensions"`
 	MacApps            []string `json:"mac_apps"`
+	MSIX               []string `json:"msix"`
 	JetBrains          []string `json:"jetbrains"`
 	Browser            []string `json:"browser"`
 	Process            []string `json:"process"`
@@ -227,6 +230,7 @@ var (
 	secretShape   = regexp.MustCompile(`^[a-z0-9]+(?:_[a-z0-9]+)*$`)
 	programShape  = regexp.MustCompile(`^[a-z0-9@][a-z0-9@/._+-]{0,127}$`)
 	ownerKeyShape = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+	msixShape     = regexp.MustCompile(`^[A-Za-z0-9.-]{3,50}_[0-9a-hjkmnp-tv-z]{13}$`)
 	hostLabel     = regexp.MustCompile(`^[a-z0-9*-]+$`)
 	pep503Runs    = regexp.MustCompile(`[-_.]+`)
 	spaceRuns     = regexp.MustCompile(`\s+`)
@@ -236,7 +240,7 @@ var (
 	capabilityNames  = []string{"shell", "file_write", "network", "browser", "mcp_client", "computer_use"}
 	enforcementNames = []string{"hooks", "mcp_gateway", "agt", "identity"}
 	osNames          = []string{"darwin", "linux", "windows"}
-	exactFields      = []string{"npm", "python", "brew", "packages", "extensions", "mac_apps", "jetbrains", "browser"}
+	exactFields      = []string{"npm", "python", "brew", "packages", "snap", "flatpak", "extensions", "mac_apps", "msix", "jetbrains", "browser"}
 	packageSystems   = []string{"npm", "pypi", "go", "maven", "nuget"}
 	importLanguages  = []string{"python", "javascript", "go", "java", "csharp"}
 )
@@ -640,13 +644,19 @@ func (b *Bundle) validateProduct(loc string, p *Product, ids map[string]bool, co
 	}
 	lists := map[string][]string{
 		"npm": p.Npm, "python": p.Python, "brew": p.Brew, "packages": p.Packages,
-		"extensions": p.Extensions, "mac_apps": p.MacApps, "jetbrains": p.JetBrains, "browser": p.Browser,
+		"snap": p.Snap, "flatpak": p.Flatpak, "extensions": p.Extensions, "mac_apps": p.MacApps,
+		"msix": p.MSIX, "jetbrains": p.JetBrains, "browser": p.Browser,
 	}
+	names := 0
 	for _, f := range exactFields {
+		names += len(lists[f])
 		for j, name := range lists[f] {
 			l := at(field(loc, f), j)
 			if !printable(name, 1, 214) {
 				return perr(l, "must be 1 to 214 printable ASCII characters")
+			}
+			if f == "msix" && !msixShape.MatchString(name) {
+				return perr(l, "%q is not a package family name, Name_PublisherId", name)
 			}
 			key := normName(f, name)
 			if other := b.exact[f][key]; other != nil {
@@ -694,8 +704,7 @@ func (b *Bundle) validateProduct(loc string, p *Product, ids map[string]bool, co
 		}
 		p.paths = append(p.paths, re)
 	}
-	if len(p.Npm)+len(p.Python)+len(p.Brew)+len(p.Packages)+len(p.Extensions)+len(p.MacApps)+
-		len(p.JetBrains)+len(p.Browser)+len(p.Process)+len(p.WinApps)+len(p.Configs)+len(p.Paths) == 0 {
+	if names+len(p.Process)+len(p.WinApps)+len(p.Configs)+len(p.Paths) == 0 {
 		return perr(loc, "needs at least one way to be recognized")
 	}
 	for i := range p.Layouts {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/safefs"
 	"github.com/trustabl/shadow-ai/endpoint/internal/winreg"
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 const profileListKey = `SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`
@@ -127,9 +128,7 @@ func listAll(env Env, fs *safefs.Reader, check bool) (out []Home, network int) {
 		}
 		sids, err := env.Registry.SubKeys(winreg.HKLM, profileListKey)
 		if err != nil {
-			if errors.Is(err, winreg.ErrDenied) {
-				fs.Count("read_denied.registry", 1)
-			}
+			countRegistry(fs, err)
 			return nil, 0
 		}
 		sort.Strings(sids)
@@ -139,9 +138,7 @@ func listAll(env Env, fs *safefs.Reader, check bool) (out []Home, network int) {
 			}
 			vals, err := env.Registry.Values(winreg.HKLM, profileListKey+`\`+sid, "ProfileImagePath")
 			if err != nil {
-				if errors.Is(err, winreg.ErrDenied) {
-					fs.Count("read_denied.registry", 1)
-				}
+				countRegistry(fs, err)
 				continue
 			}
 			p := expandProfilePath(vals["ProfileImagePath"], env.SystemDrive)
@@ -156,6 +153,17 @@ func listAll(env Env, fs *safefs.Reader, check bool) (out []Home, network int) {
 		}
 	}
 	return out, network
+}
+
+// countRegistry counts why a registry key was not read. A key that is not there
+// counts nothing.
+func countRegistry(fs *safefs.Reader, err error) {
+	switch {
+	case errors.Is(err, winreg.ErrDenied):
+		fs.Count(schema.GapReadDenied("registry"), 1)
+	case errors.Is(err, winreg.ErrCap):
+		fs.Count(schema.GapSkippedCap, 1)
+	}
 }
 
 // expandProfilePath turns a ProfileImagePath value into a machine path.
