@@ -43,16 +43,16 @@ func TestMatchLogRecord(t *testing.T) {
 	}
 }
 
-func TestSpanService(t *testing.T) {
+func TestSpanAgent(t *testing.T) {
 	b, _ := loadData(t)
 	for id, want := range map[string]string{"gemini-cli": "gemini-cli", "qwen-code": "qwen-code", "claude": "", "codex": "", "cursor": ""} {
 		p, ok := b.ProductByID(id)
-		if got := b.SpanService(p); !ok || got != want {
-			t.Errorf("the spans of %s come from the service %q, want %q", id, got, want)
+		if got := b.SpanAgent(p); !ok || got != want {
+			t.Errorf("the spans of %s call it %q, want %q", id, got, want)
 		}
 	}
-	if p, _ := b.ProductByID("gemini-cli"); (*Bundle)(nil).SpanService(p) != "" {
-		t.Error("no bundle knows a service")
+	if p, _ := b.ProductByID("gemini-cli"); (*Bundle)(nil).SpanAgent(p) != "" {
+		t.Error("no bundle knows a name")
 	}
 }
 
@@ -73,8 +73,8 @@ func TestParse_LogRecords(t *testing.T) {
 	if err := parse(entry("claude", map[string]any{"scope": "com.acme"})); err != nil {
 		t.Fatalf("an entry with both signs is refused: %v", err)
 	}
-	if err := parse(entry("claude", map[string]any{"service": "acme-agent"})); err != nil {
-		t.Fatalf("an entry with a service is refused: %v", err)
+	if err := parse(entry("claude", map[string]any{"agent": "acme-agent"})); err != nil {
+		t.Fatalf("an entry with a name in spans is refused: %v", err)
 	}
 	for _, tt := range []struct {
 		name    string
@@ -88,8 +88,8 @@ func TestParse_LogRecords(t *testing.T) {
 		{"no sign", []any{entry("claude", map[string]any{"event": nil})}, "log_records[0]"},
 		{"a short sign", []any{entry("claude", map[string]any{"event": "a.b"})}, "log_records[0]"},
 		{"a sign with a space", []any{entry("claude", map[string]any{"scope": "acme agent"})}, "log_records[0]"},
-		{"a service with a space", []any{entry("claude", map[string]any{"service": "acme agent"})}, "log_records[0].service"},
-		{"a service twice", []any{entry("claude", map[string]any{"service": "acme-agent"}), entry("other", map[string]any{"event": "other.", "service": "acme-agent"})}, "log_records[1].service"},
+		{"a name in spans with a space", []any{entry("claude", map[string]any{"agent": "acme agent"})}, "log_records[0].agent"},
+		{"a name in spans twice", []any{entry("claude", map[string]any{"agent": "acme-agent"}), entry("other", map[string]any{"event": "other.", "agent": "acme-agent"})}, "log_records[1].agent"},
 		{"no source", []any{entry("claude", map[string]any{"sources": []any{}})}, "log_records[0].sources"},
 		{"an unknown key", []any{entry("claude", map[string]any{"logger": "x"})}, "log_records[0]"},
 		{"one that begins with another's", []any{entry("claude", nil), entry("other", map[string]any{"event": "acme.agent."})}, "log_records[1]"},

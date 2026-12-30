@@ -156,7 +156,9 @@ func TestSync_OneProgramOnce(t *testing.T) {
 		// There it is a workload that other sources list.
 		{"in a cluster", []string{gemini, line(onKubernetes("gemini-cli", nil), agentRun("1", "", "gemini-cli"))},
 			[]string{kim, "gemini-cli/gemini-cli@" + digest("resource:kubernetes:lab/agents/deployment/support/app")[:8]}},
-		{"an agent of another service", []string{gemini, line(service("bot"), agentRun("1", "", "gemini-cli"))}, []string{kim, "bot/gemini-cli"}},
+		// Its service has another name when the shell it was started from sets one.
+		{"under another service", []string{gemini, line(service("ci"), agentRun("1", "", "gemini-cli"))}, []string{kim}},
+		{"another agent", []string{gemini, line(service("bot"), agentRun("1", "", "A"))}, []string{kim, "bot/A"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := slices.Sorted(maps.Keys(agentsOf(runLines(t, c.lines...))))

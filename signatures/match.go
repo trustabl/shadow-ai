@@ -300,15 +300,15 @@ func (b *Bundle) MatchLogRecord(scope, event string) (LogMatch, bool) {
 	return LogMatch{}, false
 }
 
-// SpanService is the name of the service whose spans name the product itself as an
-// agent, or "" when the spans of the product name none.
-func (b *Bundle) SpanService(p *Product) string {
+// SpanAgent is the name by which the product's own spans call it an agent, or "" when
+// they do not.
+func (b *Bundle) SpanAgent(p *Product) string {
 	if b == nil {
 		return ""
 	}
 	for i := range b.LogRecords {
 		if l := &b.LogRecords[i]; l.product == p {
-			return l.Service
+			return l.Agent
 		}
 	}
 	return ""

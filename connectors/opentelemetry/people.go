@@ -186,7 +186,7 @@ func (p *people) server(u *use, name string) bool {
 // What a person can do about two of the gaps.
 const (
 	noteServerNames = "a coding agent leaves out the names of its MCP servers. Claude Code sends them with OTEL_LOG_TOOL_DETAILS=1, which also sends commands and tool inputs to the Collector."
-	notePeople      = "some log records of coding agents do not say who uses them. Claude Code and Codex can send enduser.id with a person's address as a resource attribute."
+	notePeople      = "some log records of coding agents do not say who uses them. Add enduser.id with the person's address to the resource attributes of each person's program, such as in OTEL_RESOURCE_ATTRIBUTES."
 )
 
 // report puts the coding agents into out, each with who uses it, and what the records
@@ -243,19 +243,19 @@ func (p *people) report(out *connector.Output, b *signatures.Bundle, now time.Ti
 	}
 }
 
-// once takes out what the spans in out say of the same programs. Some name themselves
-// as an agent there, and each agent they start, but not who uses them. One that runs
+// once takes out what the spans in out say of the same programs. Some call themselves
+// an agent there, and name each agent they start, but not who uses them. One that runs
 // where another source finds it, such as a workload in a cluster, has a key of that
 // place and stays.
 func (p *people) once(out *connector.Output, b *signatures.Bundle) {
-	services := map[string]bool{}
+	names := map[string]bool{}
 	for id := range p.uses {
-		if name := b.SpanService(id.product); name != "" {
-			services["service:"+name] = true
+		if name := b.SpanAgent(id.product); name != "" {
+			names[name] = true
 		}
 	}
 	out.Observations = slices.DeleteFunc(out.Observations, func(o schema.Observation) bool {
-		return services[o.Source] && len(o.Keys) == 1
+		return len(o.Keys) == 1 && (names[o.Name] || names[strings.TrimPrefix(o.Source, "service:")])
 	})
 }
 

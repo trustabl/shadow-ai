@@ -3,7 +3,19 @@
     {"resource": {"attributes": [
       {"key": "service.name", "value": {"stringValue": "gemini-cli"}},
       {"key": "service.version", "value": {"stringValue": "v20.19.0"}},
-      {"key": "session.id", "value": {"stringValue": "22222222-aaaa-4aaa-8aaa-000000000001"}}
+      {"key": "session.id", "value": {"stringValue": "22222222-aaaa-4aaa-8aaa-000000000001"}},
+      {"key": "process.pid", "value": {"intValue": "4711"}},
+      {"key": "process.executable.name", "value": {"stringValue": "node"}},
+      {"key": "process.executable.path", "value": {"stringValue": "{{secret path of a program}}"}},
+      {"key": "process.command_args", "value": {"arrayValue": {"values": [{"stringValue": "{{secret path of a program}}"}, {"stringValue": "{{secret prompt on the command line}}"}]}}},
+      {"key": "process.runtime.version", "value": {"stringValue": "20.19.0"}},
+      {"key": "process.runtime.name", "value": {"stringValue": "nodejs"}},
+      {"key": "process.runtime.description", "value": {"stringValue": "Node.js"}},
+      {"key": "process.command", "value": {"stringValue": "{{secret path of a script}}"}},
+      {"key": "process.owner", "value": {"stringValue": "{{secret account on the machine}}"}},
+      {"key": "host.name", "value": {"stringValue": "Kims-MacBook-Air.local"}},
+      {"key": "host.arch", "value": {"stringValue": "arm64"}},
+      {"key": "host.id", "value": {"stringValue": "BCBCBCBC-1111-4222-8333-444444444444"}}
     ]}, "scopeLogs": [{"scope": {"name": "gemini-cli"}, "logRecords": [
       {"timeUnixNano": "{{ago 10h}}", "observedTimeUnixNano": "{{ago 10h}}", "body": {"stringValue": "CLI configuration loaded."}, "attributes": [
         {"key": "session.id", "value": {"stringValue": "22222222-aaaa-4aaa-8aaa-000000000001"}},

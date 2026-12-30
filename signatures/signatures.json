@@ -10343,7 +10343,7 @@
       "reader": "gemini",
       "scope": "gemini-cli",
       "event": "gemini_cli.",
-      "service": "gemini-cli",
+      "agent": "gemini-cli",
       "sources": [
         "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/telemetry.md",
         "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/telemetry/loggers.ts",
@@ -10355,7 +10355,7 @@
       "reader": "gemini",
       "scope": "qwen-code",
       "event": "qwen-code.",
-      "service": "qwen-code",
+      "agent": "qwen-code",
       "sources": [
         "https://github.com/QwenLM/qwen-code/blob/main/docs/developers/development/telemetry.md",
         "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/telemetry/loggers.ts",

@@ -226,7 +226,8 @@ var hardwareUUID = regexp.MustCompile(`^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-
 // machineIn gives the key and the name of the machine a program runs on, when its
 // records give an id that other sources know a machine by. On a Mac that is the
 // hardware's UUID. On Windows and Linux it is an id of the installed system, which
-// they do not know, and a name alone is no proof that two machines are one.
+// they do not know, and a name alone is no proof that two machines are one. A record
+// that does not say which system it is from can be from either.
 func machineIn(resource logFields, b *signatures.Bundle) (key, name string) {
 	if resource.get(logSystem) != "darwin" || !hardwareUUID.MatchString(resource.get(logHostID)) {
 		return "", ""

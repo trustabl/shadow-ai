@@ -20,7 +20,8 @@ import (
 //	turned approvals off and on again. Dana on Windows, once with names switched
 //	off and once with an address the company added. A build machine that names nobody.
 //	codex: Lee, with approvals and the sandbox off. Dana, with both on.
-//	gemini-cli: Kim, who turned approvals off.
+//	gemini-cli: Kim, who turned approvals off. Its records hold a machine's id and not
+//	which system that is, and the command line it was started with.
 //	qwen-code: Lin, with approvals off, by an address the company added. A session that
 //	names nobody, as all of them do without one.
 //
