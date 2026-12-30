@@ -36,7 +36,10 @@ type resolved struct {
 	// ambient is true when no credential was given and the connector's own
 	// identity (connector.Spec.Ambient) would be used.
 	ambient bool
-	notes   []string
+	// given is true when this tool was given a setting or a credential for the
+	// source, also when it cannot use it.
+	given bool
+	notes []string
 }
 
 func blank(s string) bool { return strings.TrimSpace(s) == "" }
@@ -239,6 +242,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	}
 
 	own := maps.Clone(merged)
+	r.given = len(own) > 0 || len(envCred) > 0 || len(itemCred) > 0 || errors.Is(itemErr, ErrItemDamaged)
 
 	// What Detect found.
 	var foundCred Secret

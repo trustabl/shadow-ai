@@ -144,6 +144,45 @@ func TestSurvey_PlainHTTPAddress(t *testing.T) {
 	}
 }
 
+// Asked tells a source that somebody set up, if only in part, from one that
+// another tool left a sign of.
+func TestSurvey_Asked(t *testing.T) {
+	stored := detect.Item{Form: "token", Settings: map[string]string{"domain": "acme.okta.com"}, Credential: detect.Secret{"token": planted()}}
+	for _, c := range []struct {
+		name   string
+		vars   map[string]string
+		stored bool
+		found  func(context.Context, connector.Env) (connector.Availability, error)
+		only   []string
+		status string
+		want   bool
+	}{
+		{"nothing", nil, false, nil, nil, detect.StatusNotDetected, false},
+		{"only a setting", map[string]string{"TRUSTABL_OKTA_DOMAIN": "acme.okta.com"}, false, nil, nil, detect.StatusNotDetected, true},
+		{"only a credential", map[string]string{"TRUSTABL_OKTA_TOKEN": planted()}, false, nil, nil, detect.StatusIncomplete, true},
+		{"stored", nil, true, nil, nil, detect.StatusReady, true},
+		{"left by another tool", nil, false, foundOkta, nil, detect.StatusReady, false},
+		{"left by another tool, and named", nil, false, foundOkta, []string{"okta"}, detect.StatusReady, true},
+	} {
+		f := fake("okta")
+		f.DetectFunc = c.found
+		o := opts(t, registry(t, f), detecttest.Machine{GOOS: "linux", Home: "/home/dana", Vars: c.vars})
+		o.Only = c.only
+		if c.stored {
+			if err := o.Keyring.Set("okta", stored); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p, err := detect.Survey(context.Background(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := find(t, p, "okta"); s.Asked != c.want || s.Status != c.status {
+			t.Errorf("%s: asked %v, status %s", c.name, s.Asked, s.Status)
+		}
+	}
+}
+
 func TestSurvey_UnattendedRule(t *testing.T) {
 	cases := []struct {
 		name      string

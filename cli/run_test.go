@@ -760,3 +760,67 @@ func TestDiscover_SaysWhyASourceWasNotRead(t *testing.T) {
 		}
 	}
 }
+
+// damagedKeyring holds an item for every source, and none can be read.
+type damagedKeyring struct{ detect.Keyring }
+
+func (damagedKeyring) Get(string) (detect.Item, error) { return detect.Item{}, detect.ErrItemDamaged }
+
+// A source that somebody set up in part, stored a credential for or named is not
+// tried, nor is one whose credential was refused when it was found, and the run
+// says why all the same. A tool that is only installed gets no line.
+func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
+	found := func(code string) func(context.Context, connector.Env) (connector.Availability, error) {
+		return func(context.Context, connector.Env) (connector.Availability, error) {
+			av := connector.Availability{Detected: true, From: "acme CLI", Credential: map[string]string{"key": planted()}}
+			if code == "" {
+				return av, nil
+			}
+			return av, connector.Problemf(code, "no")
+		}
+	}
+	for _, c := range []struct {
+		name          string
+		vars          map[string]string
+		damaged       bool
+		detect        func(context.Context, connector.Env) (connector.Availability, error)
+		args          []string
+		summary, note string
+	}{
+		{"an address over plain http", map[string]string{"TRUSTABL_ACME_URL": "http://acme.corp.test", "TRUSTABL_ACME_KEY": planted()}, false, nil, nil,
+			"Sources not connected: acme\n", "note: acme is not connected: settings.url must start with https://, because a credential is never sent over plain http\n"},
+		{"a setting that is missing", map[string]string{"TRUSTABL_ACME_KEY": planted()}, false, nil, nil,
+			"Sources not connected: acme\n", "note: acme is not connected: settings.url is required\n"},
+		{"a stored credential that cannot be read", nil, true, nil, nil,
+			"Sources skipped: ", "note: acme is not connected: the stored credential cannot be read; run \"trustabl-discover connect acme\" again\n"},
+		{"a found credential that was refused", nil, false, found(connector.CodeCredentialRefused), nil,
+			"Sources failed: acme (credential_refused)\n", "note: acme failed: the credential found for this source was refused\n"},
+		{"a detection that failed", nil, false, found(connector.CodeUnreachable), nil,
+			"Sources failed: acme (provider_error)\n", "note: acme failed: detection failed (unreachable)\n"},
+		{"a found credential, named", nil, false, found(""), []string{"--only", "acme"},
+			"Sources not connected: acme\n", "note: acme is not connected: settings.url is required\n"},
+		{"a found credential, not named", nil, false, found(""), nil, "Sources not connected: acme\n", ""},
+		{"nothing here", nil, false, nil, nil, "Sources skipped: ", ""},
+	} {
+		f := connectortest.NewFake("acme")
+		f.Meta.Spec = connector.Spec{
+			Settings:        []connector.Field{{Name: "url", Required: true}},
+			Credentials:     []connector.CredentialForm{{Name: "key", Fields: []connector.Field{{Name: "key", Required: true}}}},
+			AddressSettings: []string{"url"},
+		}
+		f.DetectFunc = c.detect
+		m := machine()
+		m.Vars = c.vars
+		d := testDeps(t, registryOf(t, f), m)
+		if c.damaged {
+			d.keyring = func(bool) detect.Keyring { return damagedKeyring{detecttest.MockKeyring(t)} }
+		}
+		code, stdout, stderr := runDeps(d, append(c.args, "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))...)
+		if !strings.Contains(stdout, c.summary) {
+			t.Fatalf("%s: exit %d\n%s%s", c.name, code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, c.note) || strings.Contains(stderr, "note: acme") != (c.note != "") {
+			t.Errorf("%s: stderr %q", c.name, stderr)
+		}
+	}
+}
