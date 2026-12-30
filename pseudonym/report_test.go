@@ -558,3 +558,37 @@ func TestReport_GoneAgentsOfPeopleNobodyNames(t *testing.T) {
 		t.Errorf("repo = %q, and the report names it in its setups", got)
 	}
 }
+
+// So it is with what an agent no longer reaches, unless another agent still does: that
+// one shows how it is written.
+func TestReport_RemovedToolsOfPeopleNobodyNames(t *testing.T) {
+	in, _ := parsed(t, goldenReports(t)["report-compared.json"])
+	in.Agents[0].Touches = append(in.Agents[0].Touches, schema.Touch{Kind: "tool", Value: "smithers-search"})
+	in.Changes.Changed[0].Facts = []schema.ChangedFact{
+		{Fact: "tool", Added: []string{"smithers-search"}, Removed: []string{"kevin-mailer", "send_email", "smithers-search"}},
+		{Fact: "host", Removed: []string{"api.openai.com", "kevin-box.corp.test"}},
+		{Fact: "credential", Removed: []string{"KEVIN_TOKEN"}},
+		{Fact: "oauth_scope", Removed: []string{"https://www.googleapis.com/auth/gmail.readonly"}},
+		{Fact: "mcp_server", Removed: []string{"filesystem", "github"}},
+	}
+	r := New()
+	r.UseKey(testKey(t))
+	r.Keep("OpenAI", "Gmail", "GitHub")
+	kevin := r.Person("kevin")
+	got := map[string][]string{}
+	for _, f := range readsBack(t, r.Report(in)).Changes.Changed[0].Facts {
+		got[f.Fact] = f.Removed
+	}
+	for fact, want := range map[string][]string{
+		"tool":        {kevin + "-mailer", "send_email", "smithers-search"},
+		"host":        {"api.openai.com", kevin + "-box.corp.test"},
+		"credential":  {kevin + "_TOKEN"},
+		"oauth_scope": {"https://www.googleapis.com/auth/gmail.readonly"},
+		"mcp_server":  {"filesystem", "github"},
+	} {
+		slices.Sort(want)
+		if !slices.Equal(got[fact], want) {
+			t.Errorf("%s removed = %q, want %q", fact, got[fact], want)
+		}
+	}
+}

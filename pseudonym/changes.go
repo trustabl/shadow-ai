@@ -38,9 +38,15 @@ func (p *pass) changes(in *schema.Report) *schema.Changes {
 	}
 	c := *in.Changes
 	c.New = p.agentIDs(c.New)
+	touches := map[schema.Touch]bool{}
+	for _, a := range in.Agents {
+		for _, t := range a.Touches {
+			touches[t] = true
+		}
+	}
 	c.Changed = nil
 	for _, a := range in.Changes.Changed {
-		if facts := p.facts(a.Facts, in); len(facts) > 0 {
+		if facts := p.facts(a.Facts, in, touches); len(facts) > 0 {
 			c.Changed = append(c.Changed, schema.ChangedAgent{ID: p.field("Agent.ID", a.ID), Facts: facts})
 		}
 	}
@@ -73,9 +79,10 @@ func (p *pass) agentIDs(ids []string) []string {
 	return inOrder(out)
 }
 
-// facts is what changed of one agent. A fact that is the same on both sides
-// with the stand-ins in it is left out: two spellings of one name.
-func (p *pass) facts(in []schema.ChangedFact, report *schema.Report) []schema.ChangedFact {
+// facts is what changed of one agent, and shown the touches of all that are in the
+// report. A fact that is the same on both sides with the stand-ins in it is left out:
+// two spellings of one name.
+func (p *pass) facts(in []schema.ChangedFact, report *schema.Report, shown map[schema.Touch]bool) []schema.ChangedFact {
 	var out []schema.ChangedFact
 	for _, f := range in {
 		switch f.Fact {
@@ -85,7 +92,7 @@ func (p *pass) facts(in []schema.ChangedFact, report *schema.Report) []schema.Ch
 				continue
 			}
 		default:
-			f.Added, f.Removed = p.touched(f.Fact, f.Added, report), p.touched(f.Fact, f.Removed, report)
+			f.Added, f.Removed = p.touched(f.Fact, f.Added, report, shown), p.touched(f.Fact, f.Removed, report, shown)
 		}
 		out = append(out, f)
 	}
@@ -100,8 +107,9 @@ func (p *pass) owner(s string) string {
 	return p.r.person(bareAccount(s))
 }
 
-// touched is what an agent reaches, or the sources that list it, by name.
-func (p *pass) touched(fact string, values []string, report *schema.Report) []string {
+// touched is what an agent reaches, or the sources that list it, by name. What no agent
+// reaches any more is read like the name of an agent that is gone.
+func (p *pass) touched(fact string, values []string, report *schema.Report, shown map[schema.Touch]bool) []string {
 	if values == nil {
 		return nil
 	}
@@ -112,6 +120,9 @@ func (p *pass) touched(fact string, values []string, report *schema.Report) []st
 			continue
 		}
 		out[i] = p.r.sweep(v, reading{})
+		if !shown[schema.Touch{Kind: fact, Value: v}] {
+			out[i] = p.r.unknown(out[i])
+		}
 		if out[i] != v && !schema.KeepTouch(fact, out[i]) {
 			out[i] = p.r.key.whole(v)
 		}
