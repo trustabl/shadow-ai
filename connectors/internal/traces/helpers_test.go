@@ -11,7 +11,6 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/internal/traces/tracestest"
-	"github.com/trustabl/shadow-ai/schema"
 )
 
 type attrs = tracestest.Attrs
@@ -144,15 +143,4 @@ func wantAgents(t *testing.T, out *connector.Output, want map[string][]string) {
 	for id := range got {
 		t.Errorf("agent %s is not expected", id)
 	}
-}
-
-func record(t *testing.T, out *connector.Output, id string) schema.Observation {
-	t.Helper()
-	for _, o := range out.Observations {
-		if o.Evidence["agent_id"] == id {
-			return o
-		}
-	}
-	t.Fatalf("no agent %s", id)
-	return schema.Observation{}
 }
