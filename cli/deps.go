@@ -38,6 +38,8 @@ type deps struct {
 	hosts           []string
 	sleep           func(ctx context.Context, d time.Duration) error // nil: waits on the clock
 	inWorkTree      func(dir string) bool
+
+	stdin io.Reader // what the mcp command answers; nil: the real one
 }
 
 // defaultDeps is the real machine, keychain, terminal and state folder.
