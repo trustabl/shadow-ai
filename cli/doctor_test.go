@@ -532,7 +532,7 @@ func TestDoctor_AgreesWithTheRunAboutACluster(t *testing.T) {
 		{"a kubeconfig that picks no context", withConfig(text), "the kubeconfig names no current-context: set " + prefix + "CONTEXT to one of its contexts", true},
 		{"an address with no https", address("k8s.corp.test:6443"), prefix + "API_URL must start with https://", true},
 		{"an address over plain http", address("http://k8s.corp.test"), prefix + "API_URL must start with https://, because a credential is never sent over plain http", true},
-		{"a registry with a path", address("https://k8s.corp.test", "REGISTRIES", "ghcr.io/acme"), "the registries setting names a registry that cannot be read", true},
+		{"a registry with a path", address("https://k8s.corp.test", "REGISTRIES", "ghcr.io/acme"), prefix + "REGISTRIES must hold registry hosts such as ghcr.io, with no path", true},
 	} {
 		reg, err := all.Registry()
 		if err != nil {
