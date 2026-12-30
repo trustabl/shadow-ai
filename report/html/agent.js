@@ -1158,7 +1158,7 @@ function adNextCard(m) {
   } else if (a.action === 'manage_in_trustabl') {
     paras.push('A control already enforces it: ' + adControlWords(m).replace(/,? enforce a policy$/, '').replace(/^A control enforces a policy: /, '').replace(/^A /, 'a ').replace(/^Managed/, 'managed') + '. Manage it in Trustabl from here.');
   } else if (a.action === 'propose_isolation') {
-    paras.push(scoreWord + ', and it runs where a sandbox can hold it, so the next step is to run it in one.');
+    paras.push(scoreWord + (under ? ', but Discover knows of no place to control it' : ', which is High') + ', so the next step is to run it in a sandbox.');
   } else {
     paras.push(act.hint + '.');
   }

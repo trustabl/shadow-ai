@@ -20,7 +20,8 @@
 // flag and never read as not set up. An agent's page must say what holds it, and
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
-// server on a machine must name that machine. That a session ran without asking
+// server on a machine must name that machine. The table and an agent's page must give
+// the same reason to propose isolation. That a session ran without asking
 // must be on the page of its own agent only. What is new, changed or gone since the
 // last run must be listed as such, and what could not be compared must be counted
 // apart from it. The keyboard alone must reach an
@@ -196,6 +197,7 @@ async function checkFile(name, url) {
   if (name === 'observed.html') await checkSays(page, name, 'overview', "$env:TRUSTABL_A2A_CARDS_HOSTS = 'HOST'; trustabl-discover");
   if (name === 'nothing.html') await checkSays(page, name, 'agents', 'No agent was found.');
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
+  if (name === 'full.html') await checkIsolationReason(context, name, url, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
   await checkChanges(page, name, url, data);
@@ -529,6 +531,40 @@ async function checkServerRuntime(page, name, agents) {
     await go(page, 'agent/' + encodeURIComponent(a.id));
     const text = await page.evaluate(() => document.getElementById('main').textContent);
     if (!text.includes('Found on ' + a.devices[0])) problem(name + ' #agent ' + a.name, 'does not say "Found on ' + a.devices[0] + '"');
+  }
+}
+
+// checkIsolationReason: isolation is proposed for an agent with no enforcement point, and
+// for one that scores 70 or more. The table and the agent's page must give the same one of
+// the two. No agent in the sample scores that high, so the check raises the score of one.
+async function checkIsolationReason(context, name, url, agents) {
+  const sent = agents.find((a) => a.action === 'propose_isolation' && a.score < 70);
+  if (!sent) {
+    problem(name, 'no agent under 70 is to be isolated');
+    return;
+  }
+  for (const [score, inTable, onPage] of [[sent.score, 'No enforcement point', 'under 70, but Discover knows of no place to control it'], [85, 'High score', '85, which is High']]) {
+    const where = name + ' #agent ' + sent.name + ' at ' + score;
+    const page = await context.newPage();
+    await page.addInitScript(([id, n]) => {
+      const parse = JSON.parse;
+      JSON.parse = (text) => {
+        const data = parse(text);
+        for (const a of (data.report || {}).agents || []) if (a.id === id) Object.assign(a, { score: n, band: n >= 70 ? 'high' : a.band });
+        return data;
+      };
+    }, [sent.id, score]);
+    const own = '#agent/' + encodeURIComponent(sent.id);
+    await page.goto(url + '#agents');
+    // Printing draws every row, also those of the other pages.
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    const row = await page.evaluate((h) => [...document.querySelectorAll('main [role=row]')].filter((r) => r.querySelector('a[href="' + h + '"]')).map((r) => r.textContent).join(), own);
+    if (!row.includes('Propose isolation' + inTable)) problem(where, 'the table does not say "' + inTable + '"');
+    await page.goto('about:blank');
+    await page.goto(url + own);
+    const text = await page.evaluate(() => document.getElementById('main').textContent);
+    if (!text.includes(onPage)) problem(where, 'does not say "' + onPage + '"');
+    await page.close();
   }
 }
 
