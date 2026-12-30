@@ -28,6 +28,20 @@ func TestReport_NamesItsSource(t *testing.T) {
 	}
 }
 
+// The report takes neither name, and still has the agent.
+func TestReport_OddServiceAndOddAgent(t *testing.T) {
+	out := runLines(t, line(service("My Service"), agentRun("a", "", "two\nlines"), agentRun("b", "", `a "quoted" one`)))
+	for _, o := range out.Observations {
+		if !strings.HasPrefix(o.Name, "agent ") || len(o.Name) != len("agent ")+8 {
+			t.Errorf("name = %q", o.Name)
+		}
+	}
+	if len(out.Observations) != 2 {
+		t.Errorf("%d agents, want 2", len(out.Observations))
+	}
+	wantGaps(t, out, connector.GapValuesLeftOut)
+}
+
 func TestReport_MoreAgentsThanOneReportTakes(t *testing.T) {
 	old, now := agentRun("a", "", "Old"), agentRun("b", "", "New")
 	old.ago = time.Hour

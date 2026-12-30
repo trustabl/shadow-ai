@@ -88,8 +88,11 @@ func observe(source string, a *agent, from resource, joined []string, now time.T
 		}
 	}
 
-	name := schema.NameOr(id, a.name)
-	if name == id {
+	name := schema.NameOr("", a.name)
+	if name == "" {
+		// Its id stands in for a name the report does not take. An id of nothing
+		// but hashes is not taken either.
+		name = schema.NameOr("agent "+digest(id)[:8], id)
 		leftOut++
 	}
 	fingerprint := "platform:" + source + ":" + id
