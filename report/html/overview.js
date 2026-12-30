@@ -347,6 +347,22 @@ function ovRepos() {
   return seen;
 }
 
+// ovMaybe says which repositories may hold agents the report does not list: each that uses
+// an agent framework, with the file that shows it, and one whose name is not known.
+function ovMaybe() {
+  const files = new Map();
+  OBS.forEach((o) => {
+    const at = o.kind === 'lead' && /^repo:(.+)$/.exec(o.source || '');
+    if (at && !files.has(at[1])) files.set(at[1], (o.evidence || {}).path);
+  });
+  const repos = Array.from(files.keys()).sort();
+  const named = repos.slice(0, 3).map((r) => ovShort(r) + (files.get(r) ? ' (' + files.get(r) + ')' : ''));
+  const noName = SOURCES.some((s) => s.id === 'code' && (s.gaps || []).indexOf('repo_no_remote') >= 0);
+  return (repos.length ? ' ' + plural(repos.length, 'repository', 'repositories') + ' may hold agents that are not listed' +
+    (repos.length > 3 ? ', such as ' : ': ') + list(named) + '.' : '') +
+    (noName ? ' The agents of a repository with no usable remote are not listed.' : '');
+}
+
 // ovShort drops the host from a repository name: acme/support-agents.
 function ovShort(repo) {
   return String(repo).replace(/^[^/]*\.[^/]*\//, '');
@@ -551,7 +567,7 @@ function ovLead() {
   if (rest.length) t += ' ' + capital(list(rest)) + '.';
   if (ran) t += (ran === 1 ? ' What it saw' : ' What they saw') + ' is joined into one record per agent.';
   if (PAGE.ms != null) t += ' The run took ' + took(PAGE.ms) + '.';
-  return t;
+  return t + ovMaybe();
 }
 
 function ovRiskCard() {
@@ -953,7 +969,7 @@ function ovRest() {
     'trustabl-discover endpoint --person-domain ' + (dom || 'DOMAIN'),
     h('span', null, h('span', { class: 'mono' }, '--person-domain'), ' turns each account into a person, so the account dana is dana@' + (dom || 'DOMAIN') + '.'));
   const code = ovRestCard('Code', '',
-    (repos.length > 0 ? 'This run read the ' + (repos.length === 1 ? 'repository' : 'repositories') + ' in this folder. ' : 'This run read no repository. ') + 'Scan every repository in your organization.',
+    (ovCodeRead() ? 'This run read the ' + (repos.length > 1 ? 'repositories' : 'repository') + ' in this folder. ' : 'This run read no repository. ') + 'Scan every repository in your organization.',
     ovOrgCmd(provider),
     'Uses your sign-in to the provider, or the token you set. The Analyzer checks each agent it finds.');
   const rest = ovRestCard('Everything else', '',
@@ -966,6 +982,11 @@ function ovRest() {
       h('p', { class: 'ov-lead' }, 'This run ' + (ovToolsLeftOut() ? 'read no company tool' : 'found no company tool' + (ovMachineRead() ? ' on this machine' : '')) + '. Each source below adds what it could not see. Access is read-only.')),
     h('div', { class: 'ov-g2' }, idp, a2a),
     h('div', { class: 'ov-g3' }, machines, code, rest));
+}
+
+// ovCodeRead is true when this run read a local repository, whatever it found there.
+function ovCodeRead() {
+  return SOURCES.some((s) => s.id === 'code' && (s.status === 'used' || s.status === 'partial'));
 }
 
 // ovMachineRead is true when this run scanned the machine it ran on.
@@ -986,6 +1007,7 @@ function ovLocal() {
   else if (scanned.length) parts.push('No company tool was read');
   let lead = parts.join('. ') + ', so app grants, cloud agents and other machines are not in this report.';
   if (ovBands().partial) lead += ' A score marked “at least” has factors no source could check.';
+  lead += ovMaybe();
   const kids = [
     h('section', { class: 'ov-head2' },
       h('h1', { class: 'ov-h1' }, plural(total, 'agent', 'agents') + ' found' + (ovMachineRead() ? ' on this machine' : '')),
@@ -1012,12 +1034,14 @@ SCREENS.overview = () => ({
 // ovPhrases count what a source's records hold.
 function ovRead(src) {
   const obs = OBS.filter((o) => o.connector === src.id);
-  const n = { agent: {}, lead: 0, part: 0, control: 0, observed: 0, grant: 0, principal: 0, device: 0 };
+  const n = { agent: {}, lead: 0, repo: 0, part: 0, control: 0, observed: 0, grant: 0, principal: 0, device: 0 };
   obs.forEach((o) => {
-    // Chrome writes a second record for each extension on a machine.
-    if (src.id === 'chrome-enterprise' && /^device:/.test(o.source) && (o.evidence || {}).kind === 'platform_record') return;
+    // Chrome writes a second record for each extension on a machine, and the code scan for
+    // each agent that a workflow starts.
+    if ((src.id === 'chrome-enterprise' && /^device:/.test(o.source) || /^repo:/.test(o.source || '')) && (o.evidence || {}).kind === 'platform_record') return;
     if (o.kind === 'agent') n.agent[o.agent_type] = (n.agent[o.agent_type] || 0) + 1;
     else if (src.id === 'endpoint' && o.kind === 'control' && (o.attributes || {}).mode === 'observe') n.observed++;
+    else if (o.kind === 'lead' && /^repo:/.test(o.source || '')) n.repo++;
     else if (n[o.kind] != null) n[o.kind]++;
   });
   const out = [];
@@ -1035,6 +1059,7 @@ function ovRead(src) {
     out.push(gate ? plural(n.lead, 'person who holds a key', 'people who hold a key')
       : plural(n.lead, 'installed app that may be an agent', 'installed apps that may be agents'));
   }
+  if (n.repo) out.push(plural(n.repo, 'repository that may hold agents', 'repositories that may hold agents'));
   // How a session of a coding agent ran is no part of its setup.
   if (n.part && !readsTraces(src.id)) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
   if (n.control) {

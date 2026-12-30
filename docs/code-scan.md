@@ -187,7 +187,10 @@ the cache gets old.
 
 When the Analyzer is missing, too old, skipped or failed, a repo where the
 finder saw something becomes a candidate (a `lead`). With `--no-analyze`
-every such repo is a candidate. When the cause is a missing, old or skipped
+every such repo is a candidate. So is a repo that uses an agent framework and
+in which the Analyzer lists no agent, since it does not know every way to make
+one. The report says that such a repo may hold agents, and the HTML report
+names the file that shows it. When the cause is a missing, old or skipped
 Analyzer, the command prints one note on stderr that recommends installing
 it. It also prints one note each, after the report, when a repo
 has `analyzer_rules_not_cached`, `analyzer_rules_skipped`,
@@ -249,8 +252,9 @@ the `control` role only when the report has such a row.
 
 A candidate becomes a lead: kind `lead`, confidence 50, name `<host/path>`,
 fingerprint `repo:<host/path>:<file>`. The file is the smallest path among
-the framework hits, else among the setup files, MCP configs and A2A cards. A
-lead may go without a `person` when its source is `repo:` and it carries a
+the framework hits, else among the setup files, MCP configs and A2A cards. When
+the Analyzer ran, only the hits of agent frameworks count: not an MCP SDK, and
+none of the other files. A lead may go without a `person` when its source is `repo:` and it carries a
 `repo-candidate` key.
 
 Keys:

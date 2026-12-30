@@ -28,7 +28,7 @@ No credential is needed.
 | `--collector NAME` | none | no | Collector name. Default `discover`. |
 | `--push URL` | `TRUSTABL_COLLECTOR_TOKEN` | no | Send the report to a Trustabl Console. See [push.md](../push.md). |
 
-To list each agent, install the Analyzer so `trustabl` is on your PATH, and run `trustabl rules pull` once. Discover never runs `rules pull` itself. Without the Analyzer, repos where the finder saw something are listed as candidates.
+To list each agent, install the Analyzer so `trustabl` is on your PATH, and run `trustabl rules pull` once. Discover never runs `rules pull` itself. Without the Analyzer, repos where the finder saw something are listed as candidates. With it, so is a repo that uses an agent framework and in which the Analyzer lists no agent.
 
 ## Least permissions
 

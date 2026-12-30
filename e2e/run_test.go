@@ -182,6 +182,22 @@ func copyRepo(t testing.TB) string {
 	return dir
 }
 
+// unlistedRepo is a repo that uses an agent framework and in which the Analyzer lists no
+// agent.
+func unlistedRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"desk.py":             "from claude_agent_sdk import ClaudeAgentOptions, query\n",
+		".fake-analyzer.json": `{"agents":null,"tools":null,"findings":null}`,
+	})
+	git(t, dir, "init", "-q", "-b", "main")
+	git(t, dir, "remote", "add", "origin", "https://github.com/acme/desk.git")
+	git(t, dir, "add", "-A")
+	commit(t, dir, "the repo with no agent listed")
+	return dir
+}
+
 // hermeticGit keeps git from reading this machine's own configuration, for
 // the commands a test runs and the ones the command runs.
 func hermeticGit(t testing.TB) {

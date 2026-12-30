@@ -153,6 +153,14 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 		}
 	}
 
+	if repos := maybeRepos(r); len(repos) > 0 {
+		named := strings.Join(repos[:min(len(repos), 3)], ", ")
+		if n := len(repos) - 3; n > 0 {
+			named += fmt.Sprintf(" and %d more", n)
+		}
+		line("Repos that may hold agents not listed here: %d (%s)", len(repos), named)
+	}
+
 	notChecked := map[string]int{}
 	var unowned, ownerUnknown, weak int
 	for _, a := range r.Agents {
@@ -366,4 +374,16 @@ func topRisk(risks []schema.Risk) schema.Risk {
 	return slices.MinFunc(risks, func(x, y schema.Risk) int {
 		return cmp.Or(cmp.Compare(rank(x.Severity), rank(y.Severity)), cmp.Compare(x.Signal, y.Signal))
 	})
+}
+
+// maybeRepos are the repos that may hold agents the report does not list, by name.
+func maybeRepos(r *schema.Report) []string {
+	var out []string
+	for _, o := range r.Observations {
+		if repo, ok := strings.CutPrefix(o.Source, "repo:"); ok && o.Kind == schema.KindLead {
+			out = append(out, clean(repo))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
