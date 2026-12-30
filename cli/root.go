@@ -83,6 +83,7 @@ func newRootWith(now func() time.Time, d deps) *cobra.Command {
 	root.AddCommand(newSourcesCommand(d))
 	root.AddCommand(newFeedbackCommand(now, d))
 	root.AddCommand(newPushCommand(now))
+	root.AddCommand(newMCPCommand(now, d))
 	return root
 }
 
@@ -140,6 +141,9 @@ func runWithContext(ctx context.Context, args []string, stdout, stderr io.Writer
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+	if d.stdin != nil {
+		root.SetIn(d.stdin)
+	}
 	if err := root.ExecuteContext(ctx); err != nil {
 		var ee *exitError
 		if errors.As(err, &ee) {

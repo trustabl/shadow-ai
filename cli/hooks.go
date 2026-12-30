@@ -29,6 +29,8 @@ type Hooks struct {
 	Endpoints       map[string]string
 	Hosts           []string
 	Sleep           func(ctx context.Context, d time.Duration) error
+	// Stdin is what the mcp command answers.
+	Stdin io.Reader
 }
 
 // RunWith runs args with h and returns the exit code. It does not call
@@ -76,6 +78,9 @@ func RunWith(args []string, stdout, stderr io.Writer, h Hooks) int {
 	}
 	if h.Sleep != nil {
 		d.sleep = h.Sleep
+	}
+	if h.Stdin != nil {
+		d.stdin = h.Stdin
 	}
 	now := h.Now
 	if now == nil {
