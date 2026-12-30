@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/internal/traces/tracestest"
 	"github.com/trustabl/shadow-ai/connectors/opentelemetry/opentelemetrytest"
@@ -18,13 +20,13 @@ import (
 func TestSync_CodingAgentTraces(t *testing.T) {
 	out := runLines(t, opentelemetrytest.CodingAgents(connectortest.Now))
 	wantReported(t, out,
-		"Claude Code in claude with model:claude-opus-4-1, last 2026-01-15T08:30:00Z",
+		"Claude Code in claude with mcp:orders model:claude-opus-4-1, last 2026-01-15T08:30:00Z",
 		"GitHub Copilot in github-copilot with model:gpt-4o, last 2026-01-15T07:30:00Z",
 		"Goose in goose with model:claude-sonnet-4-5, last 2026-01-15T04:30:00Z",
 		"Gemini CLI in gemini-cli with model:gemini-3-pro, last 2026-01-15T01:30:00Z",
 		"Qwen Code in qwen-code with model:qwen3-coder-plus, last 2026-01-14T21:30:00Z")
 	wantAgents(t, out, map[string][]string{
-		"claude/no-person":         {"lookup", "model:claude-opus-4-1"},
+		"claude/no-person":         {"lookup", "mcp:orders", "model:claude-opus-4-1"},
 		"gemini-cli/no-person":     {"run_shell_command", "model:gemini-3-pro"},
 		"github-copilot/no-person": {"bash", "readFile", "runSubagent", "searchFiles", "model:gpt-4o"},
 		"goose/no-person":          {"developer__shell", "model:claude-sonnet-4-5"},
@@ -58,7 +60,7 @@ func TestSync_CodingAgentTracesAndLogs(t *testing.T) {
 			got = slices.DeleteFunc(got, func(s string) bool { return strings.HasPrefix(s, "[") })
 			if want := []string{
 				"refund-bot in refund-bot with mcp:orders mcp:payments, last 2026-01-15T03:30:00Z",
-				"Claude Code in device:sams-macbook-pro.local of sam@corp.test with mcp:claude.ai-Gmail mcp:github model:claude-opus-4-1, last 2026-01-15T08:30:00Z",
+				"Claude Code in device:sams-macbook-pro.local of sam@corp.test with mcp:claude.ai-Gmail mcp:github mcp:orders model:claude-opus-4-1, last 2026-01-15T08:30:00Z",
 				"GitHub Copilot in github-copilot with model:gpt-4o, last 2026-01-15T07:30:00Z",
 				"Claude Code in claude of dana@corp.test, last 2026-01-15T06:30:00Z",
 				"Goose in goose with model:claude-sonnet-4-5, last 2026-01-15T04:30:00Z",
@@ -80,6 +82,41 @@ func TestSync_CodingAgentTracesAndLogs(t *testing.T) {
 			if records, sessions := counted(out, "log records of coding agents"), counted(out, "sessions of coding agents"); records != 43 || sessions != 13 {
 				t.Errorf("%d records and %d sessions, want 43 and 13", records, sessions)
 			}
+		})
+	}
+}
+
+// A server that both the log records and the traces of a session name is listed once, by
+// the name it has in the program's settings.
+func TestPeople_ServersInTraces(t *testing.T) {
+	batch := tracestest.Batch{Scope: "com.anthropic.claude_code.tracing", Resource: tracestest.Service("claude-code")}
+	// The last one is a path, which can say whose machine it is.
+	for i, server := range []string{"claude_ai_Gmail", "wiki", "/Users/dana/orders/server.js"} {
+		batch.Spans = append(batch.Spans, tracestest.Span{Trace: "1", ID: strconv.Itoa(i), Kind: 1, Ago: time.Hour, Attrs: tracestest.Attrs{
+			"session.id": "1", "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "search", "anthropic.mcp.server.name": server}})
+	}
+	turn := string(must(json.Marshal(map[string]any{"resourceSpans": tracestest.Bare(connectortest.Now, batch)}))) + "\n"
+	connected := func(server string) string {
+		a := attrs{"event.name": "mcp_server_connection", "session.id": "1", "user.email": "dana@corp.test", "status": "connected"}
+		if server != "" {
+			a["server_name"] = server
+		}
+		return sent{2 * time.Hour, nil, a}.line()
+	}
+	for name, c := range map[string]struct {
+		lines []string
+		want  string
+		gaps  []string
+	}{
+		"in both":                       {[]string{turn, connected("claude.ai Gmail")}, "of dana@corp.test with mcp:claude.ai-Gmail mcp:wiki", nil},
+		"in the traces alone":           {[]string{turn}, "with mcp:claude_ai_Gmail mcp:wiki", []string{GapWithoutPerson}},
+		"left out of the log records":   {[]string{turn, connected("")}, "of dana@corp.test with mcp:claude_ai_Gmail mcp:wiki", []string{GapServerNamesOff}},
+		"another one in the log record": {[]string{turn, connected("docs")}, "of dana@corp.test with mcp:claude_ai_Gmail mcp:docs mcp:wiki", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := runLines(t, c.lines...)
+			wantReported(t, out, "Claude Code in claude "+c.want+", last 2026-01-15T08:30:00Z")
+			wantGaps(t, out, append(c.gaps, GapAgentParts, GapWithoutMachine, connector.GapValuesLeftOut)...)
 		})
 	}
 }

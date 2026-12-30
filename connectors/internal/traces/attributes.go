@@ -31,10 +31,13 @@ const (
 	serverAddress = "server.address"
 	serverPort    = "server.port"
 
-	// Two frameworks give an MCP server's name an attribute of their own:
-	// Microsoft Agent Framework and Google ADK.
+	// Some give an MCP server's name an attribute of their own: Microsoft Agent
+	// Framework, Google ADK, Claude Code, GitHub Copilot in VS Code and OpenClaw.
 	microsoftServer = "microsoft.tool.server.name"
 	googleServer    = "gcp.mcp.server.destination.id"
+	claudeServer    = "anthropic.mcp.server.name"
+	copilotServer   = "github.copilot.tool.parameters.mcp_server_name"
+	clawServer      = "openclaw.mcp.server"
 
 	// OpenInference.
 	oiKind         = "openinference.span.kind"
@@ -102,7 +105,7 @@ var families = []struct {
 	{"GenAI semantic conventions", []string{genOperation, genProvider, genSystem, genAgentName, genAgentID,
 		genToolName, genDataSource, genRequestModel, genResponseModel, knowledgeBase}},
 	{"MCP semantic conventions", []string{mcpMethod}},
-	{"Microsoft Agent Framework and Google ADK", []string{microsoftServer, googleServer}},
+	{"names of MCP servers", []string{microsoftServer, googleServer, claudeServer, copilotServer, clawServer}},
 	{"OpenInference", []string{oiKind, oiModel, oiRequestModel, oiEmbedding, oiReranker, oiProvider}},
 	{"OpenLLMetry", []string{tlKind, tlEntity, tlWorkflow}},
 	{"Vercel AI SDK", []string{aiOperation, aiFunction, aiModel, aiTool}},
@@ -213,6 +216,9 @@ type said struct {
 // it, so it is counted as left out and never shown.
 const unusable = "\x00"
 
+// noServer is what OpenClaw writes for an MCP server whose name it does not pass on.
+const noServer = "_OTHER"
+
 // OpenTelemetry's kind of a span that answers a call.
 const kindServer = 2
 
@@ -284,12 +290,12 @@ func read(a attributes, k kind) said {
 	return s
 }
 
-// serverOf is the MCP server a span calls: its name when a framework gives one,
-// else its address, as a host with the port when that is not the usual one. A
+// serverOf is the MCP server a span calls: its name when the span gives one, else
+// its address, as a host with the port when that is not the usual one. A
 // span may have the address of something else, such as the model's API, so the
 // address counts only on a call that MCP's own attributes mark.
 func serverOf(a attributes, served bool) string {
-	if name := a.first(microsoftServer, googleServer); name != "" {
+	if name := a.first(microsoftServer, googleServer, claudeServer, copilotServer, clawServer); name != "" && name != noServer {
 		return name
 	}
 	host := strings.ToLower(strings.TrimSuffix(a.one(serverAddress), "."))

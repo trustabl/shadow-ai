@@ -53,6 +53,14 @@ func TestRead_EachFamily(t *testing.T) {
 			said{known: true, uses: uses("search", "GitHub", "", "")}},
 		{"Google ADK names the server", 1, attrs{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "search", "gcp.mcp.server.destination.id": "maps"},
 			said{known: true, uses: uses("search", "maps", "", "")}},
+		{"Claude Code names the server", 1, attrs{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup", "tool_name": "mcp__orders__lookup", "anthropic.mcp.server.name": "orders"},
+			said{known: true, uses: uses("lookup", "orders", "", "")}},
+		{"Copilot in VS Code names the server", 1, attrs{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "mcp_github_search", "github.copilot.tool.parameters.mcp_server_name": "github"},
+			said{known: true, uses: uses("mcp_github_search", "github", "", "")}},
+		{"OpenClaw names the server", 3, attrs{"mcp.method.name": "tools/call", "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "search", "openclaw.mcp.server": "Team notes"},
+			said{known: true, uses: uses("search", "Team notes", "", "")}},
+		{"OpenClaw leaves the server's name out", 3, attrs{"mcp.method.name": "tools/call", "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "search", "openclaw.mcp.server": "_OTHER"},
+			said{known: true, uses: uses("search", "", "", "")}},
 		{"Google ADK: several calls in one span", 1, attrs{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "(merged tools)"},
 			said{known: true}},
 
@@ -119,7 +127,7 @@ func TestAllowlist_HoldsNoContent(t *testing.T) {
 			t.Errorf("%s is read, and it can hold content", name)
 		}
 	}
-	if len(wanted) > 51 {
+	if len(wanted) > 54 {
 		t.Errorf("%d attributes are read: is each a name or an id?", len(wanted))
 	}
 }

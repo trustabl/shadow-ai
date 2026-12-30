@@ -146,7 +146,7 @@ func (r Result) WantAgents(want map[string][]string) {
 func (r Result) WantCodingAgents() {
 	r.t.Helper()
 	r.WantAgents(map[string][]string{
-		"claude/no-person":         {"lookup", "model:claude-opus-4-1"},
+		"claude/no-person":         {"lookup", "mcp:orders", "model:claude-opus-4-1"},
 		"gemini-cli/no-person":     {"run_shell_command", "model:gemini-3-pro"},
 		"github-copilot/no-person": {"bash", "readFile", "runSubagent", "searchFiles", "model:gpt-4o"},
 		"goose/no-person":          {"developer__shell", "model:claude-sonnet-4-5"},

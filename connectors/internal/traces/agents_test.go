@@ -162,6 +162,7 @@ func TestAgents_AnMCPServerHasOneName(t *testing.T) {
 	}{
 		"the address the call says":              {attrs{"server.address": "weather.corp.test", "server.port": 8080}, "mcp:weather.corp.test:8080", nil},
 		"the name a framework gives it":          {attrs{"microsoft.tool.server.name": "Weather"}, "mcp:Weather", nil},
+		"a name with a space in it":              {attrs{"microsoft.tool.server.name": "Weather (EU)"}, "mcp:Weather-EU", nil},
 		"its service's when the call says none":  {nil, "mcp:weather-server", nil},
 		"its service's when the address is none": {attrs{"server.address": "/run/mcp.sock"}, "mcp:weather-server", []string{connector.GapValuesLeftOut}},
 	} {
@@ -178,6 +179,15 @@ func TestAgents_AnMCPServerHasOneName(t *testing.T) {
 			wantGaps(t, out, tc.gaps...)
 		})
 	}
+}
+
+// A path can say whose machine it is.
+func TestAgents_AnMCPServerNamedByItsPath(t *testing.T) {
+	call := toolCall("b", "a", "forecast")
+	call.attrs["microsoft.tool.server.name"] = "/Users/dana/weather/server.js"
+	out := runLines(t, line(service("bot"), agentRun("a", "", "Triage"), call))
+	wantAgents(t, out, map[string][]string{"bot/Triage": {"forecast"}})
+	wantGaps(t, out, connector.GapValuesLeftOut)
 }
 
 func TestAgents_AnotherServicesAgentIsItsOwn(t *testing.T) {
