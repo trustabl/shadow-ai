@@ -477,6 +477,11 @@ func TestCompare_ServerInTwoForms(t *testing.T) {
 			[]func(*schema.Changes){changed(id(1), removed("mcp_server", "orders.db"))}},
 		"two for one": {[]Run{run(0, r, servers(plain, "vault", "orders_db")), run(1, r, servers(plain, "vault", "orders-db", "orders.db"))},
 			[]func(*schema.Changes){changed(id(1), added("mcp_server", "orders.db"))}},
+		// Traces write an underscore for a mark, and never a hyphen for a dot.
+		"other marks": {[]Run{run(0, r, servers(plain, "vault", "api-internal.corp.test")), run(1, r, servers(plain, "vault", "api.internal.corp.test"))},
+			[]func(*schema.Changes){changed(id(1), schema.ChangedFact{Fact: "mcp_server", Added: []string{"api.internal.corp.test"}, Removed: []string{"api-internal.corp.test"}})}},
+		"other marks, and its form in traces": {[]Run{run(0, r, servers(plain, "vault", "orders-db", "orders.db")), run(1, r, servers(servers(plain, "vault", "orders db"), "traces", "orders_db"))},
+			[]func(*schema.Changes){changed(id(1), schema.ChangedFact{Fact: "mcp_server", Added: []string{"orders db"}, Removed: []string{"orders.db"}})}},
 		"another word": {[]Run{run(0, r, servers(plain, "vault", "orders-db")), run(1, r, servers(plain, "vault", "order-db"))},
 			[]func(*schema.Changes){changed(id(1), schema.ChangedFact{Fact: "mcp_server", Added: []string{"order-db"}, Removed: []string{"orders-db"}})}},
 		"a tool has one form": {[]Run{run(0, r, plain.tool("send mail", "vault")), run(1, r, plain.tool("send_mail", "vault"))},

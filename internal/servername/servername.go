@@ -93,8 +93,13 @@ func isAddress(name string) bool {
 	return alone == nil || withPort == nil
 }
 
-// Words is a name with one space for whatever stands between its letters and digits. Two
-// names with the same words can be one server's, each in the form of another source.
+// TwoForms reports whether two names that differ can be one server's by the rule of Without:
+// they have the same words, and one has more underscores.
+func TwoForms(a, b string) bool {
+	return strings.Count(a, "_") != strings.Count(b, "_") && Words(a) == Words(b)
+}
+
+// Words is a name with one space for whatever stands between its letters and digits.
 func Words(name string) string {
 	return strings.Join(strings.FieldsFunc(name, func(r rune) bool { return !plain(r) }), " ")
 }

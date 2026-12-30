@@ -989,7 +989,8 @@ func (p *pairing) touches() {
 // inFormsOf is was with the name of each MCP server in the form that now has. Traces write
 // a name in their own way, and the report takes the form of a source that has it as people
 // wrote it, so the form depends on which sources a run reads. Two servers that a run lists
-// side by side are two, however alike their names are.
+// side by side are two, however alike their names are, and so are two names of which
+// neither is how traces write the other.
 func inFormsOf(was, now []fact) []fact {
 	// only gives the servers that list has and other does not, by how their names read.
 	only := func(list, other []fact) map[string][]int {
@@ -1008,8 +1009,12 @@ func inFormsOf(was, now []fact) []fact {
 	}
 	out := slices.Clone(was)
 	for words, went := range only(was, now) {
-		for n := range min(len(went), len(came[words])) {
-			out[went[n]].Value = now[came[words][n]].Value
+		for _, w := range went {
+			n := slices.IndexFunc(came[words], func(c int) bool { return servername.TwoForms(was[w].Value, now[c].Value) })
+			if n >= 0 {
+				out[w].Value = now[came[words][n]].Value
+				came[words] = slices.Delete(came[words], n, n+1)
+			}
 		}
 	}
 	slices.SortFunc(out, byFact)
