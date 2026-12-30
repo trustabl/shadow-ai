@@ -341,9 +341,10 @@ func TestCompare_FirstRead(t *testing.T) {
 	same(t, after(t, run(0, r0, a), run(1, append(r0, in("endpoint")), a, bot(3).at("github", acct, orgA).at("endpoint", acct))), want(0, isNew(id(3))))
 	// A source that failed until now was not read.
 	same(t, after(t, run(0, append(r0, in("endpoint").as("failed")), a), run(1, append(r0, in("endpoint")), a, bot(3, "endpoint"))), want(0, firstRead("endpoint", 1)))
-	// What the source says of a known agent the first time is no change of it.
+	// What the source says of a known agent the first time is no change of it. It is
+	// counted, because the report says other things of the agent than the last one.
 	is := bot(1).at("github", acct, orgA).at("endpoint", acct).owned("dana@corp.test", "endpoint").tool("shell", "endpoint").band("high").stage("observed")
-	same(t, after(t, run(0, r0, a), run(1, append(r0, in("endpoint")), is)), want(0))
+	same(t, after(t, run(0, r0, a), run(1, append(r0, in("endpoint")), is)), want(0, open("endpoint", schema.WhyFirstRead, 0, 1)))
 	// Nor in the run after it.
 	same(t, after(t, run(0, r0, a), run(1, append(r0, in("endpoint")), is), run(2, append(r0, in("endpoint")), is)), want(1))
 }
@@ -419,7 +420,7 @@ func TestCompare_Touches(t *testing.T) {
 		"removed and not used":       {r, plain.tool("mail", "github", "traces"), r, plain, []func(*schema.Changes){changed(id(1), removed("tool", "mail"))}},
 		"removed and maybe used":     {r, plain.tool("mail", "github", "traces"), reads(in("github")), bot(1, "github"), nil},
 		"still used":                 {r, plain.tool("mail", "github", "traces"), r, plain.tool("mail", "traces"), nil},
-		"more than the report lists": {r, plain.tool("mail", "github"), r, func() Agent { a := plain.tool("shell", "github"); a.Cut = true; return a }(), nil},
+		"more than the report lists": {r, plain.tool("mail", "github"), r, func() Agent { a := plain.tool("shell", "github"); a.Cut = true; return a }(), []func(*schema.Changes){open("github", schema.WhyPartial, 0, 1)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			same(t, after(t, run(0, tc.before, tc.was), run(1, tc.now, tc.is)), want(0, tc.want...))
@@ -510,9 +511,34 @@ func TestCompare_BandAndStage(t *testing.T) {
 	same(t, after(t, run(0, r, plain), failed, run(2, r, plain)), want(1, old))
 	same(t, after(t, run(0, r, plain), failed, run(2, r, plain.band("high").stage("observed"))),
 		want(1, old, changed(id(1), turned("band", "medium", "high"), turned("stage", "unconstrained", "observed"))))
-	// A source that is read for the first time in between moved it: no change of the agent.
+	// A source that is read for the first time in between can have moved it.
 	more := run(1, reads(in("github"), in("endpoint").as("failed"), in("okta")), bot(1, "github", "okta").band("high"))
-	same(t, after(t, run(0, reads(in("github"), in("endpoint")), plain), more, run(2, reads(in("github"), in("endpoint"), in("okta")), bot(1, "github", "endpoint", "okta").band("high"))), want(1, old))
+	all := reads(in("github"), in("endpoint"), in("okta"))
+	every := bot(1, "github", "endpoint", "okta")
+	same(t, after(t, run(0, reads(in("github"), in("endpoint")), plain), more, run(2, all, every.band("high"))), want(1, old, open("okta", schema.WhyFirstRead, 0, 1)))
+	// A source that had been read before and did not list the agent is part of what changed.
+	same(t, after(t, run(0, all, plain), more, run(2, all, every.band("high"))), want(1, old, changed(id(1), turned("band", "medium", "high"))))
+	// One that is missing now was not in the old band either.
+	same(t, after(t, run(0, reads(in("github"), in("endpoint")), plain), more, run(2, reads(in("github"), in("endpoint"), in("okta").as("failed")), plain.band("high"))),
+		want(1, old, changed(id(1), turned("band", "medium", "high")), open("okta", schema.WhyFailed, 0, 1)))
+}
+
+// More sources can only raise a stage. So one that is lower now did fall, whatever was
+// read for the first time meanwhile: a control that is no more is never lost.
+func TestCompare_StageThatFell(t *testing.T) {
+	two, three := reads(in("github"), in("endpoint")), reads(in("github"), in("endpoint"), in("slack"))
+	fell := changed(id(1), turned("stage", "constrained", "unconstrained"))
+	before := run(0, two, bot(1, "github", "endpoint").stage("constrained"))
+	same(t, after(t, before, run(1, three, bot(1, "github", "endpoint", "slack").band("high"))), want(0, fell, open("slack", schema.WhyFirstRead, 0, 1)))
+
+	between := run(1, reads(in("github").as("failed"), in("endpoint"), in("slack")), bot(1, "endpoint", "slack").stage("constrained"))
+	same(t, after(t, before, between, run(2, three, bot(1, "github", "endpoint", "slack").band("high"))),
+		want(1, func(c *schema.Changes) { c.Oldest = stamp(0) }, fell, open("slack", schema.WhyFirstRead, 0, 1)))
+
+	// One that rose can be the word of the new source, and one that a missing source
+	// had spoken for proves nothing.
+	same(t, after(t, run(0, two, bot(1, "github", "endpoint")), run(1, three, bot(1, "github", "endpoint", "slack").stage("observed"))), want(0, open("slack", schema.WhyFirstRead, 0, 1)))
+	same(t, after(t, before, run(1, reads(in("github").as("failed"), in("endpoint")), bot(1, "endpoint"))), want(0, open("github", schema.WhyFailed, 0, 1)))
 }
 
 // Another version finds other things. What it is the first to find may have been
@@ -542,11 +568,11 @@ func TestCompare_AnotherVersion(t *testing.T) {
 	first := upgraded(run(1, noHub, bot(1, "endpoint").band("high")))
 	same(t, after(t, run(0, r, was, bot(2, "github")), first), want(0, version, open("github", schema.WhyFailed, 1, 0)))
 	both := upgraded(run(2, r, is, bot(2, "github").tool("Shell", "github")))
-	same(t, after(t, run(0, r, was, bot(2, "github")), first, both), want(1, old))
+	same(t, after(t, run(0, r, was, bot(2, "github")), first, both), want(1, old, open("github", schema.WhyOtherVersion, 0, 2)))
 	same(t, after(t, run(0, r, was, bot(2, "github")), first, both, upgraded(run(3, r, is.tool("shell", "github"), bot(2, "github").tool("Shell", "github")))),
 		want(2, changed(id(1), added("tool", "shell"))))
 	same(t, after(t, run(0, r, was, bot(2, "github")), first, upgraded(run(2, r, is, bot(3, "github"), bot(4, "github", "endpoint")))),
-		want(1, old, isNew(id(4)), open("github", schema.WhyOtherVersion, 1, 0), firstFound("github", 1)))
+		want(1, old, isNew(id(4)), open("github", schema.WhyOtherVersion, 1, 1), firstFound("github", 1)))
 
 	// So is every organization.
 	org := func(o ...Place) []Read { return reads(in("github", append(o, acct)...)) }
@@ -556,6 +582,17 @@ func TestCompare_AnotherVersion(t *testing.T) {
 	same(t, after(t, runs[:2]...), want(0, version, open("github", schema.WhyOtherPlace, 2, 0)))
 	same(t, after(t, runs...), want(1, old, other, open("github", schema.WhyOtherVersion, 1, 0), firstFound("github", 1)))
 	same(t, after(t, append(runs, upgraded(run(3, org(orgB), two, four)))...), want(2, other, isGone(goneBot(3, 0, "github"))))
+
+	// What is another there than the old version saw is counted, in the run that reads it.
+	x, y := bot(1).at("github", acct, orgA), bot(2).at("github", acct, orgB).tool("search", "github").stage("constrained")
+	is = bot(2).at("github", acct, orgB).tool("search", "github").tool("shell", "github").band("high")
+	runs = []Run{run(0, org(orgA), x), run(1, org(orgB), y), upgraded(run(2, org(orgA), x))}
+	same(t, after(t, append(runs, upgraded(run(3, org(orgB), is)))...),
+		want(2, func(c *schema.Changes) { c.Oldest = stamp(1) }, other, open("github", schema.WhyOtherVersion, 0, 1)))
+	same(t, after(t, append(runs, upgraded(run(3, org(orgB), y)))...), want(2, func(c *schema.Changes) { c.Oldest = stamp(1) }, other))
+	same(t, after(t, append(runs, upgraded(run(3, org(orgB), is)), upgraded(run(4, org(orgB), y)))...),
+		want(3, other, changed(id(2), turned("band", "high", "medium"), turned("stage", "unconstrained", "constrained"), removed("tool", "shell"))))
+	is = bot(1, "endpoint", "github").tool("Mail", "github").band("high")
 
 	// Where nobody looked before is another matter, and the source that somebody did
 	// read is the one to name.
@@ -575,7 +612,7 @@ func TestCompare_AnotherTool(t *testing.T) {
 	was := run(0, r("0.1.13"), bot(1, "code").tool("mail", "code"), bot(2, "code"), bot(5, "okta"))
 	is := []Agent{bot(1, "code").tool("Mail", "code").band("high"), bot(3, "code"), bot(4, "okta")}
 	same(t, after(t, was, run(1, r("0.2.0"), is...)),
-		want(0, isNew(id(4)), isGone(goneBot(5, 0, "okta")), open("code", schema.WhyOtherVersion, 1, 0), firstFound("code", 1)))
+		want(0, isNew(id(4)), isGone(goneBot(5, 0, "okta")), open("code", schema.WhyOtherVersion, 1, 1), firstFound("code", 1)))
 	same(t, after(t, was, run(1, r("0.2.0"), is...), run(2, r("0.2.0"), is[:1]...)),
 		want(1, isGone(goneBot(2, 0, "code"), goneBot(3, 1, "code"), goneBot(4, 1, "okta"))))
 
@@ -615,6 +652,114 @@ func TestCompare_EveryPlaceOfAKind(t *testing.T) {
 	if len(set.file.Reads) != 1 {
 		t.Errorf("%d reads are kept, want the last one alone: %+v", len(set.file.Reads), set.file.Reads)
 	}
+}
+
+// A source can count as read in full and still say that it passed something over, such
+// as a file that it could not understand. What it does not show then may be in there,
+// unless as much was passed over when it was last seen.
+func TestCompare_PassedOver(t *testing.T) {
+	one, two := Way("aaaaaaaaaaaa"), Way("bbbbbbbbbbbb")
+	scan := func(w Way) []Read {
+		r := in("endpoint")
+		r.Way = w
+		return reads(r)
+	}
+	a := bot(1, "endpoint").tool("mail", "endpoint")
+	left := func(n int) func(*schema.Changes) { return isGone(goneBot(1, n, "endpoint")) }
+	partly := func(agents, changes int) func(*schema.Changes) {
+		return open("endpoint", schema.WhyPartial, agents, changes)
+	}
+
+	same(t, after(t, run(0, scan(Full), a), run(1, scan(one))), want(0, partly(1, 0)))
+	same(t, after(t, run(0, scan(Full), a), run(1, scan(one)), run(2, scan(one))), want(1, partly(1, 0)))
+	same(t, after(t, run(0, scan(Full), a), run(1, scan(one)), run(2, scan(Full))), want(1, left(0)))
+	same(t, after(t, run(0, scan(one), a), run(1, scan(one))), want(0, left(0)))
+	same(t, after(t, run(0, scan(one), a), run(1, scan(Full))), want(0, left(0)))
+	same(t, after(t, run(0, scan(one), a), run(1, scan(two))), want(0, partly(1, 0)))
+
+	same(t, after(t, run(0, scan(Full), a), run(1, scan(one), bot(1, "endpoint").way(one))), want(0, partly(0, 1)))
+	same(t, after(t, run(0, scan(Full), a), run(1, scan(one), bot(1, "endpoint").way(one)), run(2, scan(one), bot(1, "endpoint").way(one))), want(1, partly(0, 1)))
+	same(t, after(t, run(0, scan(one), a.way(one)), run(1, scan(one), bot(1, "endpoint").way(one))), want(0, changed(id(1), removed("tool", "mail"))))
+	same(t, after(t, run(0, scan(one), a.way(one)), run(1, scan(one), a.way(one).tool("shell", "endpoint"))), want(0, changed(id(1), added("tool", "shell"))))
+	same(t, after(t, run(0, scan(one), a.way(one)), run(1, scan(Full), a.tool("shell", "endpoint"))), want(0, partly(0, 1)))
+
+	// When it still shows the same of an agent, what it passes over is of others. From
+	// then on that is the read to compare with.
+	none := bot(1, "endpoint").way(one)
+	kept := []Run{run(0, scan(Full), a), run(1, scan(one), a.way(one))}
+	then := func(more ...Run) []Run { return append(slices.Clone(kept), more...) }
+	up, down := changed(id(1), turned("band", "medium", "high")), changed(id(1), turned("band", "high", "medium"))
+	same(t, after(t, kept...), want(0))
+	same(t, after(t, then(run(2, scan(one), none))...), want(1, changed(id(1), removed("tool", "mail"))))
+	same(t, after(t, then(run(2, scan(one), a.way(one).band("high")))...), want(1, up))
+	same(t, after(t, then(run(2, scan(one), a.way(one).band("high")), run(3, scan(one), a.way(one)))...), want(2, down))
+	same(t, after(t, then(run(2, scan(one), a.way(one).band("high")), run(3, scan(Full), a))...), want(2, partly(0, 1)))
+	same(t, after(t, then(run(2, scan(two), a.way(two).band("high")))...), want(1, partly(0, 1)))
+	same(t, after(t, then(run(2, scan(two), none.way(two)))...), want(1, partly(0, 1)))
+	moved := []Run{kept[0], run(1, scan(one), a.way(one).band("high"))}
+	same(t, after(t, moved...), want(0, partly(0, 1)))
+	same(t, after(t, append(moved, run(2, scan(one), a.way(one).band("low")))...), want(1, partly(0, 1)))
+	same(t, after(t, append(moved, run(2, scan(Full), a.band("high")))...), want(1, up))
+
+	// A read that was cut short can show by chance what the others pass over.
+	short := func(n int) Run { return run(n, reads(in("endpoint").partly(Flaky)), a.way(Flaky)) }
+	same(t, after(t, run(0, scan(one), none), short(1)), want(0, partly(0, 1)))
+	same(t, after(t, run(0, scan(one), none), short(1), run(2, scan(one), none)), want(1, partly(0, 1)))
+	same(t, after(t, run(0, scan(one), none), short(1), short(2), run(3, scan(one), none)), want(2, partly(0, 1)))
+	same(t, after(t, run(0, scan(one), none), short(1), run(2, scan(Full), bot(1, "endpoint"))), want(1, changed(id(1), removed("tool", "mail"))))
+	same(t, after(t, run(0, scan(one), none), short(1), run(2, scan(one), a.way(one)), run(3, scan(one), none)), want(2, changed(id(1), removed("tool", "mail"))))
+	same(t, after(t, run(0, scan(one), a.way(one)), short(1), run(2, scan(one), none)), want(1, changed(id(1), removed("tool", "mail"))))
+	same(t, after(t, run(0, scan(one), a.way(one)), short(1), run(2, scan(one))), want(1, left(1)))
+
+	// So it is after an update: the second look of the new version decides.
+	upgraded := func(r Run) Run { r.Rules = "1.1.0 2026.12.9"; return r }
+	runs := []Run{run(0, scan(one), a.way(one)), upgraded(run(1, scan(one)))}
+	same(t, after(t, runs...), want(0, func(c *schema.Changes) { c.OtherVersion = true }, open("endpoint", schema.WhyOtherVersion, 1, 0)))
+	same(t, after(t, append(runs, upgraded(run(2, scan(one))))...), want(1, left(0)))
+}
+
+// The report names one owner. While that one cannot be checked it can name another, that
+// a source may have named before. Then neither of the two is news in the run after that.
+func TestCompare_OwnerInItsPlace(t *testing.T) {
+	r := reads(in("github"), in("okta"))
+	hers, theirs := bot(1, "github").owned("dana@corp.test", "github"), bot(1, "github", "okta").owned("lee@corp.test", "okta")
+	gap := Way("aaaaaaaaaaaa")
+	worse := reads(in("github").partly(gap), in("okta"))
+	between := run(1, worse, theirs.way(gap, "github"))
+	same(t, after(t, run(0, reads(in("github")), hers), between), want(0, open("github", schema.WhyPartial, 0, 1)))
+	notNews := want(1, open("okta", schema.WhyFirstRead, 0, 1))
+	same(t, after(t, run(0, reads(in("github")), hers), between, run(2, r, theirs)), notNews)
+	same(t, after(t, run(0, reads(in("github")), hers), between, run(2, worse, theirs.way(gap, "github")), run(3, r, theirs)), func() *schema.Changes { c := *notNews; c.Since = stamp(2); return &c }())
+	same(t, after(t, run(0, reads(in("github")), hers), between, run(2, r, theirs), run(3, r, theirs)), want(2))
+	same(t, after(t, run(0, reads(in("github")), hers), between, run(2, r, bot(1, "github", "okta").owned("dana@corp.test", "github"))), want(1))
+	same(t, after(t, run(0, reads(in("github")), hers), between, run(2, r, bot(1, "github", "okta").owned("kim@corp.test", "okta"))),
+		want(1, changed(id(1), turned("owner", "dana@corp.test", "kim@corp.test"))))
+	// It is not forgotten while its own source cannot be read.
+	away := run(2, reads(in("github"), in("okta").as("failed")), hers)
+	same(t, after(t, run(0, reads(in("github")), hers), between, away, run(3, r, theirs)),
+		want(2, func(c *schema.Changes) { c.Oldest = stamp(1) }, open("okta", schema.WhyFirstRead, 0, 1)))
+	silent := run(2, r, bot(1, "github", "okta").owned("dana@corp.test", "github"))
+	same(t, after(t, run(0, reads(in("github")), hers), between, silent, run(3, r, theirs)), want(2, changed(id(1), turned("owner", "dana@corp.test", "lee@corp.test"))))
+	// The one that decides can agree with one that was not named before.
+	agreed := bot(1, "endpoint", "github", "okta").owned("lee@corp.test", "endpoint", "okta")
+	known := reads(in("endpoint"), in("github"))
+	all := reads(in("endpoint"), in("github"), in("okta"))
+	same(t, after(t, run(0, known, bot(1, "endpoint", "github").owned("dana@corp.test", "github")), run(1, all, agreed)), want(0, open("okta", schema.WhyFirstRead, 0, 1)))
+	same(t, after(t, run(0, known, bot(1, "endpoint", "github").owned("dana@corp.test", "github")), run(1, all, agreed), run(2, all, agreed)), want(1))
+	// When the source had not named one before, it is told as soon as it can be.
+	listed := bot(1, "github", "okta").owned("dana@corp.test", "github")
+	same(t, after(t, run(0, r, listed), between, run(2, r, theirs)), want(1, changed(id(1), turned("owner", "dana@corp.test", "lee@corp.test"))))
+}
+
+// The report lists only so many of the things that an agent reaches. When the list is
+// cut, what is another in it is counted and not told.
+func TestCompare_CutList(t *testing.T) {
+	r := reads(in("github"))
+	cut := func(a Agent) Agent { a.Cut = true; return a }
+	a, b := bot(1, "github").tool("mail", "github"), bot(1, "github").tool("shell", "github")
+	same(t, after(t, run(0, r, cut(a)), run(1, r, cut(a))), want(0))
+	same(t, after(t, run(0, r, cut(a)), run(1, r, cut(b))), want(0, open("github", schema.WhyPartial, 0, 1)))
+	same(t, after(t, run(0, r, a), run(1, r, cut(b))), want(0, open("github", schema.WhyPartial, 0, 1)))
 }
 
 // A source can be read and have no place to show for it: none of the hosts it tried
@@ -689,25 +834,75 @@ func TestCompare_Keep(t *testing.T) {
 	failed := run(120, reads(in("github").as("failed"), in("endpoint")), still)
 	same(t, after(t, run(0, r, a, still), failed, run(121, r, still)), want(120, isGone(goneBot(1, 0, "github")), func(c *schema.Changes) { c.Oldest = stamp(0) }))
 
-	// So does one of the sources that saw an agent. The others decide from then on.
-	both := bot(1, "endpoint", "github")
+	// What one of the sources said of an agent goes the same way. That it had seen the
+	// agent does not: while nobody can look there, the agent is not gone.
+	both := bot(1, "endpoint", "github").tool("mail", "github")
 	seen := []Run{run(0, r, both), run(60, noHub, bot(1, "endpoint")), run(95, noHub, bot(1, "endpoint"))}
 	same(t, after(t, seen...), want(60, open("github", schema.WhyNotRead, 0, 1)))
-	same(t, after(t, append(seen, run(96, noHub, bot(1, "endpoint")))...), want(95))
-	same(t, after(t, append(seen, run(96, noHub))...), want(95, isGone(goneBot(1, 95, "endpoint"))))
+	got, _, set = chain(t, append(seen, run(96, noHub, bot(1, "endpoint")))...)
+	same(t, got, want(95))
+	if data, _ := set.Encode(); strings.Contains(string(data), "mail") {
+		t.Errorf("what it said is still kept: %s", data)
+	}
+	same(t, after(t, append(seen, run(96, noHub))...), want(95, open("github", schema.WhyNotRead, 1, 0)))
+	same(t, after(t, append(seen, run(96, r))...), want(95, isGone(goneBot(1, 95, "endpoint", "github"))))
+	same(t, after(t, append(seen, run(96, noHub), run(97, r))...), want(96, isGone(goneBot(1, 95, "endpoint", "github"))))
+	same(t, after(t, append(seen, run(96, r, bot(1, "endpoint")), run(97, noHub))...), want(96, isGone(goneBot(1, 96, "endpoint"))))
+	// When it says something again, nothing is left to compare with.
+	same(t, after(t, append(seen, run(96, r, both.tool("shell", "github").band("high")))...), want(95, open("github", schema.WhyFirstRead, 0, 1)))
+	// The agent itself is dropped when nobody saw it for that long.
+	got, _, set = chain(t, append(seen, run(96, noHub), run(150, noHub), run(186, noHub))...)
+	same(t, got, want(150, open("github", schema.WhyNotRead, 1, 0)))
+	if len(set.file.Agents) != 0 {
+		t.Errorf("it is still kept: %+v", set.file.Agents[0])
+	}
 	unread := reads(in("endpoint").as("failed"))
 	same(t, after(t, run(0, r, both), run(60, noHub, bot(1, "endpoint")), run(95, unread), run(96, noHub)),
-		want(95, isGone(goneBot(1, 60, "endpoint")), func(c *schema.Changes) { c.Oldest = stamp(60) }))
+		want(95, open("github", schema.WhyNotRead, 1, 0), func(c *schema.Changes) { c.Oldest = stamp(60) }))
+
+	// A stage that it had spoken for is dropped with it, whatever else was read worse.
+	scan := in("endpoint")
+	scan.Way = "bbbbbbbbbbbb"
+	alone := bot(1, "endpoint")
+	spoken := []Run{run(0, r, bot(1, "endpoint", "github").stage("observed")), run(60, noHub, alone), run(95, reads(scan), alone.way(scan.Way))}
+	same(t, after(t, spoken...), want(60, open("github", schema.WhyNotRead, 0, 1)))
+	same(t, after(t, append(spoken, run(96, r, bot(1, "endpoint", "github")))...), want(95))
+
+	// That a source was once read in full counts as long as the agents of that day are
+	// kept, and no longer.
+	short := reads(in("github").partly(Flaky))
+	dropped := []Run{run(0, reads(in("github")), a), run(50, short), run(95, short), run(96, reads(in("github").partly(Flaky), in("okta")), bot(1, "okta"))}
+	same(t, after(t, dropped...), want(95, firstRead("okta", 1)))
+	same(t, after(t, append(dropped, run(97, reads(in("github"), in("okta")), bot(1, "github", "okta")))...), want(96, open("github", schema.WhyPartial, 0, 1)))
+
+	// An owner that is dropped is not known then, which is not the same as nobody.
+	owned := bot(1, "endpoint", "github").owned("dana@corp.test", "github")
+	lost := []Run{run(0, r, owned), run(60, noHub, bot(1, "endpoint")), run(95, noHub, bot(1, "endpoint")), run(96, noHub, bot(1, "endpoint"))}
+	same(t, after(t, lost...), want(95))
+	same(t, after(t, append(lost, run(97, noHub, bot(1, "endpoint").owned("kim@corp.test", "endpoint")))...), want(96, open("github", schema.WhyNotRead, 0, 1)))
+	same(t, after(t, append(lost, run(97, noHub, bot(1, "endpoint").owned("kim@corp.test", "endpoint")), run(98, noHub, bot(1, "endpoint")))...),
+		want(97, changed(id(1), turned("owner", "kim@corp.test", ""))))
 
 	// A tool that a source could not confirm for 90 days goes the same way.
 	gap := Way("aaaaaaaaaaaa")
 	partly := func(n int) Run { return run(n, reads(in("github").partly(gap)), a.way(gap)) }
 	same(t, after(t, run(0, r, a.tool("mail", "github")), partly(50), partly(95)), want(50, open("github", schema.WhyPartial, 0, 1)))
 	same(t, after(t, run(0, r, a.tool("mail", "github")), partly(50), partly(95), partly(96)), want(95))
+	// The band that came with it is no news then: the tool may still be there.
+	same(t, after(t, run(0, r, a.tool("mail", "github").band("high")), partly(50), partly(95)), want(50, open("github", schema.WhyPartial, 0, 1)))
+	same(t, after(t, run(0, reads(in("github").partly(gap)), a.way(gap).tool("mail", "github").band("high")), partly(50), partly(95)), want(50, open("github", schema.WhyPartial, 0, 1)))
 	// And so does the band from before the source got worse.
 	worse := func(n int) Run { return run(n, reads(in("github").partly(gap)), a.way(gap).band("high")) }
 	same(t, after(t, run(0, r, a), worse(50), worse(95)), want(50, open("github", schema.WhyPartial, 0, 1)))
 	same(t, after(t, run(0, r, a), worse(50), worse(95), worse(96)), want(95))
+
+	// It is dropped by place: that one is read says nothing of the other.
+	oneOrg, other := reads(in("github", acct, orgA)), reads(in("github", acct, orgB))
+	there := bot(1).at("github", acct, orgB)
+	moved := []Run{run(0, oneOrg, bot(1).at("github", acct, orgA).tool("mail", "github")), run(50, other, there), run(95, other, there)}
+	same(t, after(t, moved...), want(50, open("github", schema.WhyOtherPlace, 0, 1)))
+	same(t, after(t, append(moved, run(96, other, there))...), want(95))
+	same(t, after(t, append(moved, run(96, other))...), want(95, open("github", schema.WhyOtherPlace, 1, 0)))
 }
 
 // A clock that was set back gives no time in the future.
@@ -1005,8 +1200,8 @@ func apply(t *testing.T, k *facts, f schema.ChangedFact) {
 }
 
 // With sources that are only partly read, some changes cannot be told. What is said
-// is true all the same: nothing is called gone or removed while a source that ever
-// showed it still has it.
+// is true all the same: nothing is called gone or removed while a source still has it
+// that showed it when it was last read in full, or since.
 func TestCompare_WhatIsSaidIsTrue(t *testing.T) {
 	said := 0
 	for seed := range uint64(150) {
@@ -1053,6 +1248,11 @@ func TestCompare_WhatIsSaidIsTrue(t *testing.T) {
 					}
 				}
 			}
+			for key := range shown {
+				if slices.ContainsFunc(now.Reads, func(r Read) bool { return r.Source == key[2] && r.Status == "used" }) {
+					delete(shown, key)
+				}
+			}
 			for _, a := range now.Agents {
 				for _, s := range a.Seen {
 					shown[[3]string{a.ID, "", s.Source}] = true
@@ -1067,5 +1267,267 @@ func TestCompare_WhatIsSaidIsTrue(t *testing.T) {
 	}
 	if said < 500 {
 		t.Errorf("only %d changes were told, so this tried little", said)
+	}
+}
+
+// lone is a company with one agent, so that what is said is about that one. Its sources
+// are read in every way there is, connected late, and by more than one version.
+type lone struct {
+	*world
+	from      map[string]int // the first run that knows of a source
+	how       map[string]int // how each source was last read
+	version   int
+	tool      int
+	at        time.Time
+	set       *Set
+	was, next *agent // what is known of the agent before the last run, and after it
+	now       *Agent
+	readUntil map[string]bool // the sources that a run before the last one had read there
+	// word is when a source last showed something of the agent, by the source and the
+	// tool, or no tool for the agent itself. It stands until a read that would show it
+	// does not.
+	word map[[2]string]time.Time
+}
+
+func newLone(seed uint64) *lone {
+	l := &lone{world: newWorld(seed), from: map[string]int{}, how: map[string]int{}, word: map[[2]string]time.Time{}, at: day(0)}
+	for k := range l.agents {
+		if k != 1 {
+			delete(l.agents, k)
+		}
+	}
+	for _, s := range l.sources {
+		l.from[s] = l.IntN(8) - 3
+	}
+	l.from[l.pick(l.sources)] = 0
+	return l
+}
+
+// run makes a run some time after the last one and compares it.
+func (l *lone) run(n int) *schema.Changes {
+	l.at = l.at.AddDate(0, 0, 1+l.IntN(3)*l.IntN(30))
+	if l.IntN(15) == 0 {
+		l.version++
+	}
+	if l.IntN(15) == 0 {
+		l.tool++
+	}
+	r := run(0, nil)
+	r.At, r.Rules = l.at, fmt.Sprint("1.0.", l.version)
+	a := Agent{ID: id(1), Name: "Bot", Type: "code_agent"}
+	tools, owners := map[string][]string{}, map[string][]string{}
+	truth := l.agents[1]
+	for _, s := range l.sources {
+		if n < l.from[s] {
+			continue
+		}
+		read, hides := in(s), ""
+		if l.IntN(2) == 0 {
+			l.how[s] = l.IntN(12)
+		}
+		switch l.how[s] {
+		case 0:
+			read = read.as("failed")
+		case 1:
+			read = read.as("skipped")
+		case 2:
+			read = in(s, other)
+		case 3:
+			read = read.partly(Flaky)
+		case 4: // the same is hidden each time
+			read, hides = read.partly("aaaaaaaaaaaa"), "mail"
+		case 5: // it counts as read in full, and passes something over
+			read.Way, hides = "bbbbbbbbbbbb", "search"
+		case 6:
+			read.Way, hides = "cccccccccccc", "files"
+		}
+		if s == "github" {
+			read.Tool = fmt.Sprint(l.tool)
+		}
+		r.Reads = append(r.Reads, read)
+		there := len(read.Places) > 0 && read.Places[0] == acct
+		gone := truth == nil || !truth.listed[s]
+		for w := range l.word {
+			if w[0] == s && there && read.Status == "used" && read.Way != Flaky && (gone || hides == "" || w[1] != hides) {
+				delete(l.word, w)
+			}
+		}
+		sees := func() bool { return read.Way != Flaky || l.IntN(3) > 0 }
+		if gone || !there || !sees() {
+			continue
+		}
+		l.word[[2]string{s, ""}] = l.at
+		a.Seen = append(a.Seen, Sighting{Source: s, Places: []Place{acct}, Way: read.Way})
+		if o := truth.owner[s]; o != "" && sees() {
+			a.Owner = o
+			owners[o] = append(owners[o], s)
+		}
+		for _, tool := range slices.Sorted(maps.Keys(truth.tools[s])) {
+			if truth.tools[s][tool] && tool != hides && sees() {
+				tools[tool] = append(tools[tool], s)
+				l.word[[2]string{s, tool}] = l.at
+			}
+		}
+	}
+	a.OwnerFrom = owners[a.Owner]
+	a.Stage = "unconstrained"
+	for tool, from := range tools {
+		a.Touches = append(a.Touches, Touch{Kind: "tool", Value: tool, From: from})
+		switch {
+		case tool == "shell":
+			a.Stage = "isolated"
+		case tool == "files" && a.Stage != "isolated":
+			a.Stage = "observed"
+		}
+	}
+	a.Base = []string{"low", "medium", "high"}[min(len(tools), 2)]
+	a.Band = a.Base
+	l.was, l.now, l.readUntil = nil, nil, map[string]bool{}
+	if l.set != nil {
+		for _, known := range l.set.file.Agents {
+			l.was = known
+		}
+		for _, r := range l.set.file.Reads {
+			l.readUntil[r.Source] = l.readUntil[r.Source] || holds(r.Places, []Place{acct})
+		}
+	}
+	if len(a.Seen) > 0 {
+		r.Agents, l.now = []Agent{a}, &a
+	}
+	var c *schema.Changes
+	c, _, l.set = Compare(l.set, r)
+	l.next = nil
+	for _, kept := range l.set.file.Agents {
+		l.next = kept
+	}
+	return c
+}
+
+// stands is the sources that showed something of the agent, and have not been seen
+// without it since.
+func (l *lone) stands(tool string, sources ...string) []string {
+	var out []string
+	for _, s := range sources {
+		if last, ok := l.word[[2]string{s, tool}]; ok && l.at.Sub(last) < Keep {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Whatever is another in a run than what was known is told, or the agent is counted as
+// not checked. Nothing goes without a word, not even out of what is kept. And nothing is
+// called removed or gone while the word of a source stands.
+func TestCompare_NothingIsDropped(t *testing.T) {
+	told, counted := 0, 0
+	for seed := range uint64(400) {
+		l := newLone(seed)
+		for n := range 40 {
+			if n > 0 && l.IntN(3) == 0 && l.agents[1] != nil {
+				l.touch(l.agents[1])
+			}
+			c := l.run(n)
+			open, unseen := 0, 0
+			for _, x := range c.NotChecked {
+				open, unseen = open+x.Changes, unseen+x.Agents
+			}
+			said := map[string]schema.ChangedFact{}
+			for _, a := range c.Changed {
+				for _, f := range a.Facts {
+					said[f.Fact] = f
+				}
+			}
+			for _, tool := range said["tool"].Removed {
+				if from := l.stands(tool, l.sources...); len(from) > 0 {
+					t.Fatalf("seed %d, run %d: %s is called removed, and %v showed it: %+v", seed, n, tool, from, c)
+				}
+			}
+			for _, source := range said["platform"].Removed {
+				if len(l.stands("", source)) > 0 {
+					t.Fatalf("seed %d, run %d: %s is called removed, and it listed the agent: %+v", seed, n, source, c)
+				}
+			}
+			if from := l.stands("", l.sources...); len(c.Gone) > 0 && len(from) > 0 {
+				t.Fatalf("seed %d, run %d: it is called gone, and %v listed it: %+v", seed, n, from, c)
+			}
+			if l.was != nil && l.now == nil && len(c.Gone)+unseen == 0 {
+				t.Fatalf("seed %d, run %d: it is not in the run, and nothing is said of it: %+v", seed, n, c)
+			}
+			if l.was == nil || l.now == nil || c.OtherVersion {
+				continue
+			}
+			told, counted = told+len(said), counted+open
+			check := func(what, was, now string, known bool) {
+				if was != now && !known && open == 0 {
+					t.Fatalf("seed %d, run %d: the %s was %q and is %q, and nothing is said of it: %+v", seed, n, what, was, now, c)
+				}
+			}
+			owner := ""
+			if l.was.Owner != nil {
+				owner = l.was.Owner.Value
+			}
+			check("owner", owner, l.now.Owner, said["owner"].Fact != "")
+			check("band", l.was.Band, l.now.Band, said["band"].Fact != "")
+			check("stage", l.was.Stage, l.now.Stage, said["stage"].Fact != "")
+			lists := func(what string, was, now []string) {
+				for _, v := range was {
+					if !slices.Contains(now, v) {
+						check(what, v, "", slices.Contains(said[what].Removed, v))
+					}
+				}
+				for _, v := range now {
+					if !slices.Contains(was, v) {
+						check(what, "", v, slices.Contains(said[what].Added, v))
+					}
+				}
+			}
+			var was, now, kept []string
+			for _, f := range l.was.Touches {
+				was = append(was, f.Value)
+			}
+			for _, x := range l.now.Touches {
+				now = append(now, x.Value)
+			}
+			for _, f := range l.next.Touches {
+				kept = append(kept, f.Value)
+			}
+			lists("tool", was, now)
+			for _, v := range was {
+				if !slices.Contains(kept, v) {
+					check("tool", v, "", slices.Contains(said["tool"].Removed, v))
+				}
+			}
+			was, now = sourcesOf(live(l.was.Seen)), nil
+			for _, s := range l.now.Seen { // one that no run had read is no news
+				if l.readUntil[s.Source] || slices.Contains(was, s.Source) {
+					now = append(now, s.Source)
+				}
+			}
+			lists("platform", was, now)
+		}
+	}
+	if told < 1000 || counted < 1000 {
+		t.Errorf("%d facts were told and %d agents counted, so this tried little", told, counted)
+	}
+}
+
+// In a company where nothing changes nothing is changed or gone, however its sources are
+// read.
+func TestCompare_NothingIsMadeUp(t *testing.T) {
+	counted := 0
+	for seed := range uint64(400) {
+		l := newLone(seed)
+		for n := range 40 {
+			c := l.run(n)
+			if len(c.Changed)+len(c.Gone) > 0 {
+				t.Fatalf("seed %d, run %d: nothing changed, and it says %+v", seed, n, c)
+			}
+			for _, x := range c.NotChecked {
+				counted += x.Changes
+			}
+		}
+	}
+	if counted < 1000 {
+		t.Errorf("only %d agents were counted, so this tried little", counted)
 	}
 }

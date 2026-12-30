@@ -67,10 +67,17 @@ const (
 	// Flaky is a read that was cut short, by a time limit for example. The next one
 	// is never cut in the same place, so it is like no other read.
 	Flaky Way = "?"
-	// otherVersion is a read by another version of the program or of its detection
-	// data, which finds other things.
-	otherVersion Way = "!"
+	// otherVersion comes before the way of a read by another version of the program or
+	// of its detection data, which finds other things.
+	otherVersion = "!"
 )
+
+func (w Way) byOther() bool { return strings.HasPrefix(string(w), otherVersion) }
+
+// plain is the way whatever version read.
+func (w Way) plain() Way { return Way(strings.TrimPrefix(string(w), otherVersion)) }
+
+func (w Way) asOther() Way { return otherVersion + w.plain() }
 
 // WayOf is the Way of a read that left out what these gaps say, every time.
 func WayOf(gaps ...string) Way {
@@ -92,9 +99,10 @@ type Run struct {
 }
 
 // Read is how the run read one source. Status is the word of the report's
-// sources block, Places is all that the source covered, and Way says how a source
-// that was only partly read was. Tool is the version of another program that the
-// source was read with, and "" when there was no use for one.
+// sources block, Places is all that the source covered, and Way says how it was read:
+// one that counts as read in full can still have passed something over, such as a file
+// that nobody can make sense of. Tool is the version of another program that the source
+// was read with, and "" when there was no use for one.
 type Read struct {
 	Source, Status string
 	Places         []Place
@@ -148,8 +156,31 @@ type file struct {
 	At      string            `json:"at"`
 	Rules   string            `json:"rules"`
 	Tools   map[string]string `json:"tools,omitempty"`
-	Reads   []read            `json:"reads"`
-	Agents  []*agent          `json:"agents"`
+	Reads   list[read]        `json:"reads"`
+	Agents  list[*agent]      `json:"agents"`
+}
+
+// list is read one part at a time and refused at the first that is not valid. So a file
+// of a great many bad ones does not take the memory of all of them.
+type list[T interface{ wrong() bool }] []T
+
+func (l *list[T]) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if first, err := dec.Token(); err != nil || first != json.Delim('[') {
+		return errors.New("not a list")
+	}
+	for dec.More() {
+		var part T
+		if err := dec.Decode(&part); err != nil {
+			return err
+		}
+		if part.wrong() {
+			return errors.New("a part is not valid")
+		}
+		*l = append(*l, part)
+	}
+	return nil
 }
 
 // read is the last time a source was read in these places. Full is the last time
@@ -163,41 +194,87 @@ type read struct {
 }
 
 type agent struct {
-	ID      string     `json:"id"`
-	Aliases []string   `json:"aliases,omitempty"`
-	Name    string     `json:"name"`
-	Type    string     `json:"type"`
-	Repo    string     `json:"repo,omitempty"`
-	Devices []string   `json:"devices,omitempty"`
-	Band    string     `json:"band,omitempty"`
-	Base    string     `json:"base,omitempty"`
-	Stage   string     `json:"stage,omitempty"`
-	Owner   *fact      `json:"owner,omitempty"`
-	Seen    []sighting `json:"seen"`
-	Also    []sighting `json:"also,omitempty"`
-	Touches []fact     `json:"touches,omitempty"`
-	Cut     bool       `json:"cut,omitempty"`
+	ID      string         `json:"id"`
+	Aliases []string       `json:"aliases,omitempty"`
+	Name    string         `json:"name"`
+	Type    string         `json:"type"`
+	Repo    string         `json:"repo,omitempty"`
+	Devices []string       `json:"devices,omitempty"`
+	Band    string         `json:"band,omitempty"`
+	Base    string         `json:"base,omitempty"`
+	Stage   string         `json:"stage,omitempty"`
+	Owner   *fact          `json:"owner,omitempty"`
+	Instead list[instead]  `json:"instead,omitempty"`
+	Seen    list[sighting] `json:"seen"`
+	Also    list[sighting] `json:"also,omitempty"`
+	Touches list[fact]     `json:"touches,omitempty"`
+	Cut     bool           `json:"cut,omitempty"`
 }
 
-// sighting is what a source said of an agent the last time it could. What is
-// known from it is as a read in Way showed it. Basis is when that was, if a
-// later read was worse.
+// sighting is what a source said of an agent the last time it could. What is known from
+// it is as a read in Way showed it. When a later read was worse, Basis is when that was,
+// and Latest how the source was read the last time.
+//
+// Lapsed says that what it said is dropped, because nobody could check it for too long.
+// It still says that the source had seen the agent.
+//
+// Apart says why the band and the stage that are kept can differ from later ones without
+// a change, as far as this source goes: one of the words of NotCompared.Why. With
+// WhyFirstRead they were worked out without it.
 type sighting struct {
 	Source string  `json:"source"`
 	Places []Place `json:"places"`
 	Way    Way     `json:"way,omitempty"`
 	Last   string  `json:"last"`
 	Basis  string  `json:"basis,omitempty"`
+	Latest Way     `json:"latest,omitempty"`
 	Use    bool    `json:"use,omitempty"`
+	Lapsed bool    `json:"lapsed,omitempty"`
+	Apart  string  `json:"apart,omitempty"`
 }
 
-// fact is an owner, which has no Kind, or a touch. Kept is when a source last
-// said it, for those of From that could not say so since.
+// latest is how the source was read when it last saw the agent.
+func (s sighting) latest() Way {
+	if s.Basis != "" {
+		return s.Latest
+	}
+	return s.Way.plain()
+}
+
+// ways is how the source was read each time that it said something of the agent, as far
+// as the sighting can tell. kept is fact.Kept of the source.
+func (s sighting) ways(kept string) []Way {
+	var out []Way
+	if kept == "" || kept == cmp.Or(s.Basis, s.Last) {
+		out = append(out, s.Way.plain())
+	}
+	if kept == "" {
+		out = append(out, s.latest())
+	}
+	return out
+}
+
+// fact is an owner, which has no Kind, or a touch. Kept is when a source last said it,
+// for those of From that did not in every read that their sighting tells of.
 type fact struct {
 	Kind  string            `json:"kind,omitempty"`
 	Value string            `json:"value"`
 	From  []string          `json:"from"`
 	Kept  map[string]string `json:"kept,omitempty"`
+}
+
+// instead is an owner that a report named while the one that is kept could not be
+// checked, and that its source may have named before: Why is the reason, as in
+// NotCompared. The report names one owner, so it is kept until its source is read again.
+// It has no Value when the owner is not known, because nobody could check it for too long.
+type instead struct {
+	Value  string `json:"value,omitempty"`
+	Source string `json:"source"`
+	Why    string `json:"why"`
+}
+
+func (i instead) wrong() bool {
+	return i.Value != "" && !isText(i.Value) || !sourceShape.MatchString(i.Source) || !slices.Contains(schema.ChangeWhys, i.Why)
 }
 
 const (
@@ -255,10 +332,11 @@ var (
 	idShape     = regexp.MustCompile(`^dsc_[0-9a-f]{16}$`)
 	sourceShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	placeShape  = regexp.MustCompile(`^(?:[a-z]+:(?:[0-9a-f]{12}|\*)|account:\?)$`)
-	wayShape    = regexp.MustCompile(`^(?:|\?|!|[0-9a-f]{12})$`)
+	wayShape    = regexp.MustCompile(`^!?(?:|\?|[0-9a-f]{12})$`)
 	typeShape   = regexp.MustCompile(`^[a-z][a-z_]{0,63}$`)
 	bands       = []string{"", "low", "medium", "high"}
-	stages      = []string{"", "unconstrained", "observed", "constrained", "isolated"}
+	stages      = []string{"", "unconstrained", "observed", "constrained", "isolated"} // the weakest first
+	aparts      = []string{"", schema.WhyPartial, schema.WhyOtherVersion, schema.WhyFirstRead}
 )
 
 // check says what is wrong with a set and where, without a value of it.
@@ -275,7 +353,7 @@ func (f *file) check() error {
 		}
 	}
 	for i, r := range f.Reads {
-		if !sourceShape.MatchString(r.Source) || !arePlaces(r.Places) || !wayShape.MatchString(string(r.Way)) || !isStamp(r.Last) || r.Full != "" && !isStamp(r.Full) {
+		if r.wrong() {
 			return fmt.Errorf("reads[%d] is not valid", i)
 		}
 	}
@@ -293,15 +371,21 @@ func (f *file) check() error {
 			}
 			ids[id] = true
 		}
-		if field := a.wrong(); field != "" {
+		if field := a.wrongField(); field != "" {
 			return fmt.Errorf("agents[%d].%s is not valid", i, field)
 		}
 	}
 	return nil
 }
 
-// wrong is the field of an agent that is not valid, or "".
-func (a *agent) wrong() string {
+func (r read) wrong() bool {
+	return !sourceShape.MatchString(r.Source) || !arePlaces(r.Places) || !wayShape.MatchString(string(r.Way)) || !isStamp(r.Last) || r.Full != "" && !isStamp(r.Full)
+}
+
+func (a *agent) wrong() bool { return a == nil || a.wrongField() != "" }
+
+// wrongField is the field of an agent that is not valid, or "".
+func (a *agent) wrongField() string {
 	switch {
 	case !isText(a.Name):
 		return "name"
@@ -321,6 +405,8 @@ func (a *agent) wrong() string {
 		return "also"
 	case a.Owner != nil && (a.Owner.Kind != "" || a.wrongFact(*a.Owner)):
 		return "owner"
+	case slices.ContainsFunc(a.Instead, instead.wrong):
+		return "instead"
 	case slices.ContainsFunc(a.Touches, func(f fact) bool { return !slices.Contains(touchKinds, f.Kind) || a.wrongFact(f) }):
 		return "touches"
 	}
@@ -334,12 +420,15 @@ var touchKinds = slices.DeleteFunc(slices.Clone(schema.ChangeFacts), func(f stri
 })
 
 func (s sighting) wrong() bool {
-	return !sourceShape.MatchString(s.Source) || !arePlaces(s.Places) || !wayShape.MatchString(string(s.Way)) || !isStamp(s.Last) || s.Basis != "" && !isStamp(s.Basis)
+	return !sourceShape.MatchString(s.Source) || !arePlaces(s.Places) || !wayShape.MatchString(string(s.Way)) || !isStamp(s.Last) ||
+		s.Basis != "" && !isStamp(s.Basis) || !wayShape.MatchString(string(s.Latest)) || !slices.Contains(aparts, s.Apart)
 }
+
+func (f fact) wrong() bool { return !isText(f.Value) || len(f.From) == 0 }
 
 // wrongFact: a fact is said by sources that saw the agent.
 func (a *agent) wrongFact(f fact) bool {
-	if !isText(f.Value) || len(f.From) == 0 || slices.ContainsFunc(f.From, func(s string) bool { return !a.names(s) }) {
+	if f.wrong() || slices.ContainsFunc(f.From, func(s string) bool { return !a.names(s) }) {
 		return true
 	}
 	for s, last := range f.Kept {
@@ -365,7 +454,7 @@ func arePlaces(list []Place) bool {
 
 // names reports whether a source says anything of the agent.
 func (a *agent) names(source string) bool {
-	is := func(s sighting) bool { return s.Source == source }
+	is := func(s sighting) bool { return s.Source == source && !s.Lapsed }
 	return slices.ContainsFunc(a.Seen, is) || slices.ContainsFunc(a.Also, is)
 }
 

@@ -94,7 +94,7 @@ func Compare(old *Set, now Run) (*schema.Changes, map[string]Unseen, *Set) {
 			continue
 		}
 		c.count(top(open)).Agents++
-		if a = c.unlapsed(a); a != nil {
+		if slices.ContainsFunc(a.Seen, func(s sighting) bool { return !c.lapsed(s.Last) }) {
 			next.file.Agents = append(next.file.Agents, a)
 		}
 	}
@@ -113,8 +113,8 @@ func Compare(old *Set, now Run) (*schema.Changes, map[string]Unseen, *Set) {
 // comparer is one comparison.
 type comparer struct {
 	at string
-	// lapse is Keep before at.
-	lapse string
+	// limit is Keep before at.
+	limit string
 	was   file
 	// upgraded: another version made the last run.
 	upgraded bool
@@ -136,7 +136,7 @@ type reason struct {
 
 func newComparer(old *Set, now Run) *comparer {
 	c := &comparer{
-		at: stampOf(now.At), lapse: stampOf(now.At.Add(-Keep)),
+		at: stampOf(now.At), limit: stampOf(now.At.Add(-Keep)),
 		reads: map[string]read{}, status: map[string]string{}, counts: map[reason]*schema.NotCompared{}, tools: map[string]string{},
 	}
 	if old != nil {
@@ -154,9 +154,10 @@ func newComparer(old *Set, now Run) *comparer {
 		}
 		out := read{Source: r.Source, Places: sorted(r.Places), Way: r.Way, Last: c.at}
 		switch {
+		case r.Way != Full:
 		case r.Status == used:
-			out.Way, out.Full = Full, c.at
-		case r.Way == Full: // it was only partly read, and nothing says how
+			out.Full = c.at
+		default: // it was only partly read, and nothing says how
 			out.Way = Flaky
 		}
 		c.reads[r.Source] = out
@@ -174,8 +175,8 @@ func newComparer(old *Set, now Run) *comparer {
 func byOtherVersion(f file, is func(source string) bool) file {
 	f.Reads = slices.Clone(f.Reads)
 	for i := range f.Reads {
-		if is(f.Reads[i].Source) {
-			f.Reads[i].Way, f.Reads[i].Full = otherVersion, ""
+		if r := &f.Reads[i]; is(r.Source) {
+			r.Way, r.Full = r.Way.asOther(), ""
 		}
 	}
 	mark := func(list []sighting) []sighting {
@@ -184,8 +185,8 @@ func byOtherVersion(f file, is func(source string) bool) file {
 		}
 		list = slices.Clone(list)
 		for i := range list {
-			if is(list[i].Source) {
-				list[i].Way, list[i].Basis = otherVersion, ""
+			if s := &list[i]; is(s.Source) {
+				s.Way, s.Basis, s.Latest = s.latest().asOther(), "", Full
 			}
 		}
 		return list
@@ -225,7 +226,11 @@ func (c *comparer) stored(a Agent) *agent {
 func (c *comparer) sightings(list []Sighting) []sighting {
 	var out []sighting
 	for _, s := range list {
-		out = append(out, sighting{Source: s.Source, Places: sorted(s.Places), Way: s.Way, Last: c.at, Use: s.Use})
+		way := s.Way
+		if c.status[s.Source] == used { // what the read passed over can be of any agent
+			way = cmp.Or(way, c.reads[s.Source].Way)
+		}
+		out = append(out, sighting{Source: s.Source, Places: sorted(s.Places), Way: way, Last: c.at, Use: s.Use})
 	}
 	slices.SortFunc(out, bySighting)
 	return out
@@ -235,6 +240,11 @@ func (c *comparer) sightings(list []Sighting) []sighting {
 // -1.
 func at(list []sighting, s sighting) int {
 	return slices.IndexFunc(list, func(o sighting) bool { return bySighting(o, s) == 0 })
+}
+
+// live is the sightings whose word is still kept.
+func live(list []sighting) []sighting {
+	return slices.DeleteFunc(slices.Clone(list), func(s sighting) bool { return s.Lapsed })
 }
 
 func sourcesOf(list []sighting) []string {
@@ -382,10 +392,11 @@ func has(places []Place, p Place) bool {
 func isAccount(p Place) bool { return strings.HasPrefix(string(p), accountKind) }
 
 // why is why this run cannot tell that what a source said before is not so any
-// more: its source did not read all of the same places in full. It is "" when it
-// can. there says that the source says something of the agent now, which settles
-// whose account it read.
-func (c *comparer) why(s sighting, there bool) string {
+// more: its source did not read all of the same places in full, or passed over
+// something that it had read then. It is "" when it can. there says that the source
+// says something of the agent now, which settles whose account it read. kept is
+// fact.Kept of the source, and "" for the agent itself.
+func (c *comparer) why(s sighting, there bool, kept string) string {
 	switch c.status[s.Source] {
 	case used, partial:
 	case failed:
@@ -395,8 +406,8 @@ func (c *comparer) why(s sighting, there bool) string {
 	default:
 		return schema.WhyNotRead
 	}
-	places := c.reads[s.Source].Places
-	unknown, part := false, c.status[s.Source] == partial
+	places, way := c.reads[s.Source].Places, c.reads[s.Source].Way
+	unknown, part := false, c.status[s.Source] == partial || way == Flaky || way != Full && !slices.Contains(s.ways(kept), way)
 	for _, p := range s.Places {
 		switch {
 		case p != UnknownAccount && has(places, p):
@@ -421,9 +432,9 @@ func (c *comparer) why(s sighting, there bool) string {
 // something stands in the way. When it was last seen by another version, this one
 // may only not know it, so that takes a second look in the same place.
 func (c *comparer) unproven(a *agent) []reason {
-	_, _, open := c.verdict(a.Seen, sourcesOf(a.Seen), nil)
+	_, _, open := c.verdict(a.Seen, fact{From: sourcesOf(a.Seen)}, nil)
 	for _, s := range a.Seen {
-		if _, alike := c.readBefore(s); s.Way == otherVersion && !alike {
+		if _, alike := c.readBefore(s); s.Way.byOther() && !alike {
 			open = append(open, reason{s.Source, schema.WhyOtherVersion, s.Use})
 		}
 	}
@@ -434,22 +445,22 @@ func (c *comparer) unproven(a *agent) []reason {
 // says now, is no more. That is news unless another version said it. If it is not
 // proven, open is what stands in the way. was is where the agent was seen, and now
 // is nil when it is not in this run.
-func (c *comparer) verdict(was []sighting, from []string, now *agent) (gone, news bool, open []reason) {
+func (c *comparer) verdict(was []sighting, f fact, now *agent) (gone, news bool, open []reason) {
 	lasting := false
 	news = true
 	for _, s := range was {
-		if !slices.Contains(from, s.Source) {
+		if !slices.Contains(f.From, s.Source) {
 			continue
 		}
 		lasting = lasting || !s.Use
-		news = news && s.Way != otherVersion
-		if why := c.why(s, now != nil && now.names(s.Source)); why != "" {
+		news = news && !s.Way.byOther()
+		if why := c.why(s, now != nil && now.names(s.Source), f.Kept[s.Source]); why != "" {
 			open = append(open, reason{s.Source, why, s.Use})
 		}
 	}
 	// What was only ever seen in use can be there and not be used.
 	if len(open) == 0 && !lasting {
-		for _, s := range from {
+		for _, s := range f.From {
 			open = append(open, reason{s, schema.WhyUseOnly, true})
 		}
 	}
@@ -461,17 +472,22 @@ func (c *comparer) verdict(was []sighting, from []string, now *agent) (gone, new
 type chance int
 
 const (
-	never  chance = iota // it had never been read there, or by another version
+	never  chance = iota // it had never been read there
+	older                // only another version had read it there
 	unsure               // it was read in another way
 	sure
 )
+
+// doubts are the reasons that go with a chance: what the source says now may have been
+// so before.
+var doubts = map[chance]string{never: schema.WhyFirstRead, older: schema.WhyOtherVersion, unsure: schema.WhyPartial}
 
 // readBefore reports whether a run before this one read the places where a source
 // lists an agent, and whether one of this version did.
 func (c *comparer) readBefore(s sighting) (read, alike bool) {
 	for _, r := range c.was.Reads {
 		if r.Source == s.Source && holds(r.Places, s.Places) {
-			read, alike = true, alike || r.Way != otherVersion
+			read, alike = true, alike || !r.Way.byOther()
 		}
 	}
 	return read, alike
@@ -497,57 +513,76 @@ func (c *comparer) firstRead(seen []sighting) schema.FirstRead {
 // chanceAt is the chance a source had at one place, where it says something of
 // the agent now.
 func (c *comparer) chanceAt(was []sighting, s sighting) chance {
-	alike := func(before, now Way) bool { return before == Full || before == now && now != Flaky }
-	if i := at(was, s); i >= 0 {
-		switch before := was[i].Way; {
-		case before == otherVersion:
-			return never
-		case alike(before, s.Way):
+	of := func(before, now Way) chance {
+		switch {
+		case before.byOther():
+			return older
+		case before == Full || before == now && now != Flaky:
 			return sure
 		}
 		return unsure
 	}
+	most := sure
+	if i := at(was, s); i >= 0 {
+		if !was[i].Lapsed {
+			return of(was[i].Way, s.Way)
+		}
+		most = unsure // it did say something of the agent once
+	}
+	whole := slices.DeleteFunc(slices.Clone(s.Places), func(p Place) bool { return strings.HasPrefix(string(p), partKind) })
 	best := never
 	for _, r := range c.was.Reads {
-		switch {
-		case r.Source != s.Source || r.Way == otherVersion || !holds(r.Places, s.Places):
-		case r.Full != "" || alike(r.Way, c.reads[s.Source].Way):
-			return sure
-		default:
-			best = unsure
+		if r.Source != s.Source || !holds(r.Places, whole) {
+			continue
 		}
+		got := of(r.Way, c.reads[s.Source].Way)
+		if r.Full != "" {
+			got = sure
+		}
+		if !holds(r.Places, s.Places) { // it was read there, but not all sides of it
+			got = min(got, unsure)
+		}
+		best = max(best, got)
 	}
-	return best
+	return min(best, most)
 }
 
-// chanceOf is the best chance one of these sources had to say something of the
-// agent, and which source had it. What a source says can come from any place where
-// it knows the agent, so the one with the worst chance decides for it.
-func (c *comparer) chanceOf(was []sighting, now *agent, from []string) (chance, string) {
-	best, of := never, ""
-	for _, source := range from {
-		worst := sure
+// chancesOf is the best and the worst chance that these sources had to say something of
+// the agent, each as the reason that nothing is news then. The reason is empty for one
+// that had. What a source says can come from any place where it knows the agent, so the
+// place with the worst chance decides for it.
+func (c *comparer) chancesOf(was []sighting, now *agent, from []string) (best, worst reason) {
+	most, least := never, sure
+	for i, source := range from {
+		had := sure
 		for _, s := range slices.Concat(now.Seen, now.Also) {
 			if s.Source == source {
-				worst = min(worst, c.chanceAt(was, s))
+				had = min(had, c.chanceAt(was, s))
 			}
 		}
-		if of == "" || worst > best {
-			best, of = worst, source
+		if i == 0 || had > most {
+			most, best = had, reason{source, doubts[had], false}
+		}
+		if i == 0 || had < least {
+			least, worst = had, reason{source, doubts[had], false}
 		}
 	}
-	return best, of
+	return best, worst
 }
 
 // lapsed reports whether something was last confirmed so long ago that it is
 // dropped. The run after that always gets to compare with it.
-func (c *comparer) lapsed(last string) bool { return last < c.lapse && last < c.was.At }
+func (c *comparer) lapsed(last string) bool { return last < c.limit && last < c.was.At }
 
 // pair brings what is known of an agent up to date with what this run saw of it.
 // It says what changed, and what kept something from being compared. quiet says
 // that it is not one and the same agent, so nothing of it is news.
+//
+// What is another now than what is known is either said or left open, with one
+// exception: what only shows use is not worth a word when it is not used.
 func (c *comparer) pair(was, now *agent, quiet bool) (next *agent, facts []schema.ChangedFact, open []reason) {
-	p := &pairing{comparer: c, was: was, now: now, all: slices.Concat(was.Seen, was.Also), other: quiet}
+	p := &pairing{comparer: c, was: was, now: now, quiet: quiet, known: slices.Concat(was.Seen, was.Also), seen: live(was.Seen)}
+	p.all = live(p.known)
 	kept := *now
 	p.next = &kept
 	kept.Seen = p.sightings(was.Seen, now.Seen)
@@ -555,16 +590,14 @@ func (c *comparer) pair(was, now *agent, quiet bool) (next *agent, facts []schem
 	kept.Also = p.sightings(slices.DeleteFunc(slices.Clone(was.Also), func(s sighting) bool { return at(now.Seen, s) >= 0 }), now.Also)
 	p.platforms()
 	p.owner()
-	if !was.Cut && !now.Cut {
-		p.touches()
-	}
-	p.rating()
-	if p.stay {
+	p.touches()
+	if p.held || p.worse {
 		p.next.Repo = cmp.Or(p.next.Repo, was.Repo)
 		if len(p.next.Devices) == 0 {
 			p.next.Devices = was.Devices
 		}
 	}
+	p.rating()
 	p.next.prune()
 	if quiet || c.upgraded {
 		return p.next, nil, nil
@@ -579,15 +612,18 @@ func (c *comparer) pair(was, now *agent, quiet bool) (next *agent, facts []schem
 type pairing struct {
 	*comparer
 	was, now, next *agent
-	all            []sighting // where it was seen, and where something was said of it
-	facts          []schema.ChangedFact
-	// missing keeps something of the agent from being compared. maybe matters
-	// only if its band or its stage differ.
+	quiet          bool
+	// seen is where it was seen, and all is that and where something was said of it.
+	// known is also where that is too long ago.
+	seen, all, known []sighting
+	facts            []schema.ChangedFact
+	// missing keeps something of the agent from being compared. maybe is what else than
+	// a change can make its band or its stage differ, and matters only if one does.
 	missing, maybe []reason
-	// stay: something the band was worked out from cannot be seen now, so the old
-	// one is still the one to compare with. other: it is worked out from something
-	// else now, so that what differs is no news.
-	stay, other bool
+	// held: something that the band and the stage were worked out from cannot be seen
+	// now. worse: a source was read worse than then, and shows all of it that it did.
+	// dropped: nobody could check something that they were worked out from for too long.
+	held, worse, dropped bool
 }
 
 // lack notes what stands in the way of saying that something is no more.
@@ -605,63 +641,77 @@ func (p *pairing) lack(open []reason) {
 // could not check.
 func (p *pairing) sightings(was, now []sighting) []sighting {
 	next := slices.Clone(now)
-	for _, s := range was {
-		if i := at(now, s); i >= 0 {
-			p.again(s, &next[i])
+	for i := range next {
+		s := &next[i]
+		if at(was, *s) >= 0 && !was[at(was, *s)].Lapsed {
 			continue
 		}
-		gone, _, open := p.verdict([]sighting{s}, []string{s.Source}, p.now)
+		why := doubts[p.chanceAt(p.known, *s)]
+		if o := at(p.all, *s); why == "" && o >= 0 {
+			why = p.all[o].Apart
+		}
+		p.apart(s, why)
+	}
+	for _, s := range was {
+		if i := at(now, s); i >= 0 {
+			if !s.Lapsed {
+				p.again(s, &next[i])
+			}
+			continue
+		}
+		gone, _, open := p.verdict([]sighting{s}, fact{From: []string{s.Source}}, p.now)
 		if gone {
 			continue
 		}
-		p.maybe = append(p.maybe, open...)
-		if p.lapsed(s.Last) {
-			p.other = true
-			continue
+		if s.Apart != schema.WhyFirstRead { // the band and the stage have its word
+			p.maybe = append(p.maybe, open...)
+			p.held = true
+			p.dropped = p.dropped || p.lapsed(s.Last)
 		}
-		p.stay = true
+		switch {
+		case p.lapsed(s.Last):
+			s.Lapsed = true
+		case s.Basis != "" && p.lapsed(s.Basis): // what it said then is dropped, and not what it said since
+			s.Way, s.Basis, s.Latest, s.Apart = s.Latest, "", Full, cmp.Or(s.Apart, schema.WhyPartial)
+		}
 		next = append(next, s)
-	}
-	for _, s := range now {
-		if at(was, s) >= 0 {
-			continue
-		}
-		switch p.chanceAt(p.all, s) {
-		case never:
-			p.other = true
-		case unsure:
-			p.other = true
-			p.maybe = append(p.maybe, reason{s.Source, schema.WhyPartial, false})
-		}
 	}
 	slices.SortFunc(next, bySighting)
 	return next
 }
 
-// again takes a source that lists the agent as before. When it was read worse than
-// then, what it said then is still what the next run is compared with.
-func (p *pairing) again(was sighting, now *sighting) {
-	switch {
-	case was.Way == otherVersion:
-		p.other = true
-		return
-	case was.Way == now.Way && now.Way != Flaky:
-		return
+// apart notes why a source that says something of the agent can move its band and its
+// stage without a change.
+func (p *pairing) apart(s *sighting, why string) {
+	if s.Apart = why; why != "" {
+		p.maybe = append(p.maybe, reason{s.Source, why, false})
 	}
-	p.maybe = append(p.maybe, reason{was.Source, schema.WhyPartial, false})
-	basis := cmp.Or(was.Basis, was.Last)
-	worse := was.Way != Flaky && now.Way != Full && (was.Way == Full || now.Way == Flaky)
-	if worse && !p.lapsed(basis) {
-		now.Way, now.Basis = was.Way, basis
-		p.stay = true
-		return
-	}
-	p.other = true
 }
 
-// platforms compares which sources list the agent.
+// again takes a source that lists the agent as before. When it was read worse than
+// then, what it said then can still be what the next run is compared with.
+func (p *pairing) again(was sighting, now *sighting) {
+	switch {
+	case was.Way.byOther():
+		p.apart(now, schema.WhyOtherVersion)
+		return
+	case was.Way == now.Way && now.Way != Flaky:
+		p.apart(now, was.Apart)
+		return
+	}
+	basis := cmp.Or(was.Basis, was.Last)
+	worse := was.Way != Flaky && now.Way != Full && (was.Way == Full || now.Way == Flaky)
+	p.apart(now, schema.WhyPartial)
+	if worse && !p.quiet && !p.lapsed(basis) {
+		p.held, p.worse = p.held || now.Way == Flaky, true
+		now.Way, now.Basis, now.Latest, now.Apart = was.Way, basis, now.Way, was.Apart
+	}
+}
+
+// platforms compares which sources list the agent. That one does that was never read
+// before is not worth a word.
 func (p *pairing) platforms() {
-	was, now := sourcesOf(p.was.Seen), sourcesOf(p.now.Seen)
+	was, now := sourcesOf(p.seen), sourcesOf(p.now.Seen)
 	f := schema.ChangedFact{Fact: schema.FactPlatform}
 	for _, source := range now {
 		if slices.Contains(was, source) {
@@ -670,33 +720,49 @@ func (p *pairing) platforms() {
 		best := never
 		for _, s := range p.now.Seen {
 			if s.Source == source {
-				best = max(best, p.chanceAt(p.all, s))
+				best = max(best, p.chanceAt(p.known, s))
 			}
 		}
 		switch best {
+		case never:
 		case sure:
 			f.Added = append(f.Added, source)
-		case unsure:
-			p.missing = append(p.missing, reason{source, schema.WhyPartial, false})
+		default:
+			p.missing = append(p.missing, reason{source, doubts[best], false})
 		}
 	}
 	for _, source := range was {
 		if slices.Contains(now, source) {
 			continue
 		}
-		gone, news, open := p.verdict(p.was.Seen, []string{source}, p.now)
-		if gone && news {
+		switch gone, news, open := p.verdict(p.seen, fact{From: []string{source}}, p.now); {
+		case !gone:
+			p.lack(open)
+		case !news:
+			p.missing = append(p.missing, reason{source, schema.WhyOtherVersion, false})
+		default:
 			f.Removed = append(f.Removed, source)
 		}
-		p.lack(open)
 	}
 	if len(f.Added)+len(f.Removed) > 0 {
 		p.facts = append(p.facts, f)
 	}
 }
 
+// owner compares the one that the report names. While the old one may still be so, it
+// stays the one to compare with.
 func (p *pairing) owner() {
 	was, now := p.was.Owner, p.now.Owner
+	var doubt reason // why the new one can be no news
+	for _, o := range p.was.Instead {
+		gone, _, _ := p.verdict(p.all, fact{From: []string{o.Source}}, p.now)
+		switch {
+		case now != nil && (o.Value == now.Value || o.Value == ""):
+			doubt = reason{o.Source, o.Why, false}
+		case o.Value == "" || !gone && p.next.names(o.Source):
+			p.next.Instead = append(p.next.Instead, o)
+		}
+	}
 	if was == nil && now == nil {
 		return
 	}
@@ -706,26 +772,41 @@ func (p *pairing) owner() {
 	}
 	f := schema.ChangedFact{Fact: schema.FactOwner}
 	news := true
+	if now != nil {
+		p.next.Owner = p.hold(*now, fact{})
+		// Any of those that name it can be the one that decides.
+		if _, worst := p.chancesOf(p.known, p.now, now.From); worst.why != "" {
+			doubt = worst
+		}
+	}
+	also := func(o instead) {
+		others := slices.DeleteFunc(p.next.Instead, func(k instead) bool { return k.Source == o.Source })
+		p.next.Instead = append(others, o)
+	}
 	if was != nil {
 		f.Was = was.Value
-		var gone bool
-		var open []reason
-		if gone, news, open = p.verdict(p.all, was.From, p.now); !gone {
-			p.lack(open)
-			if held := p.hold(fact{Value: was.Value}, *was); held != nil {
-				p.next.Owner, p.stay = held, true
+		gone, same, open := p.verdict(p.all, *was, p.now)
+		if !gone {
+			switch held := p.keep(*was, open); {
+			case held != nil:
+				p.next.Owner = held
+				if doubt.why != "" {
+					also(instead{now.Value, doubt.source, doubt.why})
+				}
+			case now == nil:
+				also(instead{"", open[0].source, open[0].why})
 			}
 			return
+		}
+		if news = same; !news {
+			p.missing = append(p.missing, reason{was.From[0], schema.WhyOtherVersion, false})
 		}
 	}
 	if now != nil {
 		f.Now = now.Value
-		switch best, source := p.chanceOf(p.all, p.now, now.From); best {
-		case never:
+		if doubt.why != "" {
 			news = false
-		case unsure:
-			news = false
-			p.missing = append(p.missing, reason{source, schema.WhyPartial, false})
+			p.missing = append(p.missing, doubt)
 		}
 	}
 	if news {
@@ -733,53 +814,87 @@ func (p *pairing) owner() {
 	}
 }
 
+// keep holds on to something that no source says now and that may still be so. It is
+// nil when nobody could check it for too long.
+func (p *pairing) keep(f fact, open []reason) *fact {
+	p.lack(open)
+	held := p.hold(fact{Kind: f.Kind, Value: f.Value}, f)
+	if held != nil {
+		p.held = p.held || slices.ContainsFunc(held.From, p.now.names)
+		return held
+	}
+	p.maybe, p.dropped = append(p.maybe, open...), true
+	return nil
+}
+
 // hold is f with the sources of was that do not say it now, and cannot be said to
 // have changed their word. It is nil when no source is left.
 func (p *pairing) hold(f, was fact) *fact {
-	f.From, f.Kept = slices.Clone(f.From), nil
+	from, kept := slices.Clone(f.From), map[string]string{}
+	for _, source := range f.From {
+		// Only a read that was cut short showed it, and not the one before that.
+		if slices.ContainsFunc(slices.Concat(p.next.Seen, p.next.Also), func(s sighting) bool {
+			said := slices.Contains(was.From, source) && (was.Kept[source] == "" || was.Kept[source] == s.Basis)
+			return s.Source == source && s.Last == p.at && s.Basis != "" && s.Way != Full && !said
+		}) {
+			kept[source] = p.at
+		}
+	}
 	for _, source := range was.From {
-		if slices.Contains(f.From, source) {
+		if slices.Contains(from, source) {
 			continue
 		}
-		if gone, _, _ := p.verdict(p.all, []string{source}, p.now); gone {
+		if gone, _, _ := p.verdict(p.all, fact{From: []string{source}, Kept: was.Kept}, p.now); gone {
 			continue
 		}
-		last := was.Kept[source]
-		if last == "" {
-			for _, s := range p.all {
-				if s.Source == source {
-					last = max(last, s.Last)
-				}
+		last := ""
+		for _, s := range p.all {
+			if s.Source == source && (s.Use || p.why(s, p.now.names(source), was.Kept[source]) != "") {
+				last = max(last, s.Last)
 			}
+		}
+		if was.Kept[source] != "" {
+			last = min(last, was.Kept[source])
 		}
 		if p.lapsed(last) {
 			continue
 		}
-		if f.Kept == nil {
-			f.Kept = map[string]string{}
+		from = append(from, source)
+		if p.now.names(source) || was.Kept[source] != "" {
+			kept[source] = last
 		}
-		f.From, f.Kept[source] = append(f.From, source), last
 	}
-	if len(f.From) == 0 {
+	if len(from) == 0 {
 		return nil
 	}
-	slices.Sort(f.From)
+	slices.Sort(from)
+	f.From, f.Kept = from, nil
+	if len(kept) > 0 {
+		f.Kept = kept
+	}
 	return &f
 }
 
+// touches compares what the agent reaches. When a list is only the first part of what
+// it reaches, something can be in one and not in the other without a change.
 func (p *pairing) touches() {
 	added, removed := map[string][]string{}, map[string][]string{}
+	cut := p.was.Cut || p.now.Cut
 	p.next.Touches = nil
 	for _, f := range p.now.Touches {
 		if i, known := slices.BinarySearchFunc(p.was.Touches, f, byFact); known {
 			f = *p.hold(f, p.was.Touches[i])
 		} else {
-			switch best, source := p.chanceOf(p.all, p.now, f.From); best {
-			case sure:
-				added[f.Kind] = append(added[f.Kind], f.Value)
-			case unsure:
-				p.missing = append(p.missing, reason{source, schema.WhyPartial, false})
+			best, _ := p.chancesOf(p.known, p.now, f.From)
+			if cut {
+				best.why = cmp.Or(best.why, schema.WhyPartial)
 			}
+			if best.why == "" {
+				added[f.Kind] = append(added[f.Kind], f.Value)
+			} else {
+				p.missing = append(p.missing, best)
+			}
+			f = *p.hold(f, fact{})
 		}
 		p.next.Touches = append(p.next.Touches, f)
 	}
@@ -787,16 +902,17 @@ func (p *pairing) touches() {
 		if _, there := slices.BinarySearchFunc(p.now.Touches, f, byFact); there {
 			continue
 		}
-		gone, news, open := p.verdict(p.all, f.From, p.now)
-		if gone {
-			if news {
-				removed[f.Kind] = append(removed[f.Kind], f.Value)
+		switch gone, news, open := p.verdict(p.all, f, p.now); {
+		case !gone:
+			if held := p.keep(f, open); held != nil {
+				p.next.Touches = append(p.next.Touches, *held)
 			}
-			continue
-		}
-		p.lack(open)
-		if held := p.hold(fact{Kind: f.Kind, Value: f.Value}, f); held != nil {
-			p.next.Touches, p.stay = append(p.next.Touches, *held), true
+		case !news:
+			p.missing = append(p.missing, reason{f.From[0], schema.WhyOtherVersion, false})
+		case cut:
+			p.missing = append(p.missing, reason{f.From[0], schema.WhyPartial, false})
+		default:
+			removed[f.Kind] = append(removed[f.Kind], f.Value)
 		}
 	}
 	slices.SortFunc(p.next.Touches, byFact)
@@ -807,30 +923,53 @@ func (p *pairing) touches() {
 	}
 }
 
-// rating compares the band and the stage. Everything known of the agent goes into
-// them, and a source that is missing can move them either way, so they are news
-// only when all of it was seen again.
+// rating compares the band and the stage. Everything known of the agent goes into them,
+// and a source that is missing, or that says something for the first time, can move them
+// either way. So they are news only when all else is as it was. A stage is an exception:
+// more sources can only raise it, so one that fell did fall.
+//
+// When a source was read worse than before and all of the agent is as it was, that read
+// is as good as the one before it, and the next run is compared with it.
 func (p *pairing) rating() {
 	was, now := p.was, p.now
 	differ := func(a, b string) bool { return a != "" && b != "" && a != b }
 	band, stage := differ(was.Base, now.Base), differ(was.Stage, now.Stage)
-	if band || stage {
-		p.missing = append(p.missing, p.maybe...)
-	}
-	switch {
-	case p.stay && p.other: // neither the old one nor this one is worked out from all that is known
-		p.next.Base, p.next.Stage = "", ""
-	case p.stay:
+	stays := !p.quiet && !p.dropped && (p.held || p.worse && (band || stage))
+	band = band && was.Band != now.Band
+	if stays {
 		p.next.Band, p.next.Base, p.next.Stage = was.Band, was.Base, was.Stage
-	case p.other || len(p.maybe) > 0:
-	default:
-		if band && was.Band != now.Band {
-			p.facts = append(p.facts, schema.ChangedFact{Fact: schema.FactBand, Was: was.Band, Now: now.Band})
+	} else {
+		p.renewed()
+		if band && len(p.maybe) == 0 {
+			p.facts, band = append(p.facts, schema.ChangedFact{Fact: schema.FactBand, Was: was.Band, Now: now.Band}), false
 		}
-		if stage {
-			p.facts = append(p.facts, schema.ChangedFact{Fact: schema.FactStage, Was: was.Stage, Now: now.Stage})
+		fell := slices.Index(stages, now.Stage) < slices.Index(stages, was.Stage) &&
+			!slices.ContainsFunc(p.maybe, func(r reason) bool { return r.why != schema.WhyFirstRead })
+		if stage && (fell || len(p.maybe) == 0) {
+			p.facts, stage = append(p.facts, schema.ChangedFact{Fact: schema.FactStage, Was: was.Stage, Now: now.Stage}), false
+		}
+		p.next.Stage = cmp.Or(now.Stage, was.Stage)
+	}
+	if (band || stage) && len(p.missing) == 0 {
+		p.missing = p.maybe
+	}
+}
+
+// renewed notes that the band and the stage that are kept are the ones of this run, so
+// they are worked out from what is seen now, as it was read now, and from nothing else.
+func (p *pairing) renewed() {
+	mark := func(list, now []sighting) {
+		for i := range list {
+			s := &list[i]
+			if at(now, *s) < 0 {
+				s.Apart = schema.WhyFirstRead
+				continue
+			}
+			s.Way, s.Basis, s.Latest, s.Apart = s.latest(), "", Full, ""
 		}
 	}
+	mark(p.next.Seen, p.now.Seen)
+	mark(p.next.Also, p.now.Also)
 }
 
 // prune leaves out what only sources say that no longer know the agent.
@@ -856,23 +995,6 @@ func (a *agent) prune() {
 		}
 	}
 	a.Touches = touches
-}
-
-// unlapsed is an agent that this run could not check, without what was last seen
-// too long ago. It is nil when nothing is left.
-func (c *comparer) unlapsed(a *agent) *agent {
-	old := func(s sighting) bool { return c.lapsed(s.Last) }
-	if !slices.ContainsFunc(a.Seen, old) && !slices.ContainsFunc(a.Also, old) {
-		return a
-	}
-	out := *a
-	out.Seen, out.Also = slices.DeleteFunc(slices.Clone(a.Seen), old), slices.DeleteFunc(slices.Clone(a.Also), old)
-	if len(out.Seen) == 0 {
-		return nil
-	}
-	out.Base, out.Stage = "", ""
-	out.prune()
-	return &out
 }
 
 func (c *comparer) goneAgent(a *agent) schema.GoneAgent {
@@ -936,7 +1058,8 @@ func (c *comparer) oldest() string {
 }
 
 // nextReads is every read to keep: this run's, and the ones before it that say
-// more than this run's of what they read.
+// more than this run's of what they read. The last time that something was read in full
+// is forgotten with the agents that were seen then.
 func (c *comparer) nextReads() []read {
 	out := []read{}
 	for _, r := range c.reads {
@@ -946,13 +1069,13 @@ func (c *comparer) nextReads() []read {
 		return !slices.ContainsFunc(these, func(p Place) bool { return !has(places, p) })
 	}
 	for _, o := range c.was.Reads {
+		if c.lapsed(o.Full) {
+			o.Full = ""
+		}
 		i := slices.IndexFunc(out, func(r read) bool { return r.Source == o.Source && r.Last == c.at && all(r.Places, o.Places) })
 		switch {
 		case i >= 0 && all(o.Places, out[i].Places):
 			out[i].Full = max(out[i].Full, o.Full)
-			if out[i].Way == Flaky && o.Way != otherVersion {
-				out[i].Way = o.Way
-			}
 		case i >= 0 && (out[i].Full != "" || o.Full == ""), c.lapsed(o.Last):
 		default:
 			out = append(out, o)
