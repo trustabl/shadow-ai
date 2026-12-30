@@ -180,6 +180,12 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 		}
 	}
 
+	for _, part := range namedParts {
+		if !bytes.Contains(readWritten(t, plain.written, ".json"), []byte(part)) {
+			t.Errorf("the run without the flag does not name the part %s, so this test shows nothing for it", part)
+		}
+	}
+
 	check := func(t *testing.T, names *nameList, outs []output) {
 		t.Helper()
 		if len(outs) == 0 {
@@ -893,16 +899,28 @@ func accountOfThisTest(t *testing.T) string {
 	return filepath.Base(dir)
 }
 
+// namedParts are parts of the coding agents other than Claude Code that are
+// called after people.
+var namedParts = []string{"priya-review", "ask-omar", "sams-release", "moreau-scout", "whitlock-docs", "lee-planner", "dana-moreau.instructions.md"}
+
 // namedMachine is the planted machine with people's names where people put
-// them: a subagent, a skill, a hook's matcher and a project folder.
+// them: a subagent, a skill, a hook's matcher, an extension, a file of
+// instructions and a project folder.
 func namedMachine(t *testing.T) *endpoint.Env {
 	t.Helper()
 	env := plantedMachine(t)
 	writeFiles(t, env.Root, map[string]string{
-		"Users/dana/.claude/agents/triage.md":        "---\nname: Dana's triage\ntools: Read, ask_priya\n---\nSort the reports.\n",
-		"Users/dana/.claude/skills/review/SKILL.md":  "---\nname: review-for-lee\n---\nReview the change.\n",
-		"Users/lee/.claude/skills/standup/SKILL.md":  "---\nname: leeStandup\n---\nWrite the standup.\n",
-		"Users/dana/.claude/agents/sams-research.md": "---\nname: sams-research\ntools: Read\n---\nLook things up.\n",
+		"Users/dana/.codex/agents/priya-review.toml":                                           "name = \"priya-review\"\ndescription = \"Reviews\"\n",
+		"Users/dana/.cursor/agents/ask-omar.md":                                                "---\nname: ask-omar\n---\nAsk.\n",
+		"Users/dana/.cursor/skills/sams-release/SKILL.md":                                      "---\nname: sams-release\n---\nRelease.\n",
+		"Users/dana/.gemini/agents/moreau-scout.md":                                            "---\nname: moreau-scout\n---\nLook.\n",
+		"Users/dana/.gemini/extensions/whitlock-docs/gemini-extension.json":                    `{"name":"whitlock-docs","version":"1.0.0"}`,
+		"Users/dana/.copilot/agents/lee-planner.agent.md":                                      "---\nname: lee-planner\n---\nPlan.\n",
+		"Users/dana/Library/Application Support/Code/User/prompts/dana-moreau.instructions.md": "Be brief.\n",
+		"Users/dana/.claude/agents/triage.md":                                                  "---\nname: Dana's triage\ntools: Read, ask_priya\n---\nSort the reports.\n",
+		"Users/dana/.claude/skills/review/SKILL.md":                                            "---\nname: review-for-lee\n---\nReview the change.\n",
+		"Users/lee/.claude/skills/standup/SKILL.md":                                            "---\nname: leeStandup\n---\nWrite the standup.\n",
+		"Users/dana/.claude/agents/sams-research.md":                                           "---\nname: sams-research\ntools: Read\n---\nLook things up.\n",
 	})
 	return env
 }
