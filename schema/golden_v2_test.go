@@ -25,7 +25,7 @@ import (
 // here. The flag goes when a release first writes version 2, and from then on a
 // failure here means a shipped shape changed: revert it, or raise the schema
 // version.
-const goldenSetDigestV2 = "sha256:df27a71e04b533f8440d9ec6a86afa6b87ea918d92d80b0dd386f840ee79094f"
+const goldenSetDigestV2 = "sha256:4b39967ff1a3b93186e15a85b2aa86c954d6119e7174d3fdafc122aa40ad09a6"
 
 var updateGoldenV2 = flag.Bool("update-golden-v2", false, "rewrite the files in testdata/v2 and log the new digest")
 
@@ -709,8 +709,11 @@ func goldenFilesV2(t *testing.T) map[string][]byte {
 				map[string]any{"id": AgentID("repo:github.com/acme/agents:old/agent.py"), "name": "Old Bot", "agent_type": "code_agent",
 					"repo": "github.com/acme/agents", "sources": []any{"github"}, "last_seen": "2026-11-02T02:15:00Z"},
 			},
-			"not_checked": []any{map[string]any{"source": "entra", "why": "failed", "agents": 2, "changes": 1}},
-			"first_read":  []any{map[string]any{"source": "endpoint", "agents": 1}, map[string]any{"source": "github", "other_version": true, "agents": 1}},
+			"not_checked": []any{
+				map[string]any{"source": "entra", "why": "failed", "agents": 2, "changes": 1},
+				map[string]any{"source": "github", "why": "first_read", "agents": 0, "changes": 1},
+			},
+			"first_read": []any{map[string]any{"source": "endpoint", "agents": 1}, map[string]any{"source": "github", "other_version": true, "agents": 1}},
 		},
 	})
 	firstRun := machine(map[string]any{

@@ -228,6 +228,8 @@ func whyWords(why string) string {
 		return "only shows agents while they are used"
 	case schema.WhyOtherVersion:
 		return "was last read by another version"
+	case schema.WhyFirstRead:
+		return "had not been read before"
 	}
 	return clean(why)
 }

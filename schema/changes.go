@@ -53,10 +53,13 @@ const (
 	// had read the source there, and this one may know other agents. The next run
 	// can tell.
 	WhyOtherVersion = "other_version"
+	// WhyFirstRead: no earlier run had read the source there, so what it says of an
+	// agent that was known may have been so before.
+	WhyFirstRead = "first_read"
 )
 
 // ChangeWhys is every word of NotCompared.Why, in that order.
-var ChangeWhys = []string{WhyFailed, WhyNotConnected, WhyPartial, WhyNotRead, WhyOtherPlace, WhyNoAccount, WhyUseOnly, WhyOtherVersion}
+var ChangeWhys = []string{WhyFailed, WhyNotConnected, WhyPartial, WhyNotRead, WhyOtherPlace, WhyNoAccount, WhyUseOnly, WhyOtherVersion, WhyFirstRead}
 
 // Changes says what is new, gone or changed since the last run that kept what
 // it saw. Since is when that run was. Oldest is set when a source this run read

@@ -21,7 +21,7 @@ In version 2, a `changes` block says what changed since the last run. The versio
 | `new` | The ids of the new agents. |
 | `changed` | The `id` of each agent that changed, and its `facts`. A `fact` is `owner`, `band`, `stage`, `platform` (the sources that list it) or a kind of touch, such as `tool`. The first three have `was` and `now`, and an owner has only one of them when nobody was known before or is now. The others have `added` and `removed`. |
 | `gone` | Each agent that is gone, as it was last known: its `id`, `name`, `agent_type`, `owner`, `devices`, `repo`, `band`, the `sources` that listed it, and when one of them last did, as `last_seen`. |
-| `not_checked` | For each `source` and reason, how many agents of earlier runs are not in the report and may still be there (`agents`), and how many agents of the report may have changed (`changes`). `why` is `failed`, `not_connected`, `partial`, `not_read`, `other_place`, `no_account`, `use_only` (it shows an agent only while it is used) or `other_version`. |
+| `not_checked` | For each `source` and reason, how many agents of earlier runs are not in the report and may still be there (`agents`), and how many agents of the report may have changed (`changes`). `why` is `failed`, `not_connected`, `partial`, `not_read`, `other_place`, `no_account`, `use_only` (it shows an agent only while it is used), `other_version`, or `first_read` (no earlier run had read it there, so what it says of an agent may be old). |
 | `first_read` | For each `source`, how many `agents` it found where no earlier run had looked. With `other_version`, only another version had. |
 
 ## Versions
