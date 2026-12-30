@@ -43,8 +43,8 @@ A line of log records is one batch too. The name of the logger or of the event s
 | Claude Code | `permission_mode_changed` | `from_mode`, `to_mode` |
 | Codex | `codex.conversation_starts` | `mcp_servers`, `approval_policy`, `sandbox_policy` |
 | Gemini CLI, Qwen Code | `config` | `mcp_servers`, `approval_mode` |
-| Gemini CLI, Qwen Code | `plan.approval_mode_switch` | `from_mode`, `to_mode` |
-| Gemini CLI, Qwen Code | `plan.approval_mode_duration` | `mode` |
+| Gemini CLI | `plan.approval_mode_switch` | `from_mode`, `to_mode` |
+| Gemini CLI | `plan.approval_mode_duration` | `mode` |
 | Gemini CLI, Qwen Code | `conversation_finished` | `approvalMode` |
 | The resource, which says where the program runs | | `enduser.id`, `os.type`, `host.id`, `host.name` |
 
@@ -84,7 +84,7 @@ One person's use of one of the four programs is one agent, and that person is it
 | `approvals_off` | `bypassPermissions` | `never` | `yolo` |
 | `sandbox_off` | Not in its records | `danger-full-access` | Not in their records |
 
-A person can turn approvals off for one session, with nothing in the settings that a scan could find. A session that asked says nothing of the next one either, so privileged access never reads "none found" because of these records.
+Older versions of Codex say `never` for every headless run (`codex exec`), because nobody is there to ask. A person can turn approvals off for one session, with nothing in the settings that a scan could find. A session that asked says nothing of the next one either, so privileged access never reads "none found" because of these records.
 
 Gemini CLI and Qwen Code send traces too, and call themselves an agent in them. A trace does not say who used the program, so that agent is listed on its own beside those of the people, with no owner, like any other agent in your traces.
 

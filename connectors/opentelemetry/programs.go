@@ -58,7 +58,8 @@ func codexSetup(event string, a logFields) (s setup) {
 }
 
 // geminiSetup reads the settings a session starts with, and what a person changes
-// while it runs. Qwen Code, which was made from Gemini CLI, writes the same.
+// while it runs. Qwen Code, which was made from Gemini CLI, writes the first and the
+// last of these events.
 func geminiSetup(event string, a logFields) (s setup) {
 	const off = "yolo"
 	switch event {
