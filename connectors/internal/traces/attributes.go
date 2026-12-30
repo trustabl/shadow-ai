@@ -1,4 +1,4 @@
-package opentelemetry
+package traces
 
 import (
 	"net"
@@ -9,8 +9,8 @@ import (
 	"github.com/trustabl/shadow-ai/schema"
 )
 
-// The attributes this source reads. Together with the resource's below they are
-// the whole allowlist: any other attribute is dropped while its line is parsed,
+// The attributes that are read. Together with the resource's below they are the
+// whole allowlist: any other attribute is dropped while its batch is parsed,
 // before its value is looked at. Every one holds a name or an id. A name that
 // can hold what a person or a model wrote does not belong here.
 const (
@@ -61,6 +61,13 @@ const (
 	aiTool      = "ai.toolCall.name"
 )
 
+// The values that make a span an agent's run, one for each family that has one.
+const (
+	genInvokeAgent = "invoke_agent" // of genOperation
+	oiAgent        = "AGENT"        // of oiKind
+	tlAgent        = "agent"        // of tlKind
+)
+
 // The attributes read from a resource: which service sent the spans, and where
 // it runs.
 const (
@@ -96,6 +103,29 @@ var families = []struct {
 // alongside are span attributes read only next to one of the families': other
 // kinds of span use the same names for other things.
 var alongside = []string{serverAddress, serverPort, oiAgentName, oiNodeName, oiNodeID, oiNodeParent, oiToolName}
+
+// Sign is an attribute that names an agent, or that says a span is an agent's run. A
+// store that can look for spans by their attributes is asked for these.
+type Sign struct {
+	// Attribute is on the resource when Resource is true, else on the span.
+	Attribute string
+	Resource  bool
+	// Value is the value that is the sign. When it is empty, every value is, and it
+	// is the agent's name.
+	Value string
+	// Names are the attributes that can hold the agent's name next to Value.
+	Names []string
+}
+
+// Signs are all of them: a trace that has none names no agent.
+var Signs = []Sign{
+	{Attribute: genAgentName},
+	{Attribute: resMainAgent, Resource: true},
+	{Attribute: aiFunction},
+	{Attribute: genOperation, Value: genInvokeAgent},
+	{Attribute: oiKind, Value: oiAgent, Names: []string{oiAgentName, oiNodeName, oiNodeID}},
+	{Attribute: tlKind, Value: tlAgent, Names: []string{tlEntity}},
+}
 
 // workloadKinds are the Kubernetes workloads a resource can name, each with the
 // attribute that names it. A pod, a job and a replica set are not here: most of
@@ -176,7 +206,7 @@ const mergedTools = "(merged tools)"
 var madeUpID = regexp.MustCompile(`^(?:[A-Za-z]+[_-])?(?:[0-9A-Fa-f]{12,}|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$`)
 
 // read says what a span with these attributes says.
-func read(a attributes, kind int) said {
+func read(a attributes, k kind) said {
 	var s said
 	for name := range a {
 		if recognized[name] {
@@ -189,21 +219,21 @@ func read(a attributes, kind int) said {
 	}
 	oi, tl := a.one(oiKind), a.one(tlKind)
 
-	s.run = a.one(genOperation) == "invoke_agent" || oi == "AGENT" || tl == "agent"
+	s.run = a.one(genOperation) == genInvokeAgent || oi == oiAgent || tl == tlAgent
 	switch s.agent = a.one(genAgentName); {
 	case s.agent != "":
-	case oi == "AGENT":
+	case oi == oiAgent:
 		if s.agent = a.first(oiAgentName, oiNodeName); s.agent == "" {
 			if id := a.one(oiNodeID); !madeUpID.MatchString(id) {
 				s.agent = id
 			}
 		}
-	case tl == "agent":
+	case tl == tlAgent:
 		s.agent = a.one(tlEntity)
 	default:
 		s.agent = a.one(aiFunction)
 	}
-	if after := a.one(oiNodeParent); oi == "AGENT" && after != s.agent {
+	if after := a.one(oiNodeParent); oi == oiAgent && after != s.agent {
 		s.after = after
 	}
 	// Many frameworks make an agent's id up for each run, so an id counts only
@@ -224,7 +254,7 @@ func read(a attributes, kind int) said {
 	}
 	s.uses[useModel] = a.first(genRequestModel, genResponseModel, oiModel, oiRequestModel, oiEmbedding, oiReranker, aiModel)
 	s.uses[useData] = a.first(genDataSource, knowledgeBase)
-	s.served = kind == kindServer && a.one(mcpMethod) != ""
+	s.served = k == kindServer && a.one(mcpMethod) != ""
 	s.uses[useServer] = serverOf(a, s.served)
 	return s
 }

@@ -1,0 +1,186 @@
+package traces
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces/tracestest"
+)
+
+// An agent carries the id of the source that read it, so the same one in two sources
+// stays two records until a key joins them.
+func TestReport_NamesItsSource(t *testing.T) {
+	out := runLines(t, line(service("bot"), agentRun("a", "", "Triage")), line(service("bot"), agentRun("b", "", strings.Repeat("odd name ", 20))))
+	for _, o := range out.Observations {
+		id := o.Evidence["agent_id"].(string)
+		if o.Evidence["platform"] != info.ID || o.Fingerprint != "platform:"+info.ID+":"+id || !slices.Equal(o.Keys, []string{o.Fingerprint}) {
+			t.Errorf("record %+v", o)
+		}
+	}
+	if len(out.Observations) != 2 {
+		t.Errorf("%d agents, want 2", len(out.Observations))
+	}
+}
+
+func TestReport_MoreAgentsThanOneReportTakes(t *testing.T) {
+	old, now := agentRun("a", "", "Old"), agentRun("b", "", "New")
+	old.ago = time.Hour
+	small := DefaultLimits
+	small.Agents = 1
+	out := run(t, small, line(service("bot"), old, now))
+	wantAgents(t, out, map[string][]string{"bot/New": {}})
+	wantGaps(t, out, GapAgentsLeftOut)
+}
+
+func TestAdd_StopsAtALimit(t *testing.T) {
+	b, _ := Parse([]byte(line(service("bot"), agentRun("a", "", "A"), toolCall("b", "a", "x"), toolCall("c", "a", "y"))))
+	for _, l := range []Limits{{Spans: 2, Sayings: 100, Agents: 1}, {Spans: 100, Sayings: 2, Agents: 1}} {
+		if New(l).Add(b.Spans, connectortest.Now) {
+			t.Errorf("%+v let three spans in", l)
+		}
+	}
+}
+
+// Grafana Tempo writes ids in base64 and kinds by their names. What comes out is the
+// same.
+func TestParse_AsTempoWritesIt(t *testing.T) {
+	batches := []tracestest.Batch{
+		{Resource: onKubernetes("support", nil), Spans: []tracestest.Span{
+			tracestest.Run("a", "", "Support"),
+			tracestest.Tool("b", "a", "lookup"),
+			{ID: "c", Parent: "a", Kind: 3, Attrs: attrs{"mcp.method.name": "tools/call", "gen_ai.tool.name": "create_ticket"}},
+		}},
+		{Resource: service("tickets-mcp"), Spans: []tracestest.Span{{ID: "d", Parent: "c", Kind: 2, Attrs: attrs{"mcp.method.name": "tools/call"}}}},
+	}
+	want, got := runLines(t, jsonOf(tracestest.OTLP(batches...))), runLines(t, jsonOf(tracestest.Protobuf(batches...)))
+	if len(want.Observations) != 1 || !slices.Contains(want.Observations[0].Evidence["connectors"].([]string), "mcp:tickets-mcp") {
+		t.Fatalf("records = %+v", want.Observations)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestKind(t *testing.T) {
+	for raw, want := range map[string]kind{
+		"2": kindServer, `"SPAN_KIND_SERVER"`: kindServer, "3": 3, `"SPAN_KIND_CLIENT"`: 0,
+		`"2"`: 0, "null": 0, "2.5": 0, "{}": 0, "[2]": 0, "99999999999999999999": 0,
+	} {
+		k := kind(7)
+		if err := json.Unmarshal([]byte(raw), &k); err != nil && raw != "null" {
+			t.Errorf("%s: %v, and an odd kind must not cost the span", raw, err)
+		}
+		if raw == "null" {
+			continue // leaves it as it was, which is no kind for a new span
+		}
+		if k != want {
+			t.Errorf("%s = %d, want %d", raw, k, want)
+		}
+	}
+}
+
+func TestDecode_AFieldOfTheWrongType(t *testing.T) {
+	var answer struct {
+		Trace  Batch  `json:"trace"`
+		Status string `json:"status"`
+	}
+	if !Decode([]byte(`{"status":7,"trace":{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"1"}]}]}]}}`), &answer) || Count(answer.Trace.Spans) != 1 {
+		t.Errorf("answer = %+v", answer)
+	}
+	for _, bad := range []string{"", "<!doctype html>", `{"trace":`} {
+		if Decode([]byte(bad), &answer) {
+			t.Errorf("%q was taken for JSON", bad)
+		}
+	}
+}
+
+func TestCountAndAllHave(t *testing.T) {
+	first, second, third := agentRun("a", "", "A"), plain("b", ""), toolCall("c", "b", "x")
+	second.trace, third.trace = "2", "2"
+	b, _ := Parse([]byte(line(service("bot"), first, second, third)))
+	if n := Count(b.Spans); n != 2 {
+		t.Errorf("%d traces, want 2", n)
+	}
+	sign := Sign{Attribute: genOperation, Value: genInvokeAgent}
+	if AllHave(b.Spans, sign) {
+		t.Error("the second trace has no run")
+	}
+	b, _ = Parse([]byte(line(service("bot"), first, plain("d", "a"))))
+	if !AllHave(b.Spans, sign) || AllHave(b.Spans, Sign{Attribute: oiKind, Value: oiAgent}) || !AllHave(nil, sign) {
+		t.Error("one trace, which has a run")
+	}
+}
+
+// The newest is added first, whatever order a store gives them in: the ARN that an
+// agent gives as its id is the newest one.
+func TestSort(t *testing.T) {
+	const arn = "arn:aws:bedrock:us-east-1:111122223333:agent/ABCDEFGHIJ"
+	at := func(id, arn string, ago time.Duration) testSpan {
+		s := agentRun(id, "", "Support")
+		s.ago, s.attrs["gen_ai.agent.id"] = ago, arn
+		return s
+	}
+	old, _ := Parse([]byte(line(service("bot"), at("a", arn+"OLD", time.Hour))))
+	now, _ := Parse([]byte(line(service("bot"), at("b", arn, 0))))
+	batches := append(old.Spans, now.Spans...)
+	Sort(batches)
+	spans := New(DefaultLimits)
+	spans.Add(batches, connectortest.Now)
+	out := &connector.Output{}
+	spans.Report(out, info.ID, connectortest.Now)
+	if len(out.Observations) != 1 || !slices.Contains(out.Observations[0].Keys, arn) {
+		t.Errorf("records = %+v", out.Observations)
+	}
+}
+
+// Each attribute by which read names an agent, or knows its run, is a sign. A store
+// is asked for the signs alone, so one that is missing here is an agent not found.
+func TestSigns_CoverWhatNamesAnAgent(t *testing.T) {
+	signs := map[string]Sign{}
+	for _, s := range Signs {
+		if !wanted[s.Attribute] {
+			t.Errorf("%s is a sign that is not read", s.Attribute)
+		}
+		for _, name := range s.Names {
+			if !wanted[name] {
+				t.Errorf("%s names an agent and is not read", name)
+			}
+		}
+		signs[s.Attribute] = s
+	}
+	names := func(a attributes) bool { s := read(a, 1); return s.agent != "" || s.run }
+	for name := range recognized {
+		if names(attributes{name: {"x"}}) != (signs[name].Attribute != "" && signs[name].Value == "") {
+			t.Errorf("%s: a name for an agent and a sign should go together", name)
+		}
+	}
+	for _, s := range Signs {
+		if s.Resource {
+			continue // TestAgents_ARunWithNoName has the main agent of a program
+		}
+		if s.Value == "" {
+			continue
+		}
+		if !names(attributes{s.Attribute: {s.Value}}) {
+			t.Errorf("%s = %s is no run", s.Attribute, s.Value)
+		}
+		for _, name := range s.Names {
+			if got := read(attributes{s.Attribute: {s.Value}, name: {"Support"}}, 1).agent; got != "Support" {
+				t.Errorf("next to %s, %s gives the name %q", s.Attribute, name, got)
+			}
+		}
+		// What names the agent next to the value is known in full.
+		for name := range wanted {
+			byItself := signs[name].Attribute != "" && signs[name].Value == ""
+			if read(attributes{s.Attribute: {s.Value}, name: {"Support"}}, 1).agent == "Support" && !byItself && !slices.Contains(s.Names, name) {
+				t.Errorf("next to %s, %s names the agent and is not listed", s.Attribute, name)
+			}
+		}
+	}
+}
