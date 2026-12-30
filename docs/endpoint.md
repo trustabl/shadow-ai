@@ -203,7 +203,7 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_unparsed` | A file could not be understood as the format it should have. An empty settings, hooks or MCP file is not counted: nothing is in it, so it is treated like one that is not there. An editor plugin whose `plugin.xml` could not be read or found is counted here once, and so is an rpm database that is damaged, or an SQLite one that an install is changing. What could be read before the damage is still reported. |
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. |
 | `skipped_invalid` | An observation could not be made valid and was dropped. |
-| `read_denied.<class>` | The account running the scan was not allowed to read part of a class of places: `home`, `config`, `managed`, `plugins`, `apps`, `packages`, `extensions`, `browser_extensions`, `jetbrains_plugins`, `registry` or `processes`. |
+| `read_denied.<class>` | The account running the scan was not allowed to read part of a class of places: `home`, `config`, `managed`, `plugins`, `apps`, `packages`, `extensions`, `browser_extensions`, `jetbrains_plugins`, `registry` or `processes`. `read_denied.stat` means that it could not even check whether a file is there. |
 | `scan_deadline` | The scan reached its time limit (5 minutes) and reports what it had. |
 | `other_accounts` | Accounts that were not read: other accounts when the scan was not elevated, and Windows profiles that sit on a network share. |
 | `lead_without_person` | A personal-agent app was found but no person could be named, so it was left out. Pass `--person` or `--person-domain`. |
