@@ -73,7 +73,7 @@ func toolkitPolicy(extra map[string]any) map[string]any {
 
 func toolkitClient(extra map[string]any) map[string]any {
 	return with(map[string]any{
-		"client": "claude", "program": "kit", "plugin": "kit-guard@kit-market", "policy": "~/.claude/kit/policy.json",
+		"client": "claude", "program": "kit", "plugin": "kit-rules@kit-market", "policy": "~/.claude/kit/policy.json",
 		"policy_env": "KIT_POLICY", "mode_key": "mode", "log_modes": []any{"advisory"}, "sources": src(),
 	}, extra)
 }
@@ -92,7 +92,7 @@ func addKit(m map[string]any, kits ...map[string]any) {
 		"packages": map[string]any{"pypi": []any{"kit"}}, "imports": map[string]any{"python": []any{`^import\s+kit\b`}}, "sources": src(),
 	}}
 	m["enforcement_programs"] = []any{map[string]any{
-		"id": "kit", "name": "Kit", "scripts": []any{"kit-guard/hooks/pre.mjs"}, "agents": []any{"claude"}, "sources": src(),
+		"id": "kit", "name": "Kit", "scripts": []any{"kit-rules/hooks/pre.mjs"}, "agents": []any{"claude"}, "sources": src(),
 	}}
 	list := []any{}
 	for _, k := range kits {
@@ -276,7 +276,7 @@ func TestParse_Refuses(t *testing.T) {
 		{"toolkit client", client(map[string]any{"client": "nope"}), "policy_toolkits[0].clients[0].client"},
 		{"toolkit client twice", kits(toolkit(map[string]any{"clients": []any{toolkitClient(nil), toolkitClient(nil)}})), "policy_toolkits[0].clients[1].client"},
 		{"toolkit client program", client(map[string]any{"program": "nope"}), "policy_toolkits[0].clients[0].program"},
-		{"toolkit client plugin", client(map[string]any{"plugin": "kit-guard"}), "policy_toolkits[0].clients[0].plugin"},
+		{"toolkit client plugin", client(map[string]any{"plugin": "kit-rules"}), "policy_toolkits[0].clients[0].plugin"},
 		{"toolkit client policy", client(map[string]any{"policy": "/etc/kit.json"}), "policy_toolkits[0].clients[0].policy"},
 		{"toolkit client env", client(map[string]any{"policy_env": "KIT POLICY"}), "policy_toolkits[0].clients[0].policy_env"},
 		{"toolkit client mode", client(map[string]any{"mode_key": nil}), "policy_toolkits[0].clients[0].mode_key"},

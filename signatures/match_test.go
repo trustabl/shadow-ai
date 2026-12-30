@@ -93,7 +93,7 @@ func matchBundle(t *testing.T) *Bundle {
 	m["enforcement_programs"] = []any{
 		map[string]any{"id": "cupcake", "name": "Cupcake", "programs": a("cupcake"), "sources": src()},
 		map[string]any{"id": "scoped", "name": "Scoped", "programs": a("@scope/tool"), "sources": src()},
-		map[string]any{"id": "kit", "name": "Kit", "scripts": a("kit-guard/hooks/pre.mjs"), "sources": src()},
+		map[string]any{"id": "kit", "name": "Kit", "scripts": a("kit-rules/hooks/pre.mjs"), "sources": src()},
 	}
 	m["correlation"] = map[string]any{"junk_values": a("Default string", "0"), "key_cap": 20}
 	b, err := Parse(marshal(t, m))
@@ -362,15 +362,15 @@ func TestEnforcementProgramFor(t *testing.T) {
 		{`"C:\Program Files\x\cupcake.exe" eval`, "cupcake"},
 		{`npx -y @scope/tool@1.2.0 check`, "scoped"},
 		{`uvx cupcake@1.0`, "cupcake"},
-		{`node /opt/kit-guard/hooks/pre.mjs`, "kit"},
-		{`"C:\Program Files\nodejs\node.exe" "C:\Kit Tools\Kit-Guard\hooks\pre.mjs"`, "kit"},
-		{`node --no-warnings /opt/kit-guard/hooks/pre.mjs --quiet`, "kit"},
-		{`node kit-guard/hooks/pre.mjs`, "kit"},
-		{`/opt/kit-guard/hooks/pre.mjs`, "kit"},
-		{`node /opt/my-kit-guard/hooks/pre.mjs`, ""},
-		{`node /opt/kit-guard/hooks/post.mjs`, ""},
-		{`node wrap.mjs /opt/kit-guard/hooks/pre.mjs`, ""},
-		{`cat /opt/kit-guard/hooks/pre.mjs`, ""},
+		{`node /opt/kit-rules/hooks/pre.mjs`, "kit"},
+		{`"C:\Program Files\nodejs\node.exe" "C:\Kit Tools\Kit-Rules\hooks\pre.mjs"`, "kit"},
+		{`node --no-warnings /opt/kit-rules/hooks/pre.mjs --quiet`, "kit"},
+		{`node kit-rules/hooks/pre.mjs`, "kit"},
+		{`/opt/kit-rules/hooks/pre.mjs`, "kit"},
+		{`node /opt/my-kit-rules/hooks/pre.mjs`, ""},
+		{`node /opt/kit-rules/hooks/post.mjs`, ""},
+		{`node wrap.mjs /opt/kit-rules/hooks/pre.mjs`, ""},
+		{`cat /opt/kit-rules/hooks/pre.mjs`, ""},
 		{`node`, ""},
 		{`npx -y`, ""},
 		{`echo hi`, ""},
@@ -425,7 +425,7 @@ func TestPolicyToolkits(t *testing.T) {
 		t.Errorf("another language: %v", got)
 	}
 	c, ok := kit.Client("claude")
-	if !ok || c.Plugin != "kit-guard@kit-market" {
+	if !ok || c.Plugin != "kit-rules@kit-market" {
 		t.Errorf("client claude: %+v %v", c, ok)
 	}
 	if _, ok := kit.Client("codex"); ok {
