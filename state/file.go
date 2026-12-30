@@ -19,7 +19,8 @@ import (
 const (
 	stateName   = "state.json"
 	lockName    = "state.lock"
-	tempName    = "state.json.tmp"
+	tempEnd     = ".tmp"
+	tempName    = stateName + tempEnd
 	fileVersion = 1
 
 	// timeLayout is how every time is spelled in the file: UTC, whole seconds.
@@ -273,10 +274,11 @@ func openLock(root *os.Root, dir string) (*os.File, error) {
 	return f, nil
 }
 
-// writeAtomic replaces the state file with data. It writes a temp file in the
-// same folder and renames it over the state file, so a crash leaves either
-// the old file or the new one.
-func writeAtomic(root *os.Root, dir string, data []byte) error {
+// writeAtomic replaces the file name with data. It writes a temp file in the
+// same folder and renames it over the file, so a crash leaves either the old
+// file or the new one.
+func writeAtomic(root *os.Root, dir, name string, data []byte) error {
+	tempName := name + tempEnd
 	_ = root.Remove(tempName) // a leftover of a crashed run
 	f, err := root.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -306,8 +308,8 @@ func writeAtomic(root *os.Root, dir string, data []byte) error {
 			return err
 		}
 	}
-	if err := root.Rename(tempName, stateName); err != nil {
-		return fmt.Errorf("state: cannot replace %s in %s: %w", stateName, dir, err)
+	if err := root.Rename(tempName, name); err != nil {
+		return fmt.Errorf("state: cannot replace %s in %s: %w", name, dir, err)
 	}
 	renamed = true
 

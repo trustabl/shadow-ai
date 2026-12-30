@@ -75,3 +75,14 @@ func TestPerm_WideStateFileIsNarrowedOnSave(t *testing.T) {
 	assertEqual(t, os.FileMode(0o600), mode(t, path), stateName)
 	assertEqual(t, os.FileMode(0o600), mode(t, lock), lockName)
 }
+
+func TestPerm_WideKeyFileIsNarrowedOnRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, keyName)
+	requireNoError(t, os.WriteFile(path, []byte(testKey+"\n"), 0o600))
+	requireNoError(t, os.Chmod(path, 0o644))
+	got, err := PseudonymKey(dir)
+	requireNoError(t, err)
+	assertEqual(t, testKey, got)
+	assertEqual(t, os.FileMode(0o600), mode(t, path), keyName)
+}

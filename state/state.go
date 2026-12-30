@@ -126,15 +126,12 @@ func (s *State) Close() error {
 func (s *State) Save() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.root == nil {
-		return errors.New("state: this state is held in memory and has no folder to save to")
-	}
-	if s.closed {
-		return errors.New("state: the state folder is closed")
+	if err := s.usable(); err != nil {
+		return err
 	}
 	data, err := s.encode()
 	if err != nil {
 		return err
 	}
-	return writeAtomic(s.root, s.dir, data)
+	return writeAtomic(s.root, s.dir, stateName, data)
 }
