@@ -2,19 +2,37 @@ package fakeorg_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
 	"github.com/trustabl/shadow-ai/e2e/fakeorg"
 	"github.com/trustabl/shadow-ai/signatures"
 )
 
-// byDesign lists the one gap the sample of a connector keeps: Microsoft's own
-// agents (and an add-in) in the Agent 365 sample have no Entra agent identity,
-// so Graph can name no owner for them. The connector says so with this gap and
-// its pass is partial. Nothing else may be missing.
-var byDesign = map[string]string{"agent-365": "agents-without-identity"}
+// byDesign lists the gaps the sample of a connector keeps, which make its pass
+// partial. Microsoft's own agents (and an add-in) in the Agent 365 sample have no
+// Entra agent identity, so Graph can name no owner for them. In the log records of
+// the OpenTelemetry sample, one coding agent leaves out the names of its MCP
+// servers, and one names no person. Nothing else may be missing.
+var byDesign = map[string][]string{
+	"agent-365":     {"agents-without-identity"},
+	"opentelemetry": {opentelemetry.GapServerNamesOff, opentelemetry.GapPeopleNotNamed},
+}
+
+// partialGaps are the gaps of res that make a pass partial: neither what the
+// connector can never see nor what it names beside its agents.
+func partialGaps(info connector.Info, res connector.Result) []string {
+	var out []string
+	for _, g := range res.Gaps {
+		if !slices.Contains(info.Gaps, g.Name) && !slices.Contains(info.SideGaps, g.Name) {
+			out = append(out, g.Name)
+		}
+	}
+	return out
+}
 
 // Every connector reads its fake in full and finds something.
 func TestOrgReadsInFull(t *testing.T) {
@@ -43,8 +61,8 @@ func TestOrgReadsInFull(t *testing.T) {
 	if len(results) != len(org.Jobs) {
 		t.Fatalf("%d results for %d jobs", len(results), len(org.Jobs))
 	}
-	for _, res := range results {
-		if gap, ok := byDesign[res.ID]; ok && res.Status == connector.StatusPartial && len(res.Gaps) == 1 && res.Gaps[0].Name == gap {
+	for i, res := range results {
+		if gaps, ok := byDesign[res.ID]; ok && res.Status == connector.StatusPartial && slices.Equal(partialGaps(org.Jobs[i].Connector.Info(), res), gaps) {
 			res.Status = connector.StatusUsed
 		}
 		if res.Status != connector.StatusUsed || res.Problem != nil {
