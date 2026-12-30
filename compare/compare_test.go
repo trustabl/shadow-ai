@@ -444,6 +444,52 @@ func TestCompare_Touches(t *testing.T) {
 	same(t, after(t, run(0, r, plain.tool("mail", "traces")), quiet, run(2, r, plain.tool("mail", "traces"))), want(1))
 }
 
+// Traces write the name of an MCP server in their own way, and the report takes the form
+// of a source that has it as people write it. So the form depends on what a run reads.
+func TestCompare_ServerInTwoForms(t *testing.T) {
+	r, traces := reads(in("vault"), in("traces")), reads(in("traces"))
+	servers := func(a Agent, from string, names ...string) Agent {
+		for _, name := range names {
+			a.Touches = append(slices.Clone(a.Touches), Touch{Kind: "mcp_server", Value: name, From: strings.Fields(from)})
+		}
+		return a
+	}
+	plain, alone := bot(1, "vault", "traces").inUse("traces"), bot(1, "traces").inUse("traces")
+	good, own, other := servers(plain, "vault traces", "Team-notes.v2"), servers(plain, "traces", "Team_notes_v2"), servers(alone, "", "Team_notes_v2")
+	for name, tc := range map[string]struct {
+		runs []Run
+		want []func(*schema.Changes)
+	}{
+		"the vault is not read":         {[]Run{run(0, r, good), run(1, traces, other)}, []func(*schema.Changes){open("vault", schema.WhyNotRead, 0, 1)}},
+		"and is read again":             {[]Run{run(0, r, good), run(1, traces, other), run(2, r, good)}, nil},
+		"and does not name it any more": {[]Run{run(0, r, good), run(1, traces, other), run(2, r, own)}, nil},
+		"the vault stops naming it":     {[]Run{run(0, r, good), run(1, r, own)}, nil},
+		"and names it again":            {[]Run{run(0, r, good), run(1, r, own), run(2, r, good)}, nil},
+		"the vault begins to name it":   {[]Run{run(0, r, own), run(1, r, good)}, nil},
+		"and stops":                     {[]Run{run(0, r, own), run(1, r, good), run(2, r, own)}, nil},
+		"nothing names it any more":     {[]Run{run(0, r, good), run(1, r, plain)}, []func(*schema.Changes){changed(id(1), removed("mcp_server", "Team-notes.v2"))}},
+		// Two that one run lists are two.
+		"a second one": {[]Run{run(0, r, servers(plain, "vault", "orders-db")), run(1, r, servers(plain, "vault", "orders-db", "orders_db"))},
+			[]func(*schema.Changes){changed(id(1), added("mcp_server", "orders_db"))}},
+		"one of two": {[]Run{run(0, r, servers(plain, "vault", "orders-db", "orders_db")), run(1, r, servers(plain, "vault", "orders-db"))},
+			[]func(*schema.Changes){changed(id(1), removed("mcp_server", "orders_db"))}},
+		"one for two": {[]Run{run(0, r, servers(plain, "vault", "orders-db", "orders.db")), run(1, r, servers(plain, "vault", "orders_db"))},
+			[]func(*schema.Changes){changed(id(1), removed("mcp_server", "orders.db"))}},
+		"two for one": {[]Run{run(0, r, servers(plain, "vault", "orders_db")), run(1, r, servers(plain, "vault", "orders-db", "orders.db"))},
+			[]func(*schema.Changes){changed(id(1), added("mcp_server", "orders.db"))}},
+		"another word": {[]Run{run(0, r, servers(plain, "vault", "orders-db")), run(1, r, servers(plain, "vault", "order-db"))},
+			[]func(*schema.Changes){changed(id(1), schema.ChangedFact{Fact: "mcp_server", Added: []string{"order-db"}, Removed: []string{"orders-db"}})}},
+		"a tool has one form": {[]Run{run(0, r, plain.tool("send mail", "vault")), run(1, r, plain.tool("send_mail", "vault"))},
+			[]func(*schema.Changes){changed(id(1), schema.ChangedFact{Fact: "tool", Added: []string{"send_mail"}, Removed: []string{"send mail"}})}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := after(t, tc.runs...)
+			got.Oldest = "" // the vault can have been read longer ago
+			same(t, got, want(len(tc.runs)-2, tc.want...))
+		})
+	}
+}
+
 // The machine and the repo of an agent stay known while the source that names them
 // cannot be read.
 func TestCompare_GoneWithoutItsMachine(t *testing.T) {
@@ -1340,6 +1386,60 @@ func TestCompare_ReadingOnlyTheChanges(t *testing.T) {
 				t.Fatalf("seed %d, run %d: known %d agents, true %d", seed, n, len(known), len(truth))
 			}
 		}
+	}
+}
+
+// The form of a server's name says nothing. With the names as one source or the others
+// write them, a run says the same as with one form for all.
+func TestCompare_FormsOfServers(t *testing.T) {
+	const own = "okta" // the source that writes them in its own way
+	named := func(r Run, form func(name string, from []string) string) Run {
+		r.Agents = slices.Clone(r.Agents)
+		for i := range r.Agents {
+			a := &r.Agents[i]
+			a.Touches = slices.Clone(a.Touches)
+			for j, f := range a.Touches {
+				a.Touches[j].Kind, a.Touches[j].Value = "mcp_server", form(f.Value, f.From)
+			}
+		}
+		return r
+	}
+	one := func(name string, _ []string) string { return "my-" + name }
+	each := func(name string, from []string) string {
+		if len(from) == 1 && from[0] == own {
+			return "my_" + name
+		}
+		return "my-" + name
+	}
+	told := 0
+	for seed := range uint64(150) {
+		w := newWorld(seed)
+		var set, inForms *Set
+		for n := range 25 {
+			now := w.run(n, w.statuses("used", "used", "partial", "failed"))
+			var want, got *schema.Changes
+			want, _, set = Compare(set, named(now, one))
+			got, _, inForms = Compare(inForms, named(now, each))
+			for i := range got.Changed {
+				for j := range got.Changed[i].Facts {
+					f := &got.Changed[i].Facts[j]
+					for _, list := range [][]string{f.Added, f.Removed} {
+						for k, name := range list {
+							list[k] = strings.ReplaceAll(name, "_", "-")
+							told++
+						}
+						slices.Sort(list)
+					}
+				}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("seed %d, run %d:\n got %+v\nwant %+v", seed, n, got, want)
+			}
+			w.change()
+		}
+	}
+	if told < 1000 {
+		t.Errorf("only %d names were told", told)
 	}
 }
 

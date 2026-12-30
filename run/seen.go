@@ -11,6 +11,7 @@ import (
 	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/compare"
 	"github.com/trustabl/shadow-ai/correlate"
+	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/risk"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -86,8 +87,21 @@ func (g Gathered) seen(rec correlate.Record, a schema.Agent, f agentFacts, touch
 			}
 		}
 	}
+	// The report lists a server once, so it can leave out the form in which a source has its
+	// name. That source names it too.
+	inForms := map[string][]string{}
+	for t, sources := range from {
+		if t.Kind == "mcp_server" && !slices.Contains(f.touches, t) {
+			words := servername.Words(t.Value)
+			inForms[words] = append(inForms[words], sources...)
+		}
+	}
 	for _, t := range f.touches {
-		out.Touches = append(out.Touches, compare.Touch{Kind: t.Kind, Value: t.Value, From: from[t]})
+		say := from[t]
+		if t.Kind == "mcp_server" {
+			say = append(say, inForms[servername.Words(t.Value)]...)
+		}
+		out.Touches = append(out.Touches, compare.Touch{Kind: t.Kind, Value: t.Value, From: say})
 	}
 	return out
 }

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -934,10 +935,11 @@ func (p *pairing) hold(f, was fact) *fact {
 func (p *pairing) touches() {
 	added, removed := map[string][]string{}, map[string][]string{}
 	cut := p.was.Cut || p.now.Cut
+	known := inFormsOf(p.was.Touches, p.now.Touches)
 	p.next.Touches = nil
 	for _, f := range p.now.Touches {
-		if i, known := slices.BinarySearchFunc(p.was.Touches, f, byFact); known {
-			was := p.was.Touches[i]
+		if i, there := slices.BinarySearchFunc(known, f, byFact); there {
+			was := known[i]
 			if was.Unnamed {
 				for _, source := range was.From {
 					p.namesOther(source)
@@ -959,7 +961,7 @@ func (p *pairing) touches() {
 		}
 		p.next.Touches = append(p.next.Touches, f)
 	}
-	for _, f := range p.was.Touches {
+	for _, f := range known {
 		if _, there := slices.BinarySearchFunc(p.now.Touches, f, byFact); there {
 			continue
 		}
@@ -982,6 +984,36 @@ func (p *pairing) touches() {
 			p.facts = append(p.facts, schema.ChangedFact{Fact: kind, Added: added[kind], Removed: removed[kind]})
 		}
 	}
+}
+
+// inFormsOf is was with the name of each MCP server in the form that now has. Traces write
+// a name in their own way, and the report takes the form of a source that has it as people
+// wrote it, so the form depends on which sources a run reads. Two servers that a run lists
+// side by side are two, however alike their names are.
+func inFormsOf(was, now []fact) []fact {
+	// only gives the servers that list has and other does not, by how their names read.
+	only := func(list, other []fact) map[string][]int {
+		by := map[string][]int{}
+		for i, f := range list {
+			if _, both := slices.BinarySearchFunc(other, f, byFact); f.Kind == "mcp_server" && !both {
+				words := servername.Words(f.Value)
+				by[words] = append(by[words], i)
+			}
+		}
+		return by
+	}
+	came := only(now, was)
+	if len(came) == 0 {
+		return was
+	}
+	out := slices.Clone(was)
+	for words, went := range only(was, now) {
+		for n := range min(len(went), len(came[words])) {
+			out[went[n]].Value = now[came[words][n]].Value
+		}
+	}
+	slices.SortFunc(out, byFact)
+	return out
 }
 
 // rating compares the band and the stage. Everything known of the agent goes into them,

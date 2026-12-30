@@ -235,6 +235,32 @@ func TestSeen_WhoSaysWhat(t *testing.T) {
 		both, asked(n8n(n), salesforce()))
 }
 
+// Traces write the name of an MCP server in their own way, and the report takes the form
+// that people gave it when another source knows that. It is one server all the same.
+func TestSeen_ServerInTwoForms(t *testing.T) {
+	of := func(id string, servers ...string) says {
+		o := listed(id, "support", nil, "resource:kubernetes:lab/agents/deployment/support/app")
+		o.Evidence["connectors"] = servers
+		return says{id: id, settings: map[string]string{"url": "https://" + id + ".corp.test"}, agents: []schema.Observation{o}}
+	}
+	traces, vault := of("tempo", "mcp:Team_notes_v2"), of(usageSource, "mcp:Team-notes.v2")
+	quiet, bare := of("tempo", "model:gpt-5"), of(usageSource, "model:gpt-5")
+	both := asked(traces, vault)
+	changes := func(facts ...schema.ChangedFact) said {
+		return said{changed: map[string][]schema.ChangedFact{"Bot support": facts}}
+	}
+	wantSaid(t, said{}, both, both)
+	wantSaid(t, said{open: []schema.NotCompared{notChecked(usageSource, schema.WhyNotRead, 0, 1)}}, both, asked(traces))
+	wantSaid(t, said{}, both, asked(traces), both)
+	wantSaid(t, said{}, both, asked(traces, bare))
+	wantSaid(t, said{}, asked(traces, bare), both)
+	// It is gone only when the traces were read too, and do not show it.
+	wantSaid(t, said{}, both, asked(bare))
+	wantSaid(t, changes(schema.ChangedFact{Fact: "mcp_server", Removed: []string{"Team-notes.v2"}}), both, asked(quiet, bare))
+	wantSaid(t, changes(schema.ChangedFact{Fact: "mcp_server", Added: []string{"Team-notes.v2"}}), asked(quiet, bare), both)
+	wantSaid(t, changes(schema.ChangedFact{Fact: "mcp_server", Added: []string{"Team_notes_v2"}}), asked(quiet, bare), asked(traces, bare))
+}
+
 // An owner who is only known from the code that an agent runs is not lost while that
 // code is not read. The points for having none come from it too.
 func TestSeen_WhatTheCodeSays(t *testing.T) {
