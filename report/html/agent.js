@@ -414,8 +414,8 @@ function adDescription(m) {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',
       adFirstEvidence(m.obs, 'cluster') ? 'cluster ' + adFirstEvidence(m.obs, 'cluster') : '',
       adFirstEvidence(m.obs, 'workload') ? adMono(adFirstEvidence(m.obs, 'workload')) : '']);
-    const what = m.obs.every(adIsTrace) ? 'An agent seen running in ' : 'A cloud workload found through ';
-    return h('p', { class: 'ad-desc' }, what + names, where.length ? [', in '].concat(where) : '', '.');
+    const what = m.obs.every(adIsTrace) ? 'An agent' : 'A cloud workload';
+    return h('p', { class: 'ad-desc' }, what + ' found through ' + names, where.length ? [', in '].concat(where) : '', '.');
   }
   if (a.agent_type === 'builder_agent') {
     const env = adFirstEvidence(m.obs, 'environment');
