@@ -241,7 +241,10 @@ type agent struct {
 	named bool
 	// top is true when the agent was seen working for no other agent of the
 	// same place.
-	top      bool
+	top bool
+	// works is true when its own service shows it at work, and not only calls to it.
+	// Without that the agent can run elsewhere.
+	works    bool
 	arn      string // the newest that its own spans give as its id
 	spans    int    // how many of its spans say something
 	resource int32  // the newest of its service that sent one
@@ -519,7 +522,7 @@ func (s *Spans) addTold(all []*agent) ([]*agent, int) {
 			continue
 		default:
 			// It is not top: what the spans show there keeps the key of the place.
-			a = &agent{identity: id, resource: s.resources.of(from)}
+			a = &agent{identity: id, resource: s.resources.of(from), works: true}
 			all, named[id] = append(all, a), a
 		}
 		// The spans say more of where the agent runs, so theirs is kept.
@@ -570,6 +573,7 @@ func (s *Spans) credit(a *agent, i int32, what said) {
 	if a.in(from) && sp.end > a.seen {
 		a.resource = sp.resource
 	}
+	a.works = a.works || a.in(from) && !what.called
 	a.spans++
 	a.seen = max(a.seen, sp.end)
 	if a.arn == "" && what.agent == a.name && a.in(from) {

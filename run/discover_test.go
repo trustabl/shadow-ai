@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/report"
+	"github.com/trustabl/shadow-ai/risk"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/state"
 )
@@ -78,6 +80,31 @@ func TestDiscover_StampsCollector(t *testing.T) {
 	e := entry(t, r.Report, "acme")
 	if want := o.Now.UTC().Format(time.RFC3339); e.Status != connector.StatusUsed || e.LastOK != want {
 		t.Fatalf("entry = %+v, want last_ok %s", e, want)
+	}
+}
+
+// A source can know what an agent runs in when the agent's record has no place for it.
+func TestDiscover_RuntimeOnlyTheSourceKnows(t *testing.T) {
+	f := connectortest.NewFake("acme")
+	f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
+		out := &connector.Output{Read: 2, RuntimeKnown: []string{"platform:acme:agt-1"}}
+		for _, id := range []string{"agt-1", "agt-2"} {
+			o := agentObs(id)
+			o.Layer, o.AgentType, o.Name = 2, "workload", id
+			out.Observations = append(out.Observations, o)
+		}
+		return out, nil
+	}
+	r, err := Discover(context.Background(), options(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels := map[string]int{}
+	for _, a := range r.Report.Agents {
+		levels[a.Name] = a.Isolation.Level
+	}
+	if want := map[string]int{"agt-1": risk.ReadinessRuntime, "agt-2": risk.ReadinessFound}; !maps.Equal(levels, want) {
+		t.Errorf("isolation levels = %v, want %v", levels, want)
 	}
 }
 

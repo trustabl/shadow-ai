@@ -147,9 +147,13 @@ func (s *Spans) Report(out *connector.Output, source string, now time.Time) (ses
 	}
 	leftOut := 0
 	for _, a := range all {
-		o, left := observe(source, a, s.resources.all[a.resource], keys[a], now)
+		from := s.resources.all[a.resource]
+		o, left := observe(source, a, from, keys[a], now)
 		leftOut += left
 		out.Observations = append(out.Observations, o)
+		if a.namesRuntime(from) {
+			out.RuntimeKnown = append(out.RuntimeKnown, o.Fingerprint)
+		}
 		if a.service == "" && a.place == "" {
 			out.AddGap(GapServicesNotNamed, connector.CodeNotVisible)
 		}

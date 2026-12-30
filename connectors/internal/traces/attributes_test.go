@@ -23,7 +23,7 @@ func TestRead_EachFamily(t *testing.T) {
 		{"GenAI: an agent's run", 1, attrs{"gen_ai.operation.name": "invoke_agent", "gen_ai.provider.name": "openai", "gen_ai.agent.name": "Support", "gen_ai.agent.id": "asst_123", "gen_ai.request.model": "gpt-5"},
 			said{known: true, agent: "Support", run: true, uses: uses("", "", "gpt-5", "")}},
 		{"GenAI: an agent with an ARN", 3, attrs{"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "Support", "gen_ai.agent.id": arn},
-			said{known: true, agent: "Support", arn: arn, run: true}},
+			said{known: true, agent: "Support", arn: arn, run: true, called: true}},
 		{"GenAI: a run with no name", 1, attrs{"gen_ai.operation.name": "invoke_agent"},
 			said{known: true, run: true}},
 		{"GenAI: a tool call", 1, attrs{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "refund", "gen_ai.tool.type": "function"},

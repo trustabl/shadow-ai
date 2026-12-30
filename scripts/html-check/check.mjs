@@ -20,8 +20,9 @@
 // flag and never read as not set up. An agent's page must say what holds it, and
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
-// server on a machine must name that machine. The table and an agent's page must give
-// the same reason to propose isolation. That a session ran without asking
+// server on a machine must name that machine. An agent that only its traces show must
+// have a known runtime when they name one. The table and an agent's page must give the
+// same reason to propose isolation. That a session ran without asking
 // must be on the page of its own agent only. What is new, changed or gone since the
 // last run must be listed as such, and what could not be compared must be counted
 // apart from it. The keyboard alone must reach an
@@ -197,6 +198,8 @@ async function checkFile(name, url) {
   if (name === 'observed.html') await checkSays(page, name, 'overview', "$env:TRUSTABL_A2A_CARDS_HOSTS = 'HOST'; trustabl-discover");
   if (name === 'nothing.html') await checkSays(page, name, 'agents', 'No agent was found.');
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
+  if (name === 'full.html') await checkTracedRuntime(page, name, agents);
+  if (name === 'full.html') await checkNewGrant(context, page, name, url, agents);
   if (name === 'full.html') await checkIsolationReason(context, name, url, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
@@ -523,6 +526,53 @@ async function checkRuntime(context, name, url, agents) {
     if ((seen.found === seen.runtime) !== !!device) problem(where, 'level 2 looks ' + (device ? 'as if it was not reached' : 'like a level that was reached'));
     await page.close();
   }
+}
+
+// checkTracedRuntime: traces can name what an agent runs in. The page of an agent that
+// nothing else shows then says so, and otherwise that no runtime is known.
+async function checkTracedRuntime(page, name, agents) {
+  for (const [source, level, want] of [
+    ['opentelemetry', 2, 'Its telemetry names what it runs in'],
+    ['opentelemetry', 1, 'No runtime is known.'],
+    ['jaeger', 2, 'Its traces name what it runs in'],
+  ]) {
+    const a = agents.find((x) => x.agent_type === 'workload' && x.sources.join() === source && (x.isolation || {}).level === level);
+    if (a) await checkSays(page, name, 'agent/' + encodeURIComponent(a.id), want);
+    else problem(name, 'no agent that only ' + source + ' shows is at level ' + level);
+  }
+}
+
+// checkNewGrant: a grant that was made while the run read is newer than the report. The
+// page then counts no days, which would be below 0.
+async function checkNewGrant(context, page, name, url, agents) {
+  let granted;
+  for (const a of agents) {
+    await go(page, 'agent/' + encodeURIComponent(a.id));
+    if (await page.evaluate(() => /Granted [^.]* before this run/.test(document.getElementById('main').textContent))) {
+      granted = a;
+      break;
+    }
+  }
+  if (!granted) {
+    problem(name, 'no page says how long before the run an agent got its access');
+    return;
+  }
+  const fresh = await context.newPage();
+  await fresh.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = (text) => {
+      const data = parse(text);
+      const report = data.report || {};
+      for (const o of report.observations || []) {
+        if (o.kind === 'grant') o.attributes.granted_at = new Date(Date.parse(report.reported_at) + 60000).toISOString().slice(0, 19) + 'Z';
+      }
+      return data;
+    };
+  });
+  await fresh.goto(url + '#agent/' + encodeURIComponent(granted.id));
+  const text = await fresh.evaluate(() => document.getElementById('main').textContent);
+  if (!text.includes('Seen before this run')) problem(name + ' #agent ' + granted.name + ', granted a minute after the run began', 'does not say "Seen before this run"');
+  await fresh.close();
 }
 
 // checkServerRuntime: the page of an MCP server that a machine holds names the

@@ -733,7 +733,8 @@ function adFactorText(m, f) {
       if (pts === 5 || pts === 0) return pts === 5 ? 'First seen in this run' : 'No time counted';
       const g = m.grantRows.map((r) => r.granted).filter(Boolean).sort()[0];
       const days = g ? daysBetween(g, REPORT.reported_at) : null;
-      return days ? 'Granted ' + day(g) + ', ' + plural(days, 'day', 'days') + ' before this run' : 'Seen before this run';
+      // Access given while the run read is newer than the report.
+      return days > 0 ? 'Granted ' + day(g) + ', ' + plural(days, 'day', 'days') + ' before this run' : 'Seen before this run';
     }
     case 'active_risk': {
       const r = a.risks || [];
@@ -1215,7 +1216,8 @@ function adLevelRows(m) {
     else if (a.agent_type === 'code_agent') h2 = 'A runtime is linked to this code';
     else if (m.devices.length) h2 = 'Found' + onDevice;
     else if (m.obs.some((o) => (o.evidence || {}).kind === 'workload')) h2 = 'Its cluster names the image it runs';
-    else h2 = 'Its platform record names where it runs';
+    else if (m.obs.some((o) => o.layer === 3)) h2 = 'Its platform record names where it runs';
+    else h2 = 'Its ' + (adTelemetry(m.obs) === 'telemetry' ? 'telemetry names' : 'traces name') + ' what it runs in';
   } else {
     h2 = a.agent_type === 'code_agent' ? 'No runtime is linked to this code. Source and framework are enough for L3.' : 'No runtime is known.';
   }

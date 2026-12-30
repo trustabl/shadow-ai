@@ -435,6 +435,29 @@ func TestAddRun_WhereItRuns(t *testing.T) {
 	}
 }
 
+// A program tells of its own runs, so it names what the agent runs in. For an agent that
+// has spans, those do.
+func TestAddRun_WhoseRuntimeIsKnown(t *testing.T) {
+	bot, pod := service("support-bot"), attrs{"service.name": "support-bot", "k8s.pod.name": "bot-1"}
+	for name, c := range map[string]struct {
+		lines []string
+		run   attrs
+		want  int
+	}{
+		"in a pod":       {nil, pod, 1},
+		"nowhere":        {nil, bot, 0},
+		"spans in a pod": {[]string{line(pod, agentRun("1", "", "Refunder"))}, bot, 1},
+		"spans nowhere":  {[]string{line(bot, agentRun("1", "", "Refunder"))}, pod, 0},
+	} {
+		spans, out := hold(t, DefaultLimits, false, c.lines...), &connector.Output{}
+		spans.AddRun(programOf(t, c.run), connectortest.Now.UnixNano(), []string{"orders"})
+		spans.Report(out, info.ID, connectortest.Now)
+		if len(out.Observations) != 1 || len(out.RuntimeKnown) != c.want {
+			t.Errorf("%s: the runtime of %v is known, want %d of %+v", name, out.RuntimeKnown, c.want, out.Observations)
+		}
+	}
+}
+
 func ago(s testSpan, hours int) testSpan {
 	s.ago = time.Duration(hours) * time.Hour
 	return s

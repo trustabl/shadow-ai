@@ -42,6 +42,68 @@ func TestReport_OddServiceAndOddAgent(t *testing.T) {
 	wantGaps(t, out, connector.GapValuesLeftOut)
 }
 
+// A record has no place for what its agent runs in, so the pass names the agents whose
+// traces say it.
+func TestReport_WhoseRuntimeIsKnown(t *testing.T) {
+	in := func(more attrs) attrs { return merge(service("support"), more) }
+	withID := func(arn string) testSpan {
+		s := agentRun("a", "", "Support")
+		s.attrs["gen_ai.agent.id"] = arn
+		return s
+	}
+	support := agentRun("a", "", "Support")
+	call := func(s testSpan, more attrs) testSpan {
+		s.kind, s.attrs = 3, merge(s.attrs, more)
+		return s
+	}
+	web := onKubernetes("web", nil)
+	for name, c := range map[string]struct {
+		line string
+		want []string
+	}{
+		"nothing":                 {line(service("support"), support), nil},
+		"an environment and repo": {line(in(attrs{"deployment.environment.name": "prod", "vcs.repository.url.full": "https://github.com/acme/bot"}), support), nil},
+		"a workload":              {line(onKubernetes("support", nil), support), []string{"Support"}},
+		"a pod and no more":       {line(in(attrs{"k8s.pod.name": "support-7c9d8b6f5c-x2x7q"}), support), []string{"Support"}},
+		"an image":                {line(in(attrs{"container.image.repo_digests": []string{"ghcr.io/acme/support@sha256:" + strings.Repeat("ab", 32)}}), support), []string{"Support"}},
+		// A Collector can add the resource that it runs in itself to all that it passes on.
+		"a cloud function":     {line(in(attrs{"cloud.resource_id": "arn:aws:lambda:us-east-1:111122223333:function:support"}), support), nil},
+		"a runtime as its id":  {line(service("support"), withID("arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/support-AbCdEf1234")), []string{"Support"}},
+		"an id that is no ARN": {line(service("support"), withID("asst_123")), nil},
+		// Neither gets the workload's key, which would make them one agent.
+		"two agents in one workload": {line(onKubernetes("support", nil), agentRun("a", "", "Triage"), agentRun("b", "", "Billing")), []string{"Billing", "Triage"}},
+		"a coding agent's image": {by(claudeTracer, merge(service("claude-code"), attrs{"container.image.repo_digests": []string{"ghcr.io/acme/dev@sha256:" + strings.Repeat("ab", 32)}}),
+			testSpan{id: "a", kind: 1, attrs: attrs{"span.type": "interaction"}}), nil},
+		"one agent of two services": {line(onKubernetes("support", nil), support) + line(service("mail"), agentRun("b", "", "Mailer")), []string{"Support"}},
+		"an agent whose MCP server says where it runs itself": {line(service("support"), support) + line(onKubernetes("tickets-mcp", nil),
+			testSpan{id: "b", parent: "a", kind: 2, attrs: attrs{"mcp.method.name": "tools/call"}}), nil},
+		// A client's span is a call to an agent, and names what the caller runs in.
+		"an agent that is called":            {line(web, call(support, attrs{"gen_ai.agent.id": "asst_123"})), nil},
+		"an agent that is called, its model": {line(web, call(support, attrs{"gen_ai.request.model": "gpt-5"})), nil},
+		"an agent that is created":           {line(web, call(support, attrs{"gen_ai.operation.name": "create_agent"})), nil},
+		"an agent that is called, its id":    {line(web, call(withID("arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/support-AbCdEf1234"), nil)), []string{"Support"}},
+		"an agent that calls another":        {line(web, agentRun("b", "", "Triage"), call(agentRun("a", "b", "Support"), nil)), []string{"Triage"}},
+		// Some libraries write a run in their own program as a call too. What the agent
+		// does there is below it.
+		"a run as a call, with a model": {line(web, call(support, nil), modelCall("b", "a", "gpt-5")), []string{"Support"}},
+		"a run as a call, with a tool":  {line(web, call(support, nil), toolCall("b", "a", "lookup")), []string{"Support"}},
+		"a run as a call, with a call to a server that nothing names": {line(web, call(support, nil),
+			testSpan{id: "b", parent: "a", kind: 3, attrs: attrs{"mcp.method.name": "tools/list"}}), []string{"Support"}},
+	} {
+		out := runLines(t, c.line)
+		var got []string
+		for _, o := range out.Observations {
+			if slices.Contains(out.RuntimeKnown, o.Fingerprint) {
+				got = append(got, o.Name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) || len(out.RuntimeKnown) != len(c.want) {
+			t.Errorf("%s: the runtime of %v is known, want %v", name, got, c.want)
+		}
+	}
+}
+
 func TestReport_MoreAgentsThanOneReportTakes(t *testing.T) {
 	old, now := agentRun("a", "", "Old"), agentRun("b", "", "New")
 	old.ago = time.Hour
@@ -83,7 +145,7 @@ func TestParse_AsTempoWritesIt(t *testing.T) {
 
 func TestKind(t *testing.T) {
 	for raw, want := range map[string]kind{
-		"2": kindServer, `"SPAN_KIND_SERVER"`: kindServer, "3": 3, `"SPAN_KIND_CLIENT"`: 0,
+		"2": kindServer, `"SPAN_KIND_SERVER"`: kindServer, "3": 3, `"SPAN_KIND_CLIENT"`: 3,
 		`"2"`: 0, "null": 0, "2.5": 0, "{}": 0, "[2]": 0, "99999999999999999999": 0,
 	} {
 		k := kind(7)
