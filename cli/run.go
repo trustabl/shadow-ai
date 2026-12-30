@@ -261,6 +261,9 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	for _, line := range plan.NotAllowed() {
 		fmt.Fprintln(stderr, "note: "+line)
 	}
+	for _, note := range planNotes(plan) {
+		fmt.Fprintln(stderr, note)
+	}
 	for _, note := range passNotes(res.Passes) {
 		fmt.Fprintln(stderr, note)
 	}
@@ -483,6 +486,31 @@ func passNotes(passes []connector.Result) []string {
 		}
 		for _, note := range pass.Output.Notes {
 			out = append(out, "note: "+pass.ID+": "+note)
+		}
+	}
+	return out
+}
+
+// planNotes say in words why the run did not try a source: one that failed
+// while it was detected, and one that somebody asked for and that is not
+// connected. A tool that is only installed has no note, so a run with nothing
+// set up stays quiet. Neither a Why nor a note of a source holds a value.
+func planNotes(p *detect.Plan) []string {
+	var out []string
+	for _, s := range p.Sources {
+		switch s.Status {
+		case detect.StatusRefused:
+			out = append(out, "note: "+s.ID+" failed: "+s.Why)
+		case detect.StatusFailed:
+			out = append(out, "note: "+s.ID+" failed: detection failed ("+s.Why+")")
+		case detect.StatusIncomplete, detect.StatusMissing, detect.StatusNotDetected:
+			why := s.Why
+			if why == "" {
+				why = strings.Join(s.Notes, "; ")
+			}
+			if s.Asked && why != "" {
+				out = append(out, "note: "+s.ID+" is not connected: "+why)
+			}
 		}
 	}
 	return out
