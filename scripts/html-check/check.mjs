@@ -244,7 +244,8 @@ async function checkPlanted(page, agents) {
 
 // checkCodingAgents: the page of each coding agent whose parts the scan reads
 // shows them, and says what was not read, naming each source once. An agent of
-// which only the MCP servers are read names them.
+// which only the MCP servers are read names them. One with no MCP server found is
+// never said to have none.
 async function checkCodingAgents(page, name, agents) {
   const every = ['Skills', 'Subagents', 'Hooks', 'Permission settings'];
   const want = {
@@ -264,6 +265,13 @@ async function checkCodingAgents(page, name, agents) {
     await go(page, 'agent/' + encodeURIComponent(a.id));
     const text = await page.evaluate(() => document.querySelector('section.ad-parts').textContent);
     for (const w of every.concat(want[client])) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
+  }
+  const bare = agents.filter((x) => x.agent_type === 'coding_agent' && !(x.touches || []).length);
+  if (!bare.length) problem(name, 'no coding agent without an MCP server');
+  for (const a of bare) {
+    await go(page, 'agent/' + encodeURIComponent(a.id));
+    const text = await page.evaluate(() => document.getElementById('main').textContent);
+    if (!text.includes('does not see every MCP server it can have')) problem(name + ' #agent ' + a.name, 'does not say that an MCP server can be missing');
   }
   // Only the MCP servers of Goose are read. Its page names the server, so what
   // it says was not read must leave the servers out.

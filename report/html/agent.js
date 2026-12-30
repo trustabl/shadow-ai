@@ -166,9 +166,10 @@ function adSignature(a) {
   return f ? f.slice(8) : '';
 }
 
-// adOnMachine is true for an agent whose MCP servers the machine scan looks for. The
-// scan reads the files it knows, and an agent can take servers from other places too:
-// with none found it can still have some.
+// adOnMachine is true for a coding agent or an assistant the machine scan found. The
+// scan knows a settings file with MCP servers for some of them, and for hardly any
+// every place. So with none found the page says that some can be missing, and never
+// that the scan looked for them.
 function adOnMachine(a) {
   return (a.agent_type === 'coding_agent' || a.agent_type === 'personal_agent') && (a.sources || []).indexOf('endpoint') >= 0;
 }
@@ -528,7 +529,7 @@ function adTouchesCard(m) {
     const hint = flat.slice(0, 3).join(', ') + (flat.length > 3 ? ' and ' + (flat.length - 3) + ' more' : '');
     return [parts.join(', '), hint];
   }
-  if (notChecked(a, 'touches') && adOnMachine(a)) return [NOT_CHECKED, 'No MCP server found, but the scan does not see them all'];
+  if (notChecked(a, 'touches') && adOnMachine(a)) return [NOT_CHECKED, 'The scan does not see every MCP server it can have'];
   if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
   if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
@@ -674,7 +675,7 @@ function adFactorText(m, f) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
-        if (adOnMachine(a)) return 'Not checked. No MCP server was found. An agent can have some where the scan does not look: in a project folder, a plugin or an account.';
+        if (adOnMachine(a)) return 'Not checked. The machine scan does not see every MCP server it can have: one can be in a project folder, a plugin or an account.';
         return a.agent_type === 'coding_agent' ? 'Not checked. No source read what it can reach.'
           : 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
       }
@@ -1116,7 +1117,7 @@ function adNextCard(m) {
   const priv = factorPoints(a, 'privileged_access');
   if (fl.length && priv > 0) {
     const words = list([].concat.apply([], fl.map((x) => x.words)).filter((w, i, arr) => arr.indexOf(w) === i));
-    paras.push('The score includes privileged access because its settings ' + words + '. Put approvals back and remove those allowances, and privileged access is none found and the score drops to ' + (a.score_partial ? 'at least ' : '') + Math.max(a.score - priv, 0) + '.');
+    paras.push('The score includes privileged access because its settings ' + words + '. Put approvals back and remove those allowances, and the score drops to ' + (a.score_partial ? 'at least ' : '') + Math.max(a.score - priv, 0) + '.');
   }
   return h('section', { class: 'card ad-next-card' },
     h('div', { class: 'card-h' }, h('h2', { class: 'title' }, 'Next step: ' + act.label)),
