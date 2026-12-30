@@ -9,13 +9,16 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces"
 	"github.com/trustabl/shadow-ai/connectors/internal/traces/tracestest"
 	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 type (
@@ -79,6 +82,8 @@ type Result struct {
 	source connector.Info
 }
 
+var embedded = sync.OnceValues(signatures.Embedded)
+
 // Run makes the pass, with the server's address as the url setting. Whatever the test
 // is about, nothing that a trace holds besides names and ids may come out.
 func (p Pass) Run(t testing.TB, c connector.Connector, address string) Result {
@@ -89,8 +94,12 @@ func (p Pass) Run(t testing.TB, c connector.Connector, address string) Result {
 	for k, v := range p.Settings {
 		settings[k] = v
 	}
+	bundle, err := embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var log bytes.Buffer
-	runner := connector.Runner{Client: client, Now: func() time.Time { return connectortest.Now }, Timeout: p.Timeout,
+	runner := connector.Runner{Client: client, Now: func() time.Time { return connectortest.Now }, Timeout: p.Timeout, Signatures: bundle,
 		Log: slog.New(slog.NewJSONHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	results, err := runner.Run(t.Context(), []connector.Job{{Connector: c, Settings: settings, Credential: p.Credential}})
 	if err != nil {
@@ -132,13 +141,37 @@ func (r Result) WantAgents(want map[string][]string) {
 	}
 }
 
-// WantGaps checks the gaps beyond those the source always has, each as name=reason, and
-// that the pass is partial when it has one.
+// WantCodingAgents checks the records of a pass over tracestest.Coding: one for each
+// program.
+func (r Result) WantCodingAgents() {
+	r.t.Helper()
+	r.WantAgents(map[string][]string{
+		"claude/no-person":         {"lookup", "model:claude-opus-4-1"},
+		"gemini-cli/no-person":     {"run_shell_command", "model:gemini-3-pro"},
+		"github-copilot/no-person": {"bash", "readFile", "runSubagent", "searchFiles", "model:gpt-4o"},
+		"goose/no-person":          {"developer__shell", "model:claude-sonnet-4-5"},
+		"qwen-code/no-person":      {"agent", "grep_search", "model:qwen3-coder-plus"},
+	})
+	for _, o := range r.Output.Observations {
+		if o.AgentType != "coding_agent" || o.Person != "" || !slices.Equal(o.Keys, []string{o.Fingerprint}) {
+			r.t.Errorf("record = %+v", o)
+		}
+	}
+	for _, name := range traces.CodingAgentGaps {
+		if !slices.ContainsFunc(r.Gaps, func(g connector.Gap) bool { return g.Name == name }) {
+			r.t.Errorf("no gap %s", name)
+		}
+	}
+	r.WantGaps() // and none of those makes it partly read
+}
+
+// WantGaps checks the gaps beyond those the source always has and those that are only
+// named, each as name=reason, and that the pass is partial when it has one.
 func (r Result) WantGaps(want ...string) {
 	r.t.Helper()
 	var got []string
 	for _, g := range r.Gaps {
-		if !slices.Contains(r.source.Gaps, g.Name) {
+		if !slices.Contains(r.source.Gaps, g.Name) && !slices.Contains(r.source.SideGaps, g.Name) {
 			got = append(got, g.Name+"="+g.Reason)
 		}
 	}

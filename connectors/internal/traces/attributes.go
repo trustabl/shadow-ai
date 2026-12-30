@@ -61,6 +61,13 @@ const (
 	aiTool      = "ai.toolCall.name"
 )
 
+// The attributes that hold the session of a coding agent. The ids only tell its
+// sessions apart, and are hashed at once. The first can be on the resource.
+const (
+	sessionID       = "session.id"
+	genConversation = "gen_ai.conversation.id"
+)
+
 // The values that make a span an agent's run, one for each family that has one.
 const (
 	genInvokeAgent = "invoke_agent" // of genOperation
@@ -150,7 +157,7 @@ func init() {
 			recognized[a], wanted[a] = true, true
 		}
 	}
-	for _, a := range alongside {
+	for _, a := range append(alongside, sessionID, genConversation) {
 		wanted[a] = true
 	}
 	for _, a := range []string{resService, resNamespace, resEnvironment, resEnvironment0, resMainAgent,

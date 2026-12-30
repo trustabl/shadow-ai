@@ -127,7 +127,7 @@ function adVia(m) {
     m.obs.some((x) => x.connector === 'chrome-enterprise' && x.person === o.person);
   if (chrome) return 'its Chrome profile';
   if (o.via === 'device_owner' && noMachine(m.a)) return 'the person\u2019s own use of it';
-  if (o.via === 'home_account' && o.person && m.obs.some((x) => adIsLog(x) && x.person === o.person)) return 'its log records';
+  if (o.via === 'home_account' && o.person && m.obs.some((x) => adIsTelemetry(x) && x.person === o.person)) return 'its log records';
   return AD_VIA[o.via] || (o.via ? o.via.replace(/_/g, ' ') : 'a source');
 }
 
@@ -234,7 +234,7 @@ function adPartsOf(a, obs) {
   // gives it no part. What log records say of a session is with its own agent already.
   if (sig) {
     OBS.forEach((o) => {
-      if (o.kind === 'part' && !adIsLog(o) && (o.attributes || {}).client === sig && devs.indexOf(o.source) >= 0 && (a.sources || []).indexOf(o.connector) >= 0) take(o);
+      if (o.kind === 'part' && !adIsTelemetry(o) && (o.attributes || {}).client === sig && devs.indexOf(o.source) >= 0 && (a.sources || []).indexOf(o.connector) >= 0) take(o);
     });
   }
   (a.parts || []).forEach((p) => {
@@ -466,7 +466,7 @@ function adDescription(m) {
     const where = m.devices.length ? ', on ' + list(m.devices) : inProfile(a) ? ', in a managed profile' : '';
     // Two sources that saw the same install say it once.
     const once = sig.filter((v, i) => sig.indexOf(v) === i);
-    const by = 'Found by ' + names + (m.obs.length && m.obs.every(adIsLog) ? ', in its own log records' : '');
+    const by = 'Found by ' + names + (m.obs.length && m.obs.every(adIsTrace) ? ', in its own ' + adTelemetry(m.obs) : '');
     return h('p', { class: 'ad-desc' }, (once.length ? capital(list(once)) : by) + where + '.');
   }
   const gate = gatewayRecord(m.obs);
@@ -528,7 +528,7 @@ function adOwnerCard(m) {
     return [ownerWord(a), o.strength === 'weak' ? 'Suggested by ' + word : 'From ' + word + ', not confirmed'];
   }
   if (a.unowned) return ['No owner', m.admin ? 'A consent for everyone names no person' : 'No source names a person as its owner'];
-  return [NOT_CHECKED, m.obs.some(adIsLog) ? 'None of its log records says who uses it' : 'No source connected to it reads an owner'];
+  return [NOT_CHECKED, m.obs.some(adIsTelemetry) ? 'No log record that was read names who uses it' : 'No source connected to it reads an owner'];
 }
 
 function adTouchesCard(m) {
@@ -561,7 +561,7 @@ function adTouchesCard(m) {
   }
   if (notChecked(a, 'touches') && adOnMachine(a)) return [NOT_CHECKED, 'The scan does not see every MCP server it can have'];
   if (notChecked(a, 'touches') && m.workflow) return [NOT_CHECKED, 'Its workflow file gives no write permission'];
-  if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) || m.obs.some(adIsLog) ? 'No source read all it touches' : 'No source reads what it touches'];
+  if (notChecked(a, 'touches')) return [NOT_CHECKED, a.agent_type === 'builder_agent' || throughGateway(a) || m.obs.some(adIsTrace) ? 'No source read all it touches' : 'No source reads what it touches'];
   return ['None found', 'No tool, MCP server or permission'];
 }
 
@@ -667,7 +667,7 @@ function adFactorText(m, f) {
           ? ownerWord(a) + ', suggested by ' + word + ': a weak source'
           : ownerWord(a) + ' from ' + word + ': a strong source, not confirmed';
       }
-      if (notChecked(a, 'owner')) return 'Not checked: ' + (m.obs.some(adIsLog) ? 'none of its log records says who uses it' : 'no source connected to it reads an owner') + ', so it counts as no owner';
+      if (notChecked(a, 'owner')) return 'Not checked: ' + (m.obs.some(adIsTelemetry) ? 'no log record that was read names who uses it' : 'no source connected to it reads an owner') + ', so it counts as no owner';
       if (m.admin) return 'No owner: an admin consented for everyone, so no person holds the grant';
       return pts > 0 ? 'No owner: no source names a person as its owner' : 'Not counted';
     }
@@ -683,7 +683,7 @@ function adFactorText(m, f) {
       }
       if (notChecked(a, f)) {
         if (a.agent_type !== 'coding_agent') return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can do.';
-        if (m.obs.some(adIsLog) && (a.sources || []).indexOf('endpoint') < 0) return 'Not checked. None of its log records shows approvals off, which does not prove that they are always on.';
+        if (m.obs.some(adIsTelemetry) && (a.sources || []).indexOf('endpoint') < 0) return 'Not checked. The telemetry that was read shows no session with approvals off, which does not prove that they are always on.';
         return a.parts_read === false ? 'Not checked. No source read what it can do.'
           : 'Not checked. Not every place that can switch its approvals off was read.';
       }
@@ -892,10 +892,14 @@ function adIsTrace(o) {
   return readsTraces((o.evidence || {}).platform);
 }
 
-// adIsLog is true for one made from the log records a coding agent sends about
-// itself. Its traces, if it sends any, make a record of another kind.
-function adIsLog(o) {
-  return adIsTrace(o) && (o.kind === 'part' || o.agent_type === 'coding_agent');
+// adIsTelemetry is true for one made from the files a coding agent's telemetry is in:
+// its log records, its traces, or both in one. The other sources read traces alone.
+function adIsTelemetry(o) {
+  return (o.evidence || {}).platform === 'opentelemetry' && (o.kind === 'part' || o.agent_type === 'coding_agent');
+}
+
+function adTelemetry(obs) {
+  return obs.some(adIsTelemetry) ? 'telemetry' : 'traces';
 }
 
 const AD_TRACE_KINDS = [['mcp:', 'MCP servers'], ['model:', 'Models'], ['data-source:', 'Data sources']];
@@ -913,7 +917,7 @@ function adTracesCard(m) {
   AD_TRACE_KINDS.forEach((k) => add(k[1], uses('connectors').filter((v) => v.indexOf(k[0]) === 0).map((v) => v.slice(k[0].length))));
   m.sessions.forEach((p) => (p.flags || []).forEach((f) => rows.push([AD_FLAGS[f] || capital(f.replace(/_/g, ' ')), 'In a session, last seen ' + when(p.at)])));
   rows.push(['Last seen', when(adLastTraced(m))]);
-  return adSection('What its ' + (obs.some(adIsLog) ? 'log records' : 'traces') + ' show', 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
+  return adSection('What its ' + (obs.some(adIsTelemetry) ? 'telemetry shows' : 'traces show'), 'Names only', adTable([{ label: 'Kind' }, { label: 'Values' }], rows));
 }
 
 // adLastTraced is when an agent's traces or log records last show it running, or ''.
@@ -1262,8 +1266,8 @@ function adEvidence(o) {
       items.push('Python package', adMono([e.package, e.version].filter(Boolean).join(' ')));
       break;
     case 'platform_record':
-      if (adIsLog(o)) {
-        items.push('Log records it sent about itself');
+      if (adIsTrace(o) && o.agent_type === 'coding_agent') {
+        items.push(capital(adTelemetry([o])) + ' it sent about itself');
         break;
       }
       if (adIsTrace(o)) {
@@ -1305,7 +1309,7 @@ function adFoundCard(m) {
     let g = groups.find((x) => x.id === o.connector);
     if (!g) { g = { id: o.connector, at: '', lines: [], keys: new Set(), parts: [] }; groups.push(g); }
     if (o.observed_at && o.observed_at > g.at) g.at = o.observed_at;
-    if (o.kind === 'part' && adIsLog(o)) return; // how a session ran, and no part
+    if (o.kind === 'part' && adIsTelemetry(o)) return; // how a session ran, and no part
     if (o.kind === 'part') {
       const p = (o.evidence || {}).path;
       if (p && g.parts.indexOf(p) < 0) g.parts.push(p);
@@ -1403,7 +1407,7 @@ function adTimelineCard(m) {
   Object.keys(byDay).forEach((k) => ev.push({ at: byDay[k].at, text: byDay[k].texts.join(' ') }));
   const seen = m.obs.filter((o) => !adIsTrace(o)).map((o) => o.observed_at).filter(Boolean).sort().pop() || run;
   const traced = adLastTraced(m);
-  if (traced) ev.push({ at: traced, text: 'Last seen running in its ' + (m.obs.some(adIsLog) ? 'log records' : 'traces') + '.' });
+  if (traced) ev.push({ at: traced, text: 'Last seen running in its ' + adTelemetry(m.obs) + '.' });
   m.sessions.forEach((p) => (p.flags || []).forEach((f) => {
     if (p.at) ev.push({ at: p.at, text: 'Last seen running with ' + (AD_RAN[f] || f.replace(/_/g, ' ')) + '.' });
   }));

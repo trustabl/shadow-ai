@@ -102,6 +102,20 @@ func line(end time.Time, resource []object, spans ...span) string {
 	return string(raw) + "\n"
 }
 
+// CodingAgents is a file with the traces that coding agents send of themselves, one
+// export a line. Three of their sessions are in Logs too.
+func CodingAgents(now time.Time) string {
+	var lines strings.Builder
+	for _, trace := range tracestest.Coding() {
+		raw, err := json.Marshal(object{"resourceSpans": tracestest.OTLP(now, trace...)})
+		if err != nil {
+			panic(fmt.Sprintf("opentelemetrytest: %v", err))
+		}
+		lines.Write(append(raw, '\n'))
+	}
+	return lines.String()
+}
+
 // File is a trace file whose newest span ended at end. It holds the agents
 // Support and Refunds of the service support-api, which runs in Workload, and the
 // agent concierge of the service travel-web.

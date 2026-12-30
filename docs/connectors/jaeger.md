@@ -2,11 +2,13 @@
 
 Source id `jaeger`. Fills: found, access. Mode: snapshot.
 
-**Live-tested on 2026-12-30 against a self-hosted Jaeger.** The live check ran against Jaeger 2.23.0, which kept its traces in memory. Each agent was there with its tools, models and MCP servers and the time it was last seen, also one that ran before hundreds of web requests of its service. One with a quote and a bar in its name was found too, but shows without that name, which does not fit the report. It signed in to Jaeger with a user and a password, and to a proxy with a token, and was refused with a wrong one. When the server stopped answering during a run, the report said so. Jaeger 1 and other storage, such as Cassandra, were not part of it. Its tests also run against a fake server written from Jaeger's public source, version 2.23. If you run it on another version, please [send feedback](#feedback).
+**Live-tested on 2026-12-30 against a self-hosted Jaeger.** The live check ran against Jaeger 2.23.0, which kept its traces in memory. Each agent was there with its tools, models and MCP servers and the time it was last seen, also one that ran before hundreds of web requests of its service. One with a quote and a bar in its name was found too, but shows without that name, which does not fit the report. It signed in to Jaeger with a user and a password, and to a proxy with a token, and was refused with a wrong one. When the server stopped answering during a run, the report said so. Traces of real Claude Code sessions in it showed as one coding agent. Jaeger 1 and other storage, such as Cassandra, were not part of it. Its tests also run against a fake server written from Jaeger's public source, version 2.23. If you run it on another version, please [send feedback](#feedback).
 
 It reads the traces one Jaeger server keeps, and reports each instrumented agent in them: the tools, MCP servers, models and data sources it was seen using, and when it last ran. Traces in files are read by the [OpenTelemetry](opentelemetry.md) source, and those in Grafana Tempo by [its own](tempo.md). All three read a trace in the same way.
 
 An agent is a service and an agent's name in it, as `platform:jaeger:<service>/<agent>`, with the service's namespace first when it has one. When the traces also say which workload the agent runs in, the id carries a mark for it, because the same agent can run in two. In the report, an agent that only its traces show is listed with the cloud workloads.
+
+A coding agent that people use, such as GitHub Copilot, sends traces too, and is [listed by its own name](opentelemetry.md#coding-agents-in-traces). It is one agent for each program, with no owner, because who used it is not read from traces.
 
 ## What it reads
 
@@ -82,6 +84,7 @@ Named when it happens:
 - `older-traces-not-read`: a service has more traces than one run reads, or may have. An agent that ran only in the others is missing. Before Jaeger 2.19 that is more likely, because the traces of agents cannot be asked for by themselves. Jaeger's documentation does not promise that the ones it gives are the newest.
 - `traces-unreadable`: some traces could not be read, because the server did not give them, gave something other than its API documents, or had been sent all the requests of the budget.
 - `services-not-read`: some services were not asked about. The server knows more than 1,000, or the run came to another limit before them, or the server had stopped answering. The first ones in the order of their names were asked about.
+- `agent-parts`, `coding-agents-without-machine`, `coding-agents-without-person`: there is a coding agent in the traces, and they do not say this of it. None of the three makes the source count as read in part.
 - `no-spans`, `spans-not-recognized`, `spans-without-agent`, `services-not-named`, `agents-left-out`, `workloads-not-joined`, `values-left-out`: as [for trace files](opentelemetry.md#what-it-cannot-see).
 
 The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize. The HTML report shows the same numbers under Sources.

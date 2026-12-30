@@ -78,6 +78,12 @@ func TestSync(t *testing.T) {
 	}
 }
 
+// Coding agents send traces of themselves, and each program is one agent.
+func TestSync_CodingAgents(t *testing.T) {
+	r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: tracestest.Coding()}})
+	r.WantCodingAgents()
+}
+
 func TestSync_SignsIn(t *testing.T) {
 	keep := []trace{storetest.Agent("1", "bot", "Triage", "search", 0)}
 	token, user := tracestest.SignIn{Token: "a.b.c"}, tracestest.SignIn{User: "discover", Password: "pw"}

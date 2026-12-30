@@ -1,7 +1,9 @@
 package traces
 
 import (
+	"bytes"
 	"cmp"
+	"crypto/sha256"
 	"regexp"
 	"slices"
 	"strings"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/connectors/internal/workloads"
 	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // resource is what a batch says about the program that sent its spans.
@@ -21,6 +24,25 @@ type resource struct {
 	place string
 	image string // the key of its image, or ""
 	repo  string // the key of its repository, or ""
+	// maker is the coding agent that gives its service this name, or nil. program is the
+	// same one when its own tracer wrote the spans, and session the session they are of
+	// when sessions are told apart.
+	maker, program *signatures.Product
+	session        SessionID
+}
+
+// SessionID tells the sessions of all coding agents apart. It is a hash, and the zero
+// one is of a session that has no id.
+type SessionID [16]byte
+
+// SessionOf is the session that a coding agent gives this id, in its spans and in its
+// log records.
+func SessionOf(p *signatures.Product, id string) (s SessionID) {
+	if id != "" {
+		sum := sha256.Sum256([]byte(p.ID + "\x00" + id))
+		copy(s[:], sum[:])
+	}
+	return s
 }
 
 // unknownService is what an SDK calls a service nobody named, with the name of
@@ -80,7 +102,12 @@ type kept struct {
 // Spans holds the spans of a run. Spans repeat what they say and where they come
 // from, so each of those is kept once.
 type Spans struct {
+	// BySession tells the sessions of coding agents apart, for a source that can know
+	// whose each is. Without it a coding agent is one agent, whoever ran it.
+	BySession bool
+
 	limits    Limits
+	bundle    *signatures.Bundle
 	spans     []kept
 	index     map[spanID]int32
 	resources distinct[resource]
@@ -106,8 +133,9 @@ func (d *distinct[T]) of(v T) int32 {
 	return i
 }
 
-// New returns an empty holder with the limits.
-func New(l Limits) *Spans { return &Spans{limits: l} }
+// New returns an empty holder with the limits. The bundle has the tracers of coding
+// agents.
+func New(l Limits, b *signatures.Bundle) *Spans { return &Spans{limits: l, bundle: b} }
 
 // Add keeps the spans of one batch that was written last at written, the newest
 // batch first. A span that is there already is not kept again: an export can be
@@ -118,8 +146,15 @@ func (s *Spans) Add(batches []ResourceSpans, written time.Time) bool {
 		s.index = map[spanID]int32{}
 	}
 	for _, b := range batches {
-		from := unset
+		sender := readResource(b.Resource.Attributes)
+		if sender.place == "" { // else it runs as a workload, which another source can list
+			sender.maker, _ = s.bundle.MatchService(sender.service)
+		}
 		for _, scope := range b.Scopes {
+			from, r := unset, sender
+			if r.maker != nil {
+				r.program, _ = s.bundle.MatchTracer(scope.Scope.Name, r.service)
+			}
 			for _, sp := range scope.Spans {
 				id := idOf(sp.TraceID, sp.ID)
 				if _, twice := s.index[id]; twice {
@@ -128,8 +163,12 @@ func (s *Spans) Add(batches []ResourceSpans, written time.Time) bool {
 				if len(s.spans) >= s.limits.Spans || len(s.sayings.all)+len(s.resources.all) >= s.limits.Sayings {
 					return false
 				}
+				if r.program != nil && s.BySession {
+					id := cmp.Or(sp.Attributes.first(sessionID, genConversation), b.Resource.Attributes.one(sessionID))
+					r.session, from = SessionOf(r.program, id), unset
+				}
 				if from == unset {
-					from = s.resources.of(readResource(b.Resource.Attributes))
+					from = s.resources.of(r)
 				}
 				end := max(sp.End.int(), sp.Start.int())
 				if end < earliest.UnixNano() {
@@ -150,13 +189,18 @@ func (s *Spans) Add(batches []ResourceSpans, written time.Time) bool {
 }
 
 // identity tells agents apart: where they run when the traces say it, their
-// service and their name.
-type identity struct{ place, namespace, service, name string }
+// service and their name. A coding agent has those of its program instead, whatever
+// its spans call it, and its session.
+type identity struct {
+	place, namespace, service, name string
+	program                         *signatures.Product
+	session                         SessionID
+}
 
 type agent struct {
 	identity
 	// named is false for a run whose spans do not name the agent, which then
-	// has its service's name.
+	// has its service's name, and for a coding agent.
 	named bool
 	// top is true when the agent was seen working for no other agent of the
 	// same place.
@@ -169,6 +213,9 @@ type agent struct {
 }
 
 func (a *agent) in(r resource) bool {
+	if a.program != nil {
+		return a.program == r.maker
+	}
 	return a.place == r.place && a.namespace == r.namespace && a.service == r.service
 }
 
@@ -238,8 +285,17 @@ func (s *Spans) agents() ([]*agent, tally) {
 	tieOf := func(i int32, above tie) tie {
 		sp, over := s.spans[i], above.owner
 		what, from := s.sayings.all[sp.said], s.resources.all[sp.resource]
-		id := identity{from.place, from.namespace, from.service, what.agent}
+		id := identity{place: from.place, namespace: from.namespace, service: from.service, name: what.agent}
 		switch {
+		// Below a run of its own program a span is that run's, whichever tracer wrote it
+		// and whatever it calls itself.
+		case over != none && all[over].program != nil && all[over].in(from) && (from.session == all[over].session || from.session == SessionID{}):
+			return above
+		// A coding agent, unless another agent runs it: that one is built with its SDK,
+		// or uses it as a tool, and its spans are read as those of any program.
+		case from.program != nil && (over == none || all[over].program != nil):
+			id = identity{service: from.program.ID, name: from.program.Name, program: from.program, session: from.session}
+			return tie{find(id, false, sp, over), none}
 		case what.agent != "":
 			if over != none && all[over].identity == id {
 				return above
@@ -330,12 +386,13 @@ func (s *Spans) agents() ([]*agent, tally) {
 
 	count := tally{read: len(s.spans)}
 	for i, sp := range s.spans {
-		what := s.sayings.all[sp.said]
+		what, n := s.sayings.all[sp.said], ties[i].owner
+		ofProgram := n != none && all[n].program != nil && all[n].in(s.resources.all[sp.resource])
 		switch {
-		case !what.known:
+		case !what.known && !ofProgram:
 			count.unknown++
 			continue
-		case ties[i].owner == none:
+		case n == none:
 			used := what.uses != [useKinds]string{}
 			if !used && ties[i].around >= 0 {
 				count.tied++ // a step of the workflow around one agent
@@ -348,7 +405,7 @@ func (s *Spans) agents() ([]*agent, tally) {
 			continue
 		}
 		count.tied++
-		s.credit(all[ties[i].owner], int32(i), what)
+		s.credit(all[n], int32(i), what)
 	}
 
 	// A run with no name around the runs of named agents is no agent of its own:
@@ -356,11 +413,12 @@ func (s *Spans) agents() ([]*agent, tally) {
 	hasNamed := map[identity]bool{}
 	for _, a := range all {
 		if a.named {
-			hasNamed[identity{a.place, a.namespace, a.service, ""}] = true
+			hasNamed[identity{place: a.place, namespace: a.namespace, service: a.service}] = true
 		}
 	}
 	all = slices.DeleteFunc(all, func(a *agent) bool {
-		return a.spans == 0 || !a.named && a.idle() && hasNamed[identity{a.place, a.namespace, a.service, ""}]
+		return a.spans == 0 || !a.named && a.program == nil && a.idle() &&
+			hasNamed[identity{place: a.place, namespace: a.namespace, service: a.service}]
 	})
 	return all, count
 }
@@ -432,5 +490,5 @@ func newest(all []*agent, most int) ([]*agent, bool) {
 
 func (id identity) compare(other identity) int {
 	return cmp.Or(cmp.Compare(id.place, other.place), cmp.Compare(id.namespace, other.namespace),
-		cmp.Compare(id.service, other.service), cmp.Compare(id.name, other.name))
+		cmp.Compare(id.service, other.service), cmp.Compare(id.name, other.name), bytes.Compare(id.session[:], other.session[:]))
 }

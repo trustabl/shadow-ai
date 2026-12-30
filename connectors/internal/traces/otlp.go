@@ -25,6 +25,10 @@ type ResourceSpans struct {
 		Attributes attributes `json:"attributes"`
 	} `json:"resource"`
 	Scopes []struct {
+		// Scope is the tracer that wrote the spans.
+		Scope struct {
+			Name string `json:"name"`
+		} `json:"scope"`
 		Spans []span `json:"spans"`
 	} `json:"scopeSpans"`
 }

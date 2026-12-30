@@ -305,7 +305,7 @@ func TestAgents_TheSameSpanTwice(t *testing.T) {
 	// Within the limit too: the copies take no room.
 	small := DefaultLimits
 	small.Spans = 2
-	spans := New(small)
+	spans := New(small, nil)
 	b, _ := Parse([]byte(one))
 	for range 3 {
 		if !spans.Add(b.Spans, connectortest.Now) {

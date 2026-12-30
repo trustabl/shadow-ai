@@ -2,7 +2,7 @@ package opentelemetry
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"strconv"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
@@ -162,9 +163,9 @@ type logRecord struct {
 	setup
 }
 
-// sessionID tells the sessions of all programs apart. It is a hash, and the zero one
-// is of a record that gives none.
-type sessionID [16]byte
+// sessionID tells the sessions of all programs apart, in log records and in traces.
+// The zero one is of a record that gives none.
+type sessionID = traces.SessionID
 
 // readLogs gives the log records of coding agents in one line of a Collector's file.
 // others is true when the line holds records of other programs, which are not read.
@@ -208,15 +209,8 @@ func personIn(a logFields) string {
 	return ""
 }
 
-func sessionIn(p *signatures.Product, a logFields) (id sessionID) {
-	for _, name := range []string{logSession, logConversation} {
-		if v := a.get(name); v != "" {
-			sum := sha256.Sum256([]byte(p.ID + "\x00" + v))
-			copy(id[:], sum[:])
-			return id
-		}
-	}
-	return id
+func sessionIn(p *signatures.Product, a logFields) sessionID {
+	return traces.SessionOf(p, cmp.Or(a.get(logSession), a.get(logConversation)))
 }
 
 var hardwareUUID = regexp.MustCompile(`^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)

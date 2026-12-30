@@ -63,7 +63,7 @@ func TestRun_FixtureOrg(t *testing.T) {
 	checkScoreFacts(t, out.report)
 	checkAppUse(t, out.report)
 	checkAgentLogs(t, out.report)
-	if !strings.Contains(out.summary, "Owner is blank for 36 of 71 agents. Fix: agent-365 (partly read).") {
+	if !strings.Contains(out.summary, "Owner is blank for 39 of 74 agents. Fix: agent-365 (partly read).") {
 		t.Errorf("the summary hint does not name the one source that can fill the owner:\n%s", out.summary)
 	}
 	checkJSON(t, out)
@@ -79,7 +79,7 @@ func TestRun_FixtureOrg(t *testing.T) {
 // traces and log records never say.
 var fixturePartly = map[string][]string{
 	"agent-365": {"agents-without-identity"},
-	"opentelemetry": {opentelemetry.GapAgentParts, opentelemetry.GapNotInstrumented, opentelemetry.GapWithoutMachine, opentelemetry.GapLogOnlyTools,
+	"opentelemetry": {opentelemetry.GapAgentParts, opentelemetry.GapNotInstrumented, opentelemetry.GapWithoutMachine, opentelemetry.GapWithoutPerson, opentelemetry.GapLogOnlyTools,
 		opentelemetry.GapServerNamesOff, opentelemetry.GapServersNotNamed, opentelemetry.GapPeopleNotNamed, opentelemetry.GapSampledOut},
 }
 

@@ -63,6 +63,11 @@ func oneName(agents []*agent) bool {
 // the id of the connector that read it.
 func observe(source string, a *agent, from resource, joined []string, now time.Time) (schema.Observation, int) {
 	id, leftOut := agentID(source, a.identity), 0
+	layer, agentType, confidence := layer, agentType, confidence
+	if p := a.program; p != nil {
+		layer, agentType, confidence = p.Layer, p.AgentType, p.Confidence
+		from = resource{} // what one session says of its place is not true of the others
+	}
 	evidence := schema.Evidence{"kind": "platform_record", "platform": source, "agent_id": id}
 	if from.environment != "" {
 		if schema.KeepEvidenceValue("platform_record", "environment", from.environment) {
@@ -71,15 +76,7 @@ func observe(source string, a *agent, from resource, joined []string, now time.T
 			leftOut++
 		}
 	}
-	var tools, connectors []string
-	for name := range a.uses[useTool] {
-		tools = append(tools, name)
-	}
-	for kind, prefix := range map[int]string{useServer: "mcp:", useModel: "model:", useData: "data-source:"} {
-		for name := range a.uses[kind] {
-			connectors = append(connectors, prefix+name)
-		}
-	}
+	tools, connectors := a.used()
 	for field, values := range map[string][]string{"tools": tools, "connectors": connectors} {
 		kept, left := schema.KeepEvidenceValues("platform_record", field, values)
 		leftOut += left
@@ -127,6 +124,20 @@ func observe(source string, a *agent, from resource, joined []string, now time.T
 	}, leftOut
 }
 
+// used are the names of the tools an agent used, and those of everything else, each
+// with what it is before it.
+func (a *agent) used() (tools, connectors []string) {
+	for name := range a.uses[useTool] {
+		tools = append(tools, name)
+	}
+	for kind, prefix := range map[int]string{useServer: "mcp:", useModel: "model:", useData: "data-source:"} {
+		for name := range a.uses[kind] {
+			connectors = append(connectors, prefix+name)
+		}
+	}
+	return tools, connectors
+}
+
 func serviceOf(id identity) string {
 	if id.service == "" {
 		return unknownService
@@ -135,8 +146,12 @@ func serviceOf(id identity) string {
 }
 
 // agentID is an agent's id in the report: its service and its name, with a mark
-// for the place it runs in, because the same agent can run in two.
+// for the place it runs in, because the same agent can run in two. That of a coding
+// agent says that nobody is known to be the one who uses it.
 func agentID(source string, id identity) string {
+	if id.program != nil {
+		return id.program.ID + "/no-person"
+	}
 	parts := []string{idPart(serviceOf(id)), idPart(id.name)}
 	if id.namespace != "" {
 		parts = slices.Insert(parts, 0, idPart(id.namespace))

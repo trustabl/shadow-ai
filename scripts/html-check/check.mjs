@@ -294,7 +294,7 @@ async function checkCodingAgents(page, name, agents) {
 // Kim's always asked is no proof for the next session.
 async function checkSessions(page, name, agents) {
   const off = ['It ran with approvals off (last seen ', 'In a session, last seen '];
-  const not = ['None of its log records shows approvals off'];
+  const not = ['shows no session with approvals off'];
   for (const [person, says, never] of [['sam@corp.test', off, not], ['kim@corp.test', not, off]]) {
     const where = name + ' #agent of ' + person;
     const a = agents.find((x) => (x.owner || {}).person === person && (x.devices || []).length);
@@ -304,12 +304,12 @@ async function checkSessions(page, name, agents) {
     }
     await go(page, 'agent/' + encodeURIComponent(a.id));
     const text = await page.evaluate(() => document.getElementById('main').innerText);
-    for (const w of ['What its log records show', 'github'].concat(says)) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
+    for (const w of ['What its telemetry shows', 'github'].concat(says)) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
     for (const w of never) if (text.includes(w)) problem(where, 'says "' + w + '"');
   }
   await go(page, 'sources');
   const row = await page.evaluate(() => document.getElementById('main').innerText);
-  if (!row.includes('2 coding agents in the log records.')) problem(name + ' #sources', 'does not say how many coding agents the log records name');
+  if (!row.includes('2 coding agents in the telemetry.')) problem(name + ' #sources', 'does not say how many coding agents the log records name');
 }
 
 // checkSetup: the image has no keychain, so each source that needs a credential

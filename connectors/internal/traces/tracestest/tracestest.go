@@ -25,7 +25,7 @@ const Planted = "PLANTEDSECRET"
 var Content = []string{
 	"gen_ai.input.messages", "gen_ai.output.messages", "gen_ai.system_instructions", "gen_ai.tool.definitions",
 	"gen_ai.tool.call.arguments", "gen_ai.tool.call.result", "gen_ai.tool.call.id", "gen_ai.tool.description",
-	"gen_ai.agent.description", "gen_ai.main_agent.description", "gen_ai.conversation.id",
+	"gen_ai.agent.description", "gen_ai.main_agent.description",
 	"gen_ai.retrieval.query.text", "gen_ai.retrieval.documents", "gen_ai.memory.records", "gen_ai.memory.query.text",
 	"gen_ai.prompt", "gen_ai.prompt.0.content", "gen_ai.prompt.name", "gen_ai.prompt.variables",
 	"gen_ai.completion", "gen_ai.completion.0.content", "gen_ai.completion.0.tool_calls.0.arguments",
@@ -43,11 +43,15 @@ var Content = []string{
 	"ai.prompt", "ai.prompt.messages", "ai.prompt.tools", "ai.response.text", "ai.response.toolCalls", "ai.response.object",
 	"ai.toolCall.args", "ai.toolCall.result", "ai.request.headers.authorization", "ai.settings.maxRetries",
 	"ai.telemetry.metadata.userId", "ai.value", "ai.values", "ai.embedding", "ai.schema",
-	"client.address", "client.port", "user.id", "user.email", "enduser.id", "session.id", "source.address",
+	"client.address", "client.port", "user.id", "user.email", "enduser.id", "source.address",
 	"url.full", "url.query", "http.url", "http.request.header.authorization", "db.statement", "db.query.text",
 	"exception.message", "exception.stacktrace", "process.command_line", "process.command_args", "process.owner",
 	"host.name", "host.ip",
 }
+
+// Sessions lists the attributes that hold the id of a conversation. They are read of
+// coding agents alone, and no output may show one.
+var Sessions = []string{"gen_ai.conversation.id", "session.id"}
 
 // Attrs are attributes by name: a string, an int or a list of strings.
 type Attrs = map[string]any
@@ -67,7 +71,9 @@ func (s Span) Start(now time.Time) time.Time { return now.Add(-s.Ago - time.Seco
 // Batch is spans that one program sent.
 type Batch struct {
 	Resource Attrs
-	Spans    []Span
+	// Scope is the name of the tracer that wrote them, when it matters.
+	Scope string
+	Spans []Span
 }
 
 // Trace is one trace, by what each program sent of it.
@@ -203,17 +209,17 @@ func write(now time.Time, batches []Batch, id func(short string, size int) strin
 			}
 			if plant {
 				one["name"], one["traceState"] = secret("span name"), "vendor="+secret("trace state")
-				one["attributes"] = append(attributes(s.Attrs), planted()...)
-				one["events"] = []object{{"timeUnixNano": at(s.Start(now)), "name": secret("event name"), "attributes": append(planted(), attributes(Attrs{"gen_ai.tool.name": secret("event")})...)}}
-				one["links"] = []object{{"traceId": id("1", 32), "spanId": id("1", 16), "attributes": planted()}}
+				one["attributes"] = append(attributes(s.Attrs), planted(s.Attrs)...)
+				one["events"] = []object{{"timeUnixNano": at(s.Start(now)), "name": secret("event name"), "attributes": append(planted(nil), attributes(Attrs{"gen_ai.tool.name": secret("event")})...)}}
+				one["links"] = []object{{"traceId": id("1", 32), "spanId": id("1", 16), "attributes": planted(nil)}}
 				one["status"] = object{"code": 2, "message": secret("status")}
 			}
 			spans = append(spans, one)
 		}
-		resource, scope := attributes(b.Resource), object{"name": "a library"}
+		resource, scope := attributes(b.Resource), object{"name": cmp.Or(b.Scope, "a library")}
 		if plant {
 			resource = append(resource, attributes(Attrs{"process.command_line": secret("command line"), "host.name": secret("host")})...)
-			scope = object{"name": secret("scope"), "version": secret("version"), "attributes": planted()}
+			scope = object{"name": cmp.Or(b.Scope, secret("scope")), "version": secret("version"), "attributes": planted(nil)}
 		}
 		out = append(out, object{"resource": object{"attributes": resource}, "scopeSpans": []object{{"scope": scope, "spans": spans}}})
 	}
@@ -222,9 +228,15 @@ func write(now time.Time, batches []Batch, id func(short string, size int) strin
 
 func secret(where string) string { return Planted + "-" + where }
 
-func planted() []object {
+// planted has a marked value for everything that can hold content, and for the session
+// when the span itself gives none.
+func planted(own Attrs) []object {
+	names := Content
+	if !slices.ContainsFunc(Sessions, func(name string) bool { return own[name] != nil }) {
+		names = slices.Concat(Content, Sessions)
+	}
 	all := Attrs{}
-	for _, name := range Content {
+	for _, name := range names {
 		all[name] = secret(name)
 	}
 	return attributes(all)

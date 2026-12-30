@@ -32,6 +32,7 @@ type Bundle struct {
 	Correlation         Correlation          `json:"correlation"`
 	OwnerFields         []OwnerField         `json:"owner_fields"`
 	LogRecords          []LogRecords         `json:"log_records"`
+	Tracers             []Tracer             `json:"tracers"`
 
 	date time.Time
 
@@ -311,6 +312,19 @@ type LogRecords struct {
 	Scope   string   `json:"scope"`
 	Event   string   `json:"event"`
 	Sources []string `json:"sources"`
+
+	product *Product
+}
+
+// Tracer is how a client writes its spans: with a tracer of this name, which
+// OpenTelemetry calls the scope, from a service with one of these names. It takes
+// both. An agent that a company builds with the client's SDK has the same tracer, and
+// is told apart by the name the company gives its service.
+type Tracer struct {
+	Client   string   `json:"client"`
+	Scope    string   `json:"scope"`
+	Services []string `json:"services"`
+	Sources  []string `json:"sources"`
 
 	product *Product
 }
@@ -716,7 +730,10 @@ func (b *Bundle) validate() error {
 	if err := b.validateOwnerFields(); err != nil {
 		return err
 	}
-	return b.validateLogRecords()
+	if err := b.validateLogRecords(); err != nil {
+		return err
+	}
+	return b.validateTracers()
 }
 
 func (b *Bundle) validateProduct(loc string, p *Product, ids map[string]bool, configs map[string]string) error {
@@ -1223,6 +1240,40 @@ func (b *Bundle) validateLogRecords() error {
 			}
 		}
 		if err := checkSources(field(loc, "sources"), l.Sources); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Bundle) validateTracers() error {
+	seen, whose := map[string]bool{}, map[string]string{}
+	for i := range b.Tracers {
+		t, loc := &b.Tracers[i], at("tracers", i)
+		p, ok := b.ProductByID(t.Client)
+		if !ok {
+			return perr(field(loc, "client"), "%q is not a product id", t.Client)
+		}
+		t.product = p
+		if seen[t.Scope] {
+			return perr(field(loc, "scope"), "%q is listed twice", t.Scope)
+		}
+		seen[t.Scope] = true
+		if len(t.Services) == 0 {
+			return perr(field(loc, "services"), "needs at least one service")
+		}
+		for _, name := range append([]string{t.Scope}, t.Services...) {
+			if !logSignShape.MatchString(name) {
+				return perr(loc, "%q must match %s", name, logSignShape)
+			}
+		}
+		for _, name := range t.Services {
+			if client, ok := whose[name]; ok && client != t.Client {
+				return perr(field(loc, "services"), "%q is also a service of %q", name, client)
+			}
+			whose[name] = t.Client
+		}
+		if err := checkSources(field(loc, "sources"), t.Sources); err != nil {
 			return err
 		}
 	}
