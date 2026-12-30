@@ -231,6 +231,15 @@ func TestConnectorArea_Clouds(t *testing.T) {
 			t.Errorf("%s: the workload is still covered", name)
 		}
 	}
+	// It can be one for another reason: it says so itself, or it has a provider's key. Then
+	// it does not matter what is known of the repo that its image names.
+	declared, keyed := built, built
+	declared.Confidence, keyed.Confidence = 100, 70
+	if places := placesIn(t, with, declared); !slices.Equal(places, placesIn(t, with, pod)) {
+		t.Errorf("a declared agent is in %v", places)
+	}
+	placesIn(t, without, keyed)
+	placesIn(t, cluster(named, seenRun{repos: []string{"github.com/acme/other"}}, keyed), keyed)
 	// Without a name, what is found says which cluster it is.
 	config := map[string]string{"kubeconfig": "/home/dana/.kube/config"}
 	if a, b := cluster(config, seenRun{}, pod), cluster(config, seenRun{}); slices.Contains(a.places, compare.UnknownAccount) || !slices.Contains(b.places, compare.UnknownAccount) {
@@ -284,13 +293,23 @@ func TestConnectorArea_CardHosts(t *testing.T) {
 	card := func(host string) schema.Observation {
 		return schema.Observation{Kind: schema.KindAgent, Source: "a2a:" + host, Fingerprint: "platform:a2a:" + host}
 	}
-	a := connectorArea(connector.Info{ID: "a2a-cards"}, map[string]string{"hosts": "agents.corp.test,https://B.corp.test:8443"},
-		connector.Result{ID: "a2a-cards", Output: &connector.Output{Observations: []schema.Observation{card("agents.corp.test"), card("seen.corp.test")}}}, seenRun{}, nil)
-	if len(a.places) != 3 {
-		t.Errorf("places %v, want the two hosts that were asked for and the one that was found", a.places)
+	a := connectorArea(connector.Info{ID: "a2a-cards"}, map[string]string{"hosts": "agents.corp.test,https://B.corp.test:8443,shut.corp.test"},
+		connector.Result{ID: "a2a-cards", Output: &connector.Output{
+			Observations: []schema.Observation{card("agents.corp.test"), card("seen.corp.test")},
+			HostsRead:    []string{"agents.corp.test", "b.corp.test:8443", "seen.corp.test", "none.corp.test"},
+		}}, seenRun{}, nil)
+	for _, host := range []string{"agents.corp.test", "b.corp.test:8443", "seen.corp.test", "none.corp.test"} {
+		placesIn(t, a, card(host))
 	}
-	placesIn(t, a, card("b.corp.test:8443"))
-	placesIn(t, a, card("seen.corp.test"))
+	// One that did not say whether it has a card was asked, and one that nobody named
+	// was not.
+	covered := func(host string) int {
+		places, _ := a.of(card(host))
+		return len(places) - len(slices.DeleteFunc(places, func(p compare.Place) bool { return slices.Contains(a.places, p) }))
+	}
+	if shut, other := covered("shut.corp.test"), covered("other.corp.test"); shut != 1 || other != 0 {
+		t.Errorf("%d places of the host that did not say and %d of the other are covered, want 1 and 0", shut, other)
+	}
 }
 
 func TestInUse(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/compare"
@@ -23,6 +24,7 @@ type says struct {
 	id       string
 	settings map[string]string
 	agents   []schema.Observation
+	hosts    []string // that said whether they have an agent
 	gap      string
 	err      error
 }
@@ -55,13 +57,13 @@ func asked(sources ...says) func(*testing.T, *Options) {
 	return func(t *testing.T, o *Options) {
 		for _, s := range sources {
 			f := connectortest.NewFake(s.id)
-			f.Meta.Spec.Settings = []connector.Field{{Name: "url"}, {Name: "my_domain_url"}, {Name: "domain"}}
+			f.Meta.Spec.Settings = []connector.Field{{Name: "url"}, {Name: "my_domain_url"}, {Name: "domain"}, {Name: "hosts", List: true}}
 			f.Meta.Roles = append(f.Meta.Roles, connector.RoleAccess)
 			f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
 				if s.err != nil {
 					return nil, s.err
 				}
-				out := &connector.Output{Read: 1, Observations: slices.Clone(s.agents)}
+				out := &connector.Output{Read: 1, Observations: slices.Clone(s.agents), HostsRead: s.hosts}
 				if s.gap != "" {
 					out.AddGap(s.gap, connector.CodeMissingPermission)
 				}
@@ -188,6 +190,29 @@ func TestSeen_NewGoneAndChanged(t *testing.T) {
 			wantSaid(t, said{gone: []string{"Bot 2"}}, asked(n8n(one, two)), next, asked(n8n(one)))
 		})
 	}
+}
+
+// An agent that its host describes is gone when the host says that it has none, and not
+// when it asks for a sign-in now.
+func TestSeen_CardHosts(t *testing.T) {
+	ask := func(hosts string, read []string, cards ...string) func(*testing.T, *Options) {
+		s := says{id: cardsID, settings: map[string]string{"hosts": hosts}, hosts: read}
+		for _, h := range cards {
+			fp := "platform:a2a:" + h
+			s.agents = append(s.agents, schema.Observation{
+				Kind: schema.KindAgent, Source: "a2a:" + h, ObservedAt: "2026-01-15T09:00:00Z", Layer: 3, AgentType: "builder_agent", Name: "Card " + h, Fingerprint: fp,
+				Confidence: 95, Evidence: schema.Evidence{"kind": "agent_card", "host": h, "signature": "unsigned", "extended_card": false}, Role: schema.RoleFound, Keys: []string{fp},
+			})
+		}
+		return asked(s)
+	}
+	const a, b = "a.corp.test", "b.corp.test"
+	both := ask(a+","+b, []string{a, b}, a, b)
+	wantSaid(t, said{gone: []string{"Card " + b}}, both, ask(a+","+b, []string{a, b}, a))
+	wantSaid(t, said{open: []schema.NotCompared{notChecked(cardsID, schema.WhyPartial, 1, 0)}}, both, ask(a+","+b, []string{a}, a))
+	wantSaid(t, said{open: []schema.NotCompared{notChecked(cardsID, schema.WhyOtherPlace, 1, 0)}}, both, ask(a, []string{a}, a))
+	wantSaid(t, said{added: []string{"Card " + b}}, ask(a+","+b, []string{a, b}, a), both)
+	wantSaid(t, said{first: []schema.FirstRead{{Source: cardsID, Agents: 1}}}, ask(a+","+b, []string{a}, a), both)
 }
 
 // What only one source says of an agent is compared when that source was read.
@@ -332,8 +357,18 @@ func TestSeen_GitHub(t *testing.T) {
 		t.Fatalf("the band is %s with the key and without it", is)
 	}
 	wantSaid(t, said{changed: map[string][]schema.ChangedFact{agent: {{Fact: "band", Was: was, Now: is}}}}, withRepo(clean), withRepo(leak))
-	wantSaid(t, said{open: []schema.NotCompared{notChecked(repos.GitHubID, schema.WhyNotRead, 0, 1)}}, withRepo(leak), withRepo(nil))
-	wantSaid(t, said{open: []schema.NotCompared{notChecked(repos.GitHubID, schema.WhyPartial, 0, 1)}}, withRepo(leak), withRepo(map[string]string{"/orgs/acme/repos": leak["/orgs/acme/repos"]}))
+	// An hour later the band is lower without the key. A day later the time that nobody
+	// looked after the agent makes up for it, and nobody sees a difference.
+	hourLater := func(run func(*testing.T, *Options)) func(*testing.T, *Options) {
+		return func(t *testing.T, o *Options) {
+			run(t, o)
+			o.Now = o.Now.AddDate(0, 0, -1).Add(time.Hour)
+		}
+	}
+	notAllowed := map[string]string{"/orgs/acme/repos": leak["/orgs/acme/repos"]}
+	wantSaid(t, said{open: []schema.NotCompared{notChecked(repos.GitHubID, schema.WhyNotRead, 0, 1)}}, withRepo(leak), hourLater(withRepo(nil)))
+	wantSaid(t, said{open: []schema.NotCompared{notChecked(repos.GitHubID, schema.WhyPartial, 0, 1)}}, withRepo(leak), hourLater(withRepo(notAllowed)))
+	wantSaid(t, said{}, withRepo(leak), withRepo(nil))
 }
 
 // machineOf is a run over a copy of the machine of the endpoint package's fixture.

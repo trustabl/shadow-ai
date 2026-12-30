@@ -41,6 +41,9 @@ const (
 	kubernetesID = "cluster-kubernetes"
 )
 
+// declared is how sure it is that a workload is an agent when it says so itself.
+const declared = 100
+
 // scopes is every connector but the ones that read AWS. How far back a source of
 // traces looks is part of what it reads: a longer look back finds agents that were
 // there all along.
@@ -123,11 +126,16 @@ func connectorArea(info connector.Info, settings map[string]string, res connecto
 	var of func(schema.Observation) []compare.Place
 	switch s.kind {
 	case "host":
-		of = func(obs schema.Observation) []compare.Place {
-			return []compare.Place{item(tidy(strings.TrimPrefix(obs.Source, "a2a:")))}
+		// Another source can name a host too. One that was asked and did not say whether
+		// it has an agent is read only in part.
+		at := func(host string) []compare.Place {
+			return []compare.Place{item(tidy(host)), compare.PlaceOf("part", "host", tidy(host))}
 		}
-		for _, obs := range found { // also a host that another source named
-			a.places = append(a.places, of(obs)...)
+		of = func(obs schema.Observation) []compare.Place { return at(strings.TrimPrefix(obs.Source, "a2a:")) }
+		if res.Output != nil {
+			for _, host := range res.Output.HostsRead {
+				a.places = append(a.places, at(host)...)
+			}
 		}
 	case "org":
 		return repoArea(a, info, res, scans, items, item)
@@ -150,9 +158,10 @@ func connectorArea(info connector.Info, settings map[string]string, res connecto
 		of = func(schema.Observation) []compare.Place { return []compare.Place{account} }
 	}
 
-	// What another source has to say first. A workload whose image names a repo is an
-	// agent because that repo has one. Agent 365 leaves the agents that Copilot Studio
-	// built to that source, and lists them under other ids when it was not read.
+	// What another source has to say first. A workload whose image names a repo with an
+	// agent is one because of that, unless it says so itself. Agent 365 leaves the agents
+	// that Copilot Studio built to that source, and lists them under other ids when it was
+	// not read.
 	needs := func(schema.Observation) (compare.Place, bool) { return "", false }
 	switch {
 	case slices.Contains(s.how, "registries"):
@@ -162,8 +171,8 @@ func connectorArea(info connector.Info, settings map[string]string, res connecto
 			}
 		}
 		needs = func(obs schema.Observation) (compare.Place, bool) {
-			repo, ok := obs.Evidence["source"].(string)
-			return compare.PlaceOf("from", repo), ok
+			repo, _ := obs.Evidence["source"].(string)
+			return compare.PlaceOf("from", repo), obs.Confidence < declared && slices.Contains(seen.repos, repo)
 		}
 	case info.ID == agent365ID:
 		studio := compare.PlaceOf("from", studioID, map[bool]string{true: "read", false: "not read"}[seen.studio])

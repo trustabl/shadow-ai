@@ -297,6 +297,36 @@ func TestSync_ACardBehindAuthIsQuiet(t *testing.T) {
 	}
 }
 
+// The run is told which hosts said whether they have a card. One that asks for a sign-in,
+// that sends something else or that does not answer has not.
+func TestSync_HostsRead(t *testing.T) {
+	addr := func(change func(*host)) string {
+		h := newHost(t)
+		change(h)
+		return h.Listener.Addr().String()
+	}
+	want := []string{
+		addr(func(h *host) { h.card = sampleCard(h.URL) }),
+		addr(func(*host) {}),
+		addr(func(h *host) { h.status = http.StatusGone }),
+	}
+	all := append(slices.Clone(want),
+		addr(func(h *host) { h.status = http.StatusUnauthorized }),
+		addr(func(h *host) { h.status = http.StatusForbidden }),
+		addr(func(h *host) { h.raw = []byte("<html>Sign in</html>") }),
+		addr(func(h *host) { h.Close() }))
+	slices.Sort(want)
+	var listed []string
+	for _, h := range all {
+		listed = append(listed, "http://"+h)
+	}
+	for name, out := range map[string]*connector.Output{"listed": syncWith(t, listed, nil), "seen": syncWith(t, nil, all)} {
+		if got := slices.Sorted(slices.Values(out.HostsRead)); !slices.Equal(got, want) {
+			t.Errorf("%s: read %v, want %v of %v", name, got, want, all)
+		}
+	}
+}
+
 // Every listed host unreachable reads nothing: the pass fails with the reason, and
 // neither the host nor its address reaches the log or the problem.
 func TestSync_ListedHostsAllUnreachableFails(t *testing.T) {
