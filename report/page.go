@@ -60,6 +60,19 @@ type Page struct {
 	// DeviceAliases are the other names of an agent's machines, by agent id:
 	// the report has one name for a machine.
 	DeviceAliases map[string][]string
+	// Apps are the apps on the scanned machine that people sign in to, by name.
+	Apps []PageApp
+}
+
+// PageApp is an app that people sign in to. It may be an agent, and the machine scan
+// reports it as a sign of one.
+type PageApp struct {
+	Name string `json:"name"`
+	// Servers are the MCP servers in its settings files, by name.
+	Servers []string `json:"servers,omitempty"`
+	// Listed is true when the report lists the app on this machine as an agent, because
+	// another source does.
+	Listed bool `json:"listed,omitempty"`
 }
 
 // PageSource is what the page shows of one source beside the report's entry.
@@ -114,6 +127,7 @@ type pageData struct {
 	// BlockingEvents are the hook events that can stop a call, by coding agent.
 	BlockingEvents map[string][]string `json:"blocking_events,omitempty"`
 	Aliases        map[string][]string `json:"device_aliases,omitempty"`
+	Apps           []PageApp           `json:"apps,omitempty"`
 	// Members are, for each agent entry in order, the indexes of its
 	// observations in the report's observations.
 	Members [][]int `json:"members"`
@@ -150,6 +164,7 @@ func dataOf(s *schema.Report, p Page) pageData {
 		Names:          p.Names,
 		BlockingEvents: p.BlockingEvents,
 		Aliases:        p.DeviceAliases,
+		Apps:           p.Apps,
 		Members:        membersOf(s),
 		Unlisted:       Unlisted(s),
 	}

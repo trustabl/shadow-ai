@@ -52,6 +52,7 @@ func (f pageFacts) page() report.Page {
 		Names:          namesOf(f.res.Report, f.bundle),
 		BlockingEvents: blockingEvents(f.res.Report, f.bundle),
 		DeviceAliases:  f.res.DeviceAliases,
+		Apps:           f.res.Apps,
 	}
 	if f.res.Code != nil {
 		p.Repos = len(f.res.Code.Repos)

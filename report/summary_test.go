@@ -30,8 +30,13 @@ Warning: the report folder is inside a git work tree. The report names people an
 
 func summaryOf(t *testing.T, r *schema.Report, out Written) string {
 	t.Helper()
+	return summaryWith(t, r, Page{}, out)
+}
+
+func summaryWith(t *testing.T, r *schema.Report, page Page, out Written) string {
+	t.Helper()
 	var b bytes.Buffer
-	if err := Summary(&b, r, out, sampleCatalog()); err != nil {
+	if err := Summary(&b, r, page, out, sampleCatalog()); err != nil {
 		t.Fatalf("Summary: %v", err)
 	}
 	return b.String()
@@ -129,6 +134,19 @@ func TestSummary_ReposThatMayHoldAgents(t *testing.T) {
 	}
 	want := "Repos that may hold agents not listed here: 4 (github.com/acme/a, github.com/acme/b, github.com/acme/c and 1 more)\n"
 	if got := summaryOf(t, r, Written{}); !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
+// An app that another source lists as an agent is listed.
+func TestSummary_AppsThatMayBeAgents(t *testing.T) {
+	page := Page{Apps: []PageApp{{Name: "ChatGPT desktop app", Listed: true}}}
+	if got := summaryWith(t, &schema.Report{}, page, Written{}); strings.Contains(got, "may be agents") {
+		t.Errorf("an app that is listed is named:\n%s", got)
+	}
+	page.Apps = append(page.Apps, PageApp{Name: "Claude desktop app", Servers: []string{"crm"}}, PageApp{Name: "WorkBuddy"})
+	want := "Apps on this machine that may be agents not listed here: 2 (Claude desktop app, WorkBuddy)\n"
+	if got := summaryWith(t, &schema.Report{}, page, Written{}); !strings.Contains(got, want) {
 		t.Errorf("missing %q in:\n%s", want, got)
 	}
 }

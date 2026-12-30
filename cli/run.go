@@ -304,7 +304,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 			fmt.Fprintf(stderr, "warning: the mcp command will not find this report by itself, and can still answer from an older one: %v\n", err)
 		}
 	}
-	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {
+	if err := report.Summary(stdout, final, page, written, opts.Catalog); err != nil {
 		return err
 	}
 	for _, line := range countLines(res.Passes) {

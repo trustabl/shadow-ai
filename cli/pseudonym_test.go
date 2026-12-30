@@ -7,11 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
+	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/pseudonym"
 	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/schema"
@@ -238,6 +240,7 @@ func TestPseudonymize_OffByDefault(t *testing.T) {
 func TestNames_Page(t *testing.T) {
 	n := &names{r: pseudonym.New()}
 	n.r.Learn([]string{"dana@corp.test"}, nil, []string{"ws-0142"})
+	n.learnHomes(&endpoint.Result{Homes: []endpoint.Home{{Account: "grant"}}})
 	in := &schema.Report{SchemaVersion: "2", Machine: "ws-0142"}
 	n.report(in)
 	page := report.Page{
@@ -245,6 +248,7 @@ func TestNames_Page(t *testing.T) {
 		Sources:       map[string]report.PageSource{"fleet": {Name: "Fleet", Where: "https://fleet.dana.example.test", Setup: "Set FLEET_URL"}},
 		Names:         map[string]string{"cursor": "Cursor"},
 		DeviceAliases: map[string][]string{"dsc_0123456789abcdef": {"WS-0142", "ws-0143"}},
+		Apps:          []report.PageApp{{Name: "Claude desktop app", Servers: []string{"crm", "grant-notes", "ws-0142-files"}}},
 	}
 	before := maps.Clone(page.Sources)
 	got := n.page(page)
@@ -260,7 +264,12 @@ func TestNames_Page(t *testing.T) {
 	if list := got.DeviceAliases["dsc_0123456789abcdef"]; len(list) != 2 || strings.Contains(strings.Join(list, " "), "014") {
 		t.Errorf("the other names are %v", list)
 	}
-	if got.Names["cursor"] != "Cursor" || !maps.Equal(fmtSources(before), fmtSources(page.Sources)) || page.Push.To != "ws-0142:8443" {
+	servers := []string{"crm", n.r.Machine("ws-0142") + "-files", n.r.Person("grant") + "-notes"}
+	slices.Sort(servers)
+	if a := got.Apps[0]; a.Name != "Claude desktop app" || !slices.Equal(a.Servers, servers) {
+		t.Errorf("the app is %+v", a)
+	}
+	if got.Names["cursor"] != "Cursor" || !maps.Equal(fmtSources(before), fmtSources(page.Sources)) || page.Push.To != "ws-0142:8443" || page.Apps[0].Servers[2] != "ws-0142-files" {
 		t.Error("a product's name went, or the page given changed")
 	}
 }

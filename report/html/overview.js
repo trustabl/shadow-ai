@@ -354,8 +354,14 @@ function ovReposRead() {
   return PAGE.repos === 1 && names.length === 1 ? 'the repository ' + adRepo('repo:' + names[0]) : plural(PAGE.repos || 0, 'repository', 'repositories');
 }
 
-// ovMaybe says which repositories may hold agents the report does not list: each that uses
-// an agent framework, with the file that shows it, and one whose name is not known.
+// ovApp names an app in a sentence: the Claude desktop app.
+function ovApp(app) {
+  return (/ app$/.test(app.name) ? 'the ' : '') + app.name;
+}
+
+// ovMaybe says what may hold or be an agent the report does not list: each repository that
+// uses an agent framework, with the file that shows it, one whose name is not known, and
+// each app on this machine that people sign in to.
 function ovMaybe() {
   const files = new Map();
   OBS.forEach((o) => {
@@ -365,9 +371,13 @@ function ovMaybe() {
   const repos = Array.from(files.keys()).sort();
   const named = repos.slice(0, 3).map((r) => ovShort(r) + (files.get(r) ? ' (' + files.get(r) + ')' : ''));
   const noName = SOURCES.some((s) => s.id === 'code' && (s.gaps || []).indexOf('repo_no_remote') >= 0);
+  const apps = (PAGE.apps || []).filter((a) => !a.listed);
+  const found = apps.slice(0, 3).map((a) => ovApp(a) + (a.servers ? ' (' + plural(a.servers.length, 'MCP server', 'MCP servers') + ')' : ''));
   return (repos.length ? ' ' + plural(repos.length, 'repository', 'repositories') + ' may hold agents that are not listed' +
     (repos.length > 3 ? ', such as ' : ': ') + list(named) + '.' : '') +
-    (noName ? ' The agents of a repository with no usable remote are not listed.' : '');
+    (noName ? ' The agents of a repository with no usable remote are not listed.' : '') +
+    (apps.length ? ' ' + plural(apps.length, 'app on this machine may be an agent that is not listed', 'apps on this machine may be agents that are not listed') +
+      (apps.length > 3 ? ', such as ' : ': ') + list(found) + '.' : '');
 }
 
 // ovShort drops the host from a repository name: acme/support-agents.
@@ -1164,10 +1174,15 @@ function ovRead(src) {
     else if (readsTraces(src.id) && k === 'coding_agent') out.push(plural(c, 'coding agent', 'coding agents') + ' in the ' + tracesWord(src.id));
     else out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
   });
-  if (n.lead) {
-    out.push(gate ? plural(n.lead, 'person who holds a key', 'people who hold a key')
-      : plural(n.lead, 'installed app that may be an agent', 'installed apps that may be agents'));
+  const apps = ovApps(src);
+  const maybe = apps.filter((a) => !a.listed), listed = apps.filter((a) => a.listed);
+  const which = (some) => (some.length ? ' (' + list(some.map(ovApp)) + ')' : '');
+  const leads = apps.length ? maybe.length : n.lead;
+  if (leads) {
+    out.push(gate ? plural(leads, 'person who holds a key', 'people who hold a key')
+      : plural(leads, 'installed app that may be an agent', 'installed apps that may be agents') + which(maybe));
   }
+  if (listed.length) out.push(plural(listed.length, 'installed app that another source lists as an agent', 'installed apps that another source lists as agents') + which(listed));
   if (n.repo) out.push(plural(n.repo, 'repository that may hold agents', 'repositories that may hold agents'));
   // How a session of a coding agent ran is no part of its setup.
   if (n.part && !readsTraces(src.id)) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
@@ -1184,6 +1199,16 @@ function ovRead(src) {
         : plural(n.principal, 'person behind them', 'people behind them'));
   }
   return out.length ? capital(list(out)) + '.' : 'Nothing found.';
+}
+
+// ovApps are the apps that people sign in to, for the source that scans this machine.
+function ovApps(src) {
+  return src.id === 'endpoint' ? PAGE.apps || [] : [];
+}
+
+// ovServers names the MCP servers of each such app. Those of an agent are on its own page.
+function ovServers(src) {
+  return ovApps(src).filter((a) => a.servers).map((a) => capital(ovApp(a)) + ' has the MCP ' + (a.servers.length === 1 ? 'server ' : 'servers ') + list(a.servers) + '.');
 }
 
 // ovCounts says how much of what a source read it could use, for one that counts it.
@@ -1256,7 +1281,7 @@ function ovSourceRow(src) {
     read = h('td', { class: 'c2' }, h('div', null, ovSetupText(src)));
   } else {
     const gaps = ovGapLines(src);
-    const lines = [ovRead(src)].concat(ovCounts(f), gaps);
+    const lines = [ovRead(src)].concat(ovServers(src), ovCounts(f), gaps);
     if (src.status === 'failed') lines.push(src.problem ? 'Failed: ' + src.problem : 'Failed.');
     else if (src.status === 'partial' && !gaps.length && src.problem) lines.push(src.problem);
     read = h('td', { class: 'c2' }, h('div', null, lines.join(' ')));

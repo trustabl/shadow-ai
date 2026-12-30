@@ -138,7 +138,7 @@ func (p *pass) touched(fact string, values []string, report *schema.Report, show
 func (p *pass) gone(g schema.GoneAgent, shown map[string]bool) schema.GoneAgent {
 	g.ID = p.r.key.agentID(g.ID)
 	own := map[string]bool{}
-	p.givenOf(bareAccount(g.Owner), own)
+	p.r.givenOf(bareAccount(g.Owner), own)
 	g.Owner = p.owner(g.Owner)
 	if !p.r.productNames[squeeze(g.Name)] {
 		traced := slices.ContainsFunc(g.Sources, func(s string) bool { return traceSources[s] })

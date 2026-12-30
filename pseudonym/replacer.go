@@ -279,6 +279,19 @@ func (r *Replacer) Text(s string) string {
 	return r.sweep(s, reading{tool: true})
 }
 
+// NamedBy is a name that one of people gave something, such as an MCP server on their
+// machine, with stand-ins. An ordinary word that is the first name of one of them is a
+// person's there, as in the report: grant-crm on Grant's machine.
+func (r *Replacer) NamedBy(people []string, s string) string {
+	r.ready()
+	defer r.mu.Unlock()
+	own := map[string]bool{}
+	for _, p := range people {
+		r.givenOf(bareAccount(p), own)
+	}
+	return r.sweep(s, reading{own: own})
+}
+
 // Person is the stand-in for a person as the report writes one: an address, or
 // the name of an account.
 func (r *Replacer) Person(p string) string {
