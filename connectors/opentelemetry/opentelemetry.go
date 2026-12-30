@@ -16,6 +16,7 @@ package opentelemetry
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -138,6 +139,11 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	out.Notes = files.notes()
 	spans.Report(out, ID, in.Now)
 	users.report(out, in.Signatures, in.Now)
+	if users.records > 0 {
+		// Every run says that an agent which sends no traces is not seen. With log
+		// records alone the files were read all the same.
+		out.Gaps = slices.DeleteFunc(out.Gaps, func(g connector.Gap) bool { return g.Name == GapNoSpans })
+	}
 	if files.cut > 0 {
 		out.Counts = append(out.Counts, connector.Count{What: "last lines cut off, in files still being written", N: files.cut})
 	}

@@ -18,8 +18,9 @@ import (
 	"github.com/trustabl/shadow-ai/schema"
 )
 
-// The gaps of any run that reads log records of coding agents alone.
-var logGaps = []string{GapNoSpans, GapAgentParts, GapWithoutMachine}
+// The gaps of any run that reads log records of coding agents alone. None of them
+// makes it partly read: a company that sends no traces has nothing to change.
+var logGaps = []string{GapAgentParts, GapWithoutMachine}
 
 // reported is each observation of a coding agent as one line: what it is, whose, where,
 // its MCP servers and when it was seen. A part is the flag and when it was last off.
