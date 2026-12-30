@@ -431,6 +431,7 @@ function ovSetupCmd(id) {
     return ovRunWith('TRUSTABL_A2A_CARDS_HOSTS', d ? 'agents.' + d : 'HOST');
   }
   if (id === 'opentelemetry') return ovRunWith('TRUSTABL_OPENTELEMETRY_PATH', 'FOLDER');
+  if (id === 'cluster-kubernetes') return ovRunWith('TRUSTABL_CLUSTER_KUBERNETES_KUBECONFIG', 'FILE');
   if (OV_CONNECT.indexOf(id) >= 0) return 'trustabl-discover connect ' + id;
   return '';
 }
@@ -1222,6 +1223,9 @@ function ovSetupText(src) {
   }
   if (src.id === 'opentelemetry') {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the traces and log records an OpenTelemetry Collector wrote to files.');
+  }
+  if (src.id === 'cluster-kubernetes') {
+    return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the cluster the kubeconfig names.');
   }
   if (readsTraces(src.id)) {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its address, and the sign-in if it has one, in your keychain.');

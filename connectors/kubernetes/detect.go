@@ -20,7 +20,9 @@ const (
 // service account of a pod it runs in. It reads those files and nothing else:
 // no command runs, no cluster is called, and the TRUSTABL_CLUSTER_KUBERNETES_*
 // variables and the keychain are the detect package's. A cluster has no
-// credential form, so it returns settings only.
+// credential form, so it returns settings only. The other way to name a cluster
+// is given with empty address settings, so when a variable names one that way,
+// the cluster found here is left out and the two are never mixed.
 func (*Connector) Detect(_ context.Context, env connector.Env) (connector.Availability, error) {
 	if v, ok := env.Getenv("KUBECONFIG"); ok {
 		if first := firstPath(v, env.GOOS); first != "" {
@@ -52,7 +54,9 @@ func firstPath(v, goos string) string {
 	return strings.TrimSpace(first)
 }
 
-// fromFile reads a kubeconfig and returns its current context's settings.
+// fromFile returns a kubeconfig's settings when its current context can be used.
+// The cluster's name is not among them: the context setting may name another
+// context, so Sync names the cluster it reads.
 func fromFile(env connector.Env, path string, signal connector.Probe, from string) (connector.Availability, bool) {
 	data, err := env.ReadFile(path)
 	if err != nil || len(data) > maxFile {
@@ -62,19 +66,14 @@ func fromFile(env connector.Env, path string, signal connector.Probe, from strin
 	if err != nil {
 		return connector.Availability{}, false
 	}
-	kc, err := pick(root, "")
-	if err != nil {
+	if _, err := pick(root, ""); err != nil {
 		return connector.Availability{}, false
-	}
-	settings := map[string]string{"kubeconfig": path}
-	if name := sanitizeName(kc.clusterName); name != "" {
-		settings["name"] = name
 	}
 	return connector.Availability{
 		Detected: true,
 		Signals:  []connector.Probe{signal},
 		From:     from,
-		Settings: settings,
+		Settings: map[string]string{"kubeconfig": path, "api_url": "", "token_file": ""},
 	}, true
 }
 
@@ -103,6 +102,7 @@ func inCluster(env connector.Env) connector.Availability {
 			"api_url":    "https://" + net.JoinHostPort(host, port),
 			"token_file": inClusterToken,
 			"ca_file":    inClusterCA,
+			"kubeconfig": "",
 		},
 	}
 }

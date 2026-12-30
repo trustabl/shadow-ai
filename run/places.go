@@ -153,7 +153,7 @@ func connectorArea(info connector.Info, settings map[string]string, res connecto
 	default:
 		account := s.accountOf(settings)
 		if info.ID == kubernetesID {
-			account = clusterOf(settings, account, found)
+			account = s.clusterOf(settings, res.Output)
 		}
 		a.places = append(a.places, account)
 		of = func(schema.Observation) []compare.Place { return []compare.Place{account} }
@@ -388,17 +388,15 @@ func (s scope) accountOf(settings map[string]string) compare.Place {
 }
 
 // clusterOf is the cluster that was read. A kubeconfig alone does not name it, since
-// what it points at can change: then what was found does.
-func clusterOf(settings map[string]string, account compare.Place, found []schema.Observation) compare.Place {
-	if cmp.Or(valuesOf(settings, []string{"name", "api_url", "context"})...) != "" {
-		return account
+// what it points at can change: then the read does.
+func (s scope) clusterOf(settings map[string]string, read *connector.Output) compare.Place {
+	switch {
+	case cmp.Or(valuesOf(settings, []string{"name", "api_url", "context"})...) != "":
+		return s.accountOf(settings)
+	case read == nil || read.ClusterRead == "":
+		return compare.UnknownAccount
 	}
-	for _, obs := range found {
-		if name, ok := strings.CutPrefix(obs.Source, "cluster:"); ok {
-			return compare.PlaceOf("account", name)
-		}
-	}
-	return compare.UnknownAccount
+	return s.accountOf(map[string]string{"name": read.ClusterRead, "kubeconfig": settings["kubeconfig"]})
 }
 
 // awsAccount is the AWS account of the role that reads, else the one that all that was

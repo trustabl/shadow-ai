@@ -28,6 +28,7 @@ type says struct {
 	settings map[string]string
 	agents   []schema.Observation
 	hosts    []string // that said whether they have an agent
+	cluster  string   // that was read
 	gap      string
 	err      error
 }
@@ -60,13 +61,13 @@ func asked(sources ...says) func(*testing.T, *Options) {
 	return func(t *testing.T, o *Options) {
 		for _, s := range sources {
 			f := connectortest.NewFake(s.id)
-			f.Meta.Spec.Settings = []connector.Field{{Name: "url"}, {Name: "my_domain_url"}, {Name: "domain"}, {Name: "hosts", List: true}}
+			f.Meta.Spec.Settings = []connector.Field{{Name: "url"}, {Name: "my_domain_url"}, {Name: "domain"}, {Name: "kubeconfig"}, {Name: "hosts", List: true}}
 			f.Meta.Roles = append(f.Meta.Roles, connector.RoleAccess)
 			f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
 				if s.err != nil {
 					return nil, s.err
 				}
-				out := &connector.Output{Read: 1, Observations: slices.Clone(s.agents), HostsRead: s.hosts}
+				out := &connector.Output{Read: 1, Observations: slices.Clone(s.agents), HostsRead: s.hosts, ClusterRead: s.cluster}
 				if s.gap != "" {
 					out.AddGap(s.gap, connector.CodeMissingPermission)
 				}
@@ -216,6 +217,17 @@ func TestSeen_CardHosts(t *testing.T) {
 	wantSaid(t, said{open: []schema.NotCompared{notChecked(cardsID, schema.WhyOtherPlace, 1, 0)}}, both, ask(a, []string{a}, a))
 	wantSaid(t, said{added: []string{"Card " + b}}, ask(a+","+b, []string{a, b}, a), both)
 	wantSaid(t, said{first: []schema.FirstRead{{Source: cardsID, Agents: 1}}}, ask(a+","+b, []string{a}, a), both)
+}
+
+// The last agent of a cluster is gone when the cluster has none any more, and not when
+// the kubeconfig leads to another cluster now.
+func TestSeen_Cluster(t *testing.T) {
+	read := func(cluster string, agents ...schema.Observation) func(*testing.T, *Options) {
+		return asked(says{id: kubernetesID, settings: map[string]string{"kubeconfig": "/home/dana/.kube/config"}, cluster: cluster, agents: agents})
+	}
+	lab := read("lab", listed(kubernetesID, "1", nil))
+	wantSaid(t, said{gone: []string{"Bot 1"}}, lab, read("lab"))
+	wantSaid(t, said{open: []schema.NotCompared{notChecked(kubernetesID, schema.WhyOtherPlace, 1, 0)}}, lab, read("prod"))
 }
 
 // What only one source says of an agent is compared when that source was read.

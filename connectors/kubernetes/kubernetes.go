@@ -90,6 +90,9 @@ func (*Connector) Info() connector.Info {
 			},
 		},
 		Probes: []connector.Probe{
+			// The two variables that name a cluster: in a container nothing else does.
+			{Kind: connector.ProbeEnv, Name: "TRUSTABL_CLUSTER_KUBERNETES_KUBECONFIG"},
+			{Kind: connector.ProbeEnv, Name: "TRUSTABL_CLUSTER_KUBERNETES_API_URL"},
 			{Kind: connector.ProbeEnv, Name: "KUBECONFIG"},
 			{Kind: connector.ProbeEnv, Name: "KUBERNETES_SERVICE_HOST"},
 			{Kind: connector.ProbeFile, Name: "~/.kube/config"},
@@ -183,7 +186,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		}
 	}
 
-	out := &connector.Output{}
+	out := &connector.Output{ClusterRead: name}
 	cronOf := map[string]string{} // namespace/job to its cron job
 	complete, err := list(ctx, client, base, t.bearer, "/apis/batch/v1/jobs", func(raw json.RawMessage) error {
 		var j job

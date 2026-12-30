@@ -241,10 +241,20 @@ func TestConnectorArea_Clouds(t *testing.T) {
 	}
 	placesIn(t, without, keyed)
 	placesIn(t, cluster(named, seenRun{repos: []string{"github.com/acme/other"}}, keyed), keyed)
-	// Without a name, what is found says which cluster it is.
-	config := map[string]string{"kubeconfig": "/home/dana/.kube/config"}
-	if a, b := cluster(config, seenRun{}, pod), cluster(config, seenRun{}); slices.Contains(a.places, compare.UnknownAccount) || !slices.Contains(b.places, compare.UnknownAccount) {
-		t.Errorf("places %v and %v", a.places, b.places)
+	// A kubeconfig does not say which cluster it leads to. The read does, also when it
+	// finds nothing there.
+	read := func(name string, found ...schema.Observation) []compare.Place {
+		return connectorArea(connector.Info{ID: "cluster-kubernetes"}, map[string]string{"kubeconfig": "/home/dana/.kube/config"},
+			connector.Result{ID: "cluster-kubernetes", Output: &connector.Output{Observations: found, ClusterRead: name}}, seenRun{}, nil).places
+	}
+	if full, empty := read("prod-1", pod), read("prod-1"); !slices.Equal(full, empty) || slices.Contains(full, compare.UnknownAccount) {
+		t.Errorf("places %v and %v", full, empty)
+	}
+	if one, other := read("prod-1"), read("lab"); slices.Equal(one, other) {
+		t.Errorf("two clusters are one place: %v", one)
+	}
+	if places := read(""); !slices.Contains(places, compare.UnknownAccount) {
+		t.Errorf("places %v", places)
 	}
 
 	task := func(account, region string) schema.Observation {
