@@ -88,10 +88,11 @@ func TestAnalyzerScan_ArgsEnvAndStdin(t *testing.T) {
 }
 
 func TestAnalyzerEnv_HasNoPseudonymKey(t *testing.T) {
-	t.Setenv("TRUSTABL_PSEUDONYM_KEY", "a-key-that-somebody-chose-0123456789")
+	const key = "a-key-that-somebody-chose-0123456789"
+	t.Setenv("TRUSTABL_PSEUDONYM_KEY", key)
 	t.Setenv("ANALYZER_ENV_TEST", "kept")
 	env := strings.Join(analyzerEnv(), "\n")
-	if strings.Contains(strings.ToUpper(env), "PSEUDONYM") || !strings.Contains(env, "ANALYZER_ENV_TEST=kept") {
+	if strings.Contains(strings.ToUpper(env), "TRUSTABL_PSEUDONYM_KEY") || strings.Contains(env, key) || !strings.Contains(env, "ANALYZER_ENV_TEST=kept") {
 		t.Error("the Analyzer gets the key of the stand-ins, or not the rest of the environment")
 	}
 }

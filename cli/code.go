@@ -82,10 +82,11 @@ func runCode(cmd *cobra.Command, now func() time.Time, d deps, n *names) error {
 		repos = append(repos, code.RepoInput{Path: p, Local: true})
 	}
 	opts := code.Options{
-		Repos:     repos,
-		Bundle:    bundle,
-		NoAnalyze: noAnalyze,
-		Now:       t,
+		Repos:        repos,
+		Bundle:       bundle,
+		NoAnalyze:    noAnalyze,
+		AnalyzerPath: d.analyzer,
+		Now:          t,
 	}
 	if n != nil {
 		opts.Heard = n.r.Hear

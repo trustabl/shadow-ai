@@ -894,8 +894,8 @@ func namedRepo(t *testing.T, now time.Time) string {
 	return dir
 }
 
-// namedAnalyzer is the fake Analyzer, with agents and a subagent called after
-// people.
+// namedAnalyzer is the fake Analyzer over namedRepo, with agents and subagents
+// called after people.
 func namedAnalyzer(t *testing.T) string {
 	t.Helper()
 	exe := plantedAnalyzer(t)
@@ -918,7 +918,22 @@ func namedAnalyzer(t *testing.T) string {
 		}
 		text = strings.ReplaceAll(text, from, to)
 	}
-	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+	var scan map[string]any
+	if err := json.Unmarshal([]byte(text), &scan); err != nil {
+		t.Fatal(err)
+	}
+	add := func(field string, entry map[string]any) {
+		list, _ := scan[field].([]any)
+		scan[field] = append(list, entry)
+	}
+	for _, account := range slices.Sorted(maps.Keys(repoPeople)) {
+		add("subagents", map[string]any{"name": account + "-notes", "tools": []any{"Read"}, "file_path": ".claude/agents/" + account + ".md", "start_line": 1, "end_line": 5})
+	}
+	add("agents", map[string]any{"sdk": "openai_agents", "class": "Agent", "language": "python", "name": "rota_agent", "file_path": "src/rota/tobias.py", "start_line": 3, "end_line": 3})
+	if raw, err = json.Marshal(scan); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return exe
