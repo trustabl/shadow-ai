@@ -265,8 +265,11 @@ func decodeAnalysis(data []byte) (*analysis, error) {
 			if privTool[r.Name] {
 				ag.Privileged = true
 			}
-			if validLabel(r.Name, 128) && !strings.Contains(r.Name, "(") {
-				tools[r.Name] = true
+			// A tool can come with what it may do, as in Bash(git:*).
+			if tool := cutTool(r.Name); validLabel(tool, 128) {
+				tools[tool] = true
+			} else {
+				ag.Unnamed = true
 			}
 		}
 		for _, h := range ra.HostedToolRefs {
@@ -275,11 +278,15 @@ func decodeAnalysis(data []byte) (*analysis, error) {
 			}
 			if validLabel(h.Class, 128) {
 				hosted[h.Class] = true
+			} else {
+				ag.Unnamed = true
 			}
 		}
 		for _, m := range ra.MCPServerRefs {
 			if validLabel(m.Class, 128) {
 				mcp[m.Class] = true
+			} else {
+				ag.Unnamed = true
 			}
 		}
 		ag.Tools, ag.HostedTools, ag.MCPServers = sortedKeys(tools), sortedKeys(hosted), sortedKeys(mcp)

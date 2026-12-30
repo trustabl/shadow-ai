@@ -187,22 +187,40 @@ func TestBuild_PartialMachineKeepsWhatWasFound(t *testing.T) {
 	}
 }
 
-// Names the schema refuses as touch values are left out; the server still
-// counts as reach.
-func TestAccess_OddNamesLeftOut(t *testing.T) {
+// A server with a space in its name is listed as every source writes it. One whose
+// name no touch can hold is left out, and still counts as reach.
+func TestAccess_OddServerNames(t *testing.T) {
 	b := embeddedBundle(t)
 	res := workedMachine(b)
 	res.MCP = []endpoint.MCPUse{
-		{Client: "claude", Server: parts.MCPServer{Name: "my server"}},
+		{Client: "claude", Server: parts.MCPServer{Name: "GitHub MCP"}},
 		{Client: "claude", Server: parts.MCPServer{Name: "ghp_" + strings.Repeat("a", 36)}},
 	}
 	v := machineView(res, []string{"claude"})
-	if len(v.touches) != 0 || v.reach != risk.Found {
-		t.Fatalf("view = %+v", v)
+	if want := []schema.Touch{{Kind: "mcp_server", Value: "GitHub-MCP"}}; !slices.Equal(v.touches, want) || v.reach != risk.Found {
+		t.Fatalf("view = %+v, want touches %+v", v, want)
 	}
-	got := tokenTouches("tool", []string{"lookup_order", "two words"})
-	if !slices.Equal(got, []schema.Touch{{Kind: "tool", Value: "lookup_order"}}) {
-		t.Fatalf("tokenTouches = %+v", got)
+	res.MCP = res.MCP[1:]
+	if v := machineView(res, []string{"claude"}); len(v.touches) != 0 || v.judged || v.reach != risk.Found {
+		t.Fatalf("no name fits: view = %+v", v)
+	}
+}
+
+// Two settings files can write one server's name in two ways. It is listed once.
+func TestBuild_OneServerListedOnce(t *testing.T) {
+	b := embeddedBundle(t)
+	res := workedMachine(b)
+	for _, name := range []string{"GitHub MCP", "GitHub-MCP"} {
+		res.MCP = append(res.MCP, endpoint.MCPUse{Client: "claude", Home: &res.Homes[0], Server: parts.MCPServer{Name: name}})
+	}
+	n := 0
+	for _, touch := range buildMachine(t, res, b, true).Touches {
+		if touch.Value == "GitHub-MCP" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("listed %d times", n)
 	}
 }
 
@@ -305,6 +323,32 @@ func TestAccess_CodeView(t *testing.T) {
 	}
 	if o := codeView([]code.Agent{{Opaque: true, Privileged: true}}); o.priv != risk.Found {
 		t.Fatalf("opaque privileged view = %+v", o)
+	}
+}
+
+// A tool in code keeps a name with a space in it. With one that the report cannot show,
+// it is not said that the agent has no tool, server or reach.
+func TestAccess_CodeViewOddNames(t *testing.T) {
+	v := codeView([]code.Agent{{Tools: []string{"Look up an order"}, MCPServers: []string{"GitHub MCP"}}})
+	want := []schema.Touch{{Kind: "mcp_server", Value: "GitHub-MCP"}, {Kind: "tool", Value: "Look up an order"}}
+	if !slices.Equal(combine([]view{v}).touches, want) || !v.judged || v.reach != risk.Found {
+		t.Fatalf("view = %+v", v)
+	}
+	key := "ghp_" + strings.Repeat("a", 36)
+	for name, a := range map[string]code.Agent{
+		"tool":               {Tools: []string{key}},
+		"tool in a home":     {Tools: []string{"/Users/Dana Reyes/scripts/run.sh"}},
+		"hosted tool":        {HostedTools: []string{key}},
+		"server":             {MCPServers: []string{key}},
+		"left out by a scan": {Unnamed: true},
+	} {
+		v := codeView([]code.Agent{a})
+		if len(v.touches) != 0 || v.judged {
+			t.Errorf("%s: view = %+v", name, v)
+		}
+		if want := map[bool]risk.Check{true: risk.Found, false: risk.NotChecked}[name == "server"]; v.reach != want {
+			t.Errorf("%s: reach = %v, want %v", name, v.reach, want)
+		}
 	}
 }
 

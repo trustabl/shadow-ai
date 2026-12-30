@@ -289,7 +289,7 @@ func TestMCP_EveryPlaceOfTheBundle(t *testing.T) {
 func TestMCP_BadNameAndBadFile(t *testing.T) {
 	env, root := testEnv(t, "linux")
 	writeTree(t, root, map[string]string{
-		"home/dana/.claude.json":           `{"mcpServers":{"a<b":{"command":"npx"},"ok":{"command":"npx"}}}`,
+		"home/dana/.claude.json":           `{"mcpServers":{"a<b":{"command":"npx"},"ok":{"command":"npx"},"チケット":{"command":"npx"}}}`,
 		"home/dana/.codex/config.toml":     "this is = = not toml [",
 		"etc/claude-code/managed-mcp.json": `{"mcpServers":{"corp":{"url":"https://corp.test/mcp"}}}`,
 	})
@@ -300,11 +300,11 @@ func TestMCP_BadNameAndBadFile(t *testing.T) {
 	for _, u := range uses {
 		names[u.Server.Name] = true
 	}
-	if len(uses) != 2 || !names["ok"] || !names["corp"] {
+	if len(uses) != 3 || !names["ok"] || !names["corp"] || !names["チケット"] {
 		t.Fatalf("uses %+v", uses)
 	}
 	g := s.fs.Gaps()
-	if g[GapLabel] != 1 || g[GapUnparsed] != 1 {
+	if g[GapLabel] != 2 || g[GapUnparsed] != 1 {
 		t.Errorf("gaps %v", g)
 	}
 	for _, u := range uses {

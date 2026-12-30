@@ -1,6 +1,6 @@
 // Package servername turns the name somebody gave an MCP server into one that a
-// report can show. The sources that hear of servers by the names people gave them
-// share it, so one server has one name in all of them.
+// report can show. The scans and the sources that hear of servers by the names people
+// gave them share it, so one server has one name in all of them.
 package servername
 
 import (
@@ -18,6 +18,10 @@ import (
 // parts that ends the same way, such as acme/next.js, is a repository.
 var onDisk = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_-])/|(?:^|/)(?:users|home)/|/.*/[^/]*\.(?:[cm]?[jt]s|py|rb|jar|sh|ps1|bat|cmd|exe|json)$`)
 
+// OnDisk reports whether name looks like a path on a machine. A path can hold the name
+// of a person's home folder, so a report never shows one as the name of something.
+func OnDisk(name string) bool { return onDisk.MatchString(name) }
+
 // Token is an MCP server's name as a touch holds it, or blank when none
 // fits. People name servers, so a name can be an address, of which only the host
 // is kept, or a path on a machine, which is not used at all. It can hold spaces,
@@ -34,7 +38,7 @@ func Token(name string) string {
 		}
 		name = strings.ToLower(u.Hostname())
 	}
-	if onDisk.MatchString(name) {
+	if OnDisk(name) {
 		return ""
 	}
 	fits := func(v string) bool {

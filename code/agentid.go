@@ -27,11 +27,14 @@ type Agent struct {
 	Tools       []string
 	HostedTools []string
 	MCPServers  []string
-	Opaque      bool
-	Privileged  bool
-	Findings    schema.Findings
-	Rules       []string
-	Owner       OwnerClaim
+	// Unnamed is true when one of those is left out, because a report cannot hold its
+	// name.
+	Unnamed    bool
+	Opaque     bool
+	Privileged bool
+	Findings   schema.Findings
+	Rules      []string
+	Owner      OwnerClaim
 	// Controls are the policy toolkits that hold the agent. None says that no
 	// toolkit was found, not that nothing holds it.
 	Controls []Control

@@ -7,6 +7,7 @@ import (
 	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/correlate"
 	"github.com/trustabl/shadow-ai/endpoint"
+	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/risk"
 	"github.com/trustabl/shadow-ai/schema"
 )
@@ -89,17 +90,23 @@ func clientsOf(keys []string) []string {
 	return sortedSet(ids)
 }
 
-// tokenTouches is one touch of this kind per distinct value the schema takes
-// as a touch token. Each value is checked alone, so one odd value never costs
-// the others.
-func tokenTouches(kind string, values []string) []schema.Touch {
-	var out []schema.Touch
-	for _, v := range sortedSet(values) {
-		if kept, _ := schema.KeepEvidenceValues("platform_record", "connectors", []string{v}); len(kept) == 1 {
-			out = append(out, schema.Touch{Kind: kind, Value: kept[0]})
+// namedTouches is one touch of this kind per distinct name. Each name is checked
+// alone, so one odd name never costs the others. The name of an MCP server is made to
+// fit first, as the sources do that hear of servers by name. all is false when a name
+// was left out, because the report cannot show it.
+func namedTouches(kind string, names []string) (out []schema.Touch, all bool) {
+	all = true
+	for _, name := range sortedSet(names) {
+		if kind == "mcp_server" {
+			name = servername.Token(name)
 		}
+		if !schema.KeepTouch(kind, name) || servername.OnDisk(name) {
+			all = false
+			continue
+		}
+		out = append(out, schema.Touch{Kind: kind, Value: name})
 	}
-	return out
+	return out, all
 }
 
 // scopeTouches is one touch per distinct permission. Each is checked alone, so
@@ -130,7 +137,7 @@ func machineView(m *endpoint.Result, clients []string) view {
 			names = append(names, u.Server.Name)
 		}
 	}
-	v.touches = tokenTouches("mcp_server", names)
+	v.touches, _ = namedTouches("mcp_server", names)
 	return v
 }
 
@@ -168,7 +175,8 @@ func settingsPriv(setups []endpoint.Setup, clients []string) risk.Check {
 // codeView is what the Analyzer or a workflow file says about agents in code. An
 // agent whose tools could not be seen is not judged, and an agent a workflow
 // starts is one: the write permissions of its job are touches and privileged
-// access, but a file that gives none does not say the agent has none.
+// access, but a file that gives none does not say the agent has none. Neither is one
+// judged with a tool or a server whose name the report cannot show.
 func codeView(agents []code.Agent) view {
 	v := view{judged: true, priv: risk.NoneFound}
 	var tools, servers, writes []string
@@ -183,7 +191,7 @@ func codeView(agents []code.Agent) view {
 		if a.Workflow != nil {
 			writes = append(writes, a.Workflow.Writes...)
 		}
-		if a.Opaque {
+		if a.Opaque || a.Unnamed {
 			v.judged = false
 		}
 		switch {
@@ -193,7 +201,10 @@ func codeView(agents []code.Agent) view {
 			v.priv = risk.NotChecked
 		}
 	}
-	v.touches = slices.Concat(tokenTouches("tool", tools), tokenTouches("mcp_server", servers), scopeTouches(writes))
+	toolTouches, allTools := namedTouches("tool", tools)
+	serverTouches, allServers := namedTouches("mcp_server", servers)
+	v.touches = slices.Concat(toolTouches, serverTouches, scopeTouches(writes))
+	v.judged = v.judged && allTools && allServers
 	switch {
 	case found:
 		v.reach = risk.Found
