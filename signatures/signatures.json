@@ -10337,5 +10337,73 @@
         "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/telemetry/loggers.ts"
       ]
     }
+  ],
+  "tracers": [
+    {
+      "client": "claude",
+      "scope": "com.anthropic.claude_code.tracing",
+      "services": [
+        "claude-code",
+        "claude-code-desktop"
+      ],
+      "sources": [
+        "https://code.claude.com/docs/en/monitoring-usage"
+      ]
+    },
+    {
+      "client": "gemini-cli",
+      "scope": "gemini-cli",
+      "services": [
+        "gemini-cli"
+      ],
+      "sources": [
+        "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/telemetry/trace.ts",
+        "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/telemetry/sdk.ts"
+      ]
+    },
+    {
+      "client": "github-copilot",
+      "scope": "copilot-chat",
+      "services": [
+        "copilot-chat"
+      ],
+      "sources": [
+        "https://github.com/microsoft/vscode/blob/main/extensions/copilot/docs/monitoring/agent_monitoring.md",
+        "https://github.com/microsoft/vscode/blob/main/extensions/copilot/src/platform/otel/node/otelServiceImpl.ts",
+        "https://github.com/microsoft/vscode/blob/main/extensions/copilot/src/platform/otel/common/otelConfig.ts"
+      ]
+    },
+    {
+      "client": "github-copilot",
+      "scope": "github.copilot",
+      "services": [
+        "github-copilot"
+      ],
+      "sources": [
+        "https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference"
+      ]
+    },
+    {
+      "client": "goose",
+      "scope": "goose",
+      "services": [
+        "goose"
+      ],
+      "sources": [
+        "https://github.com/aaif-goose/goose/blob/main/crates/goose/src/otel/otlp.rs"
+      ]
+    },
+    {
+      "client": "qwen-code",
+      "scope": "qwen-code",
+      "services": [
+        "qwen-code"
+      ],
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/telemetry/session-tracing.ts",
+        "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/telemetry/constants.ts",
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/developers/development/telemetry.md"
+      ]
+    }
   ]
 }

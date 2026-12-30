@@ -159,6 +159,9 @@ func TestData_EveryEntryNamesASource(t *testing.T) {
 	for _, l := range b.LogRecords {
 		check("log records of "+l.Client, l.Sources)
 	}
+	for _, tr := range b.Tracers {
+		check("tracer "+tr.Scope, tr.Sources)
+	}
 }
 
 func TestData_EveryPatternCompiles(t *testing.T) {
@@ -619,6 +622,12 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 	for _, l := range b.LogRecords {
 		add(l.Scope)
 		add(l.Event)
+	}
+	for _, tr := range b.Tracers {
+		add(tr.Scope)
+		for _, s := range tr.Services {
+			add(s)
+		}
 	}
 	for _, h := range b.AIHosts {
 		if !strings.Contains(h.Host, "*") {

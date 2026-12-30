@@ -106,9 +106,9 @@ func TestSync_CodingAgents(t *testing.T) {
 	}
 }
 
-// Log records beside traces change nothing about the agents of the traces. Gemini CLI
-// and Qwen Code name themselves as an agent in their spans too, and anyone who can
-// reach the Collector can send a log record in their name.
+// Log records beside traces change nothing about the agents of the traces. A program that
+// calls itself Gemini CLI or Qwen Code and has another tracer is an agent like any
+// other, and anyone who can reach the Collector can send a log record in their name.
 func TestSync_LogsBesideTraces(t *testing.T) {
 	sample := opentelemetrytest.File(connectortest.Now) +
 		line(service("gemini-cli"), agentRun("a1", "", "gemini-cli"), agentRun("a2", "a1", "helper")) +

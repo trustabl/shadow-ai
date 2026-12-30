@@ -85,7 +85,8 @@ func (*Connector) Info() connector.Info {
 			"A sign-in that may read traces, when the server has one. Jaeger itself has no narrower one"),
 		Gaps: []string{traces.GapNotInstrumented, traces.GapSampledOut, traces.GapLogOnlyTools, traces.GapServersNotNamed,
 			tracestore.GapBeforeWindow},
-		Budgets: []connector.Budget{{API: api, Requests: 5000}},
+		SideGaps: traces.CodingAgentGaps,
+		Budgets:  []connector.Budget{{API: api, Requests: 5000}},
 	}
 }
 
@@ -103,7 +104,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	}
 	server.Explain = explain
 	p := &pass{server: server, limits: c.limits, from: tracestore.Since(in), to: in.Now,
-		spans: traces.New(c.limits.Limits), out: &connector.Output{}}
+		spans: traces.New(c.limits.Limits, in.Signatures), out: &connector.Output{}}
 	services, err := p.services(ctx)
 	if err != nil {
 		return nil, err

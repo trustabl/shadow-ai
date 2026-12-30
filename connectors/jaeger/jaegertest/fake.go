@@ -38,10 +38,11 @@ func NewServer(f tracestest.Fixture) *tracestest.Server {
 }
 
 // Demo starts the store of a stand-in company, which takes the token. It has one agent,
-// Delivery planner of the service dispatch-api. The caller closes it.
+// Delivery planner of the service dispatch-api, and somebody's coding agent, Goose. The
+// caller closes it.
 func Demo(token string, now time.Time) *tracestest.Server {
 	return NewServer(tracestest.Fixture{SignIn: tracestest.SignIn{Token: token}, Now: now,
-		Traces: tracestest.Demo("dispatch-api", "Delivery planner", "plan_route", "maps.corp.test", "find_address")})
+		Traces: append(tracestest.Demo("dispatch-api", "Delivery planner", "plan_route", "maps.corp.test", "find_address"), tracestest.Coding("goose")...)})
 }
 
 func services(f tracestest.Fixture) []string {

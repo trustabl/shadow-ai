@@ -1,0 +1,83 @@
+[
+  {
+    "scope": "gemini-cli",
+    "resource": {"service.name": "gemini-cli", "session.id": "22222222-aaaa-4aaa-8aaa-000000000001"},
+    "hours": 8,
+    "each": {"gen_ai.agent.name": "gemini-cli", "gen_ai.conversation.id": "22222222-aaaa-4aaa-8aaa-000000000001"},
+    "spans": [
+      {"id": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "user_prompt"}},
+      {"id": "2", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "llm_call", "gen_ai.request.model": "gemini-3-pro"}},
+      {"id": "3", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "schedule_tool_calls"}},
+      {"id": "4", "parent": "3", "kind": 1, "attrs": {"gen_ai.operation.name": "tool_call", "gen_ai.tool.name": "run_shell_command"}},
+      {"id": "5", "parent": "3", "kind": 1, "attrs": {"gen_ai.operation.name": "agent_call"}}
+    ]
+  },
+  {
+    "scope": "qwen-code",
+    "resource": {"service.name": "qwen-code"},
+    "hours": 12,
+    "each": {"session.id": "44444444-aaaa-4aaa-8aaa-000000000001", "gen_ai.conversation.id": "44444444-aaaa-4aaa-8aaa-000000000001"},
+    "spans": [
+      {"id": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "qwen-code"}},
+      {"id": "2", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "chat", "gen_ai.provider.name": "openai", "gen_ai.request.model": "qwen3-coder-plus"}},
+      {"id": "3", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "execute_tool", "gen_ai.agent.name": "qwen-code", "gen_ai.tool.name": "agent"}},
+      {"id": "4", "parent": "3", "kind": 1, "attrs": {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "Explore"}},
+      {"id": "5", "parent": "4", "kind": 1, "attrs": {"gen_ai.operation.name": "execute_tool", "gen_ai.agent.name": "Explore", "gen_ai.tool.name": "grep_search"}}
+    ]
+  },
+  {
+    "scope": "com.anthropic.claude_code.tracing",
+    "resource": {"service.name": "claude-code"},
+    "hours": 1,
+    "each": {"session.id": "11111111-aaaa-4aaa-8aaa-000000000001", "gen_ai.conversation.id": "11111111-aaaa-4aaa-8aaa-000000000001", "user.email": "sam@corp.test"},
+    "spans": [
+      {"id": "1", "kind": 1, "attrs": {"span.type": "interaction", "gen_ai.operation.name": "invoke_agent"}},
+      {"id": "2", "parent": "1", "kind": 1, "attrs": {"span.type": "llm_request", "gen_ai.operation.name": "chat", "gen_ai.system": "anthropic", "gen_ai.request.model": "claude-opus-4-1"}},
+      {"id": "3", "parent": "1", "kind": 1, "attrs": {"span.type": "tool", "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup", "tool_name": "mcp__orders__lookup"}},
+      {"id": "4", "parent": "3", "kind": 1, "attrs": {"span.type": "tool.execution", "tool_name": "mcp__orders__lookup"}}
+    ]
+  },
+  {
+    "scope": "copilot-chat",
+    "resource": {"service.name": "copilot-chat"},
+    "hours": 2,
+    "each": {"gen_ai.conversation.id": "77777777-aaaa-4aaa-8aaa-000000000001"},
+    "spans": [
+      {"id": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "invoke_agent", "gen_ai.provider.name": "github", "gen_ai.agent.name": "copilot"}},
+      {"id": "2", "parent": "1", "kind": 3, "attrs": {"gen_ai.operation.name": "chat", "gen_ai.provider.name": "github", "gen_ai.request.model": "gpt-4o"}},
+      {"id": "3", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "runSubagent"}},
+      {"id": "4", "parent": "3", "kind": 1, "attrs": {"gen_ai.operation.name": "invoke_agent", "gen_ai.provider.name": "github", "gen_ai.agent.name": "Explore"}},
+      {"id": "5", "parent": "4", "kind": 1, "attrs": {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "searchFiles"}}
+    ]
+  },
+  {
+    "scope": "copilot-chat",
+    "resource": {"service.name": "copilot-chat"},
+    "hours": 3,
+    "spans": [
+      {"id": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "invoke_agent", "gen_ai.provider.name": "github", "gen_ai.agent.name": "Inline Chat"}},
+      {"id": "2", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "readFile"}}
+    ]
+  },
+  {
+    "scope": "github.copilot",
+    "resource": {"service.name": "github-copilot"},
+    "hours": 4,
+    "each": {"gen_ai.conversation.id": "88888888-aaaa-4aaa-8aaa-000000000001"},
+    "spans": [
+      {"id": "1", "kind": 3, "attrs": {"gen_ai.operation.name": "invoke_agent", "gen_ai.provider.name": "github", "gen_ai.agent.name": "GitHub Copilot CLI"}},
+      {"id": "2", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "bash"}}
+    ]
+  },
+  {
+    "scope": "goose",
+    "resource": {"service.name": "goose", "service.namespace": "goose"},
+    "hours": 5,
+    "each": {"gen_ai.conversation.id": "20260115_1"},
+    "spans": [
+      {"id": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "goose"}},
+      {"id": "2", "parent": "1", "kind": 3, "attrs": {"gen_ai.operation.name": "chat", "gen_ai.provider.name": "anthropic", "gen_ai.request.model": "claude-sonnet-4-5"}},
+      {"id": "3", "parent": "1", "kind": 1, "attrs": {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "developer__shell"}}
+    ]
+  }
+]

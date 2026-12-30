@@ -20,7 +20,7 @@ Each page says:
 
 Fleet, Kubernetes, n8n, A2A agent cards, OpenTelemetry traces, Jaeger, Grafana Tempo, LiteLLM and IBM ContextForge have had their live check, against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. The two scans built into the program have had theirs too: the code scan over real repos, and the endpoint scan on Windows and on Linux. They show `live`, the date and the kind of account: `self-hosted`, `free`, `developer`, or `own` for the project's own account, never a customer's.
 
-The OpenTelemetry source also reads the log records of coding agents. Those were checked with real ones of Claude Code only: [its page](opentelemetry.md) says what was not.
+The sources of traces also know coding agents, and the OpenTelemetry source reads their log records too. Both were checked with real ones of Claude Code only: [its page](opentelemetry.md) says what was not.
 
 The endpoint scan has not run on a real Mac, so on macOS it is marked **Untested, use at your own risk.** Every other source has not run against a real account yet and is marked the same way. Their tests run against fake servers built from each vendor's documented API. The tests of the two scans run against fixture repos and folder trees. Once a source has had its live check, it shows `live`, the date and the kind of account it ran on (for example a developer org), never a company name.
 

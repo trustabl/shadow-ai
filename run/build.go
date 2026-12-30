@@ -278,9 +278,9 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	// 1Password lists what people use on their machines, also when it cannot say
 	// on which one, and its checks can hold a machine back over an app.
 	used := slices.Contains(rec.Sources, usageSource)
-	// A coding agent's log records seldom say which machine it ran on. It is the
-	// program of whoever started it all the same, and is controlled there.
-	onTheirs := used || slices.Contains(rec.Sources, logSource) || len(rec.Devices) > 0
+	// What a coding agent sends about itself seldom says which machine it ran on. It is
+	// the program of whoever started it all the same, and is controlled there.
+	onTheirs := used || slices.ContainsFunc(rec.Sources, readsTraces) || len(rec.Devices) > 0
 	f := risk.Facts{
 		Owner:             ownerTier(rec.Owner),
 		FirstSeen:         rec.FirstSeen,

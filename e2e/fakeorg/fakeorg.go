@@ -267,12 +267,13 @@ func Start(t testing.TB, now time.Time) *Org {
 	org.Endpoints["onepassword"] = serve(onepasswordtest.Demo(usageKey, now).Handler()).URL
 	add(onepassword.New(), map[string]string{}, map[string]string{"api_key": usageKey})
 
-	// opentelemetry: a folder with one trace file and the log records of three
-	// coding agents. Its agent Support runs in the deployment of the cluster above,
+	// opentelemetry: a folder with one trace file, and the traces and the log records
+	// of coding agents. Its agent Support runs in the deployment of the cluster above,
 	// and sam's Mac is the one Fleet's recording holds.
 	telemetry := t.TempDir()
 	files := opentelemetrytest.Logs(now)
 	files["traces.jsonl"] = opentelemetrytest.File(now)
+	files["coding-agents.jsonl"] = opentelemetrytest.CodingAgents(now)
 	for name, lines := range files {
 		if err := os.WriteFile(filepath.Join(telemetry, name), []byte(lines), 0o600); err != nil {
 			t.Fatalf("fakeorg: %v", err)

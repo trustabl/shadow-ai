@@ -17,7 +17,8 @@ import (
 // checkAgentLogs: what coding agents log of themselves is tied to the people and
 // the Mac that other sources know. A record from Windows or Linux names no machine
 // that they know, so there the agent is its person's, and the report says that it
-// can be listed twice.
+// can be listed twice. Their traces are of the same agents, and none of the names that
+// they give their subagents and modes is an agent of its own.
 func checkAgentLogs(t *testing.T, r *schema.Report) {
 	t.Helper()
 	const source = opentelemetry.ID
@@ -58,6 +59,9 @@ func checkAgentLogs(t *testing.T, r *schema.Report) {
 		"Codex":       {{"dana@corp.test", "device_owner", 0, false}, {"lee@corp.test", "device_owner", 0, true}},
 		"Gemini CLI":  {{"kim@corp.test", "device_owner", 0, true}},
 		"Qwen Code":   {{"", "", 0, false}, {"lin@corp.test", "device_owner", 0, true}},
+		// These send traces alone, which say nothing of who used them.
+		"GitHub Copilot": {{"", "", 0, false}},
+		"Goose":          {{"", "", 0, false}},
 	} {
 		have := got[name]
 		slices.SortFunc(have, func(a, b found) int { return slices.Compare([]string{a.person}, []string{b.person}) })
@@ -68,6 +72,24 @@ func checkAgentLogs(t *testing.T, r *schema.Report) {
 	// Fleet and 1Password list sam's Mac by the id that its records hold.
 	if cursor := agentNamed(t, r, "Cursor"); onMac == nil || !slices.Equal(onMac.Devices, cursor.Devices) {
 		t.Errorf("sam's Claude Code is on %+v, and sam's Cursor on %v", onMac, cursor.Devices)
+	}
+	for _, a := range r.Agents {
+		if a.Owner == nil || a.Owner.Person != "kim@corp.test" || a.Name != "Gemini CLI" {
+			continue
+		}
+		if got, want := a.Touches, []schema.Touch{{Kind: "mcp_server", Value: "figma"}, {Kind: "mcp_server", Value: "github"}, {Kind: "tool", Value: "run_shell_command"}}; !slices.Equal(got, want) {
+			t.Errorf("kim's Gemini CLI touches %+v, want the servers in its log records and the tool in its traces", got)
+		}
+	}
+	for _, a := range r.Agents {
+		if slices.Contains([]string{"gemini-cli", "qwen-code", "goose", "copilot", "Explore", "Inline Chat", "GitHub Copilot CLI"}, a.Name) {
+			t.Errorf("%s is listed as a %s from %v", a.Name, a.AgentType, a.Sources)
+		}
+	}
+	// A store of traces lists them too.
+	inJaeger := slices.IndexFunc(r.Agents, func(a schema.Agent) bool { return a.Name == "Goose" && slices.Equal(a.Sources, []string{"jaeger"}) })
+	if inJaeger < 0 || r.Agents[inJaeger].AgentType != "coding_agent" || r.Agents[inJaeger].Action != risk.ActionMoveToConstrain {
+		t.Error("the Goose whose traces Jaeger keeps is no coding agent on somebody's machine")
 	}
 	if elsewhere == 0 {
 		t.Error("no other source lists dana's Claude Code, so this shows nothing of an agent listed twice")

@@ -5,12 +5,14 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/internal/traces/tracestest"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 type attrs = tracestest.Attrs
@@ -24,8 +26,11 @@ type testSpan struct {
 }
 
 // line is one batch: the spans one service sent.
-func line(service attrs, spans ...testSpan) string {
-	b := tracestest.Batch{Resource: service}
+func line(service attrs, spans ...testSpan) string { return by("", service, spans...) }
+
+// by is one batch that the tracer of this name wrote.
+func by(tracer string, service attrs, spans ...testSpan) string {
+	b := tracestest.Batch{Resource: service, Scope: tracer}
 	for _, s := range spans {
 		b.Spans = append(b.Spans, tracestest.Span{Trace: s.trace, ID: s.id, Parent: s.parent, Kind: s.kind, Ago: s.ago, Attrs: s.attrs})
 	}
@@ -73,10 +78,17 @@ var info = connector.Info{
 	ID: "traces", Name: "Traces", Roles: []connector.Role{connector.RoleFound}, Category: connector.CategoryTelemetry, Mode: connector.ModeSnapshot,
 }
 
-// run reads the batches with the limits and checks the output as a report would.
-func run(t *testing.T, l Limits, lines ...string) *connector.Output {
+var embedded = sync.OnceValues(signatures.Embedded)
+
+// hold keeps the spans of the batches. The detection data is the embedded one.
+func hold(t *testing.T, l Limits, bySession bool, lines ...string) *Spans {
 	t.Helper()
-	spans := New(l)
+	bundle, err := embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spans := New(l, bundle)
+	spans.BySession = bySession
 	for one := range strings.Lines(strings.Join(lines, "")) {
 		b, ok := Parse([]byte(one))
 		if !ok {
@@ -84,8 +96,14 @@ func run(t *testing.T, l Limits, lines ...string) *connector.Output {
 		}
 		spans.Add(b.Spans, connectortest.Now)
 	}
+	return spans
+}
+
+// run reads the batches with the limits and checks the output as a report would.
+func run(t *testing.T, l Limits, lines ...string) *connector.Output {
+	t.Helper()
 	out := &connector.Output{}
-	spans.Report(out, info.ID, connectortest.Now)
+	hold(t, l, false, lines...).Report(out, info.ID, connectortest.Now)
 	connectortest.Check(t, info, out)
 	if raw, _ := json.Marshal(out); strings.Contains(string(raw), tracestest.Planted) {
 		t.Errorf("the output holds content: %s", raw)

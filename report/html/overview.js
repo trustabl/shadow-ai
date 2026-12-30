@@ -190,7 +190,7 @@ const OV_GAPS = {
   'processes': 'Fleet cannot see running processes.',
   'hosts': 'The Fleet host list could not be read in full.',
   'host-software': 'Some hosts listed no software, so nothing on them could be matched.',
-  // OpenTelemetry traces and log records
+  // Traces, and the log records of coding agents
   'agents-not-instrumented': 'An agent that is not set up to send its telemetry is not seen.',
   'spans-sampled-out': 'What a sampler dropped before the traces were kept is not known.',
   'log-only-tools': 'Tools that send only log records are not seen, except the coding agents whose records the OpenTelemetry source reads.',
@@ -199,7 +199,8 @@ const OV_GAPS = {
   'spans-not-recognized': 'The spans come from no instrumentation this source knows, so agents may be missing.',
   'spans-without-agent': 'Some calls name no agent, so what they used is not shown.',
   'services-not-named': 'Some programs send no service name, so agents with the same name in two of them are shown as one.',
-  'coding-agents-without-machine': 'The log records of a coding agent seldom name a machine that other sources know, so one agent can be listed twice: by its person here, and by its machine there.',
+  'coding-agents-without-machine': 'What a coding agent sends about itself seldom names a machine that other sources know, so one agent can be listed twice: here, and by its machine there.',
+  'coding-agents-without-person': 'Who uses a coding agent is not read from its traces, so one that is known by them alone has no owner.',
   'mcp-server-names-off': 'Some coding agents leave out the names of their MCP servers, so those are not listed: the setting that adds them also sends the agent’s commands and tool inputs.',
   'people-not-named': 'Some log records of coding agents do not say who uses them, so those agents have no owner.',
   'log-and-metric-lines': 'Some of the data is metrics, profiles or log records of other programs, which are not read.',
@@ -1026,7 +1027,7 @@ function ovRead(src) {
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
     if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
-    else if (readsTraces(src.id) && k === 'coding_agent') out.push(plural(c, 'coding agent in the log records', 'coding agents in the log records'));
+    else if (readsTraces(src.id) && k === 'coding_agent') out.push(plural(c, 'coding agent', 'coding agents') + ' in the ' + (src.id === 'opentelemetry' ? 'telemetry' : 'traces'));
     else out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
   });
   if (n.lead) {

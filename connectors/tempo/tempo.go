@@ -73,7 +73,8 @@ func (*Connector) Info() connector.Info {
 			connector.Field{Name: "tenant", Check: checkTenant}),
 		Gaps: []string{traces.GapNotInstrumented, traces.GapSampledOut, traces.GapLogOnlyTools, traces.GapServersNotNamed,
 			tracestore.GapBeforeWindow, GapNoAgentNotRead},
-		Budgets: []connector.Budget{{API: api, Requests: 5000}},
+		SideGaps: traces.CodingAgentGaps,
+		Budgets:  []connector.Budget{{API: api, Requests: 5000}},
 	}
 }
 
@@ -107,7 +108,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	}
 	server.Explain = explain
 	p := &pass{server: server, limits: c.limits, from: tracestore.Since(in), to: in.Now,
-		spans: traces.New(c.limits.Limits), out: &connector.Output{}, asked: map[string]bool{}}
+		spans: traces.New(c.limits.Limits, in.Signatures), out: &connector.Output{}, asked: map[string]bool{}}
 	p.run(ctx)
 	if p.read == 0 && p.failed != nil {
 		return nil, p.failed

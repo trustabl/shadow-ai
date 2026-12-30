@@ -79,6 +79,12 @@ func TestInfo(t *testing.T) {
 	}
 }
 
+// Coding agents send traces of themselves, and each program is one agent.
+func TestSync_CodingAgents(t *testing.T) {
+	r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: tracestest.Coding()}})
+	r.WantCodingAgents()
+}
+
 func TestSync(t *testing.T) {
 	r, server := run(t, setup{fixture: tracestest.Fixture{Traces: storetest.Sample()}})
 	r.WantSample()

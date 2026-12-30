@@ -2,7 +2,8 @@
 // traces it records what each instrumented agent did: the tools, MCP servers, models
 // and data sources it used, and when it last ran. From the log records that coding
 // agents send about themselves it records who uses each, its MCP servers, and when
-// it last ran without asking or outside of its sandbox.
+// it last ran without asking or outside of its sandbox. A coding agent can send both,
+// and the traces of a session are of the person that its log records name.
 //
 // The files are the output of the Collector's file exporter: lines of OTLP JSON,
 // one export each, in one file or a folder of them. Nothing is received over a
@@ -43,18 +44,15 @@ const (
 	GapAgentsLeftOut    = traces.GapAgentsLeftOut
 	GapNotJoined        = traces.GapNotJoined
 
-	// Named when log records of coding agents were read. The first two are about what
-	// such records never say, so a source with only these was read in full.
-	//
-	// GapAgentParts: they do not list an agent's parts, such as skills and hooks.
-	GapAgentParts = "agent-parts"
-	// GapWithoutMachine: some give no machine that another source can know, so one
-	// coding agent can be listed twice: by its person here, and by its machine there.
-	GapWithoutMachine = "coding-agents-without-machine"
+	// Named when a coding agent was in the traces or the log records. They are about
+	// what neither says, so a source with only these was read in full.
+	GapAgentParts     = traces.GapAgentParts
+	GapWithoutMachine = traces.GapWithoutMachine
+	GapWithoutPerson  = traces.GapWithoutPerson
 	// GapServerNamesOff: a coding agent has an MCP server and was told to leave out
 	// its name.
 	GapServerNamesOff = "mcp-server-names-off"
-	// GapPeopleNotNamed: some do not say who uses the coding agent.
+	// GapPeopleNotNamed: some log records do not say who uses the coding agent.
 	GapPeopleNotNamed = "people-not-named"
 
 	// GapOtherLines: metrics, profiles or log records of other programs were in the
@@ -108,7 +106,7 @@ func (*Connector) Info() connector.Info {
 			Permissions:  []string{"Read access to those files"},
 		},
 		Gaps:     []string{GapNotInstrumented, GapSampledOut, GapLogOnlyTools, GapServersNotNamed},
-		SideGaps: []string{GapAgentParts, GapWithoutMachine},
+		SideGaps: traces.CodingAgentGaps,
 	}
 }
 
@@ -132,13 +130,14 @@ func checkPath(path string) string {
 // Sync reads the files and gives the agents in them.
 func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
 	out := &connector.Output{}
-	spans := traces.New(traces.Limits{Spans: c.limits.spans, Sayings: c.limits.sayings, Agents: c.limits.agents})
+	spans := traces.New(traces.Limits{Spans: c.limits.spans, Sayings: c.limits.sayings, Agents: c.limits.agents}, in.Signatures)
+	spans.BySession = true
 	users := newPeople(c.limits)
 	files := &reader{limits: c.limits, out: out, bundle: in.Signatures, spans: spans.Add, logs: users.add}
 	files.read(ctx, strings.TrimSpace(in.Settings["path"]))
 	out.Notes = files.notes()
-	spans.Report(out, ID, in.Now)
-	users.report(out, in.Now)
+	sessions := spans.Report(out, ID, in.Now)
+	users.report(out, sessions, in.Now)
 	if users.records > 0 {
 		// Every run says that an agent which sends no traces is not seen. With log
 		// records alone the files were read all the same.

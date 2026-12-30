@@ -55,7 +55,7 @@ func TestReport_MoreAgentsThanOneReportTakes(t *testing.T) {
 func TestAdd_StopsAtALimit(t *testing.T) {
 	b, _ := Parse([]byte(line(service("bot"), agentRun("a", "", "A"), toolCall("b", "a", "x"), toolCall("c", "a", "y"))))
 	for _, l := range []Limits{{Spans: 2, Sayings: 100, Agents: 1}, {Spans: 100, Sayings: 2, Agents: 1}} {
-		if New(l).Add(b.Spans, connectortest.Now) {
+		if New(l, nil).Add(b.Spans, connectortest.Now) {
 			t.Errorf("%+v let three spans in", l)
 		}
 	}
@@ -155,7 +155,7 @@ func TestSort(t *testing.T) {
 	now, _ := Parse([]byte(line(service("bot"), at("b", arn, 0))))
 	batches := append(old.Spans, now.Spans...)
 	Sort(batches)
-	spans := New(DefaultLimits)
+	spans := New(DefaultLimits, nil)
 	spans.Add(batches, connectortest.Now)
 	out := &connector.Output{}
 	spans.Report(out, info.ID, connectortest.Now)

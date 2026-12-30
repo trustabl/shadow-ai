@@ -300,6 +300,34 @@ func (b *Bundle) MatchLogRecord(scope, event string) (LogMatch, bool) {
 	return LogMatch{}, false
 }
 
+// MatchTracer finds the client that writes spans with the tracer of this name, from a
+// service of this name.
+func (b *Bundle) MatchTracer(scope, service string) (*Product, bool) {
+	if b == nil {
+		return nil, false
+	}
+	for i := range b.Tracers {
+		if t := &b.Tracers[i]; t.Scope == scope && slices.Contains(t.Services, service) {
+			return t.product, true
+		}
+	}
+	return nil, false
+}
+
+// MatchService finds the client that gives its service this name. A service of that
+// name can also be another program's, so it takes more than the name to know the client.
+func (b *Bundle) MatchService(name string) (*Product, bool) {
+	if b == nil {
+		return nil, false
+	}
+	for i := range b.Tracers {
+		if t := &b.Tracers[i]; slices.Contains(t.Services, name) {
+			return t.product, true
+		}
+	}
+	return nil, false
+}
+
 // ProductByID returns the product with this id.
 func (b *Bundle) ProductByID(id string) (*Product, bool) {
 	for i := range b.Products {

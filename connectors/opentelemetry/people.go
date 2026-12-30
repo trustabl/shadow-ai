@@ -12,6 +12,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
 	"github.com/trustabl/shadow-ai/connectors/internal/servername"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
@@ -26,16 +27,30 @@ type whose struct {
 	session sessionID
 }
 
-// runner is who runs a session: own is the address in one of its records, and given
-// the one a company put on the whole program, which counts when there is no other.
-type runner struct{ own, given string }
+// runner is who runs a session, and on which machine: own is the address in one of
+// its records, and given the one a company put on the whole program, which counts when
+// there is no other.
+type runner struct{ own, given, machine string }
 
-// use is what all the records of one of them say.
+// nameSet holds each name once.
+type nameSet map[string]bool
+
+func (s *nameSet) add(name string) {
+	if *s == nil {
+		*s = nameSet{}
+	}
+	(*s)[name] = true
+}
+
+// use is what all the records and the traces of one of them say.
 type use struct {
-	seen    nanos  // the newest record
+	seen    nanos  // the newest of them
+	logged  bool   // there is a log record among them
 	host    string // the machine's name, as the record at hostAt gives it
 	hostAt  nanos
-	servers map[string]bool
+	servers nameSet // the MCP servers in its log records
+	// tools and connectors are what it used by its traces, as a report has them.
+	tools, connectors nameSet
 	// named and unnamed are the last time it had an MCP server with a name, and one
 	// whose name was left out.
 	named, unnamed nanos
@@ -54,15 +69,25 @@ func (u *use) addHost(name string, at nanos) {
 
 // add takes in what another use says.
 func (u *use) add(o *use) {
-	u.seen = max(u.seen, o.seen)
+	u.seen, u.logged = max(u.seen, o.seen), u.logged || o.logged
 	u.addHost(o.host, o.hostAt)
-	if u.servers == nil {
-		u.servers = map[string]bool{}
+	for name := range o.servers {
+		u.servers.add(name)
 	}
-	maps.Copy(u.servers, o.servers)
 	u.named, u.unnamed = max(u.named, o.named), max(u.unnamed, o.unnamed)
 	u.approvalsOff, u.sandboxOff = max(u.approvalsOff, o.approvalsOff), max(u.sandboxOff, o.sandboxOff)
 	u.refused = u.refused || o.refused
+}
+
+// addTraces takes in what the spans of one session say.
+func (u *use) addTraces(s traces.Session) {
+	u.seen = max(u.seen, nanos(s.Seen))
+	for _, name := range s.Tools {
+		u.tools.add(name)
+	}
+	for _, name := range s.Connectors {
+		u.connectors.add(name)
+	}
 }
 
 // people are who uses the coding agents whose log records were read, and how. A file
@@ -102,7 +127,7 @@ func (p *people) one(r logRecord, written nanos) bool {
 		if !met && !p.room() {
 			return false
 		}
-		by = runner{own: cmp.Or(by.own, r.person), given: cmp.Or(by.given, r.given)}
+		by = runner{own: cmp.Or(by.own, r.person), given: cmp.Or(by.given, r.given), machine: cmp.Or(by.machine, r.machine)}
 		p.sessions[r.session] = by
 		r.person = cmp.Or(r.person, by.own)
 	}
@@ -115,7 +140,7 @@ func (p *people) one(r logRecord, written nanos) bool {
 		if !p.room() {
 			return false
 		}
-		u = &use{}
+		u = &use{logged: true}
 		p.uses[id] = u
 	}
 	p.records++
@@ -177,10 +202,7 @@ func (p *people) server(u *use, name string) bool {
 		kept = strings.Clone(token)
 		p.names[kept] = kept
 	}
-	if u.servers == nil {
-		u.servers = map[string]bool{}
-	}
-	u.servers[kept] = true
+	u.servers.add(kept)
 	return true
 }
 
@@ -190,28 +212,41 @@ const (
 	notePeople      = "some log records of coding agents do not say who uses them. Add enduser.id with the person's address to the resource attributes of each person's program, such as in OTEL_RESOURCE_ATTRIBUTES."
 )
 
-// report puts the coding agents into out, each with who uses it, and what the records
-// do not say. With no record of one it adds nothing.
-func (p *people) report(out *connector.Output, now time.Time) {
-	if p.records == 0 {
+// report puts the coding agents into out, each with who uses it, and what is not known
+// of them. traced are the sessions that are in the traces. With no coding agent in
+// either it adds nothing.
+func (p *people) report(out *connector.Output, traced []traces.Session, now time.Time) {
+	if p.records == 0 && len(traced) == 0 {
 		return
 	}
 	out.Read += p.records
-	out.Counts = append(out.Counts,
-		connector.Count{What: "log records of coding agents", N: p.records},
-		connector.Count{What: "sessions of coding agents", N: len(p.sessions)})
+	if p.records > 0 {
+		out.Counts = append(out.Counts, connector.Count{What: "log records of coding agents", N: p.records})
+	}
 
-	uses := map[whose]*use{}
+	uses, sessions := map[whose]*use{}, len(p.sessions)
+	of := func(id whose) *use {
+		if uses[id] == nil {
+			uses[id] = &use{}
+		}
+		return uses[id]
+	}
 	for id, u := range p.uses {
 		if id.person == "" {
 			by := p.sessions[id.session]
 			id.person, id.session = cmp.Or(by.own, by.given), sessionID{}
 		}
-		if uses[id] == nil {
-			uses[id] = &use{}
-		}
-		uses[id].add(u)
+		of(id).add(u)
 	}
+	for _, s := range traced {
+		by, met := p.sessions[s.ID]
+		if !met && s.ID != (sessionID{}) {
+			sessions++
+		}
+		of(whose{product: s.Program, person: cmp.Or(by.own, by.given), machine: by.machine}).addTraces(s)
+	}
+	out.Counts = append(out.Counts, connector.Count{What: "sessions of coding agents", N: sessions})
+
 	ids := slices.SortedFunc(maps.Keys(uses), func(a, b whose) int {
 		return cmp.Or(cmp.Compare(uses[b].seen, uses[a].seen), cmp.Compare(a.product.ID, b.product.ID),
 			cmp.Compare(a.person, b.person), cmp.Compare(a.machine, b.machine))
@@ -221,11 +256,14 @@ func (p *people) report(out *connector.Output, now time.Time) {
 		out.AddGap(GapAgentsLeftOut, connector.CodeLimitReached)
 	}
 
-	// The records do not list an agent's parts, such as its skills and hooks.
 	out.AddGap(GapAgentParts, connector.CodeNotVisible)
 	for _, id := range ids {
 		u := uses[id]
-		if id.person == "" && !slices.Contains(out.Notes, notePeople) {
+		switch {
+		case id.person != "":
+		case !u.logged:
+			out.AddGap(GapWithoutPerson, connector.CodeNotVisible)
+		case !slices.Contains(out.Notes, notePeople):
 			out.AddGap(GapPeopleNotNamed, connector.CodeNotVisible)
 			out.Notes = append(out.Notes, notePeople)
 		}
@@ -289,15 +327,17 @@ func observe(id whose, u *use, now time.Time) (out []schema.Observation, leftOut
 	case id.person != "":
 		evidence["person_roles"] = []string{"device-owner"}
 	}
-	servers := make([]string, 0, len(u.servers))
+	connectors := slices.Collect(maps.Keys(u.connectors))
 	for name := range u.servers {
-		servers = append(servers, "mcp:"+name)
+		connectors = append(connectors, "mcp:"+name)
 	}
-	kept, over := schema.KeepEvidenceValues("platform_record", "connectors", servers)
-	if len(kept) > 0 {
-		evidence["connectors"] = kept
+	for field, names := range map[string][]string{"tools": slices.Collect(maps.Keys(u.tools)), "connectors": connectors} {
+		kept, over := schema.KeepEvidenceValues("platform_record", field, names)
+		if len(kept) > 0 {
+			evidence[field] = kept
+		}
+		leftOut = leftOut || over > 0
 	}
-	leftOut = leftOut || over > 0
 
 	out = append(out, schema.Observation{
 		Kind: schema.KindAgent, Role: schema.RoleFound, Source: source, ObservedAt: when(u.seen),
