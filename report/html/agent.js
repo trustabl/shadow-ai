@@ -246,10 +246,11 @@ function adControls(a, obs) {
     || (devs.indexOf(o.source) >= 0 && (a.keys || []).indexOf((o.attributes || {}).target) >= 0)));
 }
 
-// adManaged says which parts of an agent its managed settings hold.
+// adManaged says which managed parts of an agent can hold it. A managed skill or
+// instruction file cannot.
 function adManaged(m) {
-  const kinds = m.parts.filter((p) => p.scope === 'managed')
-    .map((p) => (p.type === 'hook' ? 'a managed hook' : p.type === 'settings' ? 'managed settings' : 'a managed ' + p.type));
+  const kinds = m.parts.filter((p) => p.scope === 'managed' && (p.type === 'hook' || p.type === 'settings'))
+    .map((p) => (p.type === 'hook' ? 'a managed hook' : 'managed settings'));
   return kinds.filter((w, i) => kinds.indexOf(w) === i);
 }
 
@@ -268,6 +269,12 @@ function adPartsGaps(a) {
     });
   });
   return out;
+}
+
+// adUnread says who did not read what, each name once.
+function adUnread(gaps) {
+  const once = (words) => list(words.filter((w, i, arr) => arr.indexOf(w) === i));
+  return once(gaps.map((g) => sourceName(g.source))) + ' did not read ' + once(gaps.map((g) => g.what));
 }
 
 // adScope turns a permission into words. github is true for a permission of
@@ -541,10 +548,11 @@ function adRiskCard(m) {
 function adStageCard(m) {
   const a = m.a;
   if (!a.stage || notChecked(a, 'stage')) {
-    return [NOT_CHECKED, a.agent_type === 'coding_agent' || m.workflow ? 'No source read its controls'
-      : throughGateway(a) ? 'No limit read from its gateway'
-        : a.agent_type === 'code_agent' ? 'No control found in its code'
-          : 'Read only for agents in code, coding agents on a machine and agents behind a gateway'];
+    return [NOT_CHECKED, m.managed.length ? 'Managed settings found, but not known to hold it'
+      : a.agent_type === 'coding_agent' || m.workflow ? 'No source read its controls'
+        : throughGateway(a) ? 'No limit read from its gateway'
+          : a.agent_type === 'code_agent' ? 'No control found in its code'
+            : 'Read only for agents in code, coding agents on a machine and agents behind a gateway'];
   }
   const by = a.control ? a.control.mechanism : '';
   let hint = '';
@@ -554,7 +562,7 @@ function adStageCard(m) {
   } else if (a.stage === 'observed' && by) {
     hint = displayName(by) + ', not seen to block a call';
   } else if (a.stage === 'unconstrained') {
-    hint = m.managed.length ? 'Nothing in its managed settings blocks a call' : 'No managed hook or setting found';
+    hint = m.managed.length ? 'Nothing in its managed settings holds it' : 'No managed hook or setting found';
   }
   return [stageWord(a), hint];
 }
@@ -594,7 +602,8 @@ function adControlWords(m) {
   if (!a.control) {
     if (throughGateway(a)) return 'No limit read from its gateway';
     if (!notChecked(a, 'stage')) return 'Nothing constrains it';
-    return 'Not checked: ' + (a.agent_type === 'code_agent' && !m.workflow ? 'no control found in its code' : 'no source connected to it reads its controls') + ', so it counts as having none';
+    return 'Not checked: ' + (m.managed.length ? 'nothing read shows that its managed settings hold it'
+      : a.agent_type === 'code_agent' && !m.workflow ? 'no control found in its code' : 'no source connected to it reads its controls') + ', so it counts as having none';
   }
   const by = a.control.mechanism;
   // Strength 1 is a control that is only observed: it stops nothing.
@@ -633,7 +642,11 @@ function adFactorText(m, f) {
           : m.scopes.length ? 'Not checked. Its workflow lets it sign in to other services, and does not say what it may do there.'
             : 'Not checked. Its workflow file gives no write permission, but the repo\u2019s settings or another credential can.';
       }
-      if (notChecked(a, f)) return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can do.';
+      if (notChecked(a, f)) {
+        if (a.agent_type !== 'coding_agent') return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can do.';
+        return a.parts_read === false ? 'Not checked. No source read what it can do.'
+          : 'Not checked. Not every place that can switch its approvals off was read.';
+      }
       if (pts > 0) {
         const fl = adFlagWords(m);
         if (fl.length) {
@@ -653,7 +666,8 @@ function adFactorText(m, f) {
         if (m.workflow) return 'Not checked. A workflow file does not say what the agent reaches.';
         if (m.touches.length) return 'Not checked. What its source lists does not say everything it reaches.';
         if (a.agent_type === 'builder_agent' || throughGateway(a)) return 'Not checked. No source read everything it reaches.';
-        return 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
+        return a.agent_type === 'coding_agent' ? 'Not checked. No source read what it can reach.'
+          : 'Not checked. No source in this release reads what ' + aKind(a.agent_type) + ' can reach.';
       }
       if (pts > 0) {
         const doors = [];
@@ -1014,7 +1028,8 @@ function adPartsBody(m) {
         const r = p.rules;
         return [
           h('div', null, h('div', null, p.scope ? capital(p.scope) : NOT_CHECKED),
-            p.path ? h('div', { class: 'hint mono' }, p.path) : src ? h('div', { class: 'hint' }, src) : null),
+            p.path ? h('div', { class: 'hint mono' }, p.path) : src ? h('div', { class: 'hint' }, src) : null,
+            p.enabled === false ? h('div', { class: 'hint' }, 'Not in force') : null),
           r ? h('span', { class: 'c2' }, (r.allow || 0) + ' allow, ' + (r.ask || 0) + ' ask, ' + (r.deny || 0) + ' deny') : h('span', { class: 'c3' }, 'Rules not read'),
           h('div', null,
             p.default_mode ? h('div', { class: 'c2' }, AD_MODE[p.default_mode] || p.default_mode) : h('div', { class: 'c3' }, 'Not set'),
@@ -1040,10 +1055,10 @@ function adPartsSection(m) {
   const body = adPartsBody(m);
   const note = [];
   if (none) {
-    const why = gaps.length ? ' ' + list(gaps.map((g) => sourceName(g.source))) + ' did not read ' + list(gaps.map((g) => g.what).filter((w, i, arr) => arr.indexOf(w) === i)) + '.' : '';
+    const why = gaps.length ? ' ' + adUnread(gaps) + '.' : '';
     note.push('Not checked. Discover did not read what ' + a.name + ' runs with' + devs + ', so its plugins, MCP servers, skills, subagents, instructions, hooks and permission settings are not listed.' + why);
   } else if (gaps.length) {
-    note.push('Not everything was read: ' + list(gaps.map((g) => sourceName(g.source))) + ' did not read ' + list(gaps.map((g) => g.what).filter((w, i, arr) => arr.indexOf(w) === i)) + ', so those are not listed.');
+    note.push('Not everything was read: ' + adUnread(gaps) + ', so those are not listed.');
   }
   return h('section', { class: 'ad-parts', 'aria-labelledby': 'ad-parts-h' },
     head,
