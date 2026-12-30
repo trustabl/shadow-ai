@@ -1458,7 +1458,7 @@ function adTimelineCard(m) {
     const e = o.evidence || {};
     if (e.granted_at && o.kind !== 'part') {
       const k = day(e.granted_at);
-      const t = 'Granted in ' + sourceName(o.connector) + (e.scopes ? ': ' + list(e.scopes.slice(0, 4)) + (e.scopes.length > 4 ? ' and more' : '') : '') + '.';
+      const t = 'Granted in ' + sourceName(o.connector) + (e.scopes ? ': ' + some(e.scopes, 4) : '') + '.';
       byDay[k] = byDay[k] || { at: e.granted_at, texts: [] };
       if (byDay[k].texts.indexOf(t) < 0) byDay[k].texts.push(t);
     }
