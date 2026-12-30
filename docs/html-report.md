@@ -13,6 +13,8 @@ The run writes `report.html` beside `report.json` and `report.sarif` in the `--o
 
 When the run read no connected tool, only this machine and local repos, the overview says so and shows how to connect one.
 
+A machine has one name in the whole report, also when your sources name it differently: the name its own scan gives. For a machine this run did not scan, it is the name the fewest of your machines have, and then the one most sources give. An agent's page lists the other names of its machine, and a search in the agents list finds the agent by each of them.
+
 The page uses the same three states as the report. A column that no source could check reads "Not checked", never empty or zero. A score with something unchecked reads "at least", and the agent's page names what was not checked. The score is Discover's own, from what this run saw, and the page says so.
 
 ## Safe to open
@@ -46,6 +48,7 @@ The page holds one JSON block, `<script type="application/json" id="report-data"
 | `push` | `to`, the host the report was sent to, and `outcome`: `sending`, `sent` or `failed`. Left out when the run did not push. |
 | `sources` | For each source id: `name`, its display name; `origin`, where its credential came from (`env`, `keychain`, `prompt`, `found`, `ambient` for a role or profile with no key given, or `built_in` for this machine and the code scan); `where`, the domain, tenant, region or host its calls go to, from the source's address settings; `ms`, the time spent reading it; `counts`, for a source that says how much of what it read it could use, a list of `what` it counted, in plain words, and `n`, how many; and `setup`, a sentence that says what a source that was not read needs, for one that `connect` cannot set up here: it takes no credential, or the OS keychain cannot be used. |
 | `names` | The display name of each signature id the report uses for a coding agent or a hook's program, such as `claude` for Claude Code. |
+| `device_aliases` | For each agent id whose machine has other names too: those names, as your sources give them. The report's `devices` hold one name for a machine. Left out when there are none. |
 | `members` | For each entry of the report's `agents`, in order, the indexes of its observations in the report's `observations`. |
 | `unlisted` | The indexes of agent observations that no agent entry names: records with low confidence and no id. |
 

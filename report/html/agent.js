@@ -158,17 +158,6 @@ function adFrags(items, sep) {
   return out;
 }
 
-function adDevices(a, obs) {
-  const d = (a.devices || []).slice();
-  obs.forEach((o) => {
-    if (o.source && o.source.indexOf('device:') === 0) {
-      const n = o.source.slice(7);
-      if (d.indexOf(n) < 0) d.push(n);
-    }
-  });
-  return d;
-}
-
 function adSignature(a) {
   const f = (a.fingerprints || []).find((x) => x.indexOf('process:') === 0);
   return f ? f.slice(8) : '';
@@ -212,7 +201,7 @@ function adSourceTested(id) {
 
 function adPartsOf(a, obs) {
   const sig = adSignature(a);
-  const devs = adDevices(a, obs).map((d) => 'device:' + d);
+  const devs = (a.devices || []).concat(otherNames(a)).map((d) => 'device:' + d);
   const seen = new Set();
   const list = [];
   const take = (o) => {
@@ -305,7 +294,7 @@ function adModel(x) {
   const a = x.a;
   const obs = x.obs;
   const m = { a: a, obs: obs, x: x };
-  m.devices = adDevices(a, obs);
+  m.devices = a.devices || [];
   m.sig = adSignature(a);
   m.parts = adPartsOf(a, obs);
   m.partsGaps = adPartsGaps(a);
@@ -1217,6 +1206,13 @@ function adFoundCard(m) {
       h('span', { class: 'ad-strong2' }, 'Why these are one agent'),
       h('span', { class: 'hint' }, 'They share ' + (shared.length === 1 ? 'a key' : 'keys') + ': ', adFrags(shared.map((k) => k.label), '; ')),
       h('span', { class: 'hint' }, 'Records never join on a name alone.')));
+  }
+  const others = otherNames(a);
+  if (others.length) {
+    rows.push(h('li', { class: 'row-item ad-col' },
+      h('span', { class: 'ad-strong2' }, 'Other names of its machine' + (m.devices.length > 1 ? 's' : '')),
+      h('span', { class: 'hint' }, adFrags(others.map((n) => adMono(n)), ', ')),
+      h('span', { class: 'hint' }, 'Sources can name one machine differently. This report uses one name for it.')));
   }
   return h('section', { class: 'card' },
     h('div', { class: 'card-h' }, h('h2', { class: 'title' }, 'Where it was found'), h('span', { class: 'hint' }, plural(groups.length, 'source', 'sources'))),

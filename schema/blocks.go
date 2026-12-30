@@ -84,6 +84,8 @@ type Recommendation struct {
 
 // Agent is one agent the run found, with what is known about it. Its
 // Observations are the ContentSHA256 of the observations it was built from.
+// Its Devices are the machines it is on, each by one name, also when sources
+// name a machine differently.
 type Agent struct {
 	ID           string   `json:"id"`
 	Aliases      []string `json:"aliases,omitempty"`

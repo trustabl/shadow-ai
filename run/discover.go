@@ -68,6 +68,9 @@ type Result struct {
 	// Took is how long the machine scan and the code scan took, by source
 	// id, on the real clock. The connectors' times are in Passes.
 	Took map[string]time.Duration
+	// DeviceAliases are the other names of an agent's machines, by agent id:
+	// the report has one name for a machine.
+	DeviceAliases map[string][]string
 }
 
 // Discover does steps 4 to 8 of a run, in order: the connectors (both phases),
@@ -320,7 +323,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 	}
 	return &Result{
 		Report: built.Report, Passes: results, Code: codeRes, Gate: built.Gate, HeadShapes: headShapes,
-		Machine: machine, Took: took,
+		Machine: machine, Took: took, DeviceAliases: built.DeviceAliases,
 	}, nil
 }
 

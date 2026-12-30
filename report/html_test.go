@@ -154,7 +154,8 @@ func TestHTML_PageData(t *testing.T) {
 			"okta":          {Name: "Okta", Origin: "env", Where: "acme.okta.com", Took: 3 * time.Second, Timed: true},
 			"opentelemetry": {Name: "OpenTelemetry traces", Counts: []connector.Count{{What: "spans read", N: 1200}, {What: "spans not recognized", N: 0}}},
 		},
-		Names: map[string]string{"claude-code": "Claude Code"},
+		Names:         map[string]string{"claude-code": "Claude Code"},
+		DeviceAliases: map[string][]string{r.Agents[0].ID: {"sam-s-macbook-pro"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -179,6 +180,9 @@ func TestHTML_PageData(t *testing.T) {
 	}
 	if got.Names["claude-code"] != "Claude Code" {
 		t.Errorf("names %v", got.Names)
+	}
+	if !slices.Equal(got.Aliases[r.Agents[0].ID], []string{"sam-s-macbook-pro"}) {
+		t.Errorf("other machine names %v", got.Aliases)
 	}
 	// Members and unlisted point into the embedded, sorted observations.
 	obs := e.Report.Observations

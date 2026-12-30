@@ -323,7 +323,7 @@ func (bd *building) describe(inputs []Input, keys []inputKeys, deviceOf []int, d
 	r.Members = bd.members
 	r.PrimaryKey, _ = schema.PrimaryKey(bd.own)
 	extra := slices.Clone(bd.own)
-	var fps, devs, srcs, obsIDs []string
+	var fps, devs, others, srcs, obsIDs []string
 	best := -1
 	conn := map[string]int{}
 	for _, m := range bd.members {
@@ -341,8 +341,9 @@ func (bd *building) describe(inputs []Input, keys []inputKeys, deviceOf []int, d
 		if obs.Fingerprint != "" {
 			fps = append(fps, obs.Fingerprint)
 		}
-		if deviceOf[m] >= 0 {
-			devs = append(devs, devices[deviceOf[m]].Names...)
+		if deviceOf[m] >= 0 && devices[deviceOf[m]].Name != "" {
+			devs = append(devs, devices[deviceOf[m]].Name)
+			others = append(others, devices[deviceOf[m]].Others...)
 		}
 		srcs = append(srcs, obs.Connector)
 		obsIDs = append(obsIDs, obs.ContentSHA256())
@@ -358,6 +359,7 @@ func (bd *building) describe(inputs []Input, keys []inputKeys, deviceOf []int, d
 		}
 	}
 	r.Keys, r.Fingerprints, r.Devices = sortedSet(extra), sortedSet(fps), sortedSet(devs)
+	r.DeviceAliases = slices.DeleteFunc(sortedSet(others), func(name string) bool { return slices.Contains(r.Devices, name) })
 	r.Sources, r.Observations = sortedSet(srcs), sortedSet(obsIDs)
 	o := inputs[best].Observation
 	r.Name, r.AgentType, r.Layer = o.Name, o.AgentType, o.Layer

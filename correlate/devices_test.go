@@ -67,8 +67,58 @@ func TestSerialJoinsSources(t *testing.T) {
 	if len(devs) != 1 || of[0] != 0 || of[1] != 0 || devs[0].Weak || len(gaps) != 0 {
 		t.Fatalf("devices %+v gaps %v", devs, gaps)
 	}
-	if devs[0].ID == "" || devs[0].Names[0] != "dev-0142" {
+	if devs[0].ID == "" || devs[0].Name != "dev-0142" {
 		t.Errorf("device %+v", devs[0])
+	}
+}
+
+// Sources can name one machine differently: an inventory by its hostname,
+// another by the name its user gave it. The report shows one name for it.
+func TestOneNamePerMachine(t *testing.T) {
+	s := serialKey("C02ABC123XYZ")
+	host, given := "sams-mbp.local", "sam-s-macbook-pro"
+	for _, tc := range []struct {
+		name string
+		in   []Input
+		want string
+	}{
+		{"its own scan first", []Input{agentOn("endpoint", host, s), agentOn("fleet", given, s), agentOn("jamf", given, s)}, host},
+		{"then the name most sources give", []Input{agentOn("fleet", host, s), agentOn("jamf", host, s), agentOn("onepassword", given, s)}, host},
+		{"a source counts once", []Input{
+			agentOn("fleet", host, s), agentOn("fleet", host, s, "device-mdm:fleet:1"), agentOn("fleet", host, s, "device-mdm:fleet:1", uuidKey("4C4C4544-0035-4B10-8044-B2C04F4E4D32")),
+			agentOn("jamf", given, s), agentOn("onepassword", given, s)}, given},
+		{"then the first in order", []Input{agentOn("fleet", host, s), agentOn("onepassword", given, s)}, given},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for range 2 {
+				_, devs, _ := resolve(t, tc.in)
+				if len(devs) != 1 || devs[0].Name != tc.want || len(devs[0].Others) != 1 || devs[0].Others[0] == tc.want {
+					t.Errorf("machines %+v, want one named %s with one other name", devs, tc.want)
+				}
+				slices.Reverse(tc.in)
+			}
+		})
+	}
+}
+
+// Many machines keep the name they came with, so the name that tells a machine
+// from the others is shown. A record that knows only a name is no other machine.
+func TestSharedNameIsNotTheOneShown(t *testing.T) {
+	one, two := serialKey("S1"), serialKey("S2")
+	_, devs, _ := resolve(t, []Input{
+		agentOn("jamf", "zed-host-1", one), deviceObs("onepassword", "macbook-pro", "", one),
+		agentOn("jamf", "zed-host-2", two), deviceObs("onepassword", "macbook-pro", "", two),
+		agentOn("fleet", "zed-host-1"),
+	})
+	var names []string
+	for _, d := range devs {
+		if names = append(names, d.Name); !d.Weak && !slices.Equal(d.Others, []string{"macbook-pro"}) {
+			t.Errorf("%s has the other names %v", d.Name, d.Others)
+		}
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"zed-host-1", "zed-host-1", "zed-host-2"}) {
+		t.Errorf("machines are named %v", names)
 	}
 }
 

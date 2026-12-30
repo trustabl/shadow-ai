@@ -32,10 +32,11 @@ type pageFacts struct {
 // page gathers the page data of the HTML report.
 func (f pageFacts) page() report.Page {
 	p := report.Page{
-		Took:    f.took,
-		RunBy:   f.runBy(),
-		Sources: map[string]report.PageSource{},
-		Names:   namesOf(f.res.Report, f.bundle),
+		Took:          f.took,
+		RunBy:         f.runBy(),
+		Sources:       map[string]report.PageSource{},
+		Names:         namesOf(f.res.Report, f.bundle),
+		DeviceAliases: f.res.DeviceAliases,
 	}
 	if f.push != "" {
 		p.Push = &report.PagePush{To: pushHost(f.push), Outcome: report.PushSending}
