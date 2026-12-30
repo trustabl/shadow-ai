@@ -1084,6 +1084,12 @@ function adNextCard(m) {
     h('div', { class: 'card-b ad-stack' }, paras.map((t) => adPara(t))));
 }
 
+// adRuntime is true when something besides the code shows where an agent runs: a
+// machine, a workload, the platform that lists it or the workflow that starts it.
+function adRuntime(m) {
+  return !!m.workflow || m.devices.length > 0 || m.obs.some((o) => o.layer === 3 || (o.evidence || {}).kind === 'workload');
+}
+
 function adLevelRows(m) {
   const a = m.a;
   const level = (a.isolation && a.isolation.level) || 0;
@@ -1094,9 +1100,11 @@ function adLevelRows(m) {
   rows.push({ on: level >= 1, label: 'L1 Found', hint: m.path && a.agent_type === 'code_agent'
     ? ['In ', h('span', { class: 'mono' }, m.path), m.line ? ', line ' + m.line : '']
     : 'Found through ' + adSrc(a.sources) });
-  // L2
+  // L2. The code alone is enough for level 3, so that level says nothing of a
+  // runtime.
+  const runs = level === 2 || (level > 2 && adRuntime(m));
   let h2;
-  if (level >= 2) {
+  if (runs) {
     const coding = a.agent_type === 'coding_agent';
     // An app, an extension or a plugin is installed; anything else is a command.
     const added = m.obs.every((o) => o.kind !== 'agent' || ofExtension(o.evidence || {}) || /^(installed_app|ide_extension|platform_record)$/.test((o.evidence || {}).kind));
@@ -1104,12 +1112,13 @@ function adLevelRows(m) {
     else if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
     else if (coding || installed(a)) h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + (coding ? ' and its settings' : '');
     else if (a.agent_type === 'code_agent') h2 = 'A runtime is linked to this code';
+    else if (m.devices.length) h2 = 'Found' + onDevice;
     else if (m.obs.some((o) => (o.evidence || {}).kind === 'workload')) h2 = 'Its cluster names the image it runs';
     else h2 = 'Its platform record names where it runs';
   } else {
     h2 = a.agent_type === 'code_agent' ? 'No runtime is linked to this code. Source and framework are enough for L3.' : 'No runtime is known.';
   }
-  rows.push({ on: level >= 2, label: 'L2 Runtime known', hint: h2 });
+  rows.push({ on: runs, label: 'L2 Runtime known', hint: h2 });
   // L3
   rows.push({ on: level >= 3, label: 'L3 Source and framework',
     hint: level >= 3 ? [(a.isolation && a.isolation.source) || m.repo || '', m.sdk ? ', ' + adSdkWord(m.sdk) : ''].join('') : 'Needs its source code and framework, which no source gave.' });

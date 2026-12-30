@@ -57,6 +57,10 @@ type Source struct {
 	NotAllowed []string
 	// Detected is true when a probe matched or Detect said so.
 	Detected bool
+	// Asked is true when somebody asked for this source: they gave this tool a
+	// setting or a credential for it, if only in part, or named it for the run.
+	// What another tool left on the machine is not asking.
+	Asked bool
 	// Signals are the probes that matched, and those Detect named.
 	Signals []connector.Probe
 	// Origin, From and Form describe the credential in use.
@@ -456,6 +460,7 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			src.Access = found.Access
 		}
 		named := slices.Contains(o.Only, id) || slices.Contains(o.Named, id)
+		src.Asked = named || r.given
 		if src.Status == StatusReady && src.Borrowed() && plan.Unattended && !named {
 			src.Status = StatusNotNamed
 			src.Why = "a borrowed credential runs under --yes or in CI only for a source named with --only"
