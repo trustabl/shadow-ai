@@ -69,8 +69,9 @@ counted (`skipped_special_file`). A limit that is hit is named as a gap, and
 the scan still finishes.
 
 MCP configs keep server names only (at most 64 per file). JSON and JSONC
-configs are read. TOML configs are read for `[mcp_servers.<name>]` headers.
-YAML configs are noted as present, and nothing more is read.
+configs are read. TOML configs are read for `[mcp_servers.<name>]` headers and
+for the `name` in each `[[mcp_servers]]` table. YAML configs are noted as
+present, and nothing more is read.
 
 ## GitHub workflow files
 

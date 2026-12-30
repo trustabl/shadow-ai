@@ -143,6 +143,8 @@ func TestRowOf(t *testing.T) {
 			signatures.Row{Kind: signatures.RowBrowser, Name: "{315f61e5-f0ce-4d6e-a521-70e8da512405}"}, "glean-extension"},
 		{"jetbrains plugin", software{Name: "Cline", Source: "jetbrains_plugins", ExtensionFor: "PyCharm"},
 			signatures.Row{Kind: signatures.RowJetBrains, Name: "Cline"}, "cline"},
+		{"homebrew channel", software{Name: "claude-code@latest", Source: "homebrew_packages"},
+			signatures.Row{Kind: signatures.RowBrew, Name: "claude-code@latest"}, "claude"},
 		{"go binary", software{Name: "github-mcp-server", Source: "go_binaries", InstalledPaths: []string{"/usr/local/bin/github-mcp-server"}},
 			signatures.Row{Kind: signatures.RowProcess, Name: "github-mcp-server", Path: "/usr/local/bin/github-mcp-server"}, "github-mcp-server"},
 	}

@@ -52,7 +52,7 @@ type matcher struct {
 	tools    map[string]*signatures.Product       // the agents that run on a machine, by name
 	commands map[string]*signatures.Product       // those named for a command line, by the name without CLI or Agent
 	personal map[string]*signatures.PersonalAgent // the agents a person signs in to, by name
-	coding   map[string]*signatures.Product       // a vendor's only coding agent, nil when it has several
+	coding   map[string][]*signatures.Product     // the coding agents of a vendor
 	desktop  map[string]*signatures.Product       // a personal agent's desktop app, by the agent's id
 }
 
@@ -60,7 +60,7 @@ func newMatcher(b *signatures.Bundle) *matcher {
 	m := &matcher{
 		tools: map[string]*signatures.Product{}, commands: map[string]*signatures.Product{},
 		personal: map[string]*signatures.PersonalAgent{},
-		coding:   map[string]*signatures.Product{}, desktop: map[string]*signatures.Product{},
+		coding:   map[string][]*signatures.Product{}, desktop: map[string]*signatures.Product{},
 	}
 	for i := range b.Products {
 		p := &b.Products[i]
@@ -74,11 +74,7 @@ func newMatcher(b *signatures.Bundle) *matcher {
 		}
 		// An extension of a browser is not what a command line or an editor runs.
 		if p.AgentType == typeCoding && len(p.Browser) == 0 {
-			if _, taken := m.coding[p.Vendor]; taken {
-				m.coding[p.Vendor] = nil
-			} else {
-				m.coding[p.Vendor] = p
-			}
+			m.coding[p.Vendor] = append(m.coding[p.Vendor], p)
 		}
 	}
 	for i := range b.PersonalAgents {
@@ -177,18 +173,13 @@ func (m *matcher) installed(name, surface, way string) target {
 	}
 	// A surface that names a tool of the app's own vendor is that tool, such as
 	// Claude Code in Claude. Another vendor's is what the app was used in, such as
-	// an editor.
-	if s := m.tool(surface, way); s != nil && s.Vendor == vendor {
+	// an editor. A vendor that is not known is no vendor in common.
+	if s := m.tool(surface, way); s != nil && vendor != "" && s.Vendor == vendor {
 		tool = s
 	}
 	runs := way == byCommand || way == byEditor
 	if tool == nil && agent != nil && runs {
-		// Claude on the command line or in an editor is Claude Code, its vendor's
-		// only coding agent. An agent that is a coding tool of its own, such as Kiro,
-		// has no desktop app beside it and stands for itself.
-		if p := m.coding[agent.Vendor]; p != nil && (m.desktop[agent.ID] != nil || strings.HasPrefix(agent.Name, p.Name)) {
-			tool = p
-		}
+		tool = m.codingOf(agent)
 	}
 	switch {
 	case tool != nil:
@@ -201,6 +192,25 @@ func (m *matcher) installed(name, surface, way string) target {
 		return t
 	}
 	return m.visited(name)
+}
+
+// codingOf is the coding agent that an agent a person signs in to is on the
+// command line or in an editor, or nil when it stands for itself. Amazon Q
+// Developer is the one its name begins with. Claude, which has a desktop app
+// beside it, is Claude Code, its vendor's only one. An agent that is a coding
+// tool of its own has no such app, and one that is a desktop app itself, as
+// WorkBuddy is, has none beside it.
+func (m *matcher) codingOf(agent *signatures.PersonalAgent) *signatures.Product {
+	of := m.coding[agent.Vendor]
+	for _, p := range of {
+		if strings.HasPrefix(agent.Name, p.Name) {
+			return p
+		}
+	}
+	if app := m.desktop[agent.ID]; len(of) == 1 && app != nil && app.Name != agent.Name {
+		return of[0]
+	}
+	return nil
 }
 
 // tool is the agent a name stands for, among those that run on a machine. On

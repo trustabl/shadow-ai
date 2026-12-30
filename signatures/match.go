@@ -76,7 +76,15 @@ func (b *Bundle) candidates(r Row) []Match {
 		if r.Name == "" {
 			return nil
 		}
-		if p := b.exact[f][normName(f, r.Name)]; p != nil {
+		name := normName(f, r.Name)
+		p := b.exact[f][name]
+		if p == nil && r.Kind == RowBrew {
+			// Homebrew names a release channel or a version after an @:
+			// claude-code@latest is Claude Code.
+			base, _, _ := strings.Cut(name, "@")
+			p = b.exact[f][base]
+		}
+		if p != nil {
 			return []Match{{Product: p, Version: r.Version}}
 		}
 		return nil

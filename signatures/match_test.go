@@ -157,6 +157,51 @@ func TestMatch(t *testing.T) {
 	}
 }
 
+// A Homebrew name is compared once more without its release channel or
+// version. A name that is listed in full wins, and no other kind of row has
+// channels.
+func TestMatch_HomebrewChannel(t *testing.T) {
+	m := minimal()
+	m["products"] = []any{
+		product("claude", map[string]any{"brew": a("claude-code"), "npm": a("claude-code")}),
+		product("codex", map[string]any{"brew": a("codex")}),
+		product("codex-lab", map[string]any{"brew": a("codex@lab")}),
+	}
+	b, err := Parse(marshal(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		kind, name, product string // empty product means no match
+	}{
+		{RowBrew, "claude-code@latest", "claude"},
+		{RowBrew, "CODEX@Prerelease", "codex"},
+		{RowBrew, "codex@1", "codex"},
+		{RowBrew, "codex@lab", "codex-lab"},
+		{RowBrew, "codex@1@2", "codex"},
+		{RowBrew, "postgresql@14", ""},
+		{RowBrew, "code@latest", ""},
+		{RowBrew, "@latest", ""},
+		{RowBrew, "@", ""},
+		{RowNPM, "claude-code@latest", ""},
+		{RowPackage, "codex@1", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.kind+" "+tc.name, func(t *testing.T) {
+			got := ""
+			if m, ok := b.Match(Row{Kind: tc.kind, Name: tc.name, Version: "2.1"}); ok {
+				got = m.Product.ID
+				if m.Version != "2.1" {
+					t.Errorf("version %q, want the row's own", m.Version)
+				}
+			}
+			if got != tc.product {
+				t.Errorf("got %q, want %q", got, tc.product)
+			}
+		})
+	}
+}
+
 func TestCandidates(t *testing.T) {
 	b := matchBundle(t)
 	c := b.candidates(Row{Kind: RowProcess, Name: "x", Path: "/shared/tool"})

@@ -117,7 +117,8 @@ func scopeTouches(scopes []string) []schema.Touch {
 
 // machineView is what this machine's MCP configs say about the coding agents
 // of the given clients. It is judged only when the bundle names an MCP config
-// location of one of the clients on this OS.
+// location of one of the clients on this OS, and none of them takes servers
+// from a place that is not read, such as its plugins.
 func machineView(b *signatures.Bundle, m *endpoint.Result, clients []string) view {
 	var names []string
 	matched := false
@@ -135,6 +136,11 @@ func machineView(b *signatures.Bundle, m *endpoint.Result, clients []string) vie
 		if slices.Contains(clients, c.Client) && (len(c.OS) == 0 || slices.Contains(c.OS, m.Machine.OS)) {
 			v.judged = true
 			break
+		}
+	}
+	for _, id := range clients {
+		if p, ok := b.ProductByID(id); ok && p.MCPElsewhere {
+			v.judged = false
 		}
 	}
 	switch {

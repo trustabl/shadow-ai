@@ -2,6 +2,8 @@ package endpoint
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -88,6 +90,199 @@ func TestMCP_BigClaudeJSON(t *testing.T) {
 	uses, _ := s.mcpConfigs()
 	if len(uses) != 1 || uses[0].Server.Name != "one" {
 		t.Fatalf("uses %+v gaps %v", uses, s.fs.Gaps())
+	}
+}
+
+// makersFiles holds settings files laid out as the makers' pages show them, by
+// client and key: a server "files" that runs on the machine and a server "docs"
+// that does not. PLANTED stands wherever a secret can. A client that has no
+// file of its own here writes the common one of its key.
+var makersFiles = map[string]string{
+	"mcpServers": `{"mcpServers":{
+	  "files":{"command":"npx","args":["-y","@acme/files","--key","PLANTED"],"env":{"TOKEN":"PLANTED"}},
+	  "docs":{"type":"http","url":"https://mcp.corp.test/PLANTED?key=PLANTED","headers":{"Authorization":"Bearer PLANTED"}}}}`,
+	"projects.*.mcpServers": `{"projects":{"/work/PLANTED":{"mcpServers":{
+	  "files":{"command":"node","args":["server.js","PLANTED"]},"docs":{"url":"https://mcp.corp.test/PLANTED"}}}}}`,
+	"servers": `{"inputs":[{"id":"PLANTED"}],"servers":{ // VS Code
+	  "files":{"command":"npx","args":["@acme/files"],"env":{"TOKEN":"PLANTED"}},"docs":{"type":"http","url":"https://mcp.corp.test/PLANTED"}}}`,
+	"mcp_servers.*": `
+[mcp_servers.files]
+command = "npx"
+args = ["-y", "@acme/files", "PLANTED"]
+env = { TOKEN = "PLANTED" }
+startup_timeout_sec = 30
+
+[mcp_servers.docs]
+url = "https://mcp.corp.test/PLANTED"
+headers = { "x-session" = "PLANTED" }
+`,
+	"antigravity mcpServers": `{"mcpServers":{
+	  "files":{"command":"node","args":["/usr/local/bin/files.js","PLANTED"],"env":{"DB_PATH":"PLANTED"}},
+	  "docs":{"serverUrl":"https://mcp.corp.test/PLANTED/","headers":{"Authorization":"Bearer PLANTED"},"timeoutSeconds":600}}}`,
+	"windsurf mcpServers": `{"mcpServers":{
+	  "files":{"command":"npx","args":["-y","@acme/files"],"env":{"TOKEN":"PLANTED"}},
+	  "docs":{"serverUrl":"https://mcp.corp.test/PLANTED","headers":{"API_KEY":"Bearer PLANTED"}}}}`,
+	"kiro mcpServers": `{"name":"review","prompt":"PLANTED","tools":["read"],"mcpServers":{
+	  "files":{"command":"npx","args":["@acme/files"],"env":{"TOKEN":"PLANTED"},"disabled":false,"autoApprove":["PLANTED"]},
+	  "docs":{"url":"https://mcp.corp.test/PLANTED","headers":{"Authorization":"PLANTED"}}}}`,
+	"qwen-code mcpServers": `{ // comments are allowed
+	  "security":{"auth":{"apiKey":"PLANTED"}},"mcpServers":{
+	  "files":{"command":"npx","args":["@acme/files","PLANTED"],"env":{"TOKEN":"PLANTED"},"trust":false,},
+	  "docs":{"httpUrl":"https://mcp.corp.test/PLANTED","headers":{"Authorization":"PLANTED"}},},}`,
+	"devin-cli mcpServers": `// mcp_config.json
+	{"mcpServers":{"files":{"command":"npx","args":["-y","@acme/files"],"env":{"TOKEN":"PLANTED"}},
+	  "docs":{"url":"https://mcp.corp.test/PLANTED","transport":"http"}}}`,
+	"goose extensions": `
+GOOSE_PROVIDER: "anthropic"
+extensions:
+  developer:
+    bundled: true
+    enabled: true
+    name: developer
+    timeout: 300
+    type: builtin
+  computercontroller:
+    type: platform
+    name: computercontroller
+    display_name: Computer Controller
+  files:
+    type: stdio
+    name: files
+    enabled: true
+    cmd: npx
+    args:
+    - -y
+    - "@acme/files"
+    - PLANTED
+    envs: {TOKEN: PLANTED}
+    env_keys:
+    - PLANTED
+  docs:
+    type: streamable_http
+    name: docs
+    uri: https://mcp.corp.test/PLANTED
+    headers:
+      Authorization: Bearer PLANTED
+`,
+	"mcp.servers": `{ "$schema": "https://corp.test/config.json",
+	  "mcp": { "timeout": {"catalog": 5000}, "servers": {
+	    "files": {"type": "local", "command": ["npx", "-y", "@acme/files", "PLANTED"], "cwd": ".", "environment": {"TOKEN": "PLANTED"}},
+	    "docs": {"type": "remote", "url": "https://mcp.corp.test/PLANTED", "oauth": false, "headers": {"API_KEY": "PLANTED"}, },
+	  } } }`,
+	"mcp": `{ "provider": {"options": {"apiKey": "PLANTED"}}, "mcp": {
+	    "files": {"type": "local", "command": ["npx", "-y", "@acme/files"], "enabled": true, "environment": {"TOKEN": "PLANTED"}},
+	    "docs": {"type": "remote", "url": "https://mcp.corp.test/PLANTED", "headers": {"Authorization": "Bearer PLANTED"}},
+	  } }`,
+	"amp.mcpServers": `{ "amp.proxy": "https://PLANTED@proxy.corp.test", "amp.mcpServers": {
+	    "files": {"command": "npx", "args": ["-y", "@acme/files"], "env": {"TOKEN": "PLANTED"}},
+	    "docs": {"url": "https://mcp.corp.test/PLANTED", "headers": {"Authorization": "Bearer PLANTED"}}, // note
+	  } }`,
+	"mistral-vibe mcp_servers": `
+active_model = "devstral"
+
+[[mcp_servers]]
+name = "docs"
+transport = "streamable-http"
+url = "https://mcp.corp.test/PLANTED"
+
+[mcp_servers.auth]
+type = "static"
+headers = { "X-Client" = "PLANTED" }
+api_key_env = "PLANTED"
+
+[[mcp_servers]]
+name = "files"
+transport = "stdio"
+command = "uvx"
+args = ["mcp-server-files", "PLANTED"]
+env = { "TOKEN" = "PLANTED" }
+
+[[models]]
+name = "PLANTED"
+`,
+	"hermes-agent mcp_servers": `
+model:
+  default: "acme/model"
+mcp_servers:
+  files:
+    command: "npx"
+    args: ["-y", "@acme/files", "PLANTED"]
+    env:
+      TOKEN: "PLANTED"
+  docs:
+    url: "https://mcp.corp.test/PLANTED"
+    headers:
+      Authorization: "Bearer PLANTED"
+`,
+	"continue mcpServers": `
+name: local
+mcpServers:
+  - name: files
+    command: npx
+    args:
+      - "@acme/files"
+    env:
+      TOKEN: PLANTED
+  - name: docs
+    type: streamable-http
+    url: https://mcp.corp.test/PLANTED
+`,
+}
+
+// Every user and managed place of the bundle gives the servers of a file laid
+// out as its maker shows, on each system the place is for, and nothing else of
+// the file.
+func TestMCP_EveryPlaceOfTheBundle(t *testing.T) {
+	b := testBundle(t)
+	keys := map[string]bool{}
+	for _, c := range b.MCPConfigs {
+		keys[c.Key] = true
+	}
+	for _, osName := range []string{"darwin", "linux", "windows"} {
+		for key := range keys {
+			env, root := testEnv(t, osName)
+			s := newTestScanner(t, env)
+			s.homes = []Home{env.Current}
+			files, want := map[string]string{}, map[string][]string{}
+			for _, c := range b.MCPConfigs {
+				if c.Key != key || c.Scope == "project" || !osMatches(c.OS, osName) {
+					continue
+				}
+				text := makersFiles[c.Client+" "+key]
+				if text == "" {
+					text = makersFiles[key]
+				}
+				if text == "" {
+					t.Fatalf("%s: no file with its key %q", c.Client, key)
+				}
+				shown := strings.ReplaceAll(s.machinePath(c.Path), "*", "work")
+				full := shown
+				if c.Scope == "user" {
+					full = env.Current.Path + shown[1:]
+				}
+				files[strings.TrimPrefix(strings.Replace(full, ":", "", 1), "/")] = strings.ReplaceAll(text, "PLANTED", planted)
+				want[c.Client+" "+shown] = []string{"docs", "files"}
+			}
+			writeTree(t, root, files)
+			uses, _ := s.mcpConfigs()
+			got := map[string][]string{}
+			for _, u := range uses {
+				k := u.Client + " " + u.Config
+				got[k] = append(got[k], u.Server.Name)
+			}
+			for _, names := range got {
+				slices.Sort(names)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s, key %s:\ngot  %v\nwant %v", osName, key, got, want)
+			}
+			if strings.Contains(fmt.Sprintf("%+v", uses), planted) {
+				t.Errorf("%s, key %s: a planted value came through", osName, key)
+			}
+			if g := s.fs.Gaps(); len(g) != 0 {
+				t.Errorf("%s, key %s: gaps %v", osName, key, g)
+			}
+		}
 	}
 }
 

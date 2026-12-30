@@ -64,6 +64,21 @@ func TestPackages_Brew(t *testing.T) {
 	}
 }
 
+// Homebrew keeps a release channel in the folder's name. The channel is still
+// the same agent, and a versioned formula of another program is still nothing.
+func TestPackages_BrewChannel(t *testing.T) {
+	env, root := testEnv(t, "darwin")
+	writeTree(t, root, map[string]string{
+		"opt/homebrew/Caskroom/claude-code@latest/2.1.358/": "",
+		"opt/homebrew/Cellar/postgresql@14/14.20/":          "",
+		"opt/homebrew/Cellar/goose/3.30.2/":                 "",
+	})
+	got := newTestScanner(t, env).packages()
+	if len(got) != 1 || got[0].Product.ID != "claude" || got[0].Version != "2.1.358" || got[0].Evidence["app"] != "claude-code@latest" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 // nvm for Windows keeps each Node version's global packages in its own
 // folder, under Local AppData (older installs: Roaming AppData).
 func TestPackages_NpmUnderNvmForWindows(t *testing.T) {

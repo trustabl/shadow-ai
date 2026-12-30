@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -103,6 +104,7 @@ type setupPattern struct {
 
 type mcpPattern struct {
 	client, pattern, format, key string
+	types                        []string
 }
 
 var codeOwnersOrder = []string{".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS", ".gitlab/CODEOWNERS"}
@@ -169,7 +171,7 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 		}
 		for _, m := range b.MCPConfigs {
 			if m.Scope == "project" && m.Path != "" {
-				mcps = append(mcps, mcpPattern{m.Client, m.Path, m.Format, m.Key})
+				mcps = append(mcps, mcpPattern{m.Client, m.Path, m.Format, m.Key, m.Types})
 			}
 		}
 	}
@@ -240,10 +242,20 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 				}
 			}
 		}
-		for _, m := range matched {
+		for i, m := range matched {
 			mc := MCPConfigFile{Path: rel, Client: m.client}
 			if ok {
-				mc.Servers, mc.ServersRead = mcpServerNames(data, m.format, m.key)
+				mc.Servers, mc.ServersRead = mcpServerNames(data, m.format, m.key, m.types...)
+			}
+			// A client can keep its servers in two places in one file.
+			if i > 0 && matched[i-1].client == m.client {
+				last := &f.MCPConfigs[len(f.MCPConfigs)-1]
+				last.Servers = append(last.Servers, mc.Servers...)
+				slices.Sort(last.Servers)
+				last.Servers = slices.Compact(last.Servers)
+				last.Servers = last.Servers[:min(len(last.Servers), maxServerNames)]
+				last.ServersRead = last.ServersRead && mc.ServersRead
+				continue
 			}
 			f.MCPConfigs = append(f.MCPConfigs, mc)
 		}
