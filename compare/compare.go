@@ -636,6 +636,9 @@ type pairing struct {
 	// missing keeps something of the agent from being compared. maybe is what else than
 	// a change can make its band or its stage differ, and matters only if one does.
 	missing, maybe []reason
+	// came: something is named now that the last run did not name, and that can have been
+	// there. went: something is not named any more, and can still be there.
+	came, went bool
 	// held: something that the band and the stage were worked out from cannot be seen
 	// now. worse: a source was read worse than then, and shows all of it that it did.
 	// dropped: nobody could check something that they were worked out from for too long.
@@ -689,7 +692,9 @@ func (p *pairing) sightings(was, now []sighting) []sighting {
 			s.Lapsed = true
 		case s.Basis != "" && p.lapsed(s.Basis): // what it said then is dropped, and not what it said since
 			s.renew()
-			s.Apart = cmp.Or(s.Apart, schema.WhyPartial)
+			if s.Apart == "" || s.Apart == schema.WhyNotNamed { // which says nothing of the stage
+				s.Apart = schema.WhyPartial
+			}
 		}
 		next = append(next, s)
 	}
@@ -715,7 +720,7 @@ func (p *pairing) again(was sighting, now *sighting) {
 	case was.Way == now.Way && now.Way != Flaky:
 		why := was.Apart
 		if was.More != now.More {
-			why = schema.WhyNotNamed
+			why = cmp.Or(why, schema.WhyNotNamed)
 		}
 		p.apart(now, why)
 		return
@@ -850,6 +855,7 @@ func (p *pairing) keep(f fact, open []reason) *fact {
 		for _, r := range open {
 			p.namesOther(r.source)
 		}
+		p.went = true
 		if held != nil {
 			held.Unnamed = true
 		}
@@ -863,7 +869,7 @@ func (p *pairing) keep(f fact, open []reason) *fact {
 
 // namesOther notes that a source names something that it did not name in the last run, or
 // the other way round, and that the agent may have reached it all the time. That can move
-// the band and the stage without a change.
+// the band without a change.
 func (p *pairing) namesOther(source string) {
 	for _, list := range [][]sighting{p.next.Seen, p.next.Also} {
 		for i := range list {
@@ -937,6 +943,7 @@ func (p *pairing) touches() {
 					p.namesOther(source)
 				}
 			}
+			p.came = p.came || !slices.ContainsFunc(was.From, func(s string) bool { return was.Kept[s] == "" })
 			f = *p.hold(f, was)
 		} else {
 			best, _ := p.chancesOf(p.known, p.now, f)
@@ -946,7 +953,7 @@ func (p *pairing) touches() {
 			if best.why == "" {
 				added[f.Kind] = append(added[f.Kind], f.Value)
 			} else {
-				p.missing = append(p.missing, best)
+				p.missing, p.came = append(p.missing, best), true
 			}
 			f = *p.hold(f, fact{})
 		}
@@ -980,7 +987,8 @@ func (p *pairing) touches() {
 // rating compares the band and the stage. Everything known of the agent goes into them,
 // and a source that is missing, or that says something for the first time, can move them
 // either way. So they are news only when all else is as it was. A stage is an exception:
-// more sources can only raise it, so one that fell did fall.
+// more sources can only raise it, so one that fell did fall. And what the sources do not
+// name has no part in it.
 //
 // When a source was read worse than before and all of the agent is as it was, that read
 // is as good as the one before it, and the next run is compared with it.
@@ -990,23 +998,42 @@ func (p *pairing) rating() {
 	band, stage := differ(was.Base, now.Base), differ(was.Stage, now.Stage)
 	stays := !p.quiet && !p.dropped && (p.held || p.worse && (band || stage))
 	band = band && was.Band != now.Band
+	ofStage := slices.DeleteFunc(slices.Clone(p.maybe), func(r reason) bool { return r.why == schema.WhyNotNamed })
+	ofBand := p.maybe
+	if rose := slices.Index(bands, now.Base) > slices.Index(bands, was.Base); p.fresh() && !(rose && p.came || !rose && p.went) {
+		ofBand = ofStage // what is named can only raise it
+	}
 	if stays {
 		p.next.Band, p.next.Base, p.next.Stage = was.Band, was.Base, was.Stage
 	} else {
 		p.renewed()
-		if band && len(p.maybe) == 0 {
+		if band && len(ofBand) == 0 {
 			p.facts, band = append(p.facts, schema.ChangedFact{Fact: schema.FactBand, Was: was.Band, Now: now.Band}), false
 		}
 		fell := slices.Index(stages, now.Stage) < slices.Index(stages, was.Stage) &&
-			!slices.ContainsFunc(p.maybe, func(r reason) bool { return r.why != schema.WhyFirstRead })
-		if stage && (fell || len(p.maybe) == 0) {
+			!slices.ContainsFunc(ofStage, func(r reason) bool { return r.why != schema.WhyFirstRead })
+		if stage && (fell || len(ofStage) == 0) {
 			p.facts, stage = append(p.facts, schema.ChangedFact{Fact: schema.FactStage, Was: was.Stage, Now: now.Stage}), false
 		}
 		p.next.Stage = cmp.Or(now.Stage, was.Stage)
 	}
-	if (band || stage) && len(p.missing) == 0 {
-		p.missing = p.maybe
+	if len(p.missing) > 0 {
+		return
 	}
+	if band {
+		p.missing = ofBand
+	}
+	if stage {
+		p.missing = slices.Concat(p.missing, ofStage)
+	}
+}
+
+// fresh reports whether the band that is known was worked out in the last run, from all
+// that is known of the agent.
+func (p *pairing) fresh() bool {
+	return !slices.ContainsFunc(p.known, func(s sighting) bool {
+		return s.Last != p.comparer.was.At || s.Lapsed || s.Basis != "" || s.Apart != ""
+	})
 }
 
 // renewed notes that the band and the stage that are kept are the ones of this run, so

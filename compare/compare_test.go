@@ -770,11 +770,25 @@ func TestCompare_NotNamed(t *testing.T) {
 	says(list(some("mail"), some(), some("mail")))
 	says(list(some("mail"), some(), code()), changed(id(1), removed("tool", "mail")))
 
-	// The band and the stage come from what is named too.
-	says(list(code().band("high"), some().band("low")), counted)
-	says(list(code().stage("constrained"), some()), counted)
-	says(list(some().band("low"), code().band("high")), counted)
+	// The band comes from what is named too, and that can only raise it. One that fell with
+	// a name that is left out, or rose with one that was, is not told.
+	says(list(code("mail").band("high"), some().band("low")), counted)
 	says(list(some("mail").band("high"), some().band("low")), counted)
+	says(list(some().band("low"), code("mail").band("high")), counted)
+	rose, fell := changed(id(1), turned("band", "low", "high")), changed(id(1), turned("band", "high", "low"))
+	says(list(code("mail").band("low"), some().band("high")), rose, counted)
+	says(list(some().band("high"), code("mail").band("low")), fell, counted)
+	// No name came or went, so what moved it is something else.
+	says(list(code("mail").band("low"), some("mail").band("high")), rose)
+	says(list(code("mail").band("high"), some("mail").band("low")), fell)
+	says(list(some("mail").band("low"), code("mail").band("high")), rose)
+	says(list(some("mail").band("high"), code("mail").band("low")), fell)
+	// The stage comes from what holds the agent, and from no name.
+	free := changed(id(1), turned("stage", "constrained", "unconstrained"))
+	says(list(code("mail").stage("constrained"), some("mail")), free)
+	says(list(code("mail").stage("constrained"), some()), free, counted)
+	says(list(some().stage("constrained"), code("mail")), free, counted)
+	says(list(some(), some("mail").stage("constrained")), changed(id(1), turned("stage", "unconstrained", "constrained"), added("tool", "mail")))
 	says(list(some("mail").band("high"), some().band("low"), some("mail").band("high")), counted)
 	says(list(code("mail").band("high"), some().band("low"), some().band("low")))
 	says(list(code("mail").band("high"), some().band("low"), some().band("medium")), changed(id(1), turned("band", "low", "medium")))
@@ -824,10 +838,26 @@ func TestCompare_NotNamed(t *testing.T) {
 	same(t, after(t, always(0, code("mail")), always(1, some())), want(0, counted))
 	same(t, after(t, always(0, code("mail")), always(1, some()), always(2, some())), want(1))
 	same(t, after(t, always(0, code("mail")), always(1, some()), always(2, code("mail"))), want(1))
-	// One that only a read that was cut short showed was not named in the read before that.
-	short := run(1, reads(in("github").partly(Flaky), in("n8n")), code("mail").way(Flaky))
+	// One that only a read that was cut short showed was not named in the read before that,
+	// and can have moved the band since.
+	short := run(1, reads(in("github").partly(Flaky), in("n8n")), code("mail").band("high").way(Flaky))
 	same(t, after(t, run(0, r, some()), short, run(2, r, some())), want(1, counted))
 	same(t, after(t, run(0, r, some()), short, run(2, r, code())), want(1, changed(id(1), removed("tool", "mail"))))
+	same(t, after(t, run(0, r, some()), short, run(2, r, code("mail").band("high"))), want(1, counted))
+	same(t, after(t, always(0, some()), short, always(2, code("mail").band("high"))), want(1, counted))
+
+	// What holds the agent can be out of sight for another reason in the same run, or before.
+	// Then its stage is not told.
+	half := func(n int, a Agent) Run {
+		return run(n, reads(in("github"), in("n8n").partly(Flaky)), a.way(Flaky, "n8n"))
+	}
+	pair := bot(1, "github", "n8n")
+	partly := open("n8n", schema.WhyPartial, 0, 1)
+	same(t, after(t, half(0, pair), worse(1, pair.stage("isolated")), run(2, r, pair.more("n8n").stage("isolated"))), want(1, partly))
+	held := bot(1, "github").tool("mail", "github").band("high").stage("constrained")
+	seen := two(map[string][]string{"mail": {"github"}}).band("high")
+	same(t, after(t, run(0, r, pair.more("github").stage("constrained")), run(1, other, held), worse(50, seen), run(95, away, left), worse(96, seen)),
+		want(95, from(50), open("github", schema.WhyPartial, 0, 1)))
 
 	// It is kept as long as anything that no run can check, and does not go without a word.
 	same(t, after(t, run(0, r, code("mail")), run(1, r, some()), run(89, r, some()), run(90, r, code())), want(89, changed(id(1), removed("tool", "mail"))))
@@ -1075,6 +1105,7 @@ type truth struct {
 	listed map[string]bool
 	owner  map[string]string
 	tools  map[string]map[string]bool
+	held   map[string]int // how well it is held, from 0 to 3
 }
 
 func newWorld(seed uint64) *world {
@@ -1089,7 +1120,7 @@ func (w *world) pick(list []string) string { return list[w.IntN(len(list))] }
 
 func (w *world) add() {
 	w.next++
-	a := &truth{listed: map[string]bool{w.pick(w.sources): true}, owner: map[string]string{}, tools: map[string]map[string]bool{}}
+	a := &truth{listed: map[string]bool{w.pick(w.sources): true}, owner: map[string]string{}, tools: map[string]map[string]bool{}, held: map[string]int{}}
 	for _, s := range w.sources {
 		a.tools[s] = map[string]bool{}
 	}
@@ -1102,14 +1133,18 @@ func (w *world) add() {
 // touch changes one thing of an agent.
 func (w *world) touch(a *truth) {
 	s := w.pick(w.sources)
-	switch w.IntN(4) {
+	switch w.IntN(5) {
 	case 0:
 		if a.listed[s] = !a.listed[s]; !a.listed[s] {
-			a.owner[s], a.tools[s] = "", map[string]bool{}
+			a.owner[s], a.tools[s], a.held[s] = "", map[string]bool{}, 0
 		}
 	case 1:
 		if a.listed[s] {
 			a.owner[s] = w.pick([]string{"", "dana@corp.test", "kim@corp.test", "lee@corp.test"})
+		}
+	case 2:
+		if a.listed[s] {
+			a.held[s] = w.IntN(4)
 		}
 	default:
 		if a.listed[s] {
@@ -1117,6 +1152,21 @@ func (w *world) touch(a *truth) {
 			a.tools[s][tool] = !a.tools[s][tool]
 		}
 	}
+}
+
+// rate gives an agent its band and its stage, as far as a run can work them out. One name
+// more, and nobody known to own it, can only raise the band. What holds it is the stage,
+// and lowers the band.
+func (a *Agent) rate(held int) {
+	points := len(a.Touches)
+	if a.Owner == "" {
+		points++
+	}
+	if held > 1 {
+		points--
+	}
+	a.Base = []string{"low", "medium", "high"}[min(max(points-1, 0), 2)]
+	a.Band, a.Stage = a.Base, stages[1+held]
 }
 
 func (w *world) change() {
@@ -1159,7 +1209,7 @@ func (w *world) run(n int, status map[string]string) Run {
 		if t == nil {
 			continue
 		}
-		a := Agent{ID: id(k), Name: "Bot", Type: "code_agent"}
+		a, held := Agent{ID: id(k), Name: "Bot", Type: "code_agent"}, 0
 		tools, owners := map[string][]string{}, map[string][]string{}
 		for _, s := range w.sources {
 			if !t.listed[s] || !sees(s) {
@@ -1174,6 +1224,9 @@ func (w *world) run(n int, status map[string]string) Run {
 				a.Owner = o
 				owners[o] = append(owners[o], s)
 			}
+			if sees(s) {
+				held = max(held, t.held[s])
+			}
 			for tool, has := range t.tools[s] {
 				if has && sees(s) {
 					tools[tool] = append(tools[tool], s)
@@ -1187,8 +1240,7 @@ func (w *world) run(n int, status map[string]string) Run {
 		for tool, from := range tools {
 			a.Touches = append(a.Touches, Touch{Kind: "tool", Value: tool, From: from})
 		}
-		a.Base = []string{"low", "medium", "high"}[min(len(tools), 2)]
-		a.Band, a.Stage = a.Base, "unconstrained"
+		a.rate(held)
 		r.Agents = append(r.Agents, a)
 	}
 	return r
@@ -1206,13 +1258,13 @@ func (w *world) shuffle(r *Run) {
 
 // facts is what a reader of the reports knows of an agent.
 type facts struct {
-	owner, band string
-	platforms   []string
-	tools       []string
+	owner, band, stage string
+	platforms          []string
+	tools              []string
 }
 
 func factsOf(a Agent) facts {
-	f := facts{owner: a.Owner, band: a.Band}
+	f := facts{owner: a.Owner, band: a.Band, stage: a.Stage}
 	for _, s := range a.Seen {
 		f.platforms = append(f.platforms, s.Source)
 	}
@@ -1315,6 +1367,11 @@ func apply(t *testing.T, k *facts, f schema.ChangedFact) {
 			t.Fatalf("the band is said to have been %q, and %q was known", f.Was, k.band)
 		}
 		k.band = f.Now
+	case "stage":
+		if k.stage != f.Was {
+			t.Fatalf("the stage is said to have been %q, and %q was known", f.Was, k.stage)
+		}
+		k.stage = f.Now
 	case "platform":
 		k.platforms = list(k.platforms)
 	case "tool":
@@ -1397,6 +1454,7 @@ func TestCompare_WhatIsSaidIsTrue(t *testing.T) {
 // are read in every way there is, connected late, and by more than one version.
 type lone struct {
 	*world
+	whole     bool           // every run reads every source in full, a day after the last one
 	from      map[string]int // the first run that knows of a source
 	how       map[string]int // how each source was last read
 	version   int
@@ -1439,25 +1497,32 @@ func newLone(seed uint64) *lone {
 
 // run makes a run some time after the last one and compares it.
 func (l *lone) run(n int) *schema.Changes {
-	l.at = l.at.AddDate(0, 0, 1+l.IntN(3)*l.IntN(30))
-	if l.IntN(15) == 0 {
-		l.version++
-	}
-	if l.IntN(15) == 0 {
-		l.tool++
+	if l.whole {
+		l.at = l.at.AddDate(0, 0, 1)
+	} else {
+		l.at = l.at.AddDate(0, 0, 1+l.IntN(3)*l.IntN(30))
+		if l.IntN(15) == 0 {
+			l.version++
+		}
+		if l.IntN(15) == 0 {
+			l.tool++
+		}
 	}
 	r := run(0, nil)
 	r.At, r.Rules = l.at, fmt.Sprint("1.0.", l.version)
-	a := Agent{ID: id(1), Name: "Bot", Type: "code_agent"}
+	a, held := Agent{ID: id(1), Name: "Bot", Type: "code_agent"}, 0
 	l.settles = map[string]bool{}
 	tools, owners := map[string][]string{}, map[string][]string{}
 	truth := l.agents[1]
 	for _, s := range l.sources {
-		if n < l.from[s] {
+		if n < l.from[s] && !l.whole {
 			continue
 		}
 		read, hides := in(s), ""
-		if l.IntN(2) == 0 {
+		switch {
+		case l.whole:
+			l.how[s] = 12
+		case l.IntN(2) == 0:
 			l.how[s] = l.IntN(12)
 		}
 		switch l.how[s] {
@@ -1502,6 +1567,9 @@ func (l *lone) run(n int) *schema.Changes {
 			a.Owner = o
 			owners[o] = append(owners[o], s)
 		}
+		if hides != "search" && sees() {
+			held = max(held, truth.held[s])
+		}
 		for _, tool := range slices.Sorted(maps.Keys(truth.tools[s])) {
 			if truth.tools[s][tool] && names(tool) && sees() {
 				tools[tool] = append(tools[tool], s)
@@ -1510,18 +1578,10 @@ func (l *lone) run(n int) *schema.Changes {
 		}
 	}
 	a.OwnerFrom = owners[a.Owner]
-	a.Stage = "unconstrained"
 	for tool, from := range tools {
 		a.Touches = append(a.Touches, Touch{Kind: "tool", Value: tool, From: from})
-		switch {
-		case tool == "shell":
-			a.Stage = "isolated"
-		case tool == "files" && a.Stage != "isolated":
-			a.Stage = "observed"
-		}
 	}
-	a.Base = []string{"low", "medium", "high"}[min(len(tools), 2)]
-	a.Band = a.Base
+	a.rate(held)
 	l.was, l.now, l.readUntil = nil, nil, map[string]bool{}
 	if l.set != nil {
 		for _, known := range l.set.file.Agents {
@@ -1569,6 +1629,140 @@ func (l *lone) countedBefore(tool string) bool {
 	return l.silent[tool] && slices.ContainsFunc(l.was.Touches, func(f fact) bool {
 		return f.Value == tool && slices.ContainsFunc(f.From, func(s string) bool { return !l.settles[s] })
 	})
+}
+
+// When every source is read in full, a name that a source leaves out is all that can be
+// left open. What a run must say is plain then, to the last word.
+func TestCompare_OnlyNamesAreLeftOpen(t *testing.T) {
+	told := map[string]int{}
+	for seed := range uint64(400) {
+		l := newLone(seed)
+		l.whole = true
+		var was *Agent
+		word := map[[2]string]bool{} // the tools that a source gave the agent, and may still
+		has := func(tool string) bool {
+			return slices.ContainsFunc(l.sources, func(s string) bool { return word[[2]string{s, tool}] })
+		}
+		for n := range 40 {
+			if l.agents[1] != nil && l.IntN(2) == 0 {
+				l.touch(l.agents[1])
+			}
+			c := l.run(n)
+			now := l.now
+			from := map[string][]string{} // by tool, the sources that name it
+			if now != nil {
+				for _, f := range now.Touches {
+					from[f.Value] = f.From
+				}
+			}
+			seen := func(a *Agent, source string) (listed, more bool) {
+				for _, s := range a.Seen {
+					if s.Source == source {
+						return true, s.More
+					}
+				}
+				return false, false
+			}
+			exp := &schema.Changes{Status: c.Status, Since: c.Since}
+			var facts []schema.ChangedFact
+			add := func(name string, f schema.ChangedFact) {
+				if f.Fact = name; f.Was != f.Now || len(f.Added)+len(f.Removed) > 0 {
+					facts = append(facts, f)
+				}
+			}
+			left, came, went := false, false, false
+			var platforms, tools schema.ChangedFact
+			for _, tool := range []string{"files", "mail", "search", "shell"} {
+				had, named := has(tool), was != nil && slices.ContainsFunc(was.Touches, func(f Touch) bool { return f.Value == tool })
+				for _, s := range l.sources {
+					more := false
+					if now != nil {
+						_, more = seen(now, s)
+					}
+					if slices.Contains(from[tool], s) {
+						word[[2]string{s, tool}] = true
+					} else if !more {
+						delete(word, [2]string{s, tool})
+					}
+				}
+				if was == nil || now == nil {
+					continue
+				}
+				switch there := from[tool] != nil; {
+				case there && !had:
+					if slices.ContainsFunc(from[tool], func(s string) bool {
+						_, before := seen(was, s)
+						_, more := seen(now, s)
+						return !before || more
+					}) {
+						tools.Added = append(tools.Added, tool)
+					} else {
+						left, came = true, true
+					}
+				case there && !named:
+					came = true
+				case !there && had && !has(tool):
+					tools.Removed = append(tools.Removed, tool)
+				case !there && named:
+					left, went = true, true
+				}
+			}
+			switch {
+			case was == nil && now != nil && n > 0:
+				exp.New = []string{id(1)}
+			case was != nil && now == nil:
+				exp.Gone = c.Gone
+				if len(c.Gone) != 1 {
+					t.Fatalf("seed %d, run %d: it is not there, and not called gone: %+v", seed, n, c)
+				}
+			case was != nil && now != nil:
+				if was.Owner != now.Owner {
+					add("owner", schema.ChangedFact{Was: was.Owner, Now: now.Owner})
+				}
+				if rose := slices.Index(bands, now.Band) > slices.Index(bands, was.Band); was.Band != now.Band && (rose && came || !rose && went) {
+					left = true
+				} else {
+					add("band", schema.ChangedFact{Was: was.Band, Now: now.Band})
+				}
+				add("stage", schema.ChangedFact{Was: was.Stage, Now: now.Stage})
+				for _, s := range l.sources {
+					before, _ := seen(was, s)
+					switch after, _ := seen(now, s); {
+					case after && !before:
+						platforms.Added = append(platforms.Added, s)
+					case before && !after:
+						platforms.Removed = append(platforms.Removed, s)
+					}
+				}
+				add("platform", platforms)
+				add("tool", tools)
+				if len(facts) > 0 {
+					exp.Changed = []schema.ChangedAgent{{ID: id(1), Facts: facts}}
+				}
+			}
+			if left {
+				exp.NotChecked = []schema.NotCompared{{Source: "", Why: schema.WhyNotNamed, Changes: 1}}
+				if len(c.NotChecked) == 1 {
+					exp.NotChecked[0].Source = c.NotChecked[0].Source
+				}
+			}
+			if n > 0 && !reflect.DeepEqual(c, exp) {
+				t.Fatalf("seed %d, run %d: before %+v\nnow %+v\n got %+v\nwant %+v", seed, n, was, now, c, exp)
+			}
+			for _, f := range facts {
+				told[f.Fact]++
+			}
+			if left {
+				told["left open"]++
+			}
+			was = now
+		}
+	}
+	for _, name := range []string{"owner", "band", "stage", "platform", "tool", "left open"} {
+		if told[name] < 200 {
+			t.Errorf("%s: %d times, so this tried little", name, told[name])
+		}
+	}
 }
 
 // Whatever is another in a run than what was known is told, or the agent is counted as
