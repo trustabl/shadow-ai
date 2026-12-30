@@ -164,6 +164,18 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 
 	plain, plainOuts := runOver(t, o)
 	names.ids(plain.report)
+	hashes := map[string]string{}
+	for _, o := range plain.report.Observations {
+		if o.Name == "" {
+			continue
+		}
+		sum := sha256.Sum256([]byte(o.Name))
+		v := hex.EncodeToString(sum[:8])
+		names.add(name{value: v, from: "the hash of the name " + o.Name})
+		if strings.Contains(o.Fingerprint, v) {
+			hashes[o.Connector] = v
+		}
+	}
 	for from := range renamed {
 		if !heard[from] {
 			t.Errorf("no source answered with %s, so what is planted there shows nothing", from)
@@ -183,6 +195,11 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 		}
 	}
 
+	for _, source := range []string{"jaeger", "tempo"} {
+		if !seen[hashes[source]] {
+			t.Errorf("the run without the flag has no agent of %s with a hash of its name, so this test shows nothing for it", source)
+		}
+	}
 	for _, part := range namedParts {
 		if !bytes.Contains(readWritten(t, plain.written, ".json"), []byte(part)) {
 			t.Errorf("the run without the flag does not name the part %s, so this test shows nothing for it", part)

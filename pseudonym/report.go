@@ -240,6 +240,8 @@ type about struct {
 	// named says that somebody at the company named it: an agent in a repo or on
 	// a platform, and not a program that a vendor named.
 	named bool
+	// traced says that a source of traces saw it (traceSources).
+	traced bool
 }
 
 // pass writes one report.
@@ -440,8 +442,9 @@ func (p *pass) learnAbout(in *schema.Report) {
 	at := map[string]int{}
 	for i, o := range in.Observations {
 		kind, _ := o.Evidence["kind"].(string)
+		platform, _ := o.Evidence["platform"].(string)
 		own := p.given(o)
-		p.aboutObs = append(p.aboutObs, about{own: own, named: !vendorNamed[kind]})
+		p.aboutObs = append(p.aboutObs, about{own: own, named: !vendorNamed[kind], traced: traceSources[platform]})
 		at[p.ids[i]] = i
 		if strings.HasPrefix(o.Source, "repo:") || strings.HasPrefix(o.Source, "device:") {
 			join(p.bySource, o.Source, own)
@@ -456,6 +459,7 @@ func (p *pass) learnAbout(in *schema.Report) {
 			if i, ok := at[id]; ok {
 				maps.Copy(all.own, p.aboutObs[i].own)
 				all.named = all.named || p.aboutObs[i].named
+				all.traced = all.traced || p.aboutObs[i].traced
 			}
 		}
 		for _, id := range a.Observations {

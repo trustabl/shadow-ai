@@ -22,7 +22,7 @@ The run reads, joins and scores with the real names, as always. It then puts the
 | A person's name in a text, such as an agent's name or a path | `Dana's weekly reports` | `p-vhxkhhjtgsdq's weekly reports` |
 | A machine's name | `danas-mbp.local` | `m-hpgshmstjqwc.local` |
 | The id a service gave a person, a machine or a grant | `201` | `id-nfwwwmgshbcz` |
-| The hash of a serial number or a hardware id | A plain hash | A hash made with the key |
+| The hash of a serial number, a hardware id, or a name that does not fit an agent's id | A plain hash | A hash made with the key |
 | An id the report made from any of these | `dsc_` and 16 characters | `dsc_` and 16 others |
 
 This holds for everything the command makes: the JSON, SARIF and HTML files, what it prints, what it pushes, and the reports of `endpoint` and `code`. [`mcp`](mcp-server.md) answers from the report, so a coding agent gets the stand-ins too.

@@ -92,7 +92,7 @@ func (p *pass) field(name, s string) string {
 		platform, _ := p.obs.Evidence["platform"].(string)
 		return p.fit(name, p.vendorID(platform, s))
 	case "evidence.workload.workload":
-		return p.fit(name, p.r.sweep(p.hashes("", s), reading{}))
+		return p.fit(name, p.r.sweep(p.hashes(s, false), reading{}))
 	case "attributes.principal.principal_id":
 		return p.fit(name, p.principalID(s))
 	case "evidence.api_record.record_id":
@@ -102,11 +102,14 @@ func (p *pass) field(name, s string) string {
 	case "evidence.api_record.sha256", "evidence.file.sha256":
 		return k.digest(s)
 	}
-	d := reading{own: p.own}
+	d, now := reading{own: p.own}, s
 	if namedByPeople[name] {
 		d = p.nameReading(s, p.about)
 	}
-	now := p.r.sweep(s, d)
+	if name == "Observation.Name" || name == "Agent.Name" {
+		now = p.hashes(s, p.traced) // its id is there when its name does not fit
+	}
+	now = p.r.sweep(now, d)
 	if now == s {
 		return s
 	}
@@ -188,7 +191,7 @@ func (p *pass) source(s string) string {
 	case "repo":
 		value = p.repo(value)
 	case "service":
-		value = p.r.sweep(p.hashes("opentelemetry", value), reading{})
+		value = p.r.sweep(p.hashes(value, true), reading{})
 	default:
 		value = p.r.sweep(value, reading{})
 	}
@@ -337,7 +340,7 @@ func (p *pass) vendorID(provider, id string) string {
 		return p.arn(id)
 	}
 	head, tail := splitVendorID(provider, id)
-	head = p.r.sweep(p.hashes(provider, head), reading{})
+	head = p.r.sweep(p.hashes(head, traceSources[provider]), reading{})
 	if tail == "" {
 		return head
 	}
@@ -375,11 +378,16 @@ func (p *pass) recordID(s string) string {
 var (
 	cutName     = regexp.MustCompile(`^[^/]{119}-([0-9a-f]{8})$`)
 	hashedName  = regexp.MustCompile(`sha256-([0-9a-f]{16})`)
-	hashedTrace = regexp.MustCompile(`(?:^|[/@])([0-9a-f]{16}|[0-9a-f]{8})(?:[/@]|$)`)
+	hashedTrace = regexp.MustCompile(`(?:^|^agent |[/@])([0-9a-f]{16}|[0-9a-f]{8})(?:[/@]|$)`)
 )
 
-// hashes replaces the hashes in an id that a connector made from a name.
-func (p *pass) hashes(provider, id string) string {
+// traceSources are the sources that read traces. An agent has no id of its own there,
+// so its id is made of names, each with a hash in its place when it does not fit.
+var traceSources = map[string]bool{"jaeger": true, "opentelemetry": true, "tempo": true}
+
+// hashes replaces the hashes in an id that a connector made from a name. In an id made
+// of names from traces, more of its parts can be one.
+func (p *pass) hashes(id string, ofTraces bool) string {
 	replace := func(s string, shape *regexp.Regexp) string {
 		for at := 0; ; {
 			m := shape.FindStringSubmatchIndex(s[at:])
@@ -392,7 +400,7 @@ func (p *pass) hashes(provider, id string) string {
 		}
 	}
 	id = replace(id, hashedName)
-	if provider == "opentelemetry" {
+	if ofTraces {
 		id = replace(id, hashedTrace)
 	}
 	parts := strings.Split(id, "/")

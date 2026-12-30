@@ -2,6 +2,8 @@ package pseudonym
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -271,6 +273,61 @@ func TestReport_NoFieldKeepsAName(t *testing.T) {
 			if part == "evidence" && schema.KeepEvidenceValue(kind, field, plant) || part == "attributes" &&
 				(schema.KeepAttributeValue(kind, field, plant) || schema.KeepAttributeValue(kind, field, []string{plant})) {
 				t.Errorf("%s takes %q and is not searched for names", name, plant)
+			}
+		}
+	}
+}
+
+// Some ids hold a plain hash in the place of a name that does not fit: those of agents
+// from traces, which are made of names, and one of Agent 365. An agent whose own name
+// the report does not take is called by its id, or by a hash of it. Trying names finds
+// none of them.
+func TestReport_NoHashOfAName(t *testing.T) {
+	hash := func(s string) string {
+		sum := sha256.Sum256([]byte(s))
+		return hex.EncodeToString(sum[:8])
+	}
+	const agent, service, place = "Dana's route helper", "Dana's service", "prod/shop/dana-planner"
+	ids := map[string][]string{"agent365": {"package/sha256-" + hash(agent)}}
+	for _, source := range []string{"jaeger", "opentelemetry", "tempo"} {
+		ids[source] = []string{hash(service) + "/" + hash(agent), "dispatch-api/" + hash(agent) + "@" + hash(place)[:8]}
+	}
+	for source, ids := range ids {
+		for _, id := range ids {
+			for _, name := range []string{agent, schema.NameOr("agent "+hash(id)[:8], id)} {
+				key := "platform:" + source + ":" + id
+				doc := map[string]any{
+					"schema_version": "2", "collector": "fleet", "reported_at": "2026-11-09T02:15:00Z", "machine": "lp-0142",
+					"run": map[string]any{"id": "4f1c0e7a9b2d4c6e8a0b1c2d3e4f5a6b", "part": 1, "parts": 1, "interactive": false},
+					"observations": []any{map[string]any{
+						"schema_version": "2", "kind": "agent", "collector": "fleet", "connector": source, "role": "found",
+						"source": "service:" + strings.Split(id, "/")[0], "observed_at": "2026-11-09T02:14:00Z", "layer": 2, "agent_type": "workload",
+						"name": name, "fingerprint": key, "keys": []string{key}, "confidence": 90,
+						"evidence": map[string]any{"kind": "platform_record", "platform": source, "agent_id": id},
+					}},
+				}
+				in, refused := parsed(t, []byte(mustJSON(t, doc)))
+				if in == nil || len(refused) > 0 {
+					t.Fatalf("%s, %s: %+v", source, name, refused)
+				}
+				in.Agents = []schema.Agent{{
+					ID: schema.AgentID(key), Name: name, AgentType: "workload", Layer: 2, Keys: []string{key}, PrimaryKey: key,
+					Confidence: 90, Sources: []string{source}, Observations: []string{in.Observations[0].ContentSHA256()},
+				}}
+				r := New()
+				r.UseKey(testKey(t))
+				out := r.Report(in)
+				text := written(t, out)
+				for _, of := range []string{agent, service, place, id} {
+					if strings.Contains(text, hash(of)[:8]) {
+						t.Errorf("%s, %s: the report holds the hash of %q", source, name, of)
+					}
+				}
+				o, a := out.Observations[0], out.Agents[0]
+				if name == id && o.Name != o.Evidence["agent_id"] || o.Name != a.Name {
+					t.Errorf("%s: the agent is called %q and %q, and its id is %q", source, o.Name, a.Name, o.Evidence["agent_id"])
+				}
+				readsBack(t, out)
 			}
 		}
 	}
