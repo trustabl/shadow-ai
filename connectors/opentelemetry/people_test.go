@@ -397,7 +397,7 @@ func TestPeople_Limits(t *testing.T) {
 	}{
 		// Each person here is a session, a person and a server.
 		"what is kept": {func(l *limits) { l.spans = 9 }, newest(3), GapOlderTraces},
-		"names":        {func(l *limits) { l.sayings = 3 }, nil, GapOlderTraces},
+		"names":        {func(l *limits) { l.sayings = 3 }, nil, connector.GapValuesLeftOut},
 		"agents":       {func(l *limits) { l.agents = 3 }, newest(3), GapAgentsLeftOut},
 		"none":         {func(*limits) {}, newest(12), ""},
 		"just enough":  {func(l *limits) { l.spans, l.sayings, l.agents = 36, 12, 12 }, newest(12), ""},
@@ -411,11 +411,64 @@ func TestPeople_Limits(t *testing.T) {
 			} else {
 				wantGaps(t, out, want...)
 			}
-			if c.want == nil {
-				c.want = append(newest(3), "Claude Code in claude of p08@corp.test, last 2026-01-15T05:30:00Z")
+			if c.want == nil { // everybody, and the names that fit
+				c.want = newest(12)
+				for i, s := range c.want[3:] {
+					who, rest, _ := strings.Cut(s, " with ")
+					_, last, _ := strings.Cut(rest, ",")
+					c.want[3+i] = who + "," + last
+				}
 			}
 			wantReported(t, out, c.want...)
 		})
+	}
+}
+
+// Of the servers of one coding agent, as many as a report takes are kept: the newest,
+// and of one long list its first. The run says that some are missing.
+func TestPeople_ManyServers(t *testing.T) {
+	list := func(n int) (names []string) {
+		for i := range n {
+			names = append(names, fmt.Sprintf("server-%03d", i))
+		}
+		return names
+	}
+	record := func(names ...string) string {
+		return logLine("", nil, attrs{"event.name": "codex.conversation_starts", "conversation.id": "c", "user.email": "dana@corp.test", "mcp_servers": strings.Join(names, ",")})
+	}
+	each := func(names []string) (lines []string) { // the oldest first
+		for _, name := range names {
+			lines = append(lines, record(name))
+		}
+		return lines
+	}
+	for name, c := range map[string]struct {
+		lines []string
+		from  int // the first that is kept
+		all   bool
+	}{
+		"as many as fit in one record":  {[]string{record(list(200)...)}, 0, true},
+		"one more":                      {[]string{record(list(201)...)}, 0, false},
+		"as many as fit in all records": {each(list(200)), 0, true},
+		"one record more":               {each(list(201)), 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := runLines(t, c.lines...)
+			got, _ := out.Observations[0].Evidence["connectors"].([]string)
+			if len(got) != 200 || got[0] != fmt.Sprintf("mcp:server-%03d", c.from) {
+				t.Errorf("%d servers, the first is %v", len(got), got[:min(1, len(got))])
+			}
+			if want := slices.Clone(logGaps); c.all {
+				wantGaps(t, out, want...)
+			} else {
+				wantGaps(t, out, append(want, connector.GapValuesLeftOut)...)
+			}
+		})
+	}
+	// The rest of a list is not even looked at.
+	records, _ := readLogs([]byte(record(list(5000)...)), bundle(t))
+	if n := len(records[0].servers); n != 200 {
+		t.Errorf("%d servers of one record", n)
 	}
 }
 

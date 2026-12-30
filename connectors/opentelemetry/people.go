@@ -38,7 +38,8 @@ type use struct {
 	named, unnamed nanos
 	// approvalsOff and sandboxOff are the last time each was off, or 0.
 	approvalsOff, sandboxOff nanos
-	// refused is true when a server has a name the report does not take.
+	// refused is true when a server is left out: the report does not take its name, or
+	// there are too many.
 	refused bool
 }
 
@@ -134,6 +135,7 @@ func (p *people) one(r logRecord, written nanos) bool {
 	if r.sandboxOff {
 		u.sandboxOff = max(u.sandboxOff, at)
 	}
+	u.refused = u.refused || r.more
 	for _, name := range r.servers {
 		u.named = max(u.named, at)
 		if !p.server(u, name) {
@@ -151,30 +153,28 @@ func (p *people) room() bool {
 	return true
 }
 
-// server notes an MCP server by its name.
+// server notes an MCP server by its name. A name that is left out costs no more than
+// that name: who uses the program is read on.
 func (p *people) server(u *use, name string) bool {
 	token := ""
 	if len(name) <= maxLogText {
 		token = servername.Token(name)
 	}
-	if token == "" {
-		u.refused = true
-		return true
-	}
 	if u.servers[token] {
 		return true
 	}
 	kept, known := p.names[token]
-	if !known {
-		if len(p.names) >= p.limits.sayings {
-			return false
-		}
-		// The text it was cut from can be far longer.
-		kept = strings.Clone(token)
-		p.names[kept] = kept
+	if token == "" || len(u.servers) >= maxNames || !known && len(p.names) >= p.limits.sayings {
+		u.refused = true
+		return true
 	}
 	if !p.room() {
 		return false
+	}
+	if !known {
+		// The text it was cut from can be far longer.
+		kept = strings.Clone(token)
+		p.names[kept] = kept
 	}
 	if u.servers == nil {
 		u.servers = map[string]bool{}

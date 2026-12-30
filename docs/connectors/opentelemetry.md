@@ -257,7 +257,9 @@ One run reads at most:
 - 4 GiB of files, 1,000,000 spans and 100,000 different sets of names in them, the newest first. What is over is the oldest, and is named (`older-traces-not-read`).
 - 100,000 files and folders under the path, in the order of their names (`files-over-limit`).
 - 64 MiB or 2,000,000 values in one line. A line that holds more is passed over (`lines-too-long`).
-- As many log records as the 4 GiB hold, because none is kept. The sessions, people and MCP servers in them can be 1,000,000 together, with 100,000 different names of servers. After that no older ones are read (`older-traces-not-read`).
+- As many log records as the 4 GiB hold, because none is kept. The sessions, people and MCP servers in them can be 1,000,000 together. After that no older ones are read (`older-traces-not-read`).
+- When there is no more room for spans, log records are read on, and the other way round.
+- 200 MCP servers in one log record and 200 of one coding agent, with 100,000 different names in all. One over that is left out (`values-left-out`).
 - 2,000 agents in traces and 2,000 coding agents in log records, those seen last (`agents-left-out`).
 
 A pass stops after 10 minutes. Files are read a piece at a time, so large ones cost time and little memory: on a desktop PC, a run over 2.9 GiB of traces with a million spans took 37 seconds and at most 275 MiB. Log records take about twice as long as traces of the same size, and about 40 MiB of memory (measured over 50 MB).
@@ -300,7 +302,7 @@ Named when it happens:
 - `lines-too-long`, `lines-unreadable`: lines that were passed over in a file that was read otherwise.
 - `files-over-limit`, `older-traces-not-read`, `agents-left-out`: a limit above was reached.
 - `workloads-not-joined`: several agents run in one workload or give the same ARN, so none was joined with what another source says about it.
-- `values-left-out`: a name did not fit the report format and was left out.
+- `values-left-out`: a name did not fit the report format, or was one too many, and was left out.
 
 The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize, and how many log records and sessions of coding agents it read. The HTML report shows the same numbers under Sources.
 

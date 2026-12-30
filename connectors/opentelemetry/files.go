@@ -51,6 +51,9 @@ type reader struct {
 	// written. They return false when no more fit.
 	spans func(spans []traces.ResourceSpans, written time.Time) bool
 	logs  func(records []logRecord, written time.Time) bool
+	// spansFull and logsFull are true once no more of that kind fit. The other kind is
+	// read on, so that a flood of one hides nothing of the other.
+	spansFull, logsFull bool
 
 	// refused holds the files that were not read, by the gap that says why.
 	refused map[string][]string
@@ -93,6 +96,34 @@ func (r *reader) read(ctx context.Context, path string) {
 }
 
 func (r *reader) gap(name, reason string) { r.out.AddGap(name, reason) }
+
+// held is what one line of a file holds.
+type held struct {
+	spans   []traces.ResourceSpans
+	records []logRecord
+}
+
+// keep hands on what a line holds. What no longer fits is older than all that did.
+func (r *reader) keep(h held, written time.Time) {
+	if !r.spansFull && !r.spans(h.spans, written) {
+		r.spansFull = true
+		r.gap(GapOlderTraces, connector.CodeLimitReached)
+	}
+	if !r.logsFull && !r.logs(h.records, written) {
+		r.logsFull = true
+		r.gap(GapOlderTraces, connector.CodeLimitReached)
+	}
+}
+
+// passOver is true for a line that holds only what no longer fits. Its field names
+// tell, so the rest of a big folder costs little more than reading it.
+func (r *reader) passOver(line []byte) bool {
+	if !r.spansFull && !r.logsFull {
+		return false
+	}
+	spans, logs := bytes.Contains(line, []byte(`"resourceSpans"`)), bytes.Contains(line, []byte(`"resourceLogs"`))
+	return (spans || logs) && (r.spansFull || !spans) && (r.logsFull || !logs)
+}
 
 // refuse notes that a file was not read, and why.
 func (r *reader) refuse(gap, name string, err error) {
@@ -267,15 +298,15 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		return 0, true
 	}
 
-	type held struct {
-		spans   []traces.ResourceSpans
-		records []logRecord
-	}
 	good, bad, more := 0, 0, true
 	var block []held // what the lines of a block hold, the oldest first
 	one := func(line []byte, ended bool) bool {
 		line = bytes.TrimSpace(bytes.TrimPrefix(line, utf8Mark))
 		if len(line) == 0 {
+			return true
+		}
+		if r.passOver(line) {
+			good++
 			return true
 		}
 		if traces.Crowded(line, r.limits.values) {
@@ -314,11 +345,10 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		read += end - start
 		block = nil
 		goOn, err := r.lines(f, start, end, one)
-		for _, held := range slices.Backward(block) {
-			if more = r.spans(held.spans, info.ModTime()) && r.logs(held.records, info.ModTime()); !more {
-				break
-			}
+		for _, h := range slices.Backward(block) {
+			r.keep(h, info.ModTime())
 		}
+		more = !r.spansFull || !r.logsFull
 		if err != nil {
 			r.refuse(GapFilesUnreadable, name, err)
 			return read, true
