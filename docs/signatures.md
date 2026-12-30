@@ -98,6 +98,8 @@ What counts as a control is in [code-scan.md](code-scan.md#controls-in-the-code)
 
 An observed row (a package, an app, a process, a file path) is matched against the products in bundle order. Exact names are compared in lowercase. A process name is the executable's file name in lowercase without `.exe`, and a name that two products list never matches by name alone. Paths are matched after they are normalized (forward slashes, each home written as `~/`). The first matching product wins for paths, config files and Windows apps.
 
+Homebrew writes a release channel or a version after an `@`. A Homebrew name that is not listed is compared once more without it, so `claude-code@latest` is `claude-code`. A versioned formula such as `postgresql@14` matches nothing, because the part before the `@` is not listed either. A name listed in full always wins.
+
 The version is the row's own version where its source has one. For a file found by path it is the pattern's capture group, then the binary's Windows product version unless `no_product_version` is set. Otherwise the version is left out, never guessed.
 
 ## Which packages go in
@@ -105,6 +107,20 @@ The version is the row's own version where its source has one. For a file found 
 A package name goes in when it is confirmed in the maker's own docs or package repository, or on the store's page.
 
 Someone other than the maker may publish the package, as with many Homebrew formulae and most snaps. It goes in when it holds the maker's own program, and the product's `note` says who does not make it. A package that only puts a window around the maker's web page stays out.
+
+## Which apps go in
+
+An app or a command line tool goes in when its maker says that it is an agent, or that it acts on the machine or in the person's apps. Its name is confirmed as for a package. It stays out when it is:
+
+- a program for something else that has an agent as one of its features, such as a terminal
+- a program that starts or watches other makers' agents, since the scan finds those by their own names
+- a program that runs models, or that only chats
+
+An app that people sign in to is a `lead`, and needs its entry in `personal_agents`. A coding agent is an `agent`, signed in to or not.
+
+One agent is one product: its app, its command line tool and its editor plugin are in the same entry. A command line tool has an entry of its own when the plugin keeps its MCP servers somewhere else. In one entry, someone who only has the plugin would be reported as having no servers.
+
+A process name that other programs have too stays out, or is listed by both products so that the name alone matches neither. Such a program is found by its install path, its package or the settings file it writes.
 
 ## Which extensions and plugins go in
 

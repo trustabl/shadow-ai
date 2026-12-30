@@ -44,6 +44,13 @@
       "process": [
         "claude"
       ],
+      "win_apps": [
+        {
+          "name": "^claude code$",
+          "publisher": "anthropic"
+        }
+      ],
+      "publisher": "Anthropic",
       "configs": [
         "/.claude/settings.json"
       ],
@@ -51,7 +58,9 @@
         "/\\.local/bin/claude\\.exe$",
         "/Roaming/Claude/claude-code/([^/]+)/(?:[^/]+/)*claude\\.exe$",
         "/\\.local/share/claude/versions/([^/]+)",
-        "/node_modules/@anthropic-ai/claude-code/"
+        "/node_modules/@anthropic-ai/claude-code/",
+        "/(?:Cellar|Caskroom)/claude-code(?:@[^/]+)?/([^/]+)/",
+        "/scoop/apps/claude-code/"
       ],
       "reader": "claude",
       "layouts": [
@@ -371,7 +380,9 @@
         "https://code.claude.com/docs/en/hooks",
         "https://plugins.jetbrains.com/plugin/27310-claude-code-beta-",
         "https://code.claude.com/docs/en/setup",
-        "https://snapcraft.io/claude-code"
+        "https://snapcraft.io/claude-code",
+        "https://formulae.brew.sh/cask/claude-code@latest",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Anthropic/ClaudeCode"
       ],
       "note": "The JetBrains name 'claude code' is kept from real installs; the marketplace lists the plugin as 'Claude Code [Beta]'. The snap is not made by Anthropic. Its page says it packages Claude Code unchanged."
     },
@@ -419,7 +430,8 @@
         "@openai/codex"
       ],
       "brew": [
-        "codex"
+        "codex",
+        "codex-app"
       ],
       "snap": [
         "codex"
@@ -437,6 +449,10 @@
         {
           "name": "^codex$",
           "publisher": "openai"
+        },
+        {
+          "name": "^codex cli$",
+          "publisher": "openai"
         }
       ],
       "publisher": "OpenAI",
@@ -444,7 +460,8 @@
         "/.codex/config.toml"
       ],
       "paths": [
-        "/node_modules/@openai/codex/"
+        "/node_modules/@openai/codex/",
+        "/scoop/apps/codex/"
       ],
       "reader": "codex",
       "layouts": [
@@ -647,7 +664,9 @@
         "https://registry.npmjs.org/@openai/codex/latest",
         "https://formulae.brew.sh/cask/codex",
         "https://learn.chatgpt.com/docs/hooks",
-        "https://snapcraft.io/codex"
+        "https://snapcraft.io/codex",
+        "https://formulae.brew.sh/cask/codex-app",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/OpenAI/Codex"
       ],
       "note": "In Homebrew, 'codex' is a cask for the command line tool; Codex.app comes from the cask codex-app. The VS Code extension keeps the id openai.chatgpt but is now listed as Codex. The snap is not made by OpenAI."
     },
@@ -668,14 +687,16 @@
         "mcp_gateway"
       ],
       "brew": [
-        "cursor"
+        "cursor",
+        "grok-build-app"
       ],
       "packages": [
         "cursor",
         "cursor-nightly"
       ],
       "mac_apps": [
-        "Cursor.app"
+        "Cursor.app",
+        "Grok Build.app"
       ],
       "process": [
         "cursor"
@@ -690,7 +711,8 @@
       "paths": [
         "/Programs/cursor/Cursor\\.exe$",
         "^/usr/share/cursor/",
-        "^/Applications/Cursor\\.app/Contents/MacOS/"
+        "^/Applications/Cursor\\.app/Contents/MacOS/",
+        "/scoop/apps/cursor/"
       ],
       "reader": "cursor",
       "layouts": [
@@ -821,9 +843,11 @@
         "https://cursor.com/download",
         "https://cursor.com/grok-4-5",
         "https://docs.grok.com/build/agents-window/hooks",
-        "https://downloads.cursor.com/yumrepo/repodata/repomd.xml"
+        "https://downloads.cursor.com/yumrepo/repodata/repomd.xml",
+        "https://formulae.brew.sh/cask/grok-build-app",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Anysphere/Cursor"
       ],
-      "note": "The vendor now brands Cursor as Grok Build, and the Homebrew cask is now grok-build-app (former name cursor). The names here come from older installs and are kept."
+      "note": "The vendor now brands Cursor as Grok Build: its Homebrew cask is grok-build-app (cursor before) and its Mac app Grok Build.app. The Windows installer still says Cursor by Anysphere. Not to be mixed up with Grok Build, the terminal agent."
     },
     {
       "id": "cursor-agent",
@@ -841,19 +865,26 @@
         "hooks",
         "mcp_gateway"
       ],
+      "brew": [
+        "cursor-cli"
+      ],
       "process": [
         "cursor-agent"
       ],
       "paths": [
         "/\\.local/share/cursor-agent/versions/([^/]+)",
-        "/AppData/Local/cursor-agent/versions/([^/]+)"
+        "/AppData/Local/cursor-agent/versions/([^/]+)",
+        "/Caskroom/cursor-cli/([^/]+)/",
+        "/scoop/apps/cursor-cli/"
       ],
       "sources": [
         "https://formulae.brew.sh/cask/grok-build",
         "https://docs.grok.com/build/overview",
-        "https://docs.grok.com/build/agents-window/hooks"
+        "https://docs.grok.com/build/agents-window/hooks",
+        "https://formulae.brew.sh/cask/cursor-cli",
+        "https://cursor.com/cli"
       ],
-      "note": "The Cursor command line tool appears to be merged into Grok Build, which runs as grok. No current page names cursor-agent. The identifier is kept from older installs."
+      "note": "The command line tool of Cursor. The Homebrew cask cursor-cli installs it as cursor-agent."
     },
     {
       "id": "gemini-cli",
@@ -887,6 +918,9 @@
       ],
       "configs": [
         "/.gemini/settings.json"
+      ],
+      "paths": [
+        "/bin/gemini$"
       ],
       "reader": "gemini",
       "layouts": [
@@ -1118,7 +1152,7 @@
         "https://geminicli.com/docs/hooks/",
         "https://snapcraft.io/gemini-cli"
       ],
-      "note": "Google is replacing Gemini CLI with Antigravity CLI. The Homebrew formula is deprecated and is to be disabled on 2026-12-18. The snap is not made by Google. Its page says it packages Gemini CLI unchanged."
+      "note": "Google is replacing Gemini CLI with Antigravity CLI. The Homebrew formula is deprecated and is to be disabled on 2026-12-18. The snap is not made by Google. Its page says it packages Gemini CLI unchanged. The process name gemini is shared with the Gemini desktop app."
     },
     {
       "id": "grok-build",
@@ -1136,18 +1170,42 @@
         "hooks",
         "mcp_gateway"
       ],
+      "npm": [
+        "@xai-official/grok"
+      ],
+      "brew": [
+        "grok-build"
+      ],
       "process": [
         "grok"
       ],
+      "win_apps": [
+        {
+          "name": "^grok build cli$",
+          "publisher": "xai"
+        }
+      ],
+      "publisher": "xAI Corp.",
+      "configs": [
+        "/.grok/config.toml"
+      ],
       "paths": [
-        "/\\.grok/downloads/grok-"
+        "/\\.grok/downloads/grok-",
+        "/\\.grok/bin/grok(?:\\.exe)?$",
+        "/Caskroom/grok-build/([^/]+)/",
+        "/node_modules/@xai-official/grok(?:-[^/]+)?/",
+        "/scoop/apps/grok-cli/"
       ],
       "sources": [
         "https://docs.grok.com/build/overview",
         "https://formulae.brew.sh/cask/grok-build",
-        "https://docs.grok.com/build/agents-window/hooks"
+        "https://docs.grok.com/build/agents-window/hooks",
+        "https://x.ai/cli/install.sh",
+        "https://registry.npmjs.org/@xai-official/grok/latest",
+        "https://github.com/ScoopInstaller/Main/blob/master/bucket/grok-cli.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/x/xAI/GrokBuild"
       ],
-      "note": "Grok Build is also the new name of the Cursor desktop app, so the name can mean the terminal agent or the editor. The process name grok is shared with the Grok desktop app."
+      "note": "Grok Build is also the new name of the Cursor desktop app, which is the product cursor here. The process name grok is shared with the Grok desktop app. The npm package @vibe-kit/grok-cli is another program."
     },
     {
       "id": "muse-code",
@@ -1157,12 +1215,16 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "brew": [
+        "muse-code"
+      ],
       "process": [
         "muse"
       ],
       "paths": [
         "/\\.local/bin/muse-bin-([^/]+)",
-        "/Programs/muse/muse-bin-([^/]+?)(?:\\.exe)?(?:/|$)"
+        "/Programs/muse/muse-bin-([^/]+?)(?:\\.exe)?(?:/|$)",
+        "/Caskroom/muse-code/([^/]+)/"
       ],
       "sources": [
         "https://dev.meta.ai/",
@@ -1190,7 +1252,8 @@
         "@opencode/cli"
       ],
       "brew": [
-        "opencode"
+        "opencode",
+        "opencode-desktop"
       ],
       "packages": [
         "opencode"
@@ -1200,6 +1263,10 @@
       ],
       "flatpak": [
         "ai.opencode.opencode"
+      ],
+      "extensions": [
+        "sst-dev.opencode",
+        "sst-dev.opencode-v2"
       ],
       "mac_apps": [
         "OpenCode.app"
@@ -1211,11 +1278,15 @@
         {
           "name": "^opencode$",
           "publisher": "opencode"
+        },
+        {
+          "name": "^opencode cli$",
+          "publisher": "opencode"
         }
       ],
       "publisher": "opencode",
       "paths": [
-        "/scoop/apps/opencode/",
+        "/scoop/apps/opencode(?:-desktop)?/",
         "/AppData/Local/OpenCode/",
         "/\\.opencode/bin/",
         "/node_modules/opencode-ai/",
@@ -1228,7 +1299,9 @@
         "https://opencode.ai/docs/",
         "https://github.com/anomalyco/opencode/blob/dev/packages/desktop/apps/desktop/scripts/package-linux.sh",
         "https://snapcraft.io/opencode",
-        "https://flathub.org/apps/ai.opencode.opencode"
+        "https://flathub.org/apps/ai.opencode.opencode",
+        "https://formulae.brew.sh/cask/opencode-desktop",
+        "https://github.com/anomalyco/opencode/blob/dev/sdks/vscode/package.json"
       ],
       "note": "The npm package @opencode/cli is the version 2 line and opencode-ai is the version 1 line; both are published. The Windows file version does not match the product version. Canonical makes the snap, and the Flatpak is not verified as OpenCode's own."
     },
@@ -1256,7 +1329,9 @@
         "@github/copilot"
       ],
       "brew": [
-        "copilot-cli"
+        "copilot-cli",
+        "github-copilot-app",
+        "github-copilot-for-xcode"
       ],
       "snap": [
         "copilot-cli"
@@ -1265,14 +1340,30 @@
         "github.copilot",
         "github.copilot-chat"
       ],
+      "mac_apps": [
+        "GitHub Copilot.app",
+        "GitHub Copilot for Xcode.app"
+      ],
       "jetbrains": [
         "github copilot",
         "com.github.copilot",
         "github copilot - your ai pair programmer"
       ],
+      "win_apps": [
+        {
+          "name": "^github copilot(?: cli)?(?: v?[0-9][^ ]*)?$",
+          "publisher": "github"
+        },
+        {
+          "name": "^copilot cli(?: \\(preview\\))?$",
+          "publisher": "github"
+        }
+      ],
+      "publisher": "GitHub, Inc.",
       "paths": [
         "/node_modules/@github/copilot/",
-        "/(?:Cellar|Caskroom)/copilot-cli/([^/]+)/"
+        "/(?:Cellar|Caskroom)/copilot-cli(?:@[^/]+)?/([^/]+)/",
+        "/scoop/apps/(?:github-copilot|copilot-cli)/"
       ],
       "reader": "copilot",
       "layouts": [
@@ -1712,7 +1803,10 @@
         "https://plugins.jetbrains.com/plugin/17718-github-copilot",
         "https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli",
         "https://github.com/github/copilot-cli",
-        "https://snapcraft.io/copilot-cli"
+        "https://snapcraft.io/copilot-cli",
+        "https://formulae.brew.sh/cask/github-copilot-app",
+        "https://formulae.brew.sh/cask/github-copilot-for-xcode",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/GitHub/Copilot"
       ],
       "note": "The snap is not made by GitHub. Its page says it packages Copilot CLI unchanged."
     },
@@ -1733,11 +1827,21 @@
       "enforcement": [
         "mcp_gateway"
       ],
+      "npm": [
+        "cline"
+      ],
+      "brew": [
+        "cline",
+        "cline-app"
+      ],
       "snap": [
         "cline"
       ],
       "extensions": [
         "saoudrizwan.claude-dev"
+      ],
+      "mac_apps": [
+        "Cline.app"
       ],
       "jetbrains": [
         "bot.cline",
@@ -1746,11 +1850,21 @@
       "process": [
         "cline"
       ],
+      "win_apps": [
+        {
+          "name": "^cline(?: v?[0-9][^ ]*)?$",
+          "publisher": "cline"
+        }
+      ],
+      "publisher": "cline",
       "sources": [
         "https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev",
         "https://github.com/cline/cline",
         "https://plugins.jetbrains.com/plugin/28247-cline",
-        "https://snapcraft.io/cline"
+        "https://snapcraft.io/cline",
+        "https://registry.npmjs.org/cline/latest",
+        "https://formulae.brew.sh/cask/cline-app",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/Cline/ClineDesktop"
       ],
       "note": "The snap is not made by Cline."
     },
@@ -1794,6 +1908,9 @@
       "enforcement": [
         "mcp_gateway"
       ],
+      "npm": [
+        "@continuedev/cli"
+      ],
       "extensions": [
         "continue.continue"
       ],
@@ -1808,7 +1925,8 @@
         "https://marketplace.visualstudio.com/items?itemName=Continue.continue",
         "https://github.com/continuedev/continue",
         "https://docs.continue.dev/customize/deep-dives/mcp",
-        "https://plugins.jetbrains.com/plugin/22707-continue"
+        "https://plugins.jetbrains.com/plugin/22707-continue",
+        "https://registry.npmjs.org/@continuedev/cli/latest"
       ],
       "note": "The repository is read-only and no longer actively maintained."
     },
@@ -1828,14 +1946,19 @@
       "python": [
         "aider-chat"
       ],
+      "brew": [
+        "aider"
+      ],
       "process": [
         "aider"
       ],
       "sources": [
         "https://pypi.org/pypi/aider-chat/json",
         "https://github.com/Aider-AI/aider",
-        "https://aider.chat/docs/usage/commands.html"
-      ]
+        "https://aider.chat/docs/usage/commands.html",
+        "https://formulae.brew.sh/formula/aider"
+      ],
+      "note": "The Homebrew formula is not made by Aider: it is built from the maker's own package."
     },
     {
       "id": "open-interpreter",
@@ -1895,12 +2018,31 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "npm": [
+        "@jetbrains/junie",
+        "@jetbrains/junie-cli"
+      ],
+      "brew": [
+        "junie"
+      ],
       "jetbrains": [
         "org.jetbrains.junie",
         "junie, the ai coding agent by jetbrains"
       ],
+      "process": [
+        "junie"
+      ],
+      "configs": [
+        "/.junie/config.json"
+      ],
+      "paths": [
+        "/\\.local/share/junie/versions/([^/]+)/"
+      ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/26104-junie-the-ai-coding-agent-by-jetbrains"
+        "https://plugins.jetbrains.com/plugin/26104-junie-the-ai-coding-agent-by-jetbrains",
+        "https://registry.npmjs.org/@jetbrains/junie/latest",
+        "https://formulae.brew.sh/cask/junie",
+        "https://junie.jetbrains.com/docs/junie-cli.html"
       ],
       "note": "The marketplace also lists a different plugin whose name is only 'Junie', so that short name is not here."
     },
@@ -1912,14 +2054,25 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "brew": [
+        "jetbrains-air"
+      ],
+      "mac_apps": [
+        "Air.app"
+      ],
+      "msix": [
+        "Air_b075yrshpa30c"
+      ],
       "jetbrains": [
         "com.intellij.air",
         "air"
       ],
       "sources": [
-        "https://plugins.jetbrains.com/plugin/33314-air"
+        "https://plugins.jetbrains.com/plugin/33314-air",
+        "https://formulae.brew.sh/cask/jetbrains-air",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/j/JetBrains/Air/Preview"
       ],
-      "note": "The marketplace lists this plugin as 'Air'."
+      "note": "The marketplace lists the plugin as 'Air'."
     },
     {
       "id": "augment",
@@ -1951,6 +2104,9 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "brew": [
+        "amazon-q"
+      ],
       "extensions": [
         "amazonwebservices.amazon-q-vscode"
       ],
@@ -1960,8 +2116,10 @@
       ],
       "sources": [
         "https://plugins.jetbrains.com/plugin/24267-amazon-q",
-        "https://marketplace.visualstudio.com/items?itemName=AmazonWebServices.amazon-q-vscode"
-      ]
+        "https://marketplace.visualstudio.com/items?itemName=AmazonWebServices.amazon-q-vscode",
+        "https://formulae.brew.sh/cask/kiro-cli"
+      ],
+      "note": "The Homebrew cask is an old name: Homebrew now has the command line tool as kiro-cli, which is Kiro."
     },
     {
       "id": "gemini-code-assist",
@@ -1991,6 +2149,10 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "brew": [
+        "devin-desktop",
+        "windsurf"
+      ],
       "packages": [
         "windsurf",
         "devin-desktop"
@@ -1998,16 +2160,34 @@
       "extensions": [
         "codeium.codeium"
       ],
+      "mac_apps": [
+        "Devin.app",
+        "Devin - Next.app",
+        "Windsurf.app"
+      ],
       "jetbrains": [
         "com.codeium.intellij",
         "windsurf plugin for python, js, java, go..."
       ],
+      "process": [
+        "windsurf"
+      ],
+      "win_apps": [
+        {
+          "name": "^(?:devin|windsurf)(?: - next)?(?: \\(user\\))?$",
+          "publisher": "codeium"
+        }
+      ],
+      "publisher": "Codeium",
       "sources": [
         "https://plugins.jetbrains.com/plugin/20540-windsurf-plugin-for-python-js-java-go--",
         "https://open-vsx.org/extension/Codeium/codeium",
-        "https://docs.devin.ai/desktop/install"
+        "https://docs.devin.ai/desktop/install",
+        "https://formulae.brew.sh/cask/devin-desktop",
+        "https://github.com/ScoopInstaller/Extras/blob/master/bucket/windsurf.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/CognitionAI/DevinDesktop"
       ],
-      "note": "The plugin was called Codeium before, and its id still says so. The VS Code extension is deprecated, and only Open VSX still lists it. The Windsurf editor is now called Devin Desktop, and so is its Linux package."
+      "note": "The plugin was called Codeium before, and its id still says so. The VS Code extension is deprecated, and only Open VSX still lists it. The Windsurf editor is now called Devin Desktop: its app, its Linux package and its Homebrew cask have the new name, and its Windows publisher is still Codeium."
     },
     {
       "id": "tabnine",
@@ -2062,6 +2242,9 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "npm": [
+        "@kilocode/cli"
+      ],
       "extensions": [
         "kilocode.kilo-code",
         "kilocode.kilo-code-v2"
@@ -2074,13 +2257,31 @@
         "fpihhpdjnlhjpefblefklcegfmnmbmib",
         "browser-agent@kilo.ai"
       ],
+      "win_apps": [
+        {
+          "name": "^kilo$",
+          "publisher": "kilo code"
+        }
+      ],
+      "publisher": "Kilo Code Inc.",
+      "configs": [
+        "/.config/kilo/kilo.jsonc"
+      ],
+      "paths": [
+        "/\\.kilo/bin/kilo(?:\\.exe)?$",
+        "/node_modules/@kilocode/cli(?:-[^/]+)?/"
+      ],
       "sources": [
         "https://plugins.jetbrains.com/plugin/28350-kilo-code",
         "https://chromewebstore.google.com/detail/fpihhpdjnlhjpefblefklcegfmnmbmib",
         "https://addons.mozilla.org/en-US/firefox/addon/kilo-code/",
         "https://marketplace.visualstudio.com/items?itemName=kilocode.Kilo-Code",
-        "https://marketplace.visualstudio.com/items?itemName=kilocode.kilo-code-v2"
-      ]
+        "https://marketplace.visualstudio.com/items?itemName=kilocode.kilo-code-v2",
+        "https://registry.npmjs.org/@kilocode/cli/latest",
+        "https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/automate/mcp/using-in-cli.md",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/k/KiloCode/Kilo"
+      ],
+      "note": "The command is kilo, which is also a small text editor, so the process name is not listed. The extension and the command line tool share their settings file."
     },
     {
       "id": "proxyai",
@@ -2181,12 +2382,28 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "brew": [
+        "qoder"
+      ],
+      "mac_apps": [
+        "Qoder.app"
+      ],
       "jetbrains": [
         "com.qoder",
         "qoder - agentic ai coding platform"
       ],
+      "win_apps": [
+        {
+          "name": "^qoder(?: ide)?(?: \\(user\\))?(?: v?[0-9][^ ]*)?$",
+          "publisher": "qoder"
+        }
+      ],
+      "publisher": "Qoder",
       "sources": [
-        "https://plugins.jetbrains.com/plugin/28926-qoder--agentic-ai-coding-platform"
+        "https://plugins.jetbrains.com/plugin/28926-qoder--agentic-ai-coding-platform",
+        "https://formulae.brew.sh/cask/qoder",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Alibaba/Qoder",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Alibaba/QoderIDE"
       ]
     },
     {
@@ -2218,16 +2435,45 @@
       "layer": 2,
       "agent_type": "coding_agent",
       "confidence": 90,
+      "brew": [
+        "trae",
+        "trae-cn"
+      ],
       "extensions": [
         "marscode.marscode-extension"
+      ],
+      "mac_apps": [
+        "Trae.app",
+        "Trae CN.app"
       ],
       "jetbrains": [
         "com.marscode",
         "trae ai: coding assistant"
       ],
+      "process": [
+        "trae"
+      ],
+      "win_apps": [
+        {
+          "name": "^trae(?: \\(user\\))?$",
+          "publisher": "spring (sg)"
+        },
+        {
+          "name": "^trae cn(?: \\(user\\))?$",
+          "publisher": "beijing yinli catapult"
+        }
+      ],
+      "publisher": "SPRING (SG) PTE. LTD",
+      "paths": [
+        "/scoop/apps/trae/"
+      ],
       "sources": [
         "https://plugins.jetbrains.com/plugin/24326-trae-ai-coding-assistant",
-        "https://marketplace.visualstudio.com/items?itemName=MarsCode.marscode-extension"
+        "https://marketplace.visualstudio.com/items?itemName=MarsCode.marscode-extension",
+        "https://formulae.brew.sh/cask/trae",
+        "https://formulae.brew.sh/cask/trae-cn",
+        "https://github.com/ScoopInstaller/Extras/blob/master/bucket/trae.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/b/ByteDance/Trae"
       ]
     },
     {
@@ -2283,6 +2529,1026 @@
       ]
     },
     {
+      "id": "antigravity",
+      "name": "Google Antigravity",
+      "vendor": "Google",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client",
+        "browser"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "brew": [
+        "antigravity",
+        "antigravity-ide",
+        "antigravity-cli"
+      ],
+      "packages": [
+        "antigravity",
+        "antigravity-app"
+      ],
+      "snap": [
+        "antigravity"
+      ],
+      "extensions": [
+        "google.google-antigravity"
+      ],
+      "mac_apps": [
+        "Antigravity.app",
+        "Antigravity IDE.app"
+      ],
+      "process": [
+        "antigravity",
+        "agy"
+      ],
+      "win_apps": [
+        {
+          "name": "^antigravity(?: ide| cli)?(?: \\(user\\))?(?: v?[0-9][^ ]*)?$",
+          "publisher": "google"
+        }
+      ],
+      "publisher": "Google",
+      "configs": [
+        "/.gemini/antigravity-cli/settings.json"
+      ],
+      "paths": [
+        "/scoop/apps/antigravity(?:-cli|-ide)?/"
+      ],
+      "sources": [
+        "https://antigravity.google/download/linux",
+        "https://antigravity.google/docs/settings",
+        "https://antigravity.google/docs/hooks",
+        "https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev/dists/antigravity-debian/main/binary-amd64/Packages",
+        "https://formulae.brew.sh/cask/antigravity-cli",
+        "https://snapcraft.io/antigravity",
+        "https://marketplace.visualstudio.com/items?itemName=Google.google-antigravity",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Google/Antigravity"
+      ],
+      "note": "One product for the app, the IDE and the command line tool, which runs as agy: they share their settings folder and their MCP file. The Linux package antigravity is the older line. The snap is not made by Google: Canonical makes it from the archive Google publishes."
+    },
+    {
+      "id": "pi",
+      "name": "Pi",
+      "vendor": "Earendil",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@earendil-works/pi-coding-agent",
+        "@mariozechner/pi-coding-agent"
+      ],
+      "brew": [
+        "pi-coding-agent"
+      ],
+      "snap": [
+        "pi-coding-agent"
+      ],
+      "win_apps": [
+        {
+          "name": "^pi$",
+          "publisher": "earendil"
+        }
+      ],
+      "publisher": "EARENDIL INC.",
+      "configs": [
+        "/.pi/agent/settings.json",
+        "/.pi/agent/auth.json"
+      ],
+      "paths": [
+        "/\\.local/share/pi-node/",
+        "/scoop/apps/pi-coding-agent/"
+      ],
+      "sources": [
+        "https://pi.dev/install.sh",
+        "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest",
+        "https://registry.npmjs.org/@mariozechner/pi-coding-agent/latest",
+        "https://formulae.brew.sh/formula/pi-coding-agent",
+        "https://snapcraft.io/pi-coding-agent",
+        "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md",
+        "https://github.com/ScoopInstaller/Main/blob/master/bucket/pi-coding-agent.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/e/EarendilWorks/pi"
+      ],
+      "note": "The npm package moved from @mariozechner to @earendil-works; older installs keep the old name. Many programs are called pi, so the process name is not listed. The install script runs it with a Node.js of its own in .local/share/pi-node. The snap is not made by Earendil: Canonical builds it from the source of Pi."
+    },
+    {
+      "id": "oh-my-pi",
+      "name": "oh-my-pi",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client",
+        "browser"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@oh-my-pi/pi-coding-agent"
+      ],
+      "brew": [
+        "omp"
+      ],
+      "win_apps": [
+        {
+          "name": "^oh-my-pi$",
+          "publisher": ""
+        }
+      ],
+      "configs": [
+        "/.omp/agent/config.yml"
+      ],
+      "paths": [
+        "/\\.local/bin/omp$",
+        "/AppData/Local/omp/omp\\.exe$",
+        "/scoop/apps/oh-my-pi/"
+      ],
+      "sources": [
+        "https://omp.sh",
+        "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/latest",
+        "https://github.com/can1357/oh-my-pi/blob/main/README.md",
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/settings.md",
+        "https://github.com/can1357/oh-my-pi/blob/main/docs/hooks.md",
+        "https://github.com/ScoopInstaller/Main/blob/master/bucket/oh-my-pi.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/can1357/oh-my-pi"
+      ],
+      "note": "A separate project that began as a copy of Pi. The command is omp. The Homebrew name comes from the project's own tap."
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro",
+      "vendor": "Amazon Web Services",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "brew": [
+        "kiro",
+        "kiro-cli",
+        "kirocrew"
+      ],
+      "packages": [
+        "kiro-cli"
+      ],
+      "extensions": [
+        "kiro.kiro-for-vscode"
+      ],
+      "mac_apps": [
+        "Kiro.app",
+        "KiroCrew.app"
+      ],
+      "process": [
+        "kiro",
+        "kiro-cli",
+        "kiro-cli-chat",
+        "kirocrew"
+      ],
+      "win_apps": [
+        {
+          "name": "^kiro(?: \\(user\\))?$",
+          "publisher": "amazon web services"
+        },
+        {
+          "name": "^kirocrew(?: v?[0-9][^ ]*)?$",
+          "publisher": "kiro crew"
+        }
+      ],
+      "publisher": "Amazon Web Services",
+      "configs": [
+        "/.kiro/settings/cli.json"
+      ],
+      "paths": [
+        "/scoop/apps/kiro(?:-cli|crew)?/"
+      ],
+      "sources": [
+        "https://kiro.dev/docs/getting-started/installation.md",
+        "https://kiro.dev/docs/reference/settings.md",
+        "https://kiro.dev/docs/hooks.md",
+        "https://formulae.brew.sh/cask/kiro",
+        "https://formulae.brew.sh/cask/kiro-cli",
+        "https://formulae.brew.sh/cask/kirocrew",
+        "https://marketplace.visualstudio.com/items?itemName=kiro.kiro-for-vscode",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Amazon/Kiro"
+      ],
+      "note": "One product for the IDE, the command line tool, the VS Code extension and Kiro Crew. The command line tool was Amazon Q Developer CLI before. The name of the IDE's Linux package is not confirmed."
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "vendor": "Agentic AI Foundation",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "brew": [
+        "block-goose",
+        "block-goose-cli"
+      ],
+      "packages": [
+        "goose"
+      ],
+      "snap": [
+        "goose"
+      ],
+      "flatpak": [
+        "io.github.block.Goose"
+      ],
+      "extensions": [
+        "block.vscode-goose"
+      ],
+      "mac_apps": [
+        "Goose.app"
+      ],
+      "jetbrains": [
+        "com.block.goose-intellij"
+      ],
+      "win_apps": [
+        {
+          "name": "^goose (?:cli|acp)$",
+          "publisher": "agentic ai foundation"
+        },
+        {
+          "name": "^goose(?: v?[0-9][^ ]*)?$",
+          "publisher": "aaif"
+        }
+      ],
+      "publisher": "Agentic AI Foundation",
+      "configs": [
+        "/.config/goose/config.yaml",
+        "/AppData/Roaming/Block/goose/config/config.yaml"
+      ],
+      "paths": [
+        "/(?:Cellar|Caskroom)/block-goose(?:-cli)?/([^/]+)/",
+        "/\\.local/bin/goose$",
+        "^~/goose/goose\\.exe$",
+        "^/opt/goose/",
+        "/scoop/apps/goose/",
+        "^/snap/goose/"
+      ],
+      "sources": [
+        "https://goose-docs.ai/docs/getting-started/installation",
+        "https://github.com/aaif-goose/goose/releases",
+        "https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/hooks.md",
+        "https://formulae.brew.sh/formula/block-goose-cli",
+        "https://formulae.brew.sh/cask/block-goose",
+        "https://snapcraft.io/goose",
+        "https://packages.fedoraproject.org/pkgs/goose/goose/",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/AgenticAIFoundation/gooseCLI"
+      ],
+      "note": "Block started it and gave it to the Agentic AI Foundation. A database tool is also called goose, and the Homebrew formula goose is that tool, so the process name is not listed. The snap and Fedora's package are not made by the project: both are built from its source."
+    },
+    {
+      "id": "qwen-code",
+      "name": "Qwen Code",
+      "vendor": "Alibaba",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "network",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@qwen-code/qwen-code"
+      ],
+      "brew": [
+        "qwen-code"
+      ],
+      "extensions": [
+        "qwenlm.qwen-code-vscode-ide-companion"
+      ],
+      "configs": [
+        "/.qwen/settings.json"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@qwen-code/qwen-code/latest",
+        "https://formulae.brew.sh/formula/qwen-code",
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md",
+        "https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md",
+        "https://marketplace.visualstudio.com/items?itemName=qwenlm.qwen-code-vscode-ide-companion"
+      ]
+    },
+    {
+      "id": "kimi-code",
+      "name": "Kimi Code",
+      "vendor": "Moonshot AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@moonshot-ai/kimi-code"
+      ],
+      "python": [
+        "kimi-cli",
+        "kimi-code"
+      ],
+      "brew": [
+        "kimi-code",
+        "kimi-cli"
+      ],
+      "extensions": [
+        "moonshot-ai.kimi-code"
+      ],
+      "win_apps": [
+        {
+          "name": "^kimi (?:code )?cli$",
+          "publisher": "beijing yuezhi dark face"
+        },
+        {
+          "name": "^kimi code(?: v?[0-9][^ ]*)?$",
+          "publisher": "moonshot ai"
+        }
+      ],
+      "publisher": "Moonshot AI",
+      "configs": [
+        "/.kimi-code/config.toml",
+        "/.kimi/config.toml"
+      ],
+      "paths": [
+        "/\\.kimi-code/bin/kimi(?:\\.exe)?$",
+        "/scoop/apps/kimi-(?:code|cli)/"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@moonshot-ai/kimi-code/latest",
+        "https://pypi.org/pypi/kimi-cli/json",
+        "https://formulae.brew.sh/formula/kimi-code",
+        "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/data-locations.md",
+        "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/customization/hooks.md",
+        "https://github.com/MoonshotAI/kimi-cli/blob/main/docs/en/configuration/config-files.md",
+        "https://marketplace.visualstudio.com/items?itemName=moonshot-ai.kimi-code",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/m/MoonshotAI/KimiCodeCLI"
+      ],
+      "note": "Kimi CLI is the older program, which Kimi Code replaces; its settings are in the .kimi folder. Kimi's chat app for the desktop is another program and is not listed."
+    },
+    {
+      "id": "mistral-vibe",
+      "name": "Mistral Vibe",
+      "vendor": "Mistral AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "python": [
+        "mistral-vibe"
+      ],
+      "brew": [
+        "mistral-vibe",
+        "mistral-vibe-app"
+      ],
+      "extensions": [
+        "mistralai.mistral-vibe-code"
+      ],
+      "win_apps": [
+        {
+          "name": "^mistral vibe(?: \\(acp mode\\))?$",
+          "publisher": "mistral ai"
+        }
+      ],
+      "publisher": "Mistral AI",
+      "configs": [
+        "/.vibe/config.toml"
+      ],
+      "sources": [
+        "https://pypi.org/pypi/mistral-vibe/json",
+        "https://formulae.brew.sh/formula/mistral-vibe",
+        "https://formulae.brew.sh/cask/mistral-vibe-app",
+        "https://github.com/mistralai/mistral-vibe/blob/main/docs/reference/configuration.md",
+        "https://docs.mistral.ai/vibe/code/cli/hooks",
+        "https://marketplace.visualstudio.com/items?itemName=mistralai.mistral-vibe-code",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/m/MistralAI/MistralVibe"
+      ],
+      "note": "The desktop app is installed as Vibe.app and its Linux package is named vibe. Other programs have both names, so they are not listed."
+    },
+    {
+      "id": "codebuddy",
+      "name": "CodeBuddy",
+      "vendor": "Tencent",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@tencent-ai/codebuddy-code"
+      ],
+      "brew": [
+        "codebuddy",
+        "codebuddy-cn"
+      ],
+      "mac_apps": [
+        "CodeBuddy.app",
+        "CodeBuddy CN.app"
+      ],
+      "process": [
+        "codebuddy"
+      ],
+      "win_apps": [
+        {
+          "name": "^codebuddy(?: cn)?(?: \\(user\\))?$",
+          "publisher": ""
+        }
+      ],
+      "configs": [
+        "/.codebuddy/settings.json"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@tencent-ai/codebuddy-code/latest",
+        "https://formulae.brew.sh/cask/codebuddy",
+        "https://formulae.brew.sh/cask/codebuddy-cn",
+        "https://www.codebuddy.ai/docs/cli/settings",
+        "https://www.codebuddy.ai/docs/cli/hooks",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/t/Tencent/CodeBuddy"
+      ],
+      "note": "The Windows installer names Microsoft Corporation as its publisher, so any publisher is accepted."
+    },
+    {
+      "id": "factory-droid",
+      "name": "Factory Droid",
+      "vendor": "Factory",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@factory/cli",
+        "droid"
+      ],
+      "brew": [
+        "droid",
+        "factory"
+      ],
+      "extensions": [
+        "factory.factory-vscode-extension"
+      ],
+      "mac_apps": [
+        "Factory.app"
+      ],
+      "jetbrains": [
+        "com.factory.jetbrains-plugin",
+        "factory droid"
+      ],
+      "win_apps": [
+        {
+          "name": "^factory(?: v?[0-9][^ ]*)?$",
+          "publisher": "factory ai"
+        }
+      ],
+      "publisher": "Factory AI",
+      "configs": [
+        "/.factory/settings.json"
+      ],
+      "paths": [
+        "/Caskroom/droid/([^/]+)/",
+        "/\\.local/bin/droid$",
+        "/node_modules/@factory/cli(?:-[^/]+)?/"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@factory/cli/latest",
+        "https://formulae.brew.sh/cask/droid",
+        "https://formulae.brew.sh/cask/factory",
+        "https://docs.factory.com/droid-cli/settings.md",
+        "https://docs.factory.com/harness/hooks",
+        "https://marketplace.visualstudio.com/items?itemName=Factory.factory-vscode-extension",
+        "https://plugins.jetbrains.com/plugin/28649-factory-droid",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/FactoryAI/Factory"
+      ],
+      "note": "The command is droid, a word other programs use too, so the process name is not listed."
+    },
+    {
+      "id": "letta-code",
+      "name": "Letta Code",
+      "vendor": "Letta",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write"
+      ],
+      "npm": [
+        "@letta-ai/letta-code"
+      ],
+      "brew": [
+        "letta-code"
+      ],
+      "win_apps": [
+        {
+          "name": "^letta code(?: v?[0-9][^ ]*)?$",
+          "publisher": "letta"
+        }
+      ],
+      "publisher": "Letta",
+      "configs": [
+        "/.letta/settings.json"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@letta-ai/letta-code/latest",
+        "https://formulae.brew.sh/formula/letta-code",
+        "https://docs.letta.com/reference/settings",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/l/Letta/LettaCode"
+      ],
+      "note": "The Python package letta was Letta's agent server for years, so it is not listed here."
+    },
+    {
+      "id": "auggie",
+      "name": "Auggie",
+      "vendor": "Augment Computing",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@augmentcode/auggie"
+      ],
+      "process": [
+        "auggie"
+      ],
+      "configs": [
+        "/.augment/settings.json"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@augmentcode/auggie/latest",
+        "https://docs.augmentcode.com/cli/settings",
+        "https://docs.augmentcode.com/cli/hooks"
+      ],
+      "note": "The command line tool of Augment Code. It is a product of its own because the editor plugins keep their MCP servers in the editor."
+    },
+    {
+      "id": "amp",
+      "name": "Amp",
+      "vendor": "Amp",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@ampcode/cli",
+        "@sourcegraph/amp"
+      ],
+      "brew": [
+        "ampcode",
+        "amp-app",
+        "amp@beta"
+      ],
+      "packages": [
+        "amp-desktop"
+      ],
+      "extensions": [
+        "sourcegraph.amp"
+      ],
+      "mac_apps": [
+        "Amp.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^amp cli$",
+          "publisher": "amp"
+        }
+      ],
+      "configs": [
+        "/.config/amp/settings.json"
+      ],
+      "paths": [
+        "/\\.amp/bin/amp(?:\\.exe)?$",
+        "/Cellar/ampcode/([^/]+)/",
+        "/node_modules/@(?:ampcode/cli|sourcegraph/amp)(?:-[^/]+)?/"
+      ],
+      "sources": [
+        "https://ampcode.com/docs/cli/settings",
+        "https://ampcode.com/docs/customize/plugins",
+        "https://registry.npmjs.org/@ampcode/cli/latest",
+        "https://registry.npmjs.org/@sourcegraph/amp/latest",
+        "https://formulae.brew.sh/cask/amp-app",
+        "https://github.com/ampcode/homebrew-tap",
+        "https://marketplace.visualstudio.com/publishers/sourcegraph",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/s/Sourcegraph/Amp"
+      ],
+      "note": "Made by Sourcegraph before. The Homebrew formula amp is a text editor, so only ampcode and amp@beta, from the maker's own tap, are listed. The VS Code extension left the store in May 2026; its id is kept for installs that remain."
+    },
+    {
+      "id": "crush",
+      "name": "Crush",
+      "vendor": "Charm",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@charmland/crush"
+      ],
+      "brew": [
+        "crush"
+      ],
+      "packages": [
+        "crush"
+      ],
+      "win_apps": [
+        {
+          "name": "^crush$",
+          "publisher": "charmbracelet"
+        }
+      ],
+      "publisher": "charmbracelet",
+      "configs": [
+        "/.local/share/crush/crush.json",
+        "/AppData/Local/crush/crush.json"
+      ],
+      "paths": [
+        "/(?:Cellar|Caskroom)/crush/([^/]+)/",
+        "/node_modules/@charmland/crush(?:-[^/]+)?/",
+        "/scoop/apps/crush/"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@charmland/crush/latest",
+        "https://github.com/charmbracelet/crush",
+        "https://github.com/charmbracelet/crush/blob/main/docs/configuration/index.md",
+        "https://github.com/charmbracelet/crush/blob/main/docs/integrations/hooks/index.md",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/charmbracelet/crush"
+      ],
+      "note": "The listed file is the one Crush writes itself. Its MCP servers are set up in a shell script, which this tool never runs, so they are not read."
+    },
+    {
+      "id": "devin-cli",
+      "name": "Devin CLI",
+      "vendor": "Cognition",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "devin"
+      ],
+      "brew": [
+        "devin-cli"
+      ],
+      "win_apps": [
+        {
+          "name": "^devin cli$",
+          "publisher": "cognition"
+        }
+      ],
+      "publisher": "Cognition AI, Inc.",
+      "paths": [
+        "/(?:devin|cognition)/cli/_versions/([^/]+)/",
+        "/Caskroom/devin-cli/([^/]+)/",
+        "/node_modules/devin(?:-(?:darwin|linux|win32)[^/]*)?/"
+      ],
+      "sources": [
+        "https://docs.devin.ai/cli",
+        "https://registry.npmjs.org/devin/latest",
+        "https://formulae.brew.sh/cask/devin-cli",
+        "https://docs.devin.ai/cli/extensibility/hooks/overview.md",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/c/CognitionAI/DevinCLI"
+      ],
+      "note": "Devin Desktop, which was Windsurf, is a product of its own. The two share the settings folder devin, so a file there does not say which one is installed."
+    },
+    {
+      "id": "qoder-cli",
+      "name": "Qoder CLI",
+      "vendor": "Qoder",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@qoder-ai/qodercli"
+      ],
+      "process": [
+        "qodercli"
+      ],
+      "win_apps": [
+        {
+          "name": "^qoder cli$",
+          "publisher": "qoder"
+        }
+      ],
+      "publisher": "Qoder",
+      "configs": [
+        "/.qoder/settings.json"
+      ],
+      "paths": [
+        "/scoop/apps/qoder-cli/"
+      ],
+      "sources": [
+        "https://registry.npmjs.org/@qoder-ai/qodercli/latest",
+        "https://docs.qoder.com/cli/hooks",
+        "https://docs.qoder.com/cli/mcp-reference",
+        "https://github.com/ScoopInstaller/Main/blob/master/bucket/qoder-cli.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Alibaba/QoderCLI"
+      ],
+      "note": "The command line tool of Qoder. It is a product of its own because the Qoder app and its editor plugin do not document where they keep their MCP servers."
+    },
+    {
+      "id": "deepseek-harness",
+      "name": "DeepSeek Harness",
+      "vendor": "DeepSeek",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@deepseek-ai/dsh"
+      ],
+      "brew": [
+        "deepseek-harness"
+      ],
+      "mac_apps": [
+        "DeepSeek Harness.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^deepseek harness(?: v?[0-9][^ ]*)?$",
+          "publisher": "deepseek"
+        },
+        {
+          "name": "^deepseek harness(?: v?[0-9][^ ]*)?$",
+          "publisher": "hangzhou deepseek"
+        }
+      ],
+      "publisher": "DeepSeek",
+      "sources": [
+        "https://www.deepseek.com/harness/",
+        "https://github.com/deepseek-ai/deepseek-harness",
+        "https://registry.npmjs.org/@deepseek-ai/dsh/latest",
+        "https://formulae.brew.sh/cask/deepseek-harness",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/d/DeepSeek/DeepSeekHarnessDesktop"
+      ],
+      "note": "The maker has used two publisher names on Windows."
+    },
+    {
+      "id": "zcode",
+      "name": "ZCode",
+      "vendor": "Z.ai",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "brew": [
+        "zcode"
+      ],
+      "mac_apps": [
+        "ZCode.app"
+      ],
+      "process": [
+        "zcode"
+      ],
+      "win_apps": [
+        {
+          "name": "^z ?code(?: v?[0-9][^ ]*)?$",
+          "publisher": "z.ai"
+        }
+      ],
+      "publisher": "Z.AI",
+      "paths": [
+        "/scoop/apps/zcode/"
+      ],
+      "sources": [
+        "https://zcode.z.ai/en",
+        "https://zcode.z.ai/en/docs/welcome",
+        "https://formulae.brew.sh/cask/zcode",
+        "https://github.com/ScoopInstaller/Extras/blob/master/bucket/zcode.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/z/ZhipuAI/ZCode"
+      ]
+    },
+    {
+      "id": "jcode",
+      "name": "Jcode",
+      "vendor": "Jcode",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "brew": [
+        "jcode"
+      ],
+      "process": [
+        "jcode"
+      ],
+      "configs": [
+        "/.jcode/config.toml"
+      ],
+      "sources": [
+        "https://jcode.sh/docs",
+        "https://formulae.brew.sh/formula/jcode"
+      ]
+    },
+    {
+      "id": "warp-agent",
+      "name": "Warp Agent CLI",
+      "vendor": "Warp",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "brew": [
+        "warp-agent-cli"
+      ],
+      "process": [
+        "warp-tui-stable"
+      ],
+      "configs": [
+        "/.warp_cli/settings.toml",
+        "/.config/warp-terminal/cli/settings.toml",
+        "/AppData/Local/warp/Warp/config/cli/settings.toml"
+      ],
+      "sources": [
+        "https://www.warp.dev/agent-cli",
+        "https://docs.warp.dev/_llms-txt/warp-agent-cli.txt",
+        "https://formulae.brew.sh/cask/warp-agent-cli"
+      ],
+      "note": "Only Warp's agent for any terminal. The Warp terminal is not listed: it is a terminal first, and that it is installed does not say that anyone uses the agent in it."
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "vendor": "OpenHands",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "file_write",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "python": [
+        "openhands",
+        "openhands-ai"
+      ],
+      "configs": [
+        "/.openhands/agent_settings.json"
+      ],
+      "sources": [
+        "https://pypi.org/pypi/openhands/json",
+        "https://pypi.org/pypi/openhands-ai/json",
+        "https://docs.openhands.dev/openhands/usage/cli/installation"
+      ],
+      "note": "The package openhands-ai is the older name."
+    },
+    {
       "id": "openclaw",
       "name": "OpenClaw",
       "vendor": "OpenClaw",
@@ -2293,12 +3559,21 @@
       "npm": [
         "openclaw"
       ],
+      "brew": [
+        "openclaw",
+        "openclaw-cli"
+      ],
+      "mac_apps": [
+        "OpenClaw.app"
+      ],
       "process": [
         "openclaw"
       ],
       "sources": [
         "https://registry.npmjs.org/openclaw/latest",
-        "https://docs.openclaw.ai/install"
+        "https://docs.openclaw.ai/install",
+        "https://formulae.brew.sh/cask/openclaw",
+        "https://formulae.brew.sh/formula/openclaw-cli"
       ]
     },
     {
@@ -2320,6 +3595,86 @@
         "https://registry.npmjs.org/nemoclaw"
       ],
       "note": "The npm package nemoclaw is an empty placeholder version 0.1.0, not published by NVIDIA, whose docs install NemoClaw from its GitHub repository. Treat an npm match as unverified."
+    },
+    {
+      "id": "hermes-agent",
+      "name": "Hermes Agent",
+      "vendor": "Nous Research",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 90,
+      "capabilities": [
+        "shell",
+        "mcp_client"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "python": [
+        "hermes-agent"
+      ],
+      "brew": [
+        "hermes-agent",
+        "hermes-desktop"
+      ],
+      "mac_apps": [
+        "Hermes Agent.app"
+      ],
+      "configs": [
+        "/.hermes/config.yaml",
+        "/AppData/Local/hermes/config.yaml"
+      ],
+      "paths": [
+        "/\\.hermes/hermes-agent/",
+        "/AppData/Local/hermes/hermes-agent/"
+      ],
+      "sources": [
+        "https://hermesagent.com/install.sh",
+        "https://github.com/NousResearch/hermes-agent",
+        "https://pypi.org/pypi/hermes-agent/json",
+        "https://formulae.brew.sh/formula/hermes-agent",
+        "https://formulae.brew.sh/cask/hermes-desktop",
+        "https://hermesagent.com/docs/user-guide/features/hooks"
+      ],
+      "note": "The npm package hermes-agent is not made by Nous Research and is not listed."
+    },
+    {
+      "id": "lm-studio-bionic",
+      "name": "LM Studio Bionic",
+      "vendor": "LM Studio",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 90,
+      "capabilities": [
+        "file_write",
+        "computer_use"
+      ],
+      "brew": [
+        "lm-studio-bionic"
+      ],
+      "mac_apps": [
+        "Bionic.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^bionic(?: v?[0-9][^ ]*)?$",
+          "publisher": "lm studio"
+        }
+      ],
+      "publisher": "LM Studio",
+      "paths": [
+        "/scoop/apps/lmstudio-bionic/"
+      ],
+      "sources": [
+        "https://lmstudio.ai/docs/bionic",
+        "https://formulae.brew.sh/cask/lm-studio-bionic",
+        "https://github.com/ScoopInstaller/Extras/blob/master/bucket/lmstudio-bionic.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/e/ElementLabs/Bionic"
+      ],
+      "note": "LM Studio itself runs models and is not an agent, so it is not listed."
     },
     {
       "id": "chatgpt-extension",
@@ -2778,13 +4133,15 @@
       "agent_type": "personal_agent",
       "confidence": 80,
       "brew": [
-        "chatgpt"
+        "chatgpt",
+        "chatgpt-classic"
       ],
       "packages": [
         "chatgpt"
       ],
       "mac_apps": [
-        "ChatGPT.app"
+        "ChatGPT.app",
+        "ChatGPT Classic.app"
       ],
       "msix": [
         "OpenAI.Codex_2p2nqsd0c76g0",
@@ -2807,7 +4164,8 @@
         "https://displaycatalog.mp.microsoft.com/v7.0/products/9plm9xgg6vks?market=US&languages=en-US",
         "https://displaycatalog.mp.microsoft.com/v7.0/products/9n8cj4w95tbz?market=US&languages=en-US",
         "https://displaycatalog.mp.microsoft.com/v7.0/products/9nt1r1c2hh7j?market=US&languages=en-US",
-        "https://learn.chatgpt.com/docs/linux/linux-app"
+        "https://learn.chatgpt.com/docs/linux/linux-app",
+        "https://formulae.brew.sh/cask/chatgpt-classic"
       ],
       "note": "OpenAI's help page says the earlier Mac app is now called ChatGPT Classic, so the app name may differ between versions. The Microsoft Store lists the package OpenAI.Codex as ChatGPT, which holds Codex too, and OpenAI.ChatGPT-Desktop as ChatGPT Classic."
     },
@@ -2819,11 +4177,15 @@
       "layer": 4,
       "agent_type": "personal_agent",
       "confidence": 80,
+      "brew": [
+        "grok-bot"
+      ],
       "packages": [
         "grok-bot"
       ],
       "mac_apps": [
-        "Grok.app"
+        "Grok.app",
+        "Grok Bot.app"
       ],
       "process": [
         "grok"
@@ -2832,6 +4194,10 @@
         {
           "name": "^grok$",
           "publisher": ""
+        },
+        {
+          "name": "^grok bot(?: v?[0-9][^ ]*)?$",
+          "publisher": "spacexai"
         }
       ],
       "publisher": "xAI",
@@ -2839,9 +4205,11 @@
         "https://grok.com/product/bot",
         "https://formulae.brew.sh/cask/grok-build-app",
         "https://docs.grok.com/grok-bot/get-started",
-        "https://downloads.cursor.com/yumrepo/grok-bot/repodata/repomd.xml"
+        "https://downloads.cursor.com/yumrepo/grok-bot/repodata/repomd.xml",
+        "https://formulae.brew.sh/cask/grok-bot",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/x/xAI/GrokBot"
       ],
-      "note": "The vendor's own app is now Grok Bot, and its Linux package is grok-bot. The other names come from real installs and may be a third-party wrapper. The process name grok is shared with Grok Build."
+      "note": "The vendor's own app is now Grok Bot. The older name Grok comes from real installs and may be a third-party wrapper. The process name grok is shared with Grok Build."
     },
     {
       "id": "muse-desktop",
@@ -2872,6 +4240,149 @@
         "https://displaycatalog.mp.microsoft.com/v7.0/products/9ppfk9b2fp5m?market=US&languages=en-US"
       ],
       "note": "Only press pages describe a Muse Mac app. On Windows, the Microsoft Store lists it as Muse from Meta. The process name muse is shared with Muse Code."
+    },
+    {
+      "id": "gemini-desktop",
+      "name": "Gemini desktop app",
+      "vendor": "Google",
+      "kind": "lead",
+      "layer": 4,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser",
+        "computer_use"
+      ],
+      "brew": [
+        "google-gemini"
+      ],
+      "mac_apps": [
+        "Gemini.app"
+      ],
+      "process": [
+        "gemini"
+      ],
+      "win_apps": [
+        {
+          "name": "^gemini(?: v?[0-9][^ ]*)?$",
+          "publisher": "google"
+        }
+      ],
+      "publisher": "Google LLC",
+      "sources": [
+        "https://gemini.google/desktop/",
+        "https://formulae.brew.sh/cask/google-gemini",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Google/GeminiDesktop"
+      ],
+      "note": "The Homebrew cask gemini is another program, which finds duplicate files; its app is Gemini 2.app. The process name gemini is shared with Gemini CLI."
+    },
+    {
+      "id": "perplexity-desktop",
+      "name": "Perplexity desktop app",
+      "vendor": "Perplexity",
+      "kind": "lead",
+      "layer": 4,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "file_write",
+        "computer_use"
+      ],
+      "brew": [
+        "perplexity"
+      ],
+      "mac_apps": [
+        "Perplexity.app"
+      ],
+      "sources": [
+        "https://www.perplexity.ai/help-center/en/articles/14659663-what-is-personal-computer",
+        "https://formulae.brew.sh/cask/perplexity"
+      ],
+      "note": "The app holds Personal Computer, which works on local files and in native apps. The name of the Windows app is not confirmed."
+    },
+    {
+      "id": "claude-duet",
+      "name": "Claude Duet",
+      "vendor": "Anthropic",
+      "kind": "lead",
+      "layer": 4,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "network",
+        "browser"
+      ],
+      "brew": [
+        "claude-duet"
+      ],
+      "mac_apps": [
+        "Claude Duet.app"
+      ],
+      "sources": [
+        "https://claude.com/product/claude-duet",
+        "https://formulae.brew.sh/cask/claude-duet"
+      ]
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "vendor": "Tencent",
+      "kind": "lead",
+      "layer": 4,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "file_write"
+      ],
+      "brew": [
+        "workbuddy-ai",
+        "workbuddy-cn"
+      ],
+      "mac_apps": [
+        "WorkBuddy AI.app",
+        "WorkBuddy.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^workbuddy(?: ai)?(?: v?[0-9][^ ]*)?$",
+          "publisher": "tencent"
+        }
+      ],
+      "publisher": "Tencent Technology (Shenzhen) Company Limited",
+      "paths": [
+        "/scoop/apps/workbuddy/"
+      ],
+      "sources": [
+        "https://www.codebuddy.ai/docs/workbuddy/Overview",
+        "https://formulae.brew.sh/cask/workbuddy-ai",
+        "https://formulae.brew.sh/cask/workbuddy-cn",
+        "https://github.com/ScoopInstaller/Extras/blob/master/bucket/workbuddy.json",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/t/Tencent/WorkBuddy"
+      ]
+    },
+    {
+      "id": "manus-desktop",
+      "name": "Manus desktop app",
+      "vendor": "Butterfly Effect",
+      "kind": "lead",
+      "layer": 4,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "file_write",
+        "computer_use"
+      ],
+      "brew": [
+        "manus"
+      ],
+      "mac_apps": [
+        "Manus Studio.app"
+      ],
+      "sources": [
+        "https://manus.im/desktop",
+        "https://formulae.brew.sh/cask/manus"
+      ],
+      "note": "The browser extension of Manus is a product of its own. The name of the Windows app is not confirmed."
     },
     {
       "id": "brave-search-mcp-server",
@@ -3355,7 +4866,9 @@
       "id": "perplexity",
       "name": "Perplexity",
       "vendor": "Perplexity",
-      "lead_signatures": [],
+      "lead_signatures": [
+        "perplexity-desktop"
+      ],
       "names": [
         "Perplexity",
         "Perplexity Enterprise"
@@ -3367,8 +4880,69 @@
         "identity"
       ],
       "sources": [
-        "https://www.perplexity.ai/help-center/en/articles/12844186-setting-up-sso-with-okta"
+        "https://www.perplexity.ai/help-center/en/articles/12844186-setting-up-sso-with-okta",
+        "https://www.perplexity.ai/help-center/en/articles/14659663-what-is-personal-computer"
       ]
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "vendor": "Google",
+      "lead_signatures": [
+        "gemini-desktop"
+      ],
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://gemini.google/desktop/"
+      ],
+      "note": "Gemini belongs to the Google account it runs in, so a person's own use leaves no grant to match. Gemini Code Assist is an entry of its own."
+    },
+    {
+      "id": "claude-duet",
+      "name": "Claude Duet",
+      "vendor": "Anthropic",
+      "lead_signatures": [
+        "claude-duet"
+      ],
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://claude.com/product/claude-duet"
+      ],
+      "note": "Anthropic publishes no app name or client id for the connections of Claude Duet, so no grant is matched to it yet."
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "vendor": "Tencent",
+      "lead_signatures": [
+        "workbuddy"
+      ],
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://www.codebuddy.ai/docs/workbuddy/Overview"
+      ],
+      "note": "Tencent publishes no app name or client id for WorkBuddy's connections, so no grant is matched to it yet."
+    },
+    {
+      "id": "manus",
+      "name": "Manus",
+      "vendor": "Butterfly Effect",
+      "lead_signatures": [
+        "manus-desktop"
+      ],
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://manus.im/desktop"
+      ],
+      "note": "Manus publishes no app name or client id for its connectors, so no grant is matched to it yet."
     },
     {
       "id": "github-copilot",

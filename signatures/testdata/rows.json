@@ -2167,6 +2167,2644 @@
       },
       "want": "opencode",
       "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "claude-code@latest",
+        "version": "2.1.358"
+      },
+      "want": "claude",
+      "version": "2.1.358"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Claude Code",
+        "publisher": "Anthropic PBC",
+        "version": "2.1.356"
+      },
+      "want": "claude",
+      "version": "2.1.356"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "claude",
+        "path": "/opt/homebrew/Caskroom/claude-code@latest/2.1.358/claude"
+      },
+      "want": "claude",
+      "version": "2.1.358"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "claude",
+        "path": "/opt/homebrew/Caskroom/claude-code/2.1.345/claude"
+      },
+      "want": "claude",
+      "version": "2.1.345"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/claude-code/"
+      },
+      "want": "claude",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "codex-app",
+        "version": "26.623.141536"
+      },
+      "want": "codex",
+      "version": "26.623.141536"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Codex CLI",
+        "publisher": "OpenAI, Inc.",
+        "version": "0.180.0"
+      },
+      "want": "codex",
+      "version": "0.180.0"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/codex/"
+      },
+      "want": "codex",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "grok-build-app",
+        "version": "3.36.19"
+      },
+      "want": "cursor",
+      "version": "3.36.19"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Grok Build.app",
+        "version": "3.36.19"
+      },
+      "want": "cursor",
+      "version": "3.36.19"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Cursor",
+        "publisher": "Anysphere",
+        "version": "3.36.19"
+      },
+      "want": "cursor",
+      "version": "3.36.19"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/cursor/"
+      },
+      "want": "cursor",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "cursor-cli",
+        "version": "2026.12.29-c9d2c23"
+      },
+      "want": "cursor-agent",
+      "version": "2026.12.29-c9d2c23"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/cursor-cli/"
+      },
+      "want": "cursor-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "node",
+        "path": "/opt/homebrew/Caskroom/cursor-cli/2026.12.29-c9d2c23/dist-package/node"
+      },
+      "want": "cursor-agent",
+      "version": "2026.12.29-c9d2c23"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "grok-build",
+        "version": "2.0.31"
+      },
+      "want": "grok-build",
+      "version": "2.0.31"
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@xai-official/grok",
+        "version": "2.0.31"
+      },
+      "want": "grok-build",
+      "version": "2.0.31"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Grok Build CLI",
+        "publisher": "xAI Corp.",
+        "version": "1.0.122"
+      },
+      "want": "grok-build",
+      "version": "1.0.122"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "grok",
+        "path": "~/.grok/bin/grok"
+      },
+      "want": "grok-build",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "agent-host-2.0.31-macos-aarch64",
+        "path": "/opt/homebrew/Caskroom/grok-build/2.0.31/agent-host-2.0.31-macos-aarch64"
+      },
+      "want": "grok-build",
+      "version": "2.0.31"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "grok",
+        "path": "/usr/local/lib/node_modules/@xai-official/grok-linux-x64/bin/grok"
+      },
+      "want": "grok-build",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/grok-cli/"
+      },
+      "want": "grok-build",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.grok/config.toml"
+      },
+      "want": "grok-build",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "grok-bot",
+        "version": "1.16.1"
+      },
+      "want": "grok-desktop",
+      "version": "1.16.1"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Grok Bot.app",
+        "version": "1.16.1"
+      },
+      "want": "grok-desktop",
+      "version": "1.16.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Grok Bot",
+        "publisher": "SpaceXAI",
+        "version": "1.16.1"
+      },
+      "want": "grok-desktop",
+      "version": "1.16.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Grok Bot 1.16.1",
+        "publisher": "SpaceXAI",
+        "version": "1.16.1"
+      },
+      "want": "grok-desktop",
+      "version": "1.16.1"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "muse-code",
+        "version": "1.5.5-R11585.1"
+      },
+      "want": "muse-code",
+      "version": "1.5.5-R11585.1"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "muse-aarch64-macos",
+        "path": "/opt/homebrew/Caskroom/muse-code/1.5.5-R11585.1/muse-aarch64-macos"
+      },
+      "want": "muse-code",
+      "version": "1.5.5-R11585.1"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "opencode-desktop",
+        "version": "2.7.0"
+      },
+      "want": "opencode",
+      "version": "2.7.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "opencode@1",
+        "version": "1.19.6"
+      },
+      "want": "opencode",
+      "version": "1.19.6"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "sst-dev.opencode"
+      },
+      "want": "opencode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "sst-dev.opencode-v2"
+      },
+      "want": "opencode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "OpenCode CLI",
+        "publisher": "OpenCode",
+        "version": "2.7.0"
+      },
+      "want": "opencode",
+      "version": "2.7.0"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/opencode-desktop/"
+      },
+      "want": "opencode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "copilot-cli@prerelease",
+        "version": "1.0.130-0"
+      },
+      "want": "github-copilot",
+      "version": "1.0.130-0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "github-copilot-app",
+        "version": "1.8.0"
+      },
+      "want": "github-copilot",
+      "version": "1.8.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "github-copilot-for-xcode",
+        "version": "0.52.0"
+      },
+      "want": "github-copilot",
+      "version": "0.52.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "GitHub Copilot.app",
+        "version": "1.8.0"
+      },
+      "want": "github-copilot",
+      "version": "1.8.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "GitHub Copilot for Xcode.app",
+        "version": "0.52.0"
+      },
+      "want": "github-copilot",
+      "version": "0.52.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "GitHub Copilot",
+        "publisher": "GitHub Inc.",
+        "version": "1.8.0"
+      },
+      "want": "github-copilot",
+      "version": "1.8.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "GitHub Copilot CLI",
+        "publisher": "GitHub, Inc.",
+        "version": "1.0.129"
+      },
+      "want": "github-copilot",
+      "version": "1.0.129"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Copilot CLI (Preview)",
+        "publisher": "GitHub, Inc.",
+        "version": "1.0.129"
+      },
+      "want": "github-copilot",
+      "version": "1.0.129"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "copilot",
+        "path": "/opt/homebrew/Caskroom/copilot-cli@prerelease/1.0.130-0/copilot"
+      },
+      "want": "github-copilot",
+      "version": "1.0.130-0"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/copilot-cli/"
+      },
+      "want": "github-copilot",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/github-copilot/"
+      },
+      "want": "github-copilot",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "cline",
+        "version": "3.0.3"
+      },
+      "want": "cline",
+      "version": "3.0.3"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "cline",
+        "version": "3.0.3"
+      },
+      "want": "cline",
+      "version": "3.0.3"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "cline-app",
+        "version": "0.0.52"
+      },
+      "want": "cline",
+      "version": "0.0.52"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Cline.app",
+        "version": "0.0.52"
+      },
+      "want": "cline",
+      "version": "0.0.52"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Cline",
+        "publisher": "cline",
+        "version": "0.0.52"
+      },
+      "want": "cline",
+      "version": "0.0.52"
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@continuedev/cli",
+        "version": "1.5.45"
+      },
+      "want": "continue",
+      "version": "1.5.45"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "aider",
+        "version": "0.86.2"
+      },
+      "want": "aider",
+      "version": "0.86.2"
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@jetbrains/junie"
+      },
+      "want": "junie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@jetbrains/junie-cli"
+      },
+      "want": "junie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "junie",
+        "version": "4327.12"
+      },
+      "want": "junie",
+      "version": "4327.12"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "junie",
+        "path": "~/.local/share/junie/versions/4327.12/junie"
+      },
+      "want": "junie",
+      "version": "4327.12"
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.junie/config.json"
+      },
+      "want": "junie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "jetbrains-air",
+        "version": "262.834.70"
+      },
+      "want": "jetbrains-air",
+      "version": "262.834.70"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Air.app",
+        "version": "262.834.70"
+      },
+      "want": "jetbrains-air",
+      "version": "262.834.70"
+    },
+    {
+      "row": {
+        "kind": "msix",
+        "name": "Air_b075yrshpa30c",
+        "version": "262.1102.13.0"
+      },
+      "want": "jetbrains-air",
+      "version": "262.1102.13.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "amazon-q",
+        "version": "1.19.7"
+      },
+      "want": "amazon-q",
+      "version": "1.19.7"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "devin-desktop",
+        "version": "3.18.13"
+      },
+      "want": "windsurf",
+      "version": "3.18.13"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "devin-desktop@next",
+        "version": "3.19.2"
+      },
+      "want": "windsurf",
+      "version": "3.19.2"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "windsurf",
+        "version": "1.13.9"
+      },
+      "want": "windsurf",
+      "version": "1.13.9"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Devin.app",
+        "version": "3.18.13"
+      },
+      "want": "windsurf",
+      "version": "3.18.13"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Devin - Next.app",
+        "version": "3.19.2"
+      },
+      "want": "windsurf",
+      "version": "3.19.2"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Windsurf.app",
+        "version": "1.13.9"
+      },
+      "want": "windsurf",
+      "version": "1.13.9"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Devin (User)",
+        "publisher": "Codeium",
+        "version": "3.18.13"
+      },
+      "want": "windsurf",
+      "version": "3.18.13"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Windsurf (User)",
+        "publisher": "Codeium",
+        "version": "1.13.9"
+      },
+      "want": "windsurf",
+      "version": "1.13.9"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Devin",
+        "publisher": "Codeium",
+        "version": "3.18.13"
+      },
+      "want": "windsurf",
+      "version": "3.18.13"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "windsurf.exe",
+        "path": "~/AppData/Local/Programs/Windsurf/Windsurf.exe"
+      },
+      "want": "windsurf",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@kilocode/cli",
+        "version": "7.11.3"
+      },
+      "want": "kilo-code",
+      "version": "7.11.3"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Kilo",
+        "publisher": "Kilo Code Inc.",
+        "version": "7.11.3"
+      },
+      "want": "kilo-code",
+      "version": "7.11.3"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "kilo",
+        "path": "~/.kilo/bin/kilo"
+      },
+      "want": "kilo-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "kilo",
+        "path": "~/.nvm/versions/node/v24.1.0/lib/node_modules/@kilocode/cli-linux-x64/bin/kilo"
+      },
+      "want": "kilo-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.config/kilo/kilo.jsonc"
+      },
+      "want": "kilo-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "qoder",
+        "version": "0.6.12"
+      },
+      "want": "qoder",
+      "version": "0.6.12"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Qoder.app",
+        "version": "0.6.12"
+      },
+      "want": "qoder",
+      "version": "0.6.12"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Qoder",
+        "publisher": "Qoder",
+        "version": "0.6.12"
+      },
+      "want": "qoder",
+      "version": "0.6.12"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Qoder IDE (User)",
+        "publisher": "Qoder",
+        "version": "1.106.3"
+      },
+      "want": "qoder",
+      "version": "1.106.3"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "trae",
+        "version": "2.3.119966"
+      },
+      "want": "trae",
+      "version": "2.3.119966"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "trae-cn",
+        "version": "2.3.127174"
+      },
+      "want": "trae",
+      "version": "2.3.127174"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Trae.app",
+        "version": "2.3.119966"
+      },
+      "want": "trae",
+      "version": "2.3.119966"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Trae CN.app",
+        "version": "2.3.127174"
+      },
+      "want": "trae",
+      "version": "2.3.127174"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Trae (User)",
+        "publisher": "SPRING (SG) PTE. LTD",
+        "version": "3.6.46"
+      },
+      "want": "trae",
+      "version": "3.6.46"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Trae CN (User)",
+        "publisher": "Beijing Yinli Catapult Technology Co., Ltd."
+      },
+      "want": "trae",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "trae.exe",
+        "path": "~/AppData/Local/Programs/Trae/Trae.exe"
+      },
+      "want": "trae",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/trae/"
+      },
+      "want": "trae",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "openclaw",
+        "version": "2026.12.23"
+      },
+      "want": "openclaw",
+      "version": "2026.12.23"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "openclaw-cli",
+        "version": "2026.12.22"
+      },
+      "want": "openclaw",
+      "version": "2026.12.22"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "OpenClaw.app",
+        "version": "2026.12.23"
+      },
+      "want": "openclaw",
+      "version": "2026.12.23"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "chatgpt-classic",
+        "version": "1.2026.184"
+      },
+      "want": "chatgpt-desktop",
+      "version": "1.2026.184"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "ChatGPT Classic.app",
+        "version": "1.2026.184"
+      },
+      "want": "chatgpt-desktop",
+      "version": "1.2026.184"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "antigravity",
+        "version": "2.43.1"
+      },
+      "want": "antigravity",
+      "version": "2.43.1"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "antigravity-ide",
+        "version": "2.10.0"
+      },
+      "want": "antigravity",
+      "version": "2.10.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "antigravity-cli",
+        "version": "1.6.5"
+      },
+      "want": "antigravity",
+      "version": "1.6.5"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "antigravity",
+        "version": "1.23.2"
+      },
+      "want": "antigravity",
+      "version": "1.23.2"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "antigravity-app",
+        "version": "2.43.1"
+      },
+      "want": "antigravity",
+      "version": "2.43.1"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "antigravity",
+        "version": "2.43.1"
+      },
+      "want": "antigravity",
+      "version": "2.43.1"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "google.google-antigravity"
+      },
+      "want": "antigravity",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Antigravity.app",
+        "version": "2.43.1"
+      },
+      "want": "antigravity",
+      "version": "2.43.1"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Antigravity IDE.app",
+        "version": "2.10.0"
+      },
+      "want": "antigravity",
+      "version": "2.10.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Antigravity",
+        "publisher": "Google",
+        "version": "2.43.1"
+      },
+      "want": "antigravity",
+      "version": "2.43.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Antigravity 2.43.1",
+        "publisher": "Google",
+        "version": "2.43.1"
+      },
+      "want": "antigravity",
+      "version": "2.43.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Antigravity CLI",
+        "publisher": "Google",
+        "version": "1.6.5"
+      },
+      "want": "antigravity",
+      "version": "1.6.5"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Antigravity IDE (User)",
+        "publisher": "Google",
+        "version": "2.10.0"
+      },
+      "want": "antigravity",
+      "version": "2.10.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "agy",
+        "path": "~/.local/bin/agy"
+      },
+      "want": "antigravity",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "Antigravity.exe",
+        "path": "~/AppData/Local/Programs/Antigravity/Antigravity.exe"
+      },
+      "want": "antigravity",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/antigravity-cli/"
+      },
+      "want": "antigravity",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.gemini/antigravity-cli/settings.json"
+      },
+      "want": "antigravity",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@earendil-works/pi-coding-agent",
+        "version": "1.12.0"
+      },
+      "want": "pi",
+      "version": "1.12.0"
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@mariozechner/pi-coding-agent",
+        "version": "0.73.1"
+      },
+      "want": "pi",
+      "version": "0.73.1"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "pi-coding-agent",
+        "version": "1.12.0"
+      },
+      "want": "pi",
+      "version": "1.12.0"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "pi-coding-agent",
+        "version": "1.12.0"
+      },
+      "want": "pi",
+      "version": "1.12.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "pi",
+        "publisher": "EARENDIL INC.",
+        "version": "1.12.0"
+      },
+      "want": "pi",
+      "version": "1.12.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "node",
+        "path": "~/.local/share/pi-node/v24.1.0/bin/node"
+      },
+      "want": "pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/pi-coding-agent/"
+      },
+      "want": "pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.pi/agent/settings.json"
+      },
+      "want": "pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.pi/agent/auth.json"
+      },
+      "want": "pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@oh-my-pi/pi-coding-agent",
+        "version": "19.9.0"
+      },
+      "want": "oh-my-pi",
+      "version": "19.9.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "omp",
+        "version": "19.9.0"
+      },
+      "want": "oh-my-pi",
+      "version": "19.9.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "oh-my-pi",
+        "publisher": "Acme",
+        "version": "19.9.0"
+      },
+      "want": "oh-my-pi",
+      "version": "19.9.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "omp",
+        "path": "~/.local/bin/omp"
+      },
+      "want": "oh-my-pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "omp.exe",
+        "path": "~/AppData/Local/omp/omp.exe"
+      },
+      "want": "oh-my-pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/oh-my-pi/"
+      },
+      "want": "oh-my-pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.omp/agent/config.yml"
+      },
+      "want": "oh-my-pi",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "kiro",
+        "version": "1.7.115"
+      },
+      "want": "kiro",
+      "version": "1.7.115"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "kiro-cli",
+        "version": "3.14.0"
+      },
+      "want": "kiro",
+      "version": "3.14.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "kirocrew",
+        "version": "0.17.1"
+      },
+      "want": "kiro",
+      "version": "0.17.1"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "kiro-cli",
+        "version": "3.14.0"
+      },
+      "want": "kiro",
+      "version": "3.14.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "kiro.kiro-for-vscode"
+      },
+      "want": "kiro",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Kiro.app",
+        "version": "1.7.115"
+      },
+      "want": "kiro",
+      "version": "1.7.115"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "KiroCrew.app",
+        "version": "0.17.1"
+      },
+      "want": "kiro",
+      "version": "0.17.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Kiro (User)",
+        "publisher": "Amazon Web Services",
+        "version": "1.7.115"
+      },
+      "want": "kiro",
+      "version": "1.7.115"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "KiroCrew 0.17.1",
+        "publisher": "Kiro Crew",
+        "version": "0.17.1"
+      },
+      "want": "kiro",
+      "version": "0.17.1"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "kiro-cli",
+        "path": "~/.local/bin/kiro-cli"
+      },
+      "want": "kiro",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "kiro-cli-chat",
+        "path": "~/.local/bin/kiro-cli-chat"
+      },
+      "want": "kiro",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "Kiro.exe",
+        "path": "~/AppData/Local/Programs/Kiro/Kiro.exe"
+      },
+      "want": "kiro",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/kirocrew/"
+      },
+      "want": "kiro",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.kiro/settings/cli.json"
+      },
+      "want": "kiro",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "block-goose",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "block-goose-cli",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "goose",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "snap",
+        "name": "goose",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "flatpak",
+        "name": "io.github.block.Goose"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "block.vscode-goose"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Goose.app",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.block.goose-intellij"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "goose CLI",
+        "publisher": "Agentic AI Foundation",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "goose ACP",
+        "publisher": "Agentic AI Foundation",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Goose 1.64.0",
+        "publisher": "AAIF (Agentic AI Foundation)",
+        "version": "1.64.0"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "goose",
+        "path": "/opt/homebrew/Cellar/block-goose-cli/1.64.0/bin/goose"
+      },
+      "want": "goose",
+      "version": "1.64.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "goose",
+        "path": "~/.local/bin/goose"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "goose.exe",
+        "path": "~/goose/goose.exe"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "goose",
+        "path": "/opt/goose/goose"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "goose",
+        "path": "/snap/goose/12/bin/goose"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/goose/"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.config/goose/config.yaml"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/AppData/Roaming/Block/goose/config/config.yaml"
+      },
+      "want": "goose",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@qwen-code/qwen-code",
+        "version": "0.34.0"
+      },
+      "want": "qwen-code",
+      "version": "0.34.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "qwen-code",
+        "version": "0.34.0"
+      },
+      "want": "qwen-code",
+      "version": "0.34.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "qwenlm.qwen-code-vscode-ide-companion"
+      },
+      "want": "qwen-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.qwen/settings.json"
+      },
+      "want": "qwen-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@moonshot-ai/kimi-code",
+        "version": "2.11.1"
+      },
+      "want": "kimi-code",
+      "version": "2.11.1"
+    },
+    {
+      "row": {
+        "kind": "python",
+        "name": "kimi-cli",
+        "version": "1.52.0"
+      },
+      "want": "kimi-code",
+      "version": "1.52.0"
+    },
+    {
+      "row": {
+        "kind": "python",
+        "name": "kimi-code"
+      },
+      "want": "kimi-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "kimi-code",
+        "version": "2.11.1"
+      },
+      "want": "kimi-code",
+      "version": "2.11.1"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "kimi-cli",
+        "version": "1.50.0"
+      },
+      "want": "kimi-code",
+      "version": "1.50.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "moonshot-ai.kimi-code"
+      },
+      "want": "kimi-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Kimi CLI",
+        "publisher": "Beijing Yuezhi Dark Face Technology Co., Ltd.",
+        "version": "1.52.0"
+      },
+      "want": "kimi-code",
+      "version": "1.52.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Kimi Code CLI",
+        "publisher": "Beijing Yuezhi Dark Face Technology Co., Ltd.",
+        "version": "2.11.1"
+      },
+      "want": "kimi-code",
+      "version": "2.11.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Kimi Code 1.8.1",
+        "publisher": "Moonshot AI",
+        "version": "1.8.1"
+      },
+      "want": "kimi-code",
+      "version": "1.8.1"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "kimi",
+        "path": "~/.kimi-code/bin/kimi"
+      },
+      "want": "kimi-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/kimi-code/"
+      },
+      "want": "kimi-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.kimi-code/config.toml"
+      },
+      "want": "kimi-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.kimi/config.toml"
+      },
+      "want": "kimi-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "python",
+        "name": "mistral_vibe",
+        "version": "3.2.9"
+      },
+      "want": "mistral-vibe",
+      "version": "3.2.9"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "mistral-vibe",
+        "version": "3.2.9"
+      },
+      "want": "mistral-vibe",
+      "version": "3.2.9"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "mistral-vibe-app",
+        "version": "1.14.0"
+      },
+      "want": "mistral-vibe",
+      "version": "1.14.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "mistralai.mistral-vibe-code"
+      },
+      "want": "mistral-vibe",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Mistral Vibe",
+        "publisher": "Mistral AI",
+        "version": "2.26.1"
+      },
+      "want": "mistral-vibe",
+      "version": "2.26.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Mistral Vibe (ACP mode)",
+        "publisher": "Mistral AI",
+        "version": "2.26.1"
+      },
+      "want": "mistral-vibe",
+      "version": "2.26.1"
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.vibe/config.toml"
+      },
+      "want": "mistral-vibe",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@tencent-ai/codebuddy-code"
+      },
+      "want": "codebuddy",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "codebuddy",
+        "version": "4.12.2.41207131"
+      },
+      "want": "codebuddy",
+      "version": "4.12.2.41207131"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "codebuddy-cn",
+        "version": "5.0.0.45707234"
+      },
+      "want": "codebuddy",
+      "version": "5.0.0.45707234"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "CodeBuddy.app",
+        "version": "4.12.2"
+      },
+      "want": "codebuddy",
+      "version": "4.12.2"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "CodeBuddy CN.app",
+        "version": "5.0.0"
+      },
+      "want": "codebuddy",
+      "version": "5.0.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "CodeBuddy (User)",
+        "publisher": "Microsoft Corporation",
+        "version": "1.122.1"
+      },
+      "want": "codebuddy",
+      "version": "1.122.1"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "CodeBuddy.exe",
+        "path": "~/AppData/Local/Programs/CodeBuddy/CodeBuddy.exe"
+      },
+      "want": "codebuddy",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.codebuddy/settings.json"
+      },
+      "want": "codebuddy",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@factory/cli",
+        "version": "1.42.0"
+      },
+      "want": "factory-droid",
+      "version": "1.42.0"
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "droid",
+        "version": "1.42.0"
+      },
+      "want": "factory-droid",
+      "version": "1.42.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "droid",
+        "version": "1.42.0"
+      },
+      "want": "factory-droid",
+      "version": "1.42.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "factory",
+        "version": "1.42.0"
+      },
+      "want": "factory-droid",
+      "version": "1.42.0"
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "factory.factory-vscode-extension"
+      },
+      "want": "factory-droid",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Factory.app",
+        "version": "1.42.0"
+      },
+      "want": "factory-droid",
+      "version": "1.42.0"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.factory.jetbrains-plugin"
+      },
+      "want": "factory-droid",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Factory Droid"
+      },
+      "want": "factory-droid",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Factory",
+        "publisher": "Factory AI",
+        "version": "1.42.0"
+      },
+      "want": "factory-droid",
+      "version": "1.42.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "droid",
+        "path": "/opt/homebrew/Caskroom/droid/1.42.0/droid"
+      },
+      "want": "factory-droid",
+      "version": "1.42.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "droid",
+        "path": "~/.local/bin/droid"
+      },
+      "want": "factory-droid",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "droid",
+        "path": "/usr/local/lib/node_modules/@factory/cli-linux-x64/bin/droid"
+      },
+      "want": "factory-droid",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.factory/settings.json"
+      },
+      "want": "factory-droid",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@letta-ai/letta-code",
+        "version": "0.34.127"
+      },
+      "want": "letta-code",
+      "version": "0.34.127"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "letta-code",
+        "version": "0.34.127"
+      },
+      "want": "letta-code",
+      "version": "0.34.127"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Letta Code 0.34.113",
+        "publisher": "Letta",
+        "version": "0.34.113"
+      },
+      "want": "letta-code",
+      "version": "0.34.113"
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.letta/settings.json"
+      },
+      "want": "letta-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@augmentcode/auggie"
+      },
+      "want": "auggie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "auggie",
+        "path": "~/.local/bin/auggie"
+      },
+      "want": "auggie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.augment/settings.json"
+      },
+      "want": "auggie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@ampcode/cli"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@sourcegraph/amp"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "ampcode",
+        "version": "0.0.1798603250-g39e867"
+      },
+      "want": "amp",
+      "version": "0.0.1798603250-g39e867"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "amp-app",
+        "version": "1.0"
+      },
+      "want": "amp",
+      "version": "1.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "amp@beta",
+        "version": "1.1"
+      },
+      "want": "amp",
+      "version": "1.1"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "amp-desktop"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "extension",
+        "name": "sourcegraph.amp"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Amp.app",
+        "version": "1.0"
+      },
+      "want": "amp",
+      "version": "1.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Amp CLI",
+        "publisher": "Amp",
+        "version": "0.0.1798603250-g39e867"
+      },
+      "want": "amp",
+      "version": "0.0.1798603250-g39e867"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "amp",
+        "path": "~/.amp/bin/amp"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "amp",
+        "path": "/opt/homebrew/Cellar/ampcode/0.0.1798603250-g39e867/bin/amp"
+      },
+      "want": "amp",
+      "version": "0.0.1798603250-g39e867"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "amp",
+        "path": "~/.nvm/versions/node/v24.1.0/lib/node_modules/@ampcode/cli-linux-x64/amp"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "amp",
+        "path": "/usr/local/lib/node_modules/@sourcegraph/amp/bin/amp"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.config/amp/settings.json"
+      },
+      "want": "amp",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@charmland/crush",
+        "version": "1.1.0"
+      },
+      "want": "crush",
+      "version": "1.1.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "crush",
+        "version": "1.1.0"
+      },
+      "want": "crush",
+      "version": "1.1.0"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "crush",
+        "version": "1.1.0"
+      },
+      "want": "crush",
+      "version": "1.1.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "crush",
+        "publisher": "charmbracelet",
+        "version": "1.1.0"
+      },
+      "want": "crush",
+      "version": "1.1.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "crush",
+        "path": "/opt/homebrew/Cellar/crush/1.1.0/bin/crush"
+      },
+      "want": "crush",
+      "version": "1.1.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "crush",
+        "path": "/usr/local/lib/node_modules/@charmland/crush/bin/crush"
+      },
+      "want": "crush",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/crush/"
+      },
+      "want": "crush",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.local/share/crush/crush.json"
+      },
+      "want": "crush",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/AppData/Local/crush/crush.json"
+      },
+      "want": "crush",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "devin",
+        "version": "3000.18.13"
+      },
+      "want": "devin-cli",
+      "version": "3000.18.13"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "devin-cli",
+        "version": "3000.18.13"
+      },
+      "want": "devin-cli",
+      "version": "3000.18.13"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Devin CLI",
+        "publisher": "Cognition AI, Inc.",
+        "version": "3000.18.13"
+      },
+      "want": "devin-cli",
+      "version": "3000.18.13"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "devin",
+        "path": "~/.local/share/devin/cli/_versions/3000.18.13/bin/devin"
+      },
+      "want": "devin-cli",
+      "version": "3000.18.13"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "devin",
+        "path": "~/.local/share/cognition/cli/_versions/2026.5.1/bin/devin"
+      },
+      "want": "devin-cli",
+      "version": "2026.5.1"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "devin",
+        "path": "/opt/homebrew/Caskroom/devin-cli/3000.18.13/bin/devin"
+      },
+      "want": "devin-cli",
+      "version": "3000.18.13"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "devin",
+        "path": "/usr/local/lib/node_modules/devin-linux-x64/bin/devin"
+      },
+      "want": "devin-cli",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@qoder-ai/qodercli",
+        "version": "1.2.7"
+      },
+      "want": "qoder-cli",
+      "version": "1.2.7"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Qoder CLI",
+        "publisher": "Qoder",
+        "version": "1.2.3"
+      },
+      "want": "qoder-cli",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "qodercli",
+        "path": "~/.local/bin/qodercli"
+      },
+      "want": "qoder-cli",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/qoder-cli/"
+      },
+      "want": "qoder-cli",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.qoder/settings.json"
+      },
+      "want": "qoder-cli",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@deepseek-ai/dsh"
+      },
+      "want": "deepseek-harness",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "deepseek-harness",
+        "version": "0.4.0-rc.2"
+      },
+      "want": "deepseek-harness",
+      "version": "0.4.0-rc.2"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "DeepSeek Harness.app",
+        "version": "0.4.0"
+      },
+      "want": "deepseek-harness",
+      "version": "0.4.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "DeepSeek Harness 0.4.1-alpha.1",
+        "publisher": "Hangzhou DeepSeek Artificial Intelligence Co., Ltd.",
+        "version": "0.4.1-alpha.1"
+      },
+      "want": "deepseek-harness",
+      "version": "0.4.1-alpha.1"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "DeepSeek Harness",
+        "publisher": "DeepSeek",
+        "version": "0.1.7-rc.1"
+      },
+      "want": "deepseek-harness",
+      "version": "0.1.7-rc.1"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "zcode",
+        "version": "4.2.3"
+      },
+      "want": "zcode",
+      "version": "4.2.3"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "ZCode.app",
+        "version": "4.2.3"
+      },
+      "want": "zcode",
+      "version": "4.2.3"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Z Code",
+        "publisher": "Z.AI",
+        "version": "4.2.3"
+      },
+      "want": "zcode",
+      "version": "4.2.3"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "ZCode 4.2.3",
+        "publisher": "Z.AI",
+        "version": "4.2.3"
+      },
+      "want": "zcode",
+      "version": "4.2.3"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "ZCode.exe",
+        "path": "~/AppData/Local/Programs/ZCode/ZCode.exe"
+      },
+      "want": "zcode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/zcode/"
+      },
+      "want": "zcode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "jcode",
+        "version": "1.12.0"
+      },
+      "want": "jcode",
+      "version": "1.12.0"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "jcode",
+        "path": "~/.local/bin/jcode"
+      },
+      "want": "jcode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.jcode/config.toml"
+      },
+      "want": "jcode",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "warp-agent-cli",
+        "version": "0.2026.12.16.08.18.stable_00"
+      },
+      "want": "warp-agent",
+      "version": "0.2026.12.16.08.18.stable_00"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "warp-tui-stable",
+        "path": "/opt/homebrew/Caskroom/warp-agent-cli/0.2026.12.16.08.18.stable_00/warp-tui-stable"
+      },
+      "want": "warp-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.warp_cli/settings.toml"
+      },
+      "want": "warp-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.config/warp-terminal/cli/settings.toml"
+      },
+      "want": "warp-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/AppData/Local/warp/Warp/config/cli/settings.toml"
+      },
+      "want": "warp-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "python",
+        "name": "openhands"
+      },
+      "want": "openhands",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "python",
+        "name": "openhands_ai"
+      },
+      "want": "openhands",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.openhands/agent_settings.json"
+      },
+      "want": "openhands",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "python",
+        "name": "hermes-agent",
+        "version": "1.1.2"
+      },
+      "want": "hermes-agent",
+      "version": "1.1.2"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "hermes-agent",
+        "version": "1.1.2"
+      },
+      "want": "hermes-agent",
+      "version": "1.1.2"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "hermes-desktop",
+        "version": "1.1.2"
+      },
+      "want": "hermes-agent",
+      "version": "1.1.2"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Hermes Agent.app",
+        "version": "1.1.2"
+      },
+      "want": "hermes-agent",
+      "version": "1.1.2"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "python3.14",
+        "path": "~/.hermes/hermes-agent/venv/bin/python3.14"
+      },
+      "want": "hermes-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "python.exe",
+        "path": "~/AppData/Local/hermes/hermes-agent/venv/Scripts/python.exe"
+      },
+      "want": "hermes-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/.hermes/config.yaml"
+      },
+      "want": "hermes-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "config",
+        "path": "~/AppData/Local/hermes/config.yaml"
+      },
+      "want": "hermes-agent",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "lm-studio-bionic",
+        "version": "1.2.9"
+      },
+      "want": "lm-studio-bionic",
+      "version": "1.2.9"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Bionic.app",
+        "version": "1.2.9"
+      },
+      "want": "lm-studio-bionic",
+      "version": "1.2.9"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Bionic 1.2.9+2",
+        "publisher": "LM Studio",
+        "version": "1.2.9+2"
+      },
+      "want": "lm-studio-bionic",
+      "version": "1.2.9+2"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/lmstudio-bionic/"
+      },
+      "want": "lm-studio-bionic",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "google-gemini",
+        "version": "1.159.5.1849"
+      },
+      "want": "gemini-desktop",
+      "version": "1.159.5.1849"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Gemini.app",
+        "version": "1.159.5.1849"
+      },
+      "want": "gemini-desktop",
+      "version": "1.159.5.1849"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Gemini",
+        "publisher": "Google LLC",
+        "version": "1.29.3"
+      },
+      "want": "gemini-desktop",
+      "version": "1.29.3"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "perplexity",
+        "version": "26.51.2"
+      },
+      "want": "perplexity-desktop",
+      "version": "26.51.2"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Perplexity.app",
+        "version": "26.51.2"
+      },
+      "want": "perplexity-desktop",
+      "version": "26.51.2"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "claude-duet",
+        "version": "1.261226"
+      },
+      "want": "claude-duet",
+      "version": "1.261226"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Claude Duet.app",
+        "version": "1.261226"
+      },
+      "want": "claude-duet",
+      "version": "1.261226"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "workbuddy-ai",
+        "version": "5.13.4.47406245-82cc282b"
+      },
+      "want": "workbuddy",
+      "version": "5.13.4.47406245-82cc282b"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "workbuddy-cn",
+        "version": "5.13.2.46730741-396a5079"
+      },
+      "want": "workbuddy",
+      "version": "5.13.2.46730741-396a5079"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "WorkBuddy AI.app",
+        "version": "5.13.4"
+      },
+      "want": "workbuddy",
+      "version": "5.13.4"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "WorkBuddy.app",
+        "version": "5.13.2"
+      },
+      "want": "workbuddy",
+      "version": "5.13.2"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "WorkBuddy AI",
+        "publisher": "Tencent Technology (Shenzhen) Company Limited",
+        "version": "5.13.4"
+      },
+      "want": "workbuddy",
+      "version": "5.13.4"
+    },
+    {
+      "row": {
+        "kind": "file",
+        "path": "~/scoop/apps/workbuddy/"
+      },
+      "want": "workbuddy",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "manus",
+        "version": "2.1.15"
+      },
+      "want": "manus-desktop",
+      "version": "2.1.15"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Manus Studio.app",
+        "version": "2.1.15"
+      },
+      "want": "manus-desktop",
+      "version": "2.1.15"
     }
   ],
   "negative": [
@@ -2282,6 +4920,396 @@
     {
       "kind": "msix",
       "name": "AmazonVideo.PrimeVideo_pwbj9vvecjh7j"
+    },
+    {
+      "kind": "brew",
+      "name": "goose"
+    },
+    {
+      "kind": "brew",
+      "name": "goose@3"
+    },
+    {
+      "kind": "brew",
+      "name": "goose-lang"
+    },
+    {
+      "kind": "brew",
+      "name": "copilot"
+    },
+    {
+      "kind": "brew",
+      "name": "amp"
+    },
+    {
+      "kind": "brew",
+      "name": "grok"
+    },
+    {
+      "kind": "brew",
+      "name": "glm"
+    },
+    {
+      "kind": "brew",
+      "name": "forge"
+    },
+    {
+      "kind": "brew",
+      "name": "gemini"
+    },
+    {
+      "kind": "brew",
+      "name": "warp"
+    },
+    {
+      "kind": "brew",
+      "name": "postgresql@14"
+    },
+    {
+      "kind": "brew",
+      "name": "mysql@8.4"
+    },
+    {
+      "kind": "brew",
+      "name": "t3-code@nightly"
+    },
+    {
+      "kind": "brew",
+      "name": "lm-studio"
+    },
+    {
+      "kind": "package",
+      "name": "pi"
+    },
+    {
+      "kind": "package",
+      "name": "kilo"
+    },
+    {
+      "kind": "package",
+      "name": "warp"
+    },
+    {
+      "kind": "package",
+      "name": "factory"
+    },
+    {
+      "kind": "package",
+      "name": "vibe"
+    },
+    {
+      "kind": "package",
+      "name": "amp"
+    },
+    {
+      "kind": "snap",
+      "name": "pi"
+    },
+    {
+      "kind": "snap",
+      "name": "vibe"
+    },
+    {
+      "kind": "snap",
+      "name": "droid"
+    },
+    {
+      "kind": "snap",
+      "name": "kilo"
+    },
+    {
+      "kind": "npm",
+      "name": "hermes-agent"
+    },
+    {
+      "kind": "npm",
+      "name": "kiro-cli"
+    },
+    {
+      "kind": "npm",
+      "name": "@vibe-kit/grok-cli"
+    },
+    {
+      "kind": "npm",
+      "name": "goose"
+    },
+    {
+      "kind": "npm",
+      "name": "crush"
+    },
+    {
+      "kind": "npm",
+      "name": "pi"
+    },
+    {
+      "kind": "npm",
+      "name": "kilo"
+    },
+    {
+      "kind": "python",
+      "name": "pi-coding-agent"
+    },
+    {
+      "kind": "python",
+      "name": "crush"
+    },
+    {
+      "kind": "python",
+      "name": "goose-ai"
+    },
+    {
+      "kind": "python",
+      "name": "letta"
+    },
+    {
+      "kind": "python",
+      "name": "amp"
+    },
+    {
+      "kind": "python",
+      "name": "warp"
+    },
+    {
+      "kind": "mac_app",
+      "name": "Gemini 2.app"
+    },
+    {
+      "kind": "mac_app",
+      "name": "Warp.app"
+    },
+    {
+      "kind": "mac_app",
+      "name": "Vibe.app"
+    },
+    {
+      "kind": "mac_app",
+      "name": "LM Studio.app"
+    },
+    {
+      "kind": "mac_app",
+      "name": "Copilot.app"
+    },
+    {
+      "kind": "mac_app",
+      "name": "Kimi.app"
+    },
+    {
+      "kind": "win_app",
+      "name": "Goose",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "Gemini",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "Kilo",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "Devin",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "Factory",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "Bionic",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "pi",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "crush",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "Cline",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "win_app",
+      "name": "Warp",
+      "publisher": "Warp"
+    },
+    {
+      "kind": "win_app",
+      "name": "LM Studio 0.4.32",
+      "publisher": "LM Studio"
+    },
+    {
+      "kind": "win_app",
+      "name": "GitHub Desktop",
+      "publisher": "GitHub, Inc."
+    },
+    {
+      "kind": "win_app",
+      "name": "Google Chrome",
+      "publisher": "Google LLC"
+    },
+    {
+      "kind": "win_app",
+      "name": "Trae Work",
+      "publisher": "Other Corp"
+    },
+    {
+      "kind": "process",
+      "name": "pi",
+      "path": "/usr/local/bin/pi"
+    },
+    {
+      "kind": "process",
+      "name": "amp",
+      "path": "/usr/local/bin/amp"
+    },
+    {
+      "kind": "process",
+      "name": "droid",
+      "path": "/usr/local/bin/droid"
+    },
+    {
+      "kind": "process",
+      "name": "goose",
+      "path": "/usr/local/bin/goose"
+    },
+    {
+      "kind": "process",
+      "name": "vibe",
+      "path": "/usr/local/bin/vibe"
+    },
+    {
+      "kind": "process",
+      "name": "crush",
+      "path": "/usr/local/bin/crush"
+    },
+    {
+      "kind": "process",
+      "name": "kimi",
+      "path": "/usr/local/bin/kimi"
+    },
+    {
+      "kind": "process",
+      "name": "kilo",
+      "path": "/usr/local/bin/kilo"
+    },
+    {
+      "kind": "process",
+      "name": "devin",
+      "path": "/usr/local/bin/devin"
+    },
+    {
+      "kind": "process",
+      "name": "warp",
+      "path": "/usr/local/bin/warp"
+    },
+    {
+      "kind": "process",
+      "name": "omp",
+      "path": "/usr/local/bin/omp"
+    },
+    {
+      "kind": "process",
+      "name": "hermes",
+      "path": "/usr/local/bin/hermes"
+    },
+    {
+      "kind": "process",
+      "name": "q",
+      "path": "/usr/local/bin/q"
+    },
+    {
+      "kind": "process",
+      "name": "agent",
+      "path": "/usr/local/bin/agent"
+    },
+    {
+      "kind": "process",
+      "name": "goose.exe",
+      "path": "C:/Tools/goose.exe"
+    },
+    {
+      "kind": "process",
+      "name": "kilo.exe",
+      "path": "C:/Tools/kilo.exe"
+    },
+    {
+      "kind": "process",
+      "name": "droid.exe",
+      "path": "C:/Tools/droid.exe"
+    },
+    {
+      "kind": "process",
+      "name": "warp.exe",
+      "path": "C:/Tools/warp.exe"
+    },
+    {
+      "kind": "process",
+      "name": "Gemini.exe",
+      "path": "C:/Tools/Gemini.exe"
+    },
+    {
+      "kind": "process",
+      "name": "goose",
+      "path": "~/go/bin/goose"
+    },
+    {
+      "kind": "process",
+      "name": "goose",
+      "path": "/opt/homebrew/Cellar/goose/3.30.2/bin/goose"
+    },
+    {
+      "kind": "process",
+      "name": "amp",
+      "path": "/opt/homebrew/Cellar/amp/0.7.1/bin/amp"
+    },
+    {
+      "kind": "process",
+      "name": "node",
+      "path": "~/.nvm/versions/node/v24.1.0/lib/node_modules/devin-utils/index.js"
+    },
+    {
+      "kind": "process",
+      "name": "python3",
+      "path": "~/.hermes/skills/venv/bin/python3"
+    },
+    {
+      "kind": "process",
+      "name": "Gemini"
+    },
+    {
+      "kind": "process",
+      "name": "Goose"
+    },
+    {
+      "kind": "config",
+      "path": "~/.config/devin/config.json"
+    },
+    {
+      "kind": "config",
+      "path": "~/.gemini/config/mcp_config.json"
+    },
+    {
+      "kind": "file",
+      "path": "~/scoop/apps/warp/"
+    },
+    {
+      "kind": "file",
+      "path": "~/scoop/apps/warp-terminal/"
+    },
+    {
+      "kind": "file",
+      "path": "~/scoop/apps/lmstudio/"
     }
   ],
   "grants": [
