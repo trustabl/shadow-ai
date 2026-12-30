@@ -55,7 +55,7 @@ func asked(server *tracestest.Server, path, part string) []string {
 const (
 	day        = 24 * time.Hour
 	older      = traces.GapOlderTraces + "=" + connector.CodeLimitReached
-	overLimit  = GapAgentsOverLimit + "=" + connector.CodeLimitReached
+	notAsked   = GapNotLookedFor + "="
 	unreadable = tracestore.GapUnreadable + "="
 	tracePath  = "/api/v2/traces/"
 )
@@ -274,7 +274,7 @@ func TestSync_MoreTracesThanItReads(t *testing.T) {
 		all := slices.Concat(often("a", "A", 5, 0), often("b", "B", 5, 0), often("c", "C", 5, 0))
 		r, _ := run(t, setup{limits: few, fixture: tracestest.Fixture{Traces: all}})
 		r.WantAgents(map[string][]string{"a/A": {"tool_0"}, "b/B": {"tool_0"}, "c/C": {"tool_0"}})
-		r.WantGaps(older)
+		r.WantGaps(older, notAsked+connector.CodeLimitReached) // runs with no name, in two of the services
 	})
 	t.Run("more agents than it looks for", func(t *testing.T) {
 		few := defaultLimits
@@ -288,7 +288,7 @@ func TestSync_MoreTracesThanItReads(t *testing.T) {
 		if got := names(r); !slices.Equal(got, []string{"a/A0", "a/A1", "zoo/Keeper"}) {
 			t.Errorf("agents = %v", got)
 		}
-		r.WantGaps(overLimit)
+		r.WantGaps(notAsked + connector.CodeLimitReached)
 	})
 	t.Run("more services than it asks for names", func(t *testing.T) {
 		few := defaultLimits
@@ -298,7 +298,65 @@ func TestSync_MoreTracesThanItReads(t *testing.T) {
 		if got := names(r); !slices.Equal(got, []string{"a/A", "b/B"}) {
 			t.Errorf("agents = %v", got)
 		}
-		r.WantGaps(overLimit)
+		r.WantGaps(notAsked + connector.CodeLimitReached)
+	})
+	t.Run("more names than anyone has agents", func(t *testing.T) {
+		few := defaultLimits
+		few.asks = 3
+		many := func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			if !strings.HasSuffix(r.URL.Path, "/values") {
+				return false
+			}
+			list := []map[string]string{}
+			for i := range 5000 {
+				list = append(list, map[string]string{"type": "string", "value": fmt.Sprintf("n%04d", i)})
+			}
+			tracestest.JSON(w, 200, map[string]any{"tagValues": list})
+			return true
+		}
+		r, server := run(t, setup{limits: few, fixture: tracestest.Fixture{Answer: many}})
+		r.WantGaps(notAsked+connector.CodeLimitReached, traces.GapNoSpans+"="+connector.CodeNotVisible)
+		if n := len(asked(server, "/api/v2/search/tag/", "q")); n != 6+3 {
+			t.Errorf("%d lists asked for, want one for each sign and one for each of 3 services", n)
+		}
+		// What is kept of a list does not grow with it.
+		s := fake.NewServer(tracestest.Fixture{Now: connectortest.Now, Answer: many})
+		defer s.Close()
+		store, err := tracestore.Open(connectortest.Input(map[string]string{"url": s.URL}, nil), api, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &pass{server: store, limits: few, from: connectortest.Now.Add(-day), to: connectortest.Now, out: &connector.Output{}}
+		if names := p.values(t.Context(), "span.", "gen_ai.agent.name"); !slices.Equal(names, []string{"n0000", "n0001", "n0002", "n0003"}) {
+			t.Errorf("%d names kept", len(names))
+		}
+	})
+	t.Run("a list that Tempo ended at its own limit", func(t *testing.T) {
+		// Ids that are new for each run fill it, so a real name can be among the rest.
+		full := func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			if r.URL.Path != "/api/v2/search/tag/span.graph.node.id/values" {
+				return false
+			}
+			list := []map[string]string{}
+			for i := range 1_000_000 / len("string5b1c9f0e-3d2a-4c1b-9e8f-000000000000") {
+				list = append(list, map[string]string{"type": "string", "value": fmt.Sprintf("5b1c9f0e-3d2a-4c1b-9e8f-%012d", i)})
+			}
+			tracestest.JSON(w, 200, map[string]any{"tagValues": list})
+			return true
+		}
+		run1 := tracestest.Span{ID: "a", Kind: 1, Attrs: tracestest.Attrs{"openinference.span.kind": "AGENT", "agent.name": "Planner"}}
+		r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: []trace{{{Resource: tracestest.Service("svc"), Spans: []tracestest.Span{run1}}}}, Answer: full}})
+		r.WantAgents(map[string][]string{"svc/Planner": {}})
+		r.WantGaps(notAsked + connector.CodeLimitReached)
+	})
+	t.Run("more spans than it keeps, before it is through", func(t *testing.T) {
+		tiny := defaultLimits
+		tiny.Spans = 3
+		r, _ := run(t, setup{limits: tiny, fixture: tracestest.Fixture{Traces: slices.Concat(often("a", "A", 1, 0), often("b", "B", 1, 0), often("c", "C", 1, 0))}})
+		if got := names(r); !slices.Equal(got, []string{"a/A", "b/B"}) {
+			t.Errorf("agents = %v", got)
+		}
+		r.WantGaps(older, notAsked+connector.CodeLimitReached)
 	})
 	t.Run("more spans than it keeps", func(t *testing.T) {
 		tiny := defaultLimits
@@ -352,6 +410,26 @@ func TestSync_OddNames(t *testing.T) {
 	}
 }
 
+// OpenInference can give an agent's name twice, and the id of its node can be new for each
+// run. Neither is one more agent to look for.
+func TestSync_NamesThatAreNoOtherAgent(t *testing.T) {
+	var all []trace
+	for i := range 10 {
+		all = append(all, trace{{Resource: tracestest.Service("svc"), Spans: []tracestest.Span{{Trace: strconv.Itoa(i + 1), ID: "a", Kind: 1, Attrs: tracestest.Attrs{
+			"openinference.span.kind": "AGENT", "agent.name": "Planner", "graph.node.name": "Planner", "graph.node.id": fmt.Sprintf("5b1c9f0e-3d2a-4c1b-9e8f-%012d", i)}}}}})
+	}
+	few := defaultLimits
+	few.asks = 2
+	r, server := run(t, setup{limits: few, fixture: tracestest.Fixture{Traces: all}})
+	r.WantAgents(map[string][]string{"svc/Planner": {}})
+	r.WantGaps()
+	const run = `{ resource.service.name = "svc" && span.openinference.span.kind = "AGENT"`
+	searches := slices.Compact(slices.Sorted(slices.Values(asked(server, pathSearch, "q"))))
+	if want := []string{run + ` && span.agent.name = "Planner" }`, run + ` }`}; !slices.Equal(searches, want) {
+		t.Errorf("searches:\n%s", strings.Join(searches, "\n"))
+	}
+}
+
 func TestSync_NoAgents(t *testing.T) {
 	t.Run("an empty server", func(t *testing.T) {
 		r, _ := run(t, setup{})
@@ -400,13 +478,24 @@ func TestSync_WhatCannotBeRead(t *testing.T) {
 			return true
 		}, "", "", unreadable + connector.CodePartial, 0},
 		{"one trace that breaks the server", refuse(tracePath+"1", 500, "it broke"), "", "", unreadable + connector.CodeProviderError, 0},
+		{"the names of one service", func(w http.ResponseWriter, r *http.Request, n int) bool {
+			if !strings.HasSuffix(r.URL.Path, "/values") || !strings.Contains(r.URL.Query().Get("q"), `"a"`) {
+				return false
+			}
+			http.Error(w, "it broke "+tracestest.Planted, 500)
+			return true
+		}, "", "", notAsked + connector.CodeProviderError, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r, server := run(t, setup{fixture: tracestest.Fixture{Traces: keep, Answer: c.answer}})
 			if c.gap == "" {
 				r.WantProblem(c.code, c.says)
 			} else {
-				r.WantAgents(three)
+				got := r.Agents()
+				delete(got, "a/A") // found all the same when only its name was not given
+				if fmt.Sprint(got) != fmt.Sprint(three) {
+					t.Errorf("agents = %v, want %v", got, three)
+				}
 				r.WantGaps(c.gap)
 			}
 			if n := len(server.Asked()); c.requests > 0 && n != c.requests {
@@ -439,6 +528,25 @@ func TestSync_WhatCannotBeRead(t *testing.T) {
 		r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: all}, Pass: storetest.Pass{MaxBody: int64(3 * len(one) / 2)}})
 		r.WantAgents(map[string][]string{"c/C": {"z"}, "d/D": {"z"}})
 		r.WantGaps(unreadable + connector.CodeLimitReached)
+	})
+	t.Run("answers that are not as documented", func(t *testing.T) {
+		for path, answer := range map[string]string{
+			pathSearch:            `{"traces":{}}`,
+			"/api/v2/search/tag/": `{"tagValues":"none"}`,
+			tracePath + "1":       `{"trace":{"resourceSpans":{}}}`,
+		} {
+			odd := func(w http.ResponseWriter, r *http.Request, _ int) bool {
+				if !strings.HasPrefix(r.URL.Path, path) {
+					return false
+				}
+				_, _ = w.Write([]byte(answer))
+				return true
+			}
+			r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: keep, Answer: odd}})
+			if r.Status != connector.StatusPartial || !slices.Contains(r.Gaps, connector.Gap{Name: tracestore.GapUnreadable, Reason: connector.CodePartial}) {
+				t.Errorf("%s: status %s, gaps %v", answer, r.Status, r.Gaps)
+			}
+		}
 	})
 	t.Run("an id that is none", func(t *testing.T) {
 		odd := func(w http.ResponseWriter, r *http.Request, _ int) bool {
@@ -489,8 +597,10 @@ func TestSync_StopsWhenThePassEnds(t *testing.T) {
 		pass(100)
 		first := slices.IndexFunc(full.Asked(), func(u *url.URL) bool { return strings.HasPrefix(u.Path, tracePath) }) + 1
 		out := pass(first)
-		if len(out.Observations) != 1 || !slices.Contains(out.Gaps, connector.Gap{Name: tracestore.GapUnreadable, Reason: connector.CodeBudgetSpent}) {
-			t.Errorf("%d agents, gaps %v", len(out.Observations), out.Gaps)
+		for _, gap := range []string{tracestore.GapUnreadable, GapNotLookedFor} {
+			if len(out.Observations) != 1 || !slices.Contains(out.Gaps, connector.Gap{Name: gap, Reason: connector.CodeBudgetSpent}) {
+				t.Errorf("%d agents, gaps %v", len(out.Observations), out.Gaps)
+			}
 		}
 	})
 }

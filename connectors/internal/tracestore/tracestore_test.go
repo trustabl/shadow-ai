@@ -117,8 +117,8 @@ func TestGet_KeepsThePathBeforeTheAPI(t *testing.T) {
 		N int
 		S string
 	}
-	if err := server.Get(t.Context(), "/traces/0a1b", "/traces/{id}", url.Values{"q": {`{ a = "b" }`}}, &v); err != nil || v.N != 1 || v.S != "" {
-		t.Errorf("%+v, %v: a field of the wrong type should cost that field only", v, err)
+	if err := server.Get(t.Context(), "/traces/0a1b", "/traces/{id}", url.Values{"q": {`{ a = "b" }`}}, &v); err != nil || v.N != 1 || v.S != "" || !server.Odd {
+		t.Errorf("%+v, %v, odd %v: a field of the wrong type should cost that field only, and be known", v, err, server.Odd)
 	}
 	if got.Path != "/base/traces/0a1b" || got.Query().Get("q") != `{ a = "b" }` {
 		t.Errorf("asked for %s", got)
@@ -151,6 +151,7 @@ func TestGet_WhatGoesWrong(t *testing.T) {
 		is         error
 	}{
 		{"a web page", 200, "<!doctype html>" + secret, nil, connector.CodeProviderError, "not the JSON", ErrNotJSON},
+		{"a list where the API has an object", 200, `["` + secret + `"]`, nil, connector.CodeProviderError, "not the JSON", ErrNotJSON},
 		{"too large", 200, `{"a":"` + strings.Repeat("x", 300) + `"}`, nil, connector.CodeProviderError, "larger", ErrTooMuch},
 		{"too large, and a refusal", 500, strings.Repeat("x", 300), nil, connector.CodeProviderError, "larger", ErrTooMuch},
 		{"wants a sign-in", 401, secret, nil, connector.CodeNotConnected, "none is set", nil},
@@ -188,7 +189,7 @@ func TestGet_WhatGoesWrong(t *testing.T) {
 	}
 }
 
-func TestMissedAndEnds(t *testing.T) {
+func TestGapsAndEnds(t *testing.T) {
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
 	spent := errors.Join(errors.New("api"), connector.ErrBudgetSpent)
@@ -205,7 +206,7 @@ func TestMissedAndEnds(t *testing.T) {
 		{"no time left", ended, context.Canceled, true, nil},
 	} {
 		out := &connector.Output{}
-		Missed(c.ctx, out, c.err)
+		AddGap(c.ctx, out, GapUnreadable, Reason(c.err))
 		if len(out.Gaps) != len(c.want) || len(c.want) > 0 && out.Gaps[0] != c.want[0] || Ends(c.ctx, c.err) != c.ends {
 			t.Errorf("%s: gaps %v, ends %v", c.name, out.Gaps, Ends(c.ctx, c.err))
 		}

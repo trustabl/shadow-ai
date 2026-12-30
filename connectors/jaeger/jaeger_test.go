@@ -3,6 +3,7 @@ package jaeger
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -39,7 +40,10 @@ func run(t *testing.T, s setup) (storetest.Result, *tracestest.Server) {
 	return s.Run(t, &Connector{limits: s.limits}, server.URL), server
 }
 
-const older = traces.GapOlderTraces + "=" + connector.CodeLimitReached
+const (
+	older   = traces.GapOlderTraces + "=" + connector.CodeLimitReached
+	notRead = GapServicesNotRead + "="
+)
 
 func TestInfo(t *testing.T) {
 	info := New().Info()
@@ -175,7 +179,7 @@ func TestSync_MoreTracesThanItReads(t *testing.T) {
 		tiny := defaultLimits
 		tiny.Spans = 3
 		r, server := run(t, setup{fixture: tracestest.Fixture{Traces: busy(busy2()...)}, limits: tiny})
-		r.WantGaps(older, traces.GapNotRecognized+"="+connector.CodeNotVisible)
+		r.WantGaps(older, notRead+connector.CodeLimitReached, traces.GapNotRecognized+"="+connector.CodeNotVisible)
 		if n := len(server.Asked()); n != 2 {
 			t.Errorf("%d requests, want 2: it is full after the first service", n)
 		}
@@ -185,7 +189,7 @@ func TestSync_MoreTracesThanItReads(t *testing.T) {
 		one.services = 1
 		r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: []trace{storetest.Agent("1", "a", "A", "x", 0), storetest.Agent("2", "b", "B", "y", 0)}}, limits: one})
 		r.WantAgents(map[string][]string{"a/A": {"x"}})
-		r.WantGaps(GapServicesOverLimit + "=" + connector.CodeLimitReached)
+		r.WantGaps(notRead + connector.CodeLimitReached)
 	})
 }
 
@@ -196,6 +200,66 @@ func busy2() []trace {
 		all = append(all, storetest.Web("a"+strconv.Itoa(i+1), "warehouse", time.Duration(i)*time.Minute))
 	}
 	return all
+}
+
+// long is a trace with n spans of one service.
+func long(id, service string, n int, ago time.Duration) trace {
+	t := storetest.Web(id, service, ago)
+	for i := range n - 1 {
+		more := t[0].Spans[0]
+		more.ID = "b" + strconv.Itoa(i)
+		t[0].Spans = append(t[0].Spans, more)
+	}
+	return t
+}
+
+// With Cassandra as its storage, Jaeger gives fewer traces than it is asked for when they
+// are long, and does not say that there are more.
+func TestSync_LongTraces(t *testing.T) {
+	small := defaultLimits
+	small.each = 4
+	// The agent ran once, before the long traces.
+	keep := []trace{storetest.Agent("ff", "shop", "Pricing", "quote", 48*time.Hour), long("1", "shop", 6, 0), long("2", "shop", 6, time.Hour)}
+	for _, cassandra := range []bool{false, true} {
+		t.Run(fmt.Sprintf("all of them, Cassandra %v", cassandra), func(t *testing.T) {
+			r, server := run(t, setup{fixture: tracestest.Fixture{Traces: keep, Cassandra: cassandra}, limits: small})
+			r.WantAgents(map[string][]string{"shop/Pricing": {"quote"}})
+			r.WantGaps()
+			if n := len(server.Asked()); n != 3 {
+				t.Errorf("%d requests, want 3: the services, the newest traces and once more for many", n)
+			}
+		})
+	}
+	small.wide = 5
+	longer := append(keep, long("3", "shop", 6, 2*time.Hour))
+	t.Run("more than it may ask for", func(t *testing.T) {
+		r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: longer, Cassandra: true}, limits: small})
+		// Those with an agent's run are asked for by themselves.
+		r.WantAgents(map[string][]string{"shop/Pricing": {"quote"}})
+		r.WantGaps(older)
+	})
+	t.Run("a server that does not give many", func(t *testing.T) {
+		for name, answer := range map[string]func(http.ResponseWriter, *http.Request, int) bool{
+			"breaks": fail("", 500, small.each),
+			"stops":  fail("", 400, small.each),
+		} {
+			wide := 0
+			count := func(w http.ResponseWriter, r *http.Request, n int) bool {
+				if answer(w, r, n) {
+					wide++
+					return true
+				}
+				return false
+			}
+			both := append(longer, long("4", "zoo", 6, 0), long("5", "zoo", 6, 0))
+			r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: both, Cassandra: true, Answer: count}, limits: small})
+			r.WantAgents(map[string][]string{"shop/Pricing": {"quote"}})
+			r.WantGaps(older)
+			if wide != 1 {
+				t.Errorf("%s: %d questions for many, want 1 for the whole server", name, wide)
+			}
+		}
+	})
 }
 
 func TestSync_LooksBackAsFarAsItIsTold(t *testing.T) {
@@ -296,6 +360,35 @@ func TestSync_WhatCannotBeRead(t *testing.T) {
 		r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: keep[:1]}, Pass: storetest.Pass{MaxBody: 100}})
 		r.WantProblem(connector.CodeProviderError, "larger")
 	})
+	t.Run("an answer that is not as documented", func(t *testing.T) {
+		odd := func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			if r.URL.Query().Get("query.service_name") != "shop" {
+				return false
+			}
+			tracestest.JSON(w, 200, map[string]any{"result": map[string]any{"resourceSpans": map[string]any{}}})
+			return true
+		}
+		r, _ := run(t, setup{fixture: tracestest.Fixture{Traces: keep, Answer: odd}})
+		r.WantAgents(map[string][]string{"bot/Triage": {"search"}})
+		r.WantGaps(tracestore.GapUnreadable + "=" + connector.CodePartial)
+	})
+	t.Run("a server that stops answering", func(t *testing.T) {
+		all := []trace{storetest.Agent("1", "a", "First", "x", 0)}
+		for i := range 5 {
+			all = append(all, storetest.Agent(strconv.Itoa(i+2), "b"+strconv.Itoa(i), "Later", "y", 0))
+		}
+		r, server := run(t, setup{fixture: tracestest.Fixture{Traces: all, Answer: func(w http.ResponseWriter, _ *http.Request, n int) bool {
+			if n > 2 {
+				fake.Refuse(w, 403, "no more")
+			}
+			return n > 2
+		}}})
+		r.WantAgents(map[string][]string{"a/First": {"x"}})
+		r.WantGaps(tracestore.GapUnreadable+"="+connector.CodeMissingPermission, notRead+connector.CodeMissingPermission)
+		if n := len(server.Asked()); n != 2+maxMisses {
+			t.Errorf("%d requests, want %d", n, 2+maxMisses)
+		}
+	})
 	t.Run("no service, so the server is left alone", func(t *testing.T) {
 		r, server := run(t, setup{fixture: tracestest.Fixture{Traces: append(keep, storetest.Web("4", "z1", 0), storetest.Web("5", "z2", 0)), Answer: fail("", 403, 0)}})
 		r.WantProblem(connector.CodeMissingPermission, "lacks a permission")
@@ -324,15 +417,17 @@ func TestSync_StopsWhenThePassEnds(t *testing.T) {
 		o := connectortest.Options()
 		o.Budgets = []connector.Budget{{API: api, Requests: 2}}
 		in.Client = connector.NewClient(o)
-		server := fake.NewServer(tracestest.Fixture{Now: connectortest.Now, Traces: keep})
+		server := fake.NewServer(tracestest.Fixture{Now: connectortest.Now, Traces: append(keep, storetest.Agent("3", "c", "Third", "z", 0))})
 		defer server.Close()
 		in.Settings = map[string]string{"url": server.URL}
 		out, err := New().Sync(context.Background(), in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(out.Observations) != 1 || !slices.Contains(out.Gaps, connector.Gap{Name: tracestore.GapUnreadable, Reason: connector.CodeBudgetSpent}) {
-			t.Errorf("%d agents, gaps %v", len(out.Observations), out.Gaps)
+		for _, gap := range []string{tracestore.GapUnreadable, GapServicesNotRead} {
+			if len(out.Observations) != 1 || !slices.Contains(out.Gaps, connector.Gap{Name: gap, Reason: connector.CodeBudgetSpent}) {
+				t.Errorf("%d agents, gaps %v", len(out.Observations), out.Gaps)
+			}
 		}
 	})
 }

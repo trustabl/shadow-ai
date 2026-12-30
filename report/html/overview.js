@@ -209,10 +209,10 @@ const OV_GAPS = {
   'agents-left-out': 'There are more agents than one run reports, so those seen longest ago were left out.',
   // The trace stores, Jaeger and Grafana Tempo
   'traces-before-window': 'It reads only as many days back as its days setting says, so an agent that last ran before that is not seen.',
-  'traces-unreadable': 'The server did not give some of the traces it was asked for, or only a part of one.',
-  'services-over-limit': 'The server knows more services than one run asks about, so agents may be missing.',
+  'traces-unreadable': 'Some traces could not be read, or only a part of one.',
+  'services-not-read': 'Some services were not asked about, so agents may be missing.',
   'traces-without-agent-not-read': 'Only traces that name an agent or mark its run are asked for, so a call to a model outside of one is not seen.',
-  'agents-over-limit': 'More agents have traces than one run looks for, so some may be missing.',
+  'agents-not-looked-for': 'Some agents were not looked for, so they may be missing.',
   'workloads-not-joined': 'Some workloads run more than one agent, so what another source says of the workload is not tied to any of them.',
   // Any source
   'pass-timeout': 'It reached its time limit before it finished.',

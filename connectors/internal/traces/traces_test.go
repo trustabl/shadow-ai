@@ -99,17 +99,28 @@ func TestKind(t *testing.T) {
 	}
 }
 
-func TestDecode_AFieldOfTheWrongType(t *testing.T) {
-	var answer struct {
-		Trace  Batch  `json:"trace"`
-		Status string `json:"status"`
+func TestCanName(t *testing.T) {
+	const id = "5b1c9f0e-3d2a-4c1b-9e8f-0123456789ab"
+	for _, c := range []struct {
+		attribute, value string
+		want             bool
+	}{
+		{oiNodeID, "Triage", true}, {oiNodeID, id, false}, {oiNodeID, "agent_" + id, false}, {oiNodeID, "", false},
+		{genAgentName, "Triage", true}, {genAgentName, id, true}, {genAgentName, "", false},
+	} {
+		if got := CanName(c.attribute, c.value); got != c.want {
+			t.Errorf("%s = %q: %v", c.attribute, c.value, got)
+		}
 	}
-	if !Decode([]byte(`{"status":7,"trace":{"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"1"}]}]}]}}`), &answer) || Count(answer.Trace.Spans) != 1 {
-		t.Errorf("answer = %+v", answer)
-	}
-	for _, bad := range []string{"", "<!doctype html>", `{"trace":`} {
-		if Decode([]byte(bad), &answer) {
-			t.Errorf("%q was taken for JSON", bad)
+}
+
+func TestSpansOf(t *testing.T) {
+	b, _ := Parse([]byte(line(service("bot"), agentRun("a", "", "A"), plain("b", "a"))))
+	other, _ := Parse([]byte(line(service("shop"), plain("c", "a"))))
+	all := append(b.Spans, other.Spans...)
+	for name, want := range map[string]int{"bot": 2, "shop": 1, "none": 0} {
+		if n := SpansOf(all, name); n != want {
+			t.Errorf("%d spans of %s, want %d", n, name, want)
 		}
 	}
 }

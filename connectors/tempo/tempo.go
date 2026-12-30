@@ -33,9 +33,10 @@ const (
 	// marks an agent's run, are asked for. A call to a model that belongs to no
 	// agent is not seen. Always named.
 	GapNoAgentNotRead = "traces-without-agent-not-read"
-	// GapAgentsOverLimit: more services have agents, or more agents have names,
-	// than one run looks for.
-	GapAgentsOverLimit = "agents-over-limit"
+	// GapNotLookedFor: the store has agents that were not looked for, because there
+	// are too many, because their names were not given, or because the run came to
+	// another limit before them.
+	GapNotLookedFor = "agents-not-looked-for"
 )
 
 // limits bound one run.
@@ -107,6 +108,9 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	if p.read == 0 && p.failed != nil {
 		return nil, p.failed
 	}
+	if server.Odd {
+		p.out.AddGap(tracestore.GapUnreadable, connector.CodePartial)
+	}
 	p.spans.Report(p.out, ID, in.Now)
 	return p.out, nil
 }
@@ -121,10 +125,11 @@ type pass struct {
 	asked    map[string]bool // the ids of the traces that were asked for
 	read     int             // how many of them were given
 	// failed is the first question that was not answered, and misses is how many
-	// were not in a row. Once over is set, nothing more is asked.
+	// were not in a row.
 	failed error
 	misses int
-	over   bool
+	// over is why nothing more is asked, once there is a reason.
+	over string
 }
 
 const maxMisses = 3
@@ -134,6 +139,10 @@ const maxMisses = 3
 func (p *pass) run(ctx context.Context) {
 	questions := p.questions(ctx)
 	for _, q := range questions {
+		if p.over != "" {
+			tracestore.AddGap(ctx, p.out, GapNotLookedFor, p.over)
+			break
+		}
 		p.find(ctx, q)
 		p.next(ctx, q)
 	}
@@ -147,27 +156,30 @@ func (p *pass) run(ctx context.Context) {
 	}
 }
 
-// miss notes a question with no answer. A server that is in trouble, or that wants
-// other settings, is asked nothing more.
-func (p *pass) miss(ctx context.Context, err error) {
+// miss notes a question with no answer, and the gap that it leaves. A server that is in
+// trouble, or that wants other settings, is asked nothing more.
+func (p *pass) miss(ctx context.Context, gap string, err error) {
 	p.failed = cmp.Or(p.failed, err)
 	if !errors.Is(err, tracestore.ErrTooMuch) { // which says nothing of the next one
 		p.misses++
 	}
-	p.over = tracestore.Ends(ctx, err) || p.misses >= maxMisses || errors.Is(err, errNoAPI) ||
-		connector.ProblemOf(err).Code == connector.CodeNotConnected
-	tracestore.Missed(ctx, p.out, err)
+	if tracestore.Ends(ctx, err) || p.misses >= maxMisses || errors.Is(err, errNoAPI) ||
+		connector.ProblemOf(err).Code == connector.CodeNotConnected {
+		p.over = tracestore.Reason(err)
+	}
+	tracestore.AddGap(ctx, p.out, gap, tracestore.Reason(err))
 }
 
 // next reads the newest trace of a question that was not asked for yet.
 func (p *pass) next(ctx context.Context, q *question) {
-	for !p.over && len(q.found) > 0 {
+	for p.over == "" && len(q.found) > 0 {
 		id := q.found[0].id
 		if p.asked[id] {
 			q.found = q.found[1:]
 			continue
 		}
-		if p.over = len(p.asked) >= p.limits.traces; p.over {
+		if len(p.asked) >= p.limits.traces {
+			p.over = connector.CodeLimitReached
 			return
 		}
 		q.found = q.found[1:]
@@ -188,7 +200,7 @@ func (p *pass) trace(ctx context.Context, id string) {
 	}
 	err := p.server.Get(ctx, strings.Replace(pathTrace, "{id}", id, 1), pathTrace, nil, &answer)
 	if err != nil && !connector.IsStatus(err, http.StatusNotFound) {
-		p.miss(ctx, err)
+		p.miss(ctx, tracestore.GapUnreadable, err)
 		return
 	}
 	p.misses = 0
@@ -196,7 +208,9 @@ func (p *pass) trace(ctx context.Context, id string) {
 		// One may be gone since the search. When the first ones all are, the
 		// server does not know the question.
 		p.failed = cmp.Or(p.failed, error(errNoTrace))
-		p.over = p.read == 0 && len(p.asked) >= maxMisses
+		if p.read == 0 && len(p.asked) >= maxMisses {
+			p.over = errNoTrace.Code
+		}
 		p.out.AddGap(tracestore.GapUnreadable, connector.CodePartial)
 		return
 	}
@@ -206,7 +220,7 @@ func (p *pass) trace(ctx context.Context, id string) {
 	}
 	traces.Sort(answer.Trace.Spans)
 	if !p.spans.Add(answer.Trace.Spans, p.to) {
-		p.over = true
+		p.over = connector.CodeLimitReached
 		p.out.AddGap(traces.GapOlderTraces, connector.CodeLimitReached)
 	}
 }

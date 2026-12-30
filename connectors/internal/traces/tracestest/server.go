@@ -18,8 +18,9 @@ type Fixture struct {
 	// Now is the time the ages of its spans count from.
 	Now    time.Time
 	Traces []Trace
-	// Old answers as an older version does, which its package tells more of.
-	Old bool
+	// Old answers as an older version does, and Cassandra as Jaeger does when it keeps
+	// its traces there. Their packages tell more of it.
+	Old, Cassandra bool
 	// Page is a web page to give for every address, as a server that is no trace
 	// store may do.
 	Page string

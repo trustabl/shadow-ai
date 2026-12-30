@@ -205,6 +205,12 @@ const mergedTools = "(merged tools)"
 // with or without a word before it.
 var madeUpID = regexp.MustCompile(`^(?:[A-Za-z]+[_-])?(?:[0-9A-Fa-f]{12,}|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$`)
 
+// CanName tells whether an agent can be called by this value of an attribute. The id of
+// a node in OpenInference can be a name, or new for each run.
+func CanName(attribute, value string) bool {
+	return value != "" && (attribute != oiNodeID || !madeUpID.MatchString(value))
+}
+
 // read says what a span with these attributes says.
 func read(a attributes, k kind) said {
 	var s said
@@ -224,7 +230,7 @@ func read(a attributes, k kind) said {
 	case s.agent != "":
 	case oi == oiAgent:
 		if s.agent = a.first(oiAgentName, oiNodeName); s.agent == "" {
-			if id := a.one(oiNodeID); !madeUpID.MatchString(id) {
+			if id := a.one(oiNodeID); CanName(oiNodeID, id) {
 				s.agent = id
 			}
 		}

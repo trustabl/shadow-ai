@@ -10,6 +10,10 @@
 // than one question takes is asked again for the traces that hold an agent's run, by
 // the attributes that mark one. Jaeger looks for attributes since version 2.19, and
 // before that it passes over the wish and gives its newest traces again.
+//
+// With Cassandra as its storage, Jaeger gives fewer traces than it is asked for when they
+// are long, and does not say that there are more. So a service with long traces is asked
+// about once more, for so many that the answer shows whether it has others.
 package jaeger
 
 import (
@@ -40,8 +44,9 @@ const (
 	pathTraces   = "/api/v3/traces"
 )
 
-// GapServicesOverLimit: the server knows more services than one run asks about.
-const GapServicesOverLimit = "services-over-limit"
+// GapServicesNotRead: the server has services that were not asked about, because there
+// are too many, or because the run came to another limit before them.
+const GapServicesNotRead = "services-not-read"
 
 const noAPI = "there is no Jaeger query API at the url setting. " +
 	"Check its host and path, and that Jaeger is version 1.55 or later"
@@ -51,9 +56,14 @@ type limits struct {
 	traces.Limits
 	services int // that are asked about
 	each     int // the traces of a service that one question asks for
+	wide     int // the most that one may ask for. Jaeger's own page asks for no more
 }
 
-var defaultLimits = limits{Limits: traces.DefaultLimits, services: 1000, each: 100}
+var defaultLimits = limits{Limits: traces.DefaultLimits, services: 1000, each: 100, wide: 1500}
+
+// rowsEach is how many spans of a service Jaeger looks through in Cassandra for each
+// trace that it is asked for.
+const rowsEach = 3
 
 // Connector is the Jaeger connector.
 type Connector struct{ limits limits }
@@ -98,12 +108,17 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		return nil, err
 	}
 	for _, service := range services {
-		if !p.read(ctx, service) {
+		if p.over != "" {
+			tracestore.AddGap(ctx, p.out, GapServicesNotRead, p.over)
 			break
 		}
+		p.read(ctx, service)
 	}
 	if p.answers == 0 && p.failed != nil {
 		return nil, p.failed
+	}
+	if server.Odd {
+		p.out.AddGap(tracestore.GapUnreadable, connector.CodePartial)
 	}
 	p.spans.Report(p.out, ID, in.Now)
 	return p.out, nil
@@ -132,6 +147,10 @@ type pass struct {
 	// row, and wishes is the same for those with an attribute. At maxMisses no more
 	// of them are asked.
 	misses, wishes int
+	// narrow is true once the server gave no answer to a question for many traces.
+	narrow bool
+	// over is why nothing more is asked, once there is a reason.
+	over string
 }
 
 const maxMisses = 3
@@ -153,41 +172,39 @@ func (p *pass) services(ctx context.Context) ([]string, error) {
 	names = slices.Compact(names)
 	if len(names) > p.limits.services {
 		names = names[:p.limits.services]
-		p.out.AddGap(GapServicesOverLimit, connector.CodeLimitReached)
+		p.out.AddGap(GapServicesNotRead, connector.CodeLimitReached)
 	}
 	return names, nil
 }
 
-// read reads the newest traces of a service, and when it has more than that, the
-// newest that hold an agent's run. It returns false when nothing more can be read.
-func (p *pass) read(ctx context.Context, service string) bool {
+// read reads the newest traces of a service, and when it may have more than that, the
+// newest that hold an agent's run.
+func (p *pass) read(ctx context.Context, service string) {
 	most := p.limits.each
-	more, goOn := p.ask(ctx, service, nil, &most)
-	if !more || !goOn {
-		return goOn
+	if more := p.ask(ctx, service, nil, &most); !more {
+		return
 	}
 	p.out.AddGap(traces.GapOlderTraces, connector.CodeLimitReached)
 	for _, sign := range traces.Signs {
-		if sign.Value == "" || p.wishes >= maxMisses {
-			continue // there is no value to ask for, or no use in asking
-		}
-		if _, goOn := p.ask(ctx, service, &sign, &most); !goOn {
-			return false
+		// One with no value cannot be asked for.
+		if sign.Value != "" && p.wishes < maxMisses && p.over == "" {
+			p.ask(ctx, service, &sign, &most)
 		}
 	}
-	return true
 }
 
 // ask reads the newest traces of a service, or of those the ones with a sign. It asks
 // for most of them, and for fewer when the server cannot give that many. It tells
-// whether there may be more traces, and whether to go on asking.
-func (p *pass) ask(ctx context.Context, service string, sign *traces.Sign, most *int) (more, goOn bool) {
+// whether there may be more.
+func (p *pass) ask(ctx context.Context, service string, sign *traces.Sign, most *int) (more bool) {
 	misses := &p.misses
 	if sign != nil {
 		misses = &p.wishes
 	}
+	wide := 0 // what the second question about long traces asks for
 	for {
-		found, err := p.traces(ctx, service, sign, *most)
+		n := max(*most, wide)
+		found, err := p.traces(ctx, service, sign, n)
 		switch {
 		case err == nil:
 			p.answers++
@@ -195,20 +212,40 @@ func (p *pass) ask(ctx context.Context, service string, sign *traces.Sign, most 
 			if sign != nil && !traces.AllHave(found, *sign) {
 				*misses = maxMisses // this version passes over the wish
 			}
+			count, own := traces.Count(found), traces.SpansOf(found, service)
 			traces.Sort(found)
 			if !p.spans.Add(found, p.to) {
 				p.out.AddGap(traces.GapOlderTraces, connector.CodeLimitReached)
-				return true, false
+				p.over = connector.CodeLimitReached
+				return true
 			}
-			return traces.Count(found) >= *most, true
+			if count >= n || own < rowsEach*n {
+				return count >= n
+			}
+			// Fewer traces than it was asked for, with so many spans that Cassandra may
+			// have stopped there.
+			if sign != nil || wide > 0 || p.narrow {
+				return true
+			}
+			wide = min(p.limits.wide, n*own/(rowsEach*count)+1)
+			continue
+		case wide > 0 && !tracestore.Ends(ctx, err):
+			// The newest ones are read, and whether there are others is not known.
+			p.narrow = !errors.Is(err, tracestore.ErrTooMuch)
+			return true
 		case !tracestore.Ends(ctx, err) && *most >= 4 && fewerMayDo(err):
 			*most /= 4
 			continue
 		}
-		*misses++
+		if !errors.Is(err, tracestore.ErrTooMuch) { // which says nothing of the next one
+			*misses++
+		}
 		p.failed = cmp.Or(p.failed, err)
-		tracestore.Missed(ctx, p.out, err)
-		return false, !tracestore.Ends(ctx, err) && p.misses < maxMisses
+		if tracestore.Ends(ctx, err) || p.misses >= maxMisses {
+			p.over = tracestore.Reason(err)
+		}
+		tracestore.AddGap(ctx, p.out, tracestore.GapUnreadable, tracestore.Reason(err))
+		return false
 	}
 }
 

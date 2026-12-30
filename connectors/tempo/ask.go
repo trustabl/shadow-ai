@@ -43,7 +43,7 @@ func explain(status int, answer string) *connector.Problem {
 	return nil
 }
 
-const serviceName = "resource.service.name"
+const serviceName = "service.name"
 
 func equals(attribute, value string) string { return attribute + " = " + strconv.Quote(value) }
 
@@ -69,7 +69,7 @@ func (p *pass) questions(ctx context.Context) []*question {
 	var all []*question
 	services := 0
 	for _, sign := range traces.Signs {
-		scope, names := "span.", sign.Names
+		scope, attributes := "span.", sign.Names
 		if sign.Resource {
 			scope = "resource."
 		}
@@ -77,37 +77,46 @@ func (p *pass) questions(ctx context.Context) []*question {
 		if sign.Value != "" {
 			is = equals(scope+sign.Attribute, sign.Value)
 		} else {
-			names = []string{sign.Attribute}
+			attributes = []string{sign.Attribute}
 		}
-		for _, service := range p.values(ctx, serviceName, is) {
+		for _, service := range p.values(ctx, "resource.", serviceName, is) {
 			if services++; services > p.limits.asks {
-				p.out.AddGap(GapAgentsOverLimit, connector.CodeLimitReached)
+				p.out.AddGap(GapNotLookedFor, connector.CodeLimitReached)
 				break
 			}
-			where, turn := []string{equals(serviceName, service)}, 0
+			where := []string{equals("resource."+serviceName, service)}
 			if sign.Value != "" {
 				where = append(where, is)
 			}
-			for _, attribute := range names {
-				for _, name := range p.values(ctx, scope+attribute, where...) {
-					all = append(all, &question{where: slices.Concat(where, []string{equals(scope+attribute, name)}), turn: turn})
-					turn++
+			var names []string
+			for _, attribute := range attributes {
+				for _, name := range p.values(ctx, scope, attribute, where...) {
+					if slices.Contains(names, name) {
+						continue // the question about any run finds what only this attribute names
+					}
+					all = append(all, &question{where: slices.Concat(where, []string{equals(scope+attribute, name)}), turn: len(names)})
+					names = append(names, name)
 				}
 			}
 			if sign.Value != "" {
-				all = append(all, &question{where: where, turn: turn})
+				all = append(all, &question{where: where, turn: len(names)})
 			}
+			all = p.first(all)
 		}
 	}
 	if len(all) == 0 {
 		return []*question{{}}
 	}
-	// The first of each service come first, so a service with many does not keep
-	// those of another out.
+	return all
+}
+
+// first are the questions that one run asks. The first of each service come first, so a
+// service with many does not keep those of another out.
+func (p *pass) first(all []*question) []*question {
 	slices.SortStableFunc(all, func(a, b *question) int { return cmp.Compare(a.turn, b.turn) })
 	if len(all) > p.limits.asks {
 		all = all[:p.limits.asks]
-		p.out.AddGap(GapAgentsOverLimit, connector.CodeLimitReached)
+		p.out.AddGap(GapNotLookedFor, connector.CodeLimitReached)
 	}
 	return all
 }
@@ -138,40 +147,52 @@ func about(where []string, from, to time.Time) url.Values {
 	}
 }
 
-// values lists what an attribute holds on the spans that meet the conditions. Tempo
-// gives what it holds on any span when it cannot read them, so a value in the list
-// may be of none.
-func (p *pass) values(ctx context.Context, attribute string, where ...string) []string {
+// fullList is close to what one list of values holds at most, in bytes, unless Tempo is
+// set up otherwise: 1 MB of values and their types. It leaves out the rest and does not
+// say so.
+const fullList = 990_000
+
+// values lists the names that an attribute holds on the spans that meet the conditions,
+// and stops at one more than a run can look for. Tempo gives what the attribute holds on
+// any span when it cannot read the conditions, so a name in the list may be of none.
+func (p *pass) values(ctx context.Context, scope, attribute string, where ...string) []string {
 	var all []string
 	for from, to := range p.stretches() {
-		if p.over {
+		if p.over != "" || len(all) > p.limits.asks {
 			break
 		}
-		var answer struct {
-			Values []struct {
-				Value string `json:"value"`
-			} `json:"tagValues"`
+		type value struct {
+			Value string `json:"value"`
 		}
-		err := p.server.Get(ctx, strings.Replace(pathValues, "{tag}", attribute, 1), pathValues, about(where, from, to), &answer)
+		var answer struct {
+			Values []value `json:"tagValues"`
+		}
+		err := p.server.Get(ctx, strings.Replace(pathValues, "{tag}", scope+attribute, 1), pathValues, about(where, from, to), &answer)
 		if p.out.Read == 0 && (errors.Is(err, tracestore.ErrNotJSON) || connector.IsStatus(err, http.StatusNotFound)) {
 			err = errNoAPI
 		}
 		if err != nil {
-			p.miss(ctx, err)
+			p.miss(ctx, GapNotLookedFor, err)
 			break
 		}
 		p.misses = 0
 		p.out.Read++
+		slices.SortFunc(answer.Values, func(a, b value) int { return strings.Compare(a.Value, b.Value) })
+		size := 0
 		for _, v := range answer.Values {
-			if len(v.Value) > traces.MaxText {
+			size += len("string") + len(v.Value)
+			switch {
+			case len(v.Value) > traces.MaxText:
 				p.out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
-			} else if v.Value != "" {
+			case len(all) <= p.limits.asks && traces.CanName(attribute, v.Value) && !slices.Contains(all, v.Value):
 				all = append(all, v.Value)
 			}
 		}
+		if size >= fullList {
+			p.out.AddGap(GapNotLookedFor, connector.CodeLimitReached)
+		}
 	}
-	slices.Sort(all)
-	return slices.Compact(all)
+	return all
 }
 
 // find looks for the newest traces of a question. Tempo gives the first ones it comes
@@ -232,7 +253,7 @@ var traceID = regexp.MustCompile(`^[0-9a-fA-F]{1,32}$`)
 // search adds the traces that it finds between two times to those of the question,
 // and tells how many Tempo gave.
 func (p *pass) search(ctx context.Context, q *question, from, to time.Time) (n int, ok bool) {
-	if p.over {
+	if p.over != "" {
 		return 0, false
 	}
 	query := about(q.where, from, to)
@@ -246,7 +267,7 @@ func (p *pass) search(ctx context.Context, q *question, from, to time.Time) (n i
 		} `json:"traces"`
 	}
 	if err := p.server.Get(ctx, pathSearch, pathSearch, query, &answer); err != nil {
-		p.miss(ctx, err)
+		p.miss(ctx, tracestore.GapUnreadable, err)
 		return 0, false
 	}
 	p.misses = 0

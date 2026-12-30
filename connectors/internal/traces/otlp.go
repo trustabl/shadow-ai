@@ -220,19 +220,13 @@ func clip(s string, size int) []byte {
 // of OpenTelemetry data.
 func Parse(raw []byte) (Batch, bool) {
 	var b Batch
-	if !Decode(raw, &b) {
+	// A field of the wrong type costs that field only.
+	var wrongType *json.UnmarshalTypeError
+	if err := json.Unmarshal(raw, &b); err != nil && !errors.As(err, &wrongType) {
 		return Batch{}, false
 	}
 	ok := b.Spans != nil || bool(b.Logs || b.Metrics || b.Profiles) || string(raw) == "{}"
 	return b, ok
-}
-
-// Decode reads JSON into v. A field of the wrong type costs that field only. It
-// returns false for what is not JSON.
-func Decode(raw []byte, v any) bool {
-	err := json.Unmarshal(raw, v)
-	var wrongType *json.UnmarshalTypeError
-	return err == nil || errors.As(err, &wrongType)
 }
 
 // MaxValues is how many values a piece of JSON may hold. A forged one can take far
@@ -266,6 +260,20 @@ func Crowded(raw []byte, most int) bool {
 // Count is how many traces these spans are of.
 func Count(batches []ResourceSpans) int {
 	return len(traceIDs(batches, func(span) bool { return true }))
+}
+
+// SpansOf is how many of these spans a service sent.
+func SpansOf(batches []ResourceSpans, service string) int {
+	n := 0
+	for _, b := range batches {
+		if b.Resource.Attributes.one(resService) != service {
+			continue
+		}
+		for _, scope := range b.Scopes {
+			n += len(scope.Spans)
+		}
+	}
+	return n
 }
 
 // AllHave tells whether each of these traces has a span with a sign that has a

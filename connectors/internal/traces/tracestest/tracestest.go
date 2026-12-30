@@ -106,14 +106,15 @@ func (t Trace) Spans() iter.Seq2[Attrs, Span] {
 	}
 }
 
-// Has tells whether one span has what is asked of it.
-func (t Trace) Has(which func(resource Attrs, s Span) bool) bool {
+// Count is how many of its spans have what is asked of them.
+func (t Trace) Count(which func(resource Attrs, s Span) bool) int {
+	n := 0
 	for resource, s := range t.Spans() {
 		if which(resource, s) {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // Service is the resource of a program with a name.

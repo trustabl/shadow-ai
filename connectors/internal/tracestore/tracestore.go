@@ -6,6 +6,7 @@ package tracestore
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -24,7 +25,8 @@ const (
 	// GapBeforeWindow: only the last days are read, so an agent that has not run
 	// since then is not seen. Always named.
 	GapBeforeWindow = "traces-before-window"
-	// GapUnreadable: the store did not give some of the traces it was asked for.
+	// GapUnreadable: some of the traces that were asked for could not be read, or only
+	// a part of one.
 	GapUnreadable = "traces-unreadable"
 )
 
@@ -94,6 +96,9 @@ type Server struct {
 	// status and the answer, which it must never repeat, and returns nil for one it
 	// does not know. It may be nil.
 	Explain func(status int, answer string) *connector.Problem
+	// Odd is true once an answer held a value of another type than the API documents.
+	// That value is lost, and the source has a gap to name.
+	Odd bool
 
 	client *connector.Client
 	base   *url.URL
@@ -129,7 +134,7 @@ var (
 )
 
 // Get reads the answer at path into v. template is the path with its ids written
-// {id}, for the log. A field of the wrong type costs that field only.
+// {id}, for the log. A field of the wrong type costs that field only, and sets Odd.
 func (s *Server) Get(ctx context.Context, path, template string, query url.Values, v any) error {
 	u := *s.base
 	u.Path += path
@@ -149,7 +154,12 @@ func (s *Server) Get(ctx context.Context, path, template string, query url.Value
 		return err
 	case traces.Crowded(resp.Body, traces.MaxValues):
 		return ErrTooMuch
-	case !traces.Decode(resp.Body, v):
+	}
+	var wrongType *json.UnmarshalTypeError
+	switch err := json.Unmarshal(resp.Body, v); {
+	case errors.As(err, &wrongType) && wrongType.Field != "":
+		s.Odd = true
+	case err != nil:
 		return ErrNotJSON
 	}
 	return nil
@@ -173,14 +183,17 @@ func Ends(ctx context.Context, err error) bool {
 	return ctx.Err() != nil || errors.Is(err, connector.ErrBudgetSpent)
 }
 
-// Missed names the gap of traces that err kept from being read. The end of a pass is
-// not one: the run names that itself.
-func Missed(ctx context.Context, out *connector.Output, err error) {
-	switch {
-	case ctx.Err() != nil:
-	case errors.Is(err, ErrTooMuch):
-		out.AddGap(GapUnreadable, connector.CodeLimitReached)
-	default:
-		out.AddGap(GapUnreadable, platform.GapReason(err))
+// Reason is why err leaves a gap.
+func Reason(err error) string {
+	if errors.Is(err, ErrTooMuch) {
+		return connector.CodeLimitReached
+	}
+	return platform.GapReason(err)
+}
+
+// AddGap names a gap, unless the pass is over: the run names that itself.
+func AddGap(ctx context.Context, out *connector.Output, name, reason string) {
+	if ctx.Err() == nil {
+		out.AddGap(name, reason)
 	}
 }

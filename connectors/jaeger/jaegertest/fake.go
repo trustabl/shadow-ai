@@ -2,7 +2,9 @@
 // connector reads, for tests and for a demo with no server. It is written by hand from
 // Jaeger's public source, version 2.23, and is no recording: it answers /api/v3 as that
 // version does. An old one is one before 2.19, which passes over a wish for an
-// attribute.
+// attribute. One that keeps its traces in Cassandra looks through three spans of a
+// service for each trace it is asked for, the newest first. So when traces are long it
+// gives fewer, and does not say so.
 package jaegertest
 
 import (
@@ -68,9 +70,8 @@ func traces(w http.ResponseWriter, f tracestest.Fixture, query url.Values) {
 		Refuse(w, http.StatusBadRequest, "malformed parameter")
 		return
 	}
-	var found []tracestest.Trace
-	for _, t := range f.Traces {
-		if t.Has(func(resource tracestest.Attrs, span tracestest.Span) bool {
+	asked := func(t tracestest.Trace) int {
+		return t.Count(func(resource tracestest.Attrs, span tracestest.Span) bool {
 			at := span.Start(f.Now)
 			if resource["service.name"] != query.Get("query.service_name") || at.Before(from) || at.After(to) {
 				return false
@@ -81,7 +82,11 @@ func traces(w http.ResponseWriter, f tracestest.Fixture, query url.Values) {
 				}
 			}
 			return true
-		}) {
+		})
+	}
+	var found []tracestest.Trace
+	for _, t := range f.Traces {
+		if asked(t) > 0 {
 			found = append(found, t)
 		}
 	}
@@ -91,6 +96,14 @@ func traces(w http.ResponseWriter, f tracestest.Fixture, query url.Values) {
 	}
 	// The newest ones, and in no order that a reader could lean on.
 	slices.SortFunc(found, func(a, b tracestest.Trace) int { return b.Start(f.Now).Compare(a.Start(f.Now)) })
+	if left := 3 * most; f.Cassandra {
+		for i, t := range found {
+			if left -= asked(t); left <= 0 {
+				found = found[:i+1]
+				break
+			}
+		}
+	}
 	found = found[:min(most, len(found))]
 	slices.Reverse(found)
 	spans := tracestest.OTLP(f.Now, slices.Concat(found...)...)

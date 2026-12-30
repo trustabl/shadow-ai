@@ -62,12 +62,12 @@ Read access to the three paths above, with `GET` only, for the tenant you want t
 | Call | How many per run | Notes |
 |---|---|---|
 | `GET /api/v2/search/tag/{tag}/values` | 6 x W, and up to 7 x W more for each service with agents | W is the number of weeks to read, rounded up: 1 for the default 7 days. Sends `q`, `start` and `end`. |
-| `GET /api/search` | 1 to 3 x Q with the default 7 days, 1 to 7 x Q with 30 | Q is the number of agents looked for, 500 at most: each name in each service, and each service with an agent's run, which need not have a name. The last hour is searched first, then the last day, then the rest, until 20 traces are found. An agent that was busy and has not run for some hours takes up to 6 more. Sends `q`, `start`, `end`, `limit` and `spss`. |
+| `GET /api/search` | 1 to 3 x Q with the default 7 days, 1 to 7 x Q with 30 | Q is the number of agents looked for, 500 at most: each name in each service, and each service with an agent's run, which need not have a name. An id that is new for each run is no name. The last hour is searched first, then the last day, then the rest, until 20 traces are found. An agent that was busy and has not run for some hours takes up to 6 more. Sends `q`, `start`, `end`, `limit` and `spss`. |
 | `GET /api/v2/traces/{id}` | up to 20 x Q, 1,000 at most | The newest trace of every agent is read before the second of any. |
 
 A question covers a week at most, which is what Tempo allows unless it is set up otherwise. After three questions in a row with no answer, nothing more is asked.
 
-The request budget for the `tempo` API is 5,000 per pass. One answer may hold 32 MiB, and one run keeps 1,000,000 spans and 2,000 agents at most. A pass stops after 10 minutes.
+The request budget for the `tempo` API is 5,000 per pass. One answer may hold 32 MiB, and one run keeps 1,000,000 spans and 2,000 agents at most. A pass stops after 10 minutes. With 30 days and hundreds of agents, the budget can be spent before all of them were looked for. The run then names `agents-not-looked-for`.
 
 ## Audit events
 
@@ -87,8 +87,8 @@ Always named:
 Named when it happens:
 
 - `older-traces-not-read`: an agent has more traces than one run reads. It is in the report. A tool that it used only in the others is not. Tempo gives the first traces it finds, which need not be the newest, so for a busy agent the time it was last seen can be off by up to an hour, or by a tenth of how long ago that was.
-- `agents-over-limit`: there are more agents, or more services with agents, than one run looks for.
-- `traces-unreadable`: the server did not give some of the traces it was asked for, or only a part of one.
+- `agents-not-looked-for`: some agents were not looked for, so they may be missing. There are more than 500 of them, or of services with agents. Or a list of their names could not be read, or was so long that Tempo may have cut it, which it does at 1 MB unless it is set up otherwise. Or the run came to another limit before them, or the server had stopped answering.
+- `traces-unreadable`: some traces could not be read, or only a part of one, because the server did not give them, gave something other than its API documents, or had been sent all the requests of the budget.
 - `no-spans`, `spans-not-recognized`, `spans-without-agent`, `services-not-named`, `agents-left-out`, `workloads-not-joined`, `values-left-out`: as [for trace files](opentelemetry.md#what-it-cannot-see).
 
 The run prints how many spans it read, how many it tied to an agent, how many name no agent and how many it did not recognize. The HTML report shows the same numbers under Sources.
