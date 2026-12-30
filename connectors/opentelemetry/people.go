@@ -384,8 +384,16 @@ func observe(id whose, u *use, now time.Time) (out []schema.Observation, leftOut
 	case id.person != "":
 		evidence["person_roles"] = []string{"device-owner"}
 	}
-	connectors := slices.Collect(maps.Keys(u.connectors))
-	for name := range u.servers {
+	var connectors, called []string // called are the servers that its traces name
+	for name := range u.connectors {
+		if server, ok := strings.CutPrefix(name, "mcp:"); ok {
+			called = append(called, server)
+		} else {
+			connectors = append(connectors, name)
+		}
+	}
+	logged := slices.Collect(maps.Keys(u.servers))
+	for _, name := range append(servername.Without(called, logged), logged...) {
 		connectors = append(connectors, "mcp:"+name)
 	}
 	for field, names := range map[string][]string{"tools": slices.Collect(maps.Keys(u.tools)), "connectors": connectors} {

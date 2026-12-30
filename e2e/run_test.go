@@ -191,11 +191,12 @@ func hermeticGit(t testing.TB) {
 }
 
 // git runs git in dir for a test's set up and fails the test on an error. It
-// returns what git printed.
+// returns what git printed. After a commit, git can start its own upkeep in the
+// background, and its lock file comes and goes while a test reads the folder.
 func git(t testing.TB, dir string, args ...string) string {
 	t.Helper()
 	hermeticGit(t)
-	full := append([]string{"-c", "user.name=Dana", "-c", "user.email=dana@corp.test", "-c", "commit.gpgsign=false"}, args...)
+	full := append([]string{"-c", "user.name=Dana", "-c", "user.email=dana@corp.test", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false"}, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()

@@ -4,7 +4,7 @@ Source id `opentelemetry`. Fills: found, access. Mode: snapshot.
 
 **Live-tested on 2026-12-30 with a self-hosted OpenTelemetry Collector.** The live check read what the file exporter of Collector Contrib 0.167.0 wrote: one file, a folder of rotated files, and files that were compressed or in Protobuf, which the run named with the setting to change. The traces came from the OpenAI Agents SDK and LangGraph with OpenInference, from LiteLLM, and from spans sent with OpenTelemetry's own SDK. Each agent was there with its tools, models and MCP servers and the time it was last seen, and an agent in a Kubernetes workload became one record with what the cluster says of it. One with a quote and a bar in its name was found too, but shows without that name, which does not fit the report. Its tests also run against made-up traces in each format below. The Vercel AI SDK, versions 6 and 7, was checked before that, with spans written through the Collector's own JSON code. If you run it on another version, please [send feedback](#feedback).
 
-**What coding agents send was checked with real records of Claude Code only.** The log records were 29 of two short sessions of version 2.1.358 on Windows, written by the same version of the Collector. The run listed both people and the one MCP server whose name was sent. No id, machine name, prompt or other text from the records was in the report, the state or what the run prints. No session with approvals off was among them, and none on a Mac. The traces were of seven more sessions, of versions 2.1.325 and 2.1.358, with the log records of the same sessions beside them. The run listed each person once, with the tools from the traces. Three sessions were run as an agent that a company built would run it, two for a customer each under a service of its own name, and one with a Kubernetes workload on its resource. The run listed those two agents, with no customer among the people. The others have not been checked with real records: the tests for Codex, Gemini CLI, GitHub Copilot, Goose and Qwen Code read records made after the makers' source code and documentation.
+**What coding agents send was checked with real records of Claude Code only.** The log records were 29 of two short sessions of version 2.1.358 on Windows, written by the same version of the Collector. The run listed both people and the one MCP server whose name was sent. No id, machine name, prompt or other text from the records was in the report, the state or what the run prints. No session with approvals off was among them, and none on a Mac. The traces were of seven more sessions, of versions 2.1.325 and 2.1.358, with the log records of the same sessions beside them. The run listed each person once, with the tools from the traces. Three sessions were run as an agent that a company built would run it, two for a customer each under a service of its own name, and one with a Kubernetes workload on its resource. The run listed those two agents, with no customer among the people. Two more sessions had three MCP servers each, and the log records of one of them left the names out. The run listed each server once, by its name in the settings. The others have not been checked with real records: the tests for Codex, Gemini CLI, GitHub Copilot, Goose, OpenClaw and Qwen Code read records made after the makers' source code and documentation.
 
 It reads the files an OpenTelemetry Collector writes:
 
@@ -25,7 +25,8 @@ A line of traces is one batch of spans as OTLP JSON. From each span the connecto
 |---|---|
 | GenAI semantic conventions | `gen_ai.operation.name`, `gen_ai.agent.name`, `gen_ai.agent.id`, `gen_ai.tool.name`, `gen_ai.data_source.id`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.provider.name`, `gen_ai.system`, `aws.bedrock.knowledge_base.id` |
 | MCP semantic conventions | `mcp.method.name`, and next to it `server.address` and `server.port` |
-| Microsoft Agent Framework, Google ADK | `microsoft.tool.server.name`, `gcp.mcp.server.destination.id` |
+| Microsoft Agent Framework, Google ADK, for the name of an MCP server | `microsoft.tool.server.name`, `gcp.mcp.server.destination.id` |
+| Claude Code, GitHub Copilot in VS Code, OpenClaw, for the same | `anthropic.mcp.server.name`, `github.copilot.tool.parameters.mcp_server_name`, `openclaw.mcp.server` |
 | OpenInference | `openinference.span.kind`, `agent.name`, `graph.node.name`, `graph.node.id`, `graph.node.parent_id`, `tool.name`, `llm.model_name`, `llm.request.model_name`, `embedding.model_name`, `reranker.model_name`, `llm.provider` |
 | OpenLLMetry | `traceloop.span.kind`, `traceloop.entity.name`, `traceloop.workflow.name` |
 | Vercel AI SDK | `ai.operationId`, `ai.telemetry.functionId`, `ai.model.id`, `ai.toolCall.name` |
@@ -99,7 +100,7 @@ One person's use of one program is one agent, and that person is its owner. Ten 
 - **Who** is the address the program sends in its log records, or [one that you add](#say-who-uses-it). When only some records of a session give it, the others count for the same person. Records that name nobody are one agent for each program, with no owner (`people-not-named`). A record is no proof: whoever can reach your Collector can send one with another person's address, so keep it closed to others.
 - **On which machine** is known for a Mac only, and only when [its records say so](#join-it-with-your-other-sources). With no machine, one coding agent can be listed twice: by its person here, and by its machine in another source (`coding-agents-without-machine`).
 - **Its traces** go to the person and the machine that the log records of the same session name. Who used the program is not read from the traces themselves, so a session with traces alone has no owner (`coding-agents-without-person`). For GitHub Copilot and Goose that is always so, because their log records are not read.
-- **MCP servers** are those the program connected to or started with, by the names they have in its settings.
+- **MCP servers** are those that its log records say it connected to or started with, by the names they have in its settings, and those whose tools it called, by its traces. Claude Code changes a name in its traces: a space, a dot and most other marks become an underscore, so `Team notes.v2` is `Team_notes_v2` there. When its log records, a scan of the same machine or another source give the name as people wrote it, the server is listed once, by that name.
 - **Approvals and the sandbox** have the same flags as on a [scanned machine](../endpoint.md#what-a-coding-agent-runs-with), with the last time a session ran like that:
 
 | Flag | Claude Code | Codex | Gemini CLI, Qwen Code |
@@ -202,7 +203,7 @@ They also send more than this page reads. The `transform/agents` processor keeps
 }
 ```
 
-- **`OTEL_LOG_TOOL_DETAILS=1` adds the names of its MCP servers, and much more:** the commands it runs, what each tool was given, such as file paths and web addresses, and full error messages. Without it, the report says that the names are switched off (`mcp-server-names-off`), not that there is no server. A [scan of the machine](../endpoint.md) finds the servers without this switch.
+- **`OTEL_LOG_TOOL_DETAILS=1` adds the names of its MCP servers, and much more:** the commands it runs, what each tool was given, such as file paths and web addresses, and full error messages. Without it, the report says that the names are switched off (`mcp-server-names-off`), not that there is no server. Its [traces](#coding-agents-in-traces) name a server without this switch, once one of its tools was called. A [scan of the machine](../endpoint.md) finds the servers without it too.
 - `OTEL_RESOURCE_INCLUDE_HOST=1` adds the id and the name of the machine, from version 2.1.326 on. An agent on a Mac is joined to that Mac only with it.
 - It names a person who signed in with a Claude account. With an API key or a cloud provider it names nobody.
 
@@ -311,7 +312,7 @@ Always named:
 - `agents-not-instrumented`: an agent that sends no traces is not in them, and neither is a coding agent that is not set up to send log records.
 - `spans-sampled-out`: a sampler can drop a trace before it is written, and the file does not say so.
 - `log-only-tools`: some tools report what they do as log records only. Those of Claude Code, Codex, Gemini CLI and Qwen Code are read, and those of any other are not.
-- `mcp-servers-not-named`: the conventions have no attribute for an MCP server's name. A server called over the network is named by its host, or by its service's name when only its own spans say which it is. One that a program starts on its own machine is not named, but its tools are. The spans of Claude Code name it in an attribute of their own, which is not read.
+- `mcp-servers-not-named`: the conventions have no attribute for an MCP server's name. A server called over the network is named by its host, or by its service's name when only its own spans say which it is. One that a program starts on its own machine is named only when the program has an attribute of its own for it, as those [in the list above](#traces) do. GitHub Copilot in VS Code sends it only together with what is said and done (`captureContent`), and OpenClaw leaves out a name with a mark such as a slash. Of any other server, only the tools are listed.
 
 Named when there is a coding agent:
 
@@ -319,7 +320,7 @@ Named when there is a coding agent:
 - `coding-agents-without-machine`: what it sends seldom gives a machine that another source knows, so one coding agent can be listed twice: here, and by its machine there.
 - `coding-agents-without-person`: who uses it is not read from its traces, so one with no log records in the files has no owner.
 - `people-not-listed`: an agent that [your company built with one](#an-agent-that-your-company-builds-with-one) names whom it worked for. That can be a customer, so nobody is listed.
-- `mcp-server-names-off`: a coding agent has an MCP server and was told to leave out its name. The setting that adds it also sends commands and tool inputs, see [above](#turn-it-on-in-the-coding-agents).
+- `mcp-server-names-off`: a coding agent has an MCP server and its log records leave out the name. The setting that adds it also sends commands and tool inputs, see [above](#turn-it-on-in-the-coding-agents).
 - `people-not-named`: some log records do not say who uses the coding agent, so it has no owner. You can [add who](#say-who-uses-it).
 
 Only the last two make the source count as read in part, because a setting changes them.

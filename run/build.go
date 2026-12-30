@@ -331,8 +331,8 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	}
 	views = append(views, platformViews(rec.Members, observations, from, read)...)
 	views = append(views, gatewayViews(rec.Members, observations, from, gateways)...)
-	acc := addTraces(combine(views), rec.Members, observations, from)
-	acc = addServers(acc, rec.Members, observations, from)
+	acc := addServers(combine(views), rec.Members, observations, from)
+	acc = addTraces(acc, rec.Members, observations, from) // last, because it goes by the names of the others
 	f.Privileged = acc.priv
 	f.SensitiveReach = acc.reach
 	// A touch that was found is found, as for reach: only a column with nothing

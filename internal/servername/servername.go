@@ -4,8 +4,10 @@
 package servername
 
 import (
+	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -26,6 +28,8 @@ func OnDisk(name string) bool { return onDisk.MatchString(name) }
 // fits. People name servers, so a name can be an address, of which only the host
 // is kept, or a path on a machine, which is not used at all. It can hold spaces,
 // which a touch does not take: each run of what it does not take becomes a hyphen.
+// Of a name in another script, traces can hold one underscore for each letter, and
+// that names nothing.
 func Token(name string) string {
 	const marks = "._:/@+-"
 	name = strings.ReplaceAll(strings.TrimSpace(name), "\u2019", "'")
@@ -38,7 +42,7 @@ func Token(name string) string {
 		}
 		name = strings.ToLower(u.Hostname())
 	}
-	if OnDisk(name) {
+	if words(name) == "" || OnDisk(name) {
 		return ""
 	}
 	fits := func(v string) bool {
@@ -48,7 +52,7 @@ func Token(name string) string {
 	if fits(name) {
 		return name
 	}
-	if !schema.KeepTouch("tool", name) {
+	if isAddress(name) || !schema.KeepTouch("tool", name) {
 		return ""
 	}
 	clean := strings.Join(strings.FieldsFunc(name, func(r rune) bool { return !plain(r) && !strings.ContainsRune(marks, r) }), "-")
@@ -56,6 +60,42 @@ func Token(name string) string {
 		return ""
 	}
 	return clean
+}
+
+// Without gives the names in seen, from traces, that are not one of given in another
+// form. In its traces Claude Code writes an underscore for each character of a server's
+// name that is no letter, digit, hyphen or underscore, so one that its settings call
+// "Team notes.v2" is Team_notes_v2 there. A name is left out when one in given reads the
+// same but for its marks, and has fewer underscores. One that is in seen as well is
+// another server.
+func Without(seen, given []string) []string {
+	fewest := map[string]int{}
+	for _, name := range given {
+		if slices.Contains(seen, name) {
+			continue
+		}
+		n := strings.Count(name, "_")
+		if least, met := fewest[words(name)]; !met || n < least {
+			fewest[words(name)] = n
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(seen), func(name string) bool {
+		least, met := fewest[words(name)]
+		return met && least < strings.Count(name, "_")
+	})
+}
+
+// isAddress reports whether name is an IP address, with or without a port. One that is
+// cut short is another address.
+func isAddress(name string) bool {
+	_, alone := netip.ParseAddr(strings.Trim(name, "[]"))
+	_, withPort := netip.ParseAddrPort(name)
+	return alone == nil || withPort == nil
+}
+
+// words is a name with one space for whatever stands between its letters and digits.
+func words(name string) string {
+	return strings.Join(strings.FieldsFunc(name, func(r rune) bool { return !plain(r) }), " ")
 }
 
 // plain reports whether r is a letter or a digit of ASCII.

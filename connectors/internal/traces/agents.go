@@ -247,6 +247,7 @@ type agent struct {
 	resource int32  // the newest of its service that sent one
 	seen     int64  // the newest end of one
 	uses     [useKinds]map[string]bool
+	told     map[string]bool // the MCP servers in its log records
 }
 
 func (a *agent) in(r resource) bool {
@@ -526,8 +527,11 @@ func (s *Spans) addTold(all []*agent) ([]*agent, int) {
 			a.resource = s.resources.of(from)
 		}
 		a.seen = max(a.seen, run.seen)
+		if a.told == nil {
+			a.told = map[string]bool{}
+		}
 		for _, name := range run.servers {
-			a.use(useServer, name)
+			a.told[name] = true
 		}
 	}
 	return all, nameless

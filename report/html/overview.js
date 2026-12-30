@@ -201,7 +201,7 @@ const OV_GAPS = {
   'services-not-named': 'Some programs send no service name, so agents with the same name in two of them are shown as one.',
   'coding-agents-without-machine': 'What a coding agent sends about itself seldom names a machine that other sources know, so one agent can be listed twice: here, and by its machine there.',
   'coding-agents-without-person': 'Who uses a coding agent is not read from its traces, so one that is known by them alone has no owner.',
-  'mcp-server-names-off': 'Some coding agents leave out the names of their MCP servers, so those are not listed: the setting that adds them also sends the agent’s commands and tool inputs.',
+  'mcp-server-names-off': 'Some coding agents leave the names of their MCP servers out of their log records, so a server can be missing here: the setting that adds them also sends the agent’s commands and tool inputs.',
   'people-not-named': 'Some log records of coding agents do not say who uses them, so those agents have no owner.',
   'people-not-listed': 'An agent that a company built with a coding agent can name whom it worked for, such as a customer. That person is not listed.',
   'log-and-metric-lines': 'Some of the data is metrics, profiles or log records of other programs, which are not read.',

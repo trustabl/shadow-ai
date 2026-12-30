@@ -39,7 +39,7 @@ func TestCodingAgents(t *testing.T) {
 	}
 	out := runLines(t, lines...)
 	wantAgents(t, out, map[string][]string{
-		"claude/no-person":         {"lookup", "model:claude-opus-4-1"},
+		"claude/no-person":         {"lookup", "mcp:orders", "model:claude-opus-4-1"},
 		"gemini-cli/no-person":     {"run_shell_command", "model:gemini-3-pro"},
 		"github-copilot/no-person": {"bash", "readFile", "runSubagent", "searchFiles", "model:gpt-4o"},
 		"goose/no-person":          {"developer__shell", "model:claude-sonnet-4-5"},
@@ -303,6 +303,11 @@ func TestAddRun(t *testing.T) {
 	bot, pod, orders := service("support-bot"), onKubernetes("support-bot", nil), []string{"orders"}
 	at := "@" + digest(place)[:8]
 	turn := testSpan{id: "a", kind: 1, ago: time.Hour, attrs: attrs{"gen_ai.operation.name": "invoke_agent"}}
+	calls := func(server string) testSpan {
+		s := toolCall("of-"+server, "a", "search")
+		s.attrs = merge(s.attrs, attrs{"anthropic.mcp.server.name": server})
+		return s
+	}
 	for _, c := range []struct {
 		name  string
 		lines []string
@@ -330,6 +335,8 @@ func TestAddRun(t *testing.T) {
 			map[string][]string{"support-bot/support-bot": {"Bash", "mcp:orders"}}, "09:30", "", nil, 0},
 		{"beside newer ones", []string{by(claudeTracer, bot, turn)}, []run{{bot, 2, orders}},
 			map[string][]string{"support-bot/support-bot": {"mcp:orders"}}, "08:30", "", nil, 0},
+		{"that name a server in another form", []string{by(claudeTracer, bot, turn, calls("Team_notes_v2"), calls("wiki"))}, []run{{bot, 2, []string{"Team-notes.v2", "orders"}}},
+			map[string][]string{"support-bot/support-bot": {"search", "mcp:Team-notes.v2", "mcp:orders", "mcp:wiki"}}, "09:30", "", nil, 0},
 		{"that name the agent", []string{line(bot, ago(agentRun("1", "", "Refunder"), 3), ago(toolCall("2", "1", "lookup"), 3))}, []run{{bot, 1, orders}},
 			map[string][]string{"support-bot/Refunder": {"lookup", "mcp:orders"}}, "08:30", "", nil, 0},
 		{"that name the agent, and the run has no server", []string{line(bot, ago(agentRun("1", "", "Refunder"), 3))}, []run{{bot, 1, nil}},

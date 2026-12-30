@@ -384,33 +384,48 @@ func readsTraces(source string) bool { return slices.Contains(traceSources, sour
 // they were recorded, so they judge nothing. What another source read in full, or
 // did not find, stays as it says, except that a server that was seen is reach.
 // The models and data sources in a trace's record are not touches, as for the
-// platforms.
+// platforms. A server that another record names as people do has that name.
 //
 // The log records of a coding agent are read the same way. A session of it that ran
 // without asking, or outside of its sandbox, is privileged access, as the settings
 // of a machine that turn them off are. One that asked says nothing of the others.
 func addTraces(v view, members []int, observations []schema.Observation, from []Source) view {
+	add := func(kind, name string) {
+		if schema.KeepTouch(kind, name) {
+			v.touches = append(v.touches, schema.Touch{Kind: kind, Value: name})
+		}
+	}
+	var servers [][]string // those of each record
 	for _, m := range members {
 		if !readsTraces(from[m].ID) {
 			continue
 		}
-		add := func(kind, name string) {
-			if schema.KeepTouch(kind, name) {
-				v.touches = append(v.touches, schema.Touch{Kind: kind, Value: name})
-			}
-		}
+		var own []string
 		for _, name := range stringsOf(observations[m].Evidence["tools"]) {
 			add("tool", name)
 		}
 		for _, c := range stringsOf(observations[m].Evidence["connectors"]) {
 			if server, ok := strings.CutPrefix(c, "mcp:"); ok {
 				v.reach = risk.Found
-				add("mcp_server", server)
+				own = append(own, server)
 			}
 		}
+		servers = append(servers, own)
 		flags := attrSet(observations[m].Attributes, "flags")
 		if slices.Contains(flags, "approvals_off") || slices.Contains(flags, "sandbox_off") {
 			v.priv = risk.Found
+		}
+	}
+	given := slices.Concat(servers...)
+	for _, t := range v.touches {
+		if t.Kind == "mcp_server" {
+			given = append(given, t.Value)
+		}
+	}
+	given = sortedSet(given)
+	for _, own := range servers {
+		for _, name := range servername.Without(own, given) {
+			add("mcp_server", name)
 		}
 	}
 	v.touches = touchSet(v.touches)

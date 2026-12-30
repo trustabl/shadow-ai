@@ -1,12 +1,15 @@
 package traces
 
 import (
+	"cmp"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -130,10 +133,18 @@ func (a *agent) used() (tools, connectors []string) {
 	for name := range a.uses[useTool] {
 		tools = append(tools, name)
 	}
-	for kind, prefix := range map[int]string{useServer: "mcp:", useModel: "model:", useData: "data-source:"} {
+	for kind, prefix := range map[int]string{useModel: "model:", useData: "data-source:"} {
 		for name := range a.uses[kind] {
 			connectors = append(connectors, prefix+name)
 		}
+	}
+	var servers []string
+	for name := range a.uses[useServer] {
+		servers = append(servers, cmp.Or(servername.Token(name), unusable))
+	}
+	told := slices.Collect(maps.Keys(a.told))
+	for _, name := range append(servername.Without(servers, told), told...) {
+		connectors = append(connectors, "mcp:"+name)
 	}
 	return tools, connectors
 }

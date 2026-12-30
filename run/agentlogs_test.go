@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
@@ -39,6 +40,61 @@ func TestAccess_AddLogRecords(t *testing.T) {
 		if got.priv != tc.want || got.judged || got.reach != risk.NotChecked || len(got.touches) != 0 {
 			t.Errorf("%s: %+v, want privileged %v and nothing else", name, got, tc.want)
 		}
+	}
+}
+
+// An MCP server has the name that people gave it, also when traces write it in another
+// form.
+func TestAccess_ServersInTraces(t *testing.T) {
+	servers := func(names ...string) (touches []schema.Touch) {
+		for _, name := range names {
+			touches = append(touches, schema.Touch{Kind: "mcp_server", Value: name})
+		}
+		return touches
+	}
+	for name, tc := range map[string]struct {
+		before []schema.Touch
+		traces map[string][]string // what each source lists
+		want   []schema.Touch
+	}{
+		"named in the settings":      {servers("Team-notes.v2"), map[string][]string{"jaeger": {"mcp:Team_notes_v2", "mcp:wiki"}}, servers("Team-notes.v2", "wiki")},
+		"named in the log records":   {nil, map[string][]string{"opentelemetry": {"mcp:Team-notes.v2"}, "tempo": {"mcp:Team_notes_v2"}}, servers("Team-notes.v2")},
+		"named in the traces alone":  {nil, map[string][]string{"jaeger": {"mcp:Team_notes_v2"}, "tempo": {"mcp:Team_notes_v2"}}, servers("Team_notes_v2")},
+		"two that the settings name": {servers("a.b", "a_b"), map[string][]string{"jaeger": {"mcp:a_b"}}, servers("a.b", "a_b")},
+		"two that one source names":  {nil, map[string][]string{"opentelemetry": {"mcp:orders-db", "mcp:orders_db"}, "tempo": {"mcp:orders-db", "mcp:orders_db"}}, servers("orders-db", "orders_db")},
+	} {
+		var members []int
+		var observations []schema.Observation
+		var from []Source
+		for source, connectors := range tc.traces {
+			members, from = append(members, len(members)), append(from, Source{ID: source})
+			observations = append(observations, schema.Observation{Evidence: schema.Evidence{"kind": "platform_record", "platform": source, "connectors": connectors}})
+		}
+		got := addTraces(view{touches: tc.before}, members, observations, from)
+		if !slices.Equal(got.touches, tc.want) || got.judged || got.reach != risk.Found {
+			t.Errorf("%s: %+v, want touches %+v", name, got, tc.want)
+		}
+	}
+}
+
+// The same for a source that is no scan and no trace.
+func TestBuild_ServersInTraces(t *testing.T) {
+	b := embeddedBundle(t)
+	const workload = "resource:kubernetes:lab/agents/deployment/support/app"
+	g := Gathered{At: connectortest.Now, RunID: "run-1", Collector: "night", ToolVersion: "9.9.9", Bundle: b}
+	for source, server := range map[string]string{"jaeger": "Team_notes_v2", usageSource: "Team-notes.v2"} {
+		info := connector.Info{ID: source, Name: source, Category: connector.CategoryDevice, Mode: connector.ModeSnapshot,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}}
+		fp := "platform:" + source + ":support"
+		o := recordOf(fp, schema.Evidence{"platform": source, "agent_id": "support", "connectors": []string{"mcp:" + server}})
+		o.SchemaVersion, o.Collector, o.ObservedAt, o.Source, o.Layer = schema.Version2, "night", connectortest.Now.Format(time.RFC3339), "saas:"+source, 2
+		o.AgentType, o.Name, o.Confidence, o.Connector, o.Role, o.Keys = "workload", "Support", 90, source, schema.RoleFound, []string{fp, workload}
+		g.Observations, g.From, g.Catalog = append(g.Observations, o), append(g.From, Source{ID: source}), append(g.Catalog, catalogOf(info)...)
+		g.Sources = append(g.Sources, report.SourceEntry(info, connector.Result{ID: source, Status: connector.StatusUsed}, ""))
+	}
+	agents := buildOf(t, g).Report.Agents
+	if want := []schema.Touch{{Kind: "mcp_server", Value: "Team-notes.v2"}}; len(agents) != 1 || !slices.Equal(agents[0].Touches, want) {
+		t.Errorf("agents = %+v, want one that touches %+v", agents, want)
 	}
 }
 
