@@ -56,7 +56,7 @@ func codexSetup(event string, a logFields) (s setup) {
 }
 
 // geminiSetup reads the settings a session starts with, and what a person changes
-// while it runs.
+// while it runs. Qwen Code, which was made from Gemini CLI, writes the same.
 func geminiSetup(event string, a logFields) (s setup) {
 	const off = "yolo"
 	switch event {
@@ -67,6 +67,8 @@ func geminiSetup(event string, a logFields) (s setup) {
 		s.approvalsOff = a.get(logFromMode) == off || a.get(logToMode) == off
 	case "plan.approval_mode_duration":
 		s.approvalsOff = a.get(logMode) == off
+	case "conversation_finished":
+		s.approvalsOff = a.get(logFinished) == off
 	}
 	return s
 }

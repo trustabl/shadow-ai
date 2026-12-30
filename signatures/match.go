@@ -300,6 +300,20 @@ func (b *Bundle) MatchLogRecord(scope, event string) (LogMatch, bool) {
 	return LogMatch{}, false
 }
 
+// SpanService is the name of the service whose spans name the product itself as an
+// agent, or "" when the spans of the product name none.
+func (b *Bundle) SpanService(p *Product) string {
+	if b == nil {
+		return ""
+	}
+	for i := range b.LogRecords {
+		if l := &b.LogRecords[i]; l.product == p {
+			return l.Service
+		}
+	}
+	return ""
+}
+
 // ProductByID returns the product with this id.
 func (b *Bundle) ProductByID(id string) (*Product, bool) {
 	for i := range b.Products {

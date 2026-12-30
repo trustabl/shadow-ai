@@ -111,6 +111,19 @@ func TestReadLogs_GeminiCLI(t *testing.T) {
 	}
 }
 
+// Its records are laid out as those of Gemini CLI, which it was made from.
+func TestReadLogs_QwenCode(t *testing.T) {
+	const lin = "lin@corp.test in session 1"
+	want := []string{
+		"13h0m0s: " + lin + ", servers jira and postgres, approvals off", "13h0m0s: " + lin, "13h0m0s: " + lin,
+		"12h0m0s: " + lin, "12h0m0s: " + lin, "12h0m0s: " + lin,
+		"15h0m0s: nobody in session 2", "15h0m0s: nobody in session 2",
+	}
+	if got := told(readFile(t, "qwen-code.jsonl")); !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // logLine is one line of log records that one program sent. The scope is the name of
 // its logger, and each record is its attributes, sent an hour before the tests' now.
 func logLine(scope string, resource attrs, records ...attrs) string {
@@ -178,7 +191,11 @@ func TestSetup_EveryValue(t *testing.T) {
 		{event("gemini_cli.plan.approval_mode_switch", attrs{"from_mode": "yolo", "to_mode": "default"}), approvals},
 		{event("gemini_cli.plan.approval_mode_duration", attrs{"mode": "yolo"}), approvals},
 		{event("gemini_cli.plan.approval_mode_duration", attrs{"mode": "autoEdit"}), none},
-		{event("gemini_cli.tool_call", attrs{"mode": "yolo", "approval_mode": "yolo", "mcp_servers": "x"}), none},
+		{event("gemini_cli.conversation_finished", attrs{"approvalMode": "yolo"}), approvals},
+		{event("gemini_cli.conversation_finished", attrs{"approvalMode": "default"}), none},
+		{event("qwen-code.config", attrs{"approval_mode": "yolo", "mcp_servers": ""}), approvals},
+		{event("qwen-code.config", attrs{"approval_mode": "auto"}), none},
+		{event("gemini_cli.tool_call", attrs{"approvalMode": "yolo", "mode": "yolo", "approval_mode": "yolo", "mcp_servers": "x"}), none},
 	} {
 		scope := ""
 		if name := c.event["event.name"].(string); !strings.Contains(name, ".") {
@@ -378,7 +395,7 @@ func swapped(t *testing.T, line string) (string, int) {
 					rec[name] = marked(name)
 				}
 				rec["body"] = text("body")
-				for _, name := range []string{logStatus, logServer, logServers, logPermission, logFromMode, logToMode, logMode, logApproval, logPolicy, logSandbox} {
+				for _, name := range []string{logStatus, logServer, logServers, logPermission, logFromMode, logToMode, logMode, logApproval, logFinished, logPolicy, logSandbox} {
 					// A server whose name was left out is on the event that can have one.
 					if !have[name] && !(name == logServer && have[logStatus]) {
 						plant(rec, name)

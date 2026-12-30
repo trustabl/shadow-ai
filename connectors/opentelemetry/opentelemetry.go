@@ -136,7 +136,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	files.read(ctx, strings.TrimSpace(in.Settings["path"]))
 	out.Notes = files.notes()
 	spans.Report(out, ID, in.Now)
-	users.report(out, in.Now)
+	users.report(out, in.Signatures, in.Now)
 	if files.cut > 0 {
 		out.Counts = append(out.Counts, connector.Count{What: "last lines cut off, in files still being written", N: files.cut})
 	}

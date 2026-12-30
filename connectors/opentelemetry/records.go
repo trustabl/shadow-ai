@@ -44,6 +44,7 @@ const (
 	logToMode     = "to_mode"
 	logMode       = "mode"
 	logApproval   = "approval_mode"
+	logFinished   = "approvalMode"
 	logPolicy     = "approval_policy"
 	logSandbox    = "sandbox_policy"
 )
@@ -61,7 +62,7 @@ var logAttributes = map[string]int{
 	logSystem: maxLogText, logHostID: maxLogText, logHostName: maxLogText,
 	logStatus: maxLogText, logServer: maxLogText, logServers: maxServers,
 	logPermission: maxLogText, logFromMode: maxLogText, logToMode: maxLogText, logMode: maxLogText,
-	logApproval: maxLogText, logPolicy: maxLogText, logSandbox: maxLogText,
+	logApproval: maxLogText, logFinished: maxLogText, logPolicy: maxLogText, logSandbox: maxLogText,
 }
 
 // logBatch is one line of log records, with the fields that are read.

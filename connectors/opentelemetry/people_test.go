@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,9 @@ func TestSync_CodingAgents(t *testing.T) {
 		"[sandbox_off] in codex, last 2026-01-15T01:30:00Z",
 		"Gemini CLI in gemini-cli of kim@corp.test with mcp:figma mcp:github, last 2026-01-15T01:30:00Z",
 		"[approvals_off] in gemini-cli, last 2026-01-15T01:30:00Z",
+		"Qwen Code in qwen-code of lin@corp.test with mcp:jira mcp:postgres, last 2026-01-14T21:30:00Z",
+		"[approvals_off] in qwen-code, last 2026-01-14T20:30:00Z",
+		"Qwen Code in qwen-code, last 2026-01-14T18:30:00Z",
 		"Claude Code in claude, last 2026-01-14T13:30:00Z",
 		"[approvals_off] in claude, last 2026-01-14T13:30:00Z",
 		"Codex in codex of dana@corp.test, last 2026-01-14T03:30:00Z",
@@ -72,8 +76,8 @@ func TestSync_CodingAgents(t *testing.T) {
 	if len(out.Notes) != 2 || !strings.Contains(strings.Join(out.Notes, "\n"), "OTEL_LOG_TOOL_DETAILS=1, which also sends commands and tool inputs") {
 		t.Errorf("notes = %q", out.Notes)
 	}
-	if records, sessions := counted(out, "log records of coding agents"), counted(out, "sessions of coding agents"); records != 35 || sessions != 7 {
-		t.Errorf("%d records of %d sessions, want 35 of 7", records, sessions)
+	if records, sessions := counted(out, "log records of coding agents"), counted(out, "sessions of coding agents"); records != 43 || sessions != 9 {
+		t.Errorf("%d records of %d sessions, want 43 of 9", records, sessions)
 	}
 
 	// On a Mac it is the program that a scan of that machine finds, by a key both have.
@@ -93,7 +97,7 @@ func TestSync_CodingAgents(t *testing.T) {
 		t.Errorf("without a machine: %+v", person)
 	}
 	// A flag goes to the same agent, by its keys.
-	for i, agent := range map[int]int{1: 0, 4: 3, 5: 3, 7: 6, 9: 8} {
+	for i, agent := range map[int]int{1: 0, 4: 3, 5: 3, 7: 6, 9: 8, 12: 11} {
 		part, of := out.Observations[i], out.Observations[agent]
 		if !slices.Equal(part.Keys, of.Keys) || part.Evidence["agent_id"] != of.Evidence["agent_id"] || part.Attributes["client"] != of.Evidence["agent_id"].(string)[:strings.Index(of.Evidence["agent_id"].(string), "/")] ||
 			part.Attributes["part_type"] != "settings" || part.Attributes["scope"] != "user" || part.Attributes["name"] != "sessions" {
@@ -117,7 +121,7 @@ func TestSync_LogsBesideTraces(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Errorf("beside log records the agents of the traces are\n%s\nand without them\n%s", got, want)
 	}
-	if len(both.Observations) != len(alone.Observations)+11 {
+	if len(both.Observations) != len(alone.Observations)+14 {
 		t.Errorf("%d observations, want those of both", len(both.Observations))
 	}
 	for i, c := range alone.Counts {
@@ -132,6 +136,35 @@ func TestSync_LogsBesideTraces(t *testing.T) {
 	out := runLines(t, spans+","+logs)
 	wantAgents(t, out, map[string][]string{"bot/A": {"a"}, "claude/person/" + shortHash("dana@corp.test"): {}})
 	wantGaps(t, out, GapAgentParts, GapWithoutMachine)
+}
+
+// Gemini CLI and Qwen Code name themselves as an agent in their spans too, and Qwen
+// Code each agent that it starts. That is one program, not a workload beside it.
+func TestSync_OneProgramOnce(t *testing.T) {
+	gemini := logLine("gemini-cli", nil, event("gemini_cli.config", attrs{"user.email": "kim@corp.test"}))
+	qwen := logLine("qwen-code", nil, event("qwen-code.config", attrs{"enduser.id": "lin@corp.test"}))
+	kim, lin := "gemini-cli/person/"+shortHash("kim@corp.test"), "qwen-code/person/"+shortHash("lin@corp.test")
+	inGemini, inQwen := line(service("gemini-cli"), agentRun("1", "", "gemini-cli")), line(service("qwen-code"), agentRun("2", "", "qwen-code"), agentRun("3", "2", "Explore"))
+	for _, c := range []struct {
+		name  string
+		lines []string
+		want  []string
+	}{
+		{"both", []string{gemini, inGemini, qwen, inQwen}, []string{kim, lin}},
+		{"no log record of one of them", []string{gemini, inGemini, inQwen}, []string{kim, "qwen-code/Explore", "qwen-code/qwen-code"}},
+		{"no log record at all", []string{inGemini}, []string{"gemini-cli/gemini-cli"}},
+		// There it is a workload that other sources list.
+		{"in a cluster", []string{gemini, line(onKubernetes("gemini-cli", nil), agentRun("1", "", "gemini-cli"))},
+			[]string{kim, "gemini-cli/gemini-cli@" + digest("resource:kubernetes:lab/agents/deployment/support/app")[:8]}},
+		{"an agent of another service", []string{gemini, line(service("bot"), agentRun("1", "", "gemini-cli"))}, []string{kim, "bot/gemini-cli"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := slices.Sorted(maps.Keys(agentsOf(runLines(t, c.lines...))))
+			if slices.Sort(c.want); !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
 }
 
 // Whoever has the files has the records of other programs too, and they are named.

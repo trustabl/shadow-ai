@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The log records of three coding agents, one file for each, laid out as its maker
+// The log records of four coding agents, one file for each, laid out as its maker
 // documents them. A file is a list of exports, and holds marks for times and for the
 // values that no output may show.
 //
@@ -21,6 +21,8 @@ import (
 //	off and once with an address the company added. A build machine that names nobody.
 //	codex: Lee, with approvals and the sandbox off. Dana, with both on.
 //	gemini-cli: Kim, who turned approvals off.
+//	qwen-code: Lin, with approvals off, by an address the company added. A session that
+//	names nobody, as all of them do without one.
 //
 //go:embed *.json
 var agentLogs embed.FS

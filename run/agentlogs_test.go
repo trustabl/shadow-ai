@@ -83,6 +83,8 @@ func TestBuild_CodingAgentLogs(t *testing.T) {
 		{"Codex", "dana@corp.test", "device_owner", "strong", 0, nil, nil, false},
 		{"Codex", "lee@corp.test", "device_owner", "strong", 0, []string{"docs", "linear"}, []string{"approvals_off", "sandbox_off"}, true},
 		{"Gemini CLI", "kim@corp.test", "device_owner", "strong", 0, []string{"figma", "github"}, []string{"approvals_off"}, true},
+		{"Qwen Code", "", "", "", 0, nil, nil, false},
+		{"Qwen Code", "lin@corp.test", "device_owner", "strong", 0, []string{"jira", "postgres"}, []string{"approvals_off"}, true},
 	}
 	var got []row
 	for _, a := range r.Agents {

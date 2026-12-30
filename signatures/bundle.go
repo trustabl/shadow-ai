@@ -311,6 +311,7 @@ type LogRecords struct {
 	Reader  string   `json:"reader"`
 	Scope   string   `json:"scope"`
 	Event   string   `json:"event"`
+	Service string   `json:"service"`
 	Sources []string `json:"sources"`
 
 	product *Product
@@ -1213,9 +1214,15 @@ func (b *Bundle) validateLogRecords() error {
 				return perr(loc, "%q must match %s", sign, logSignShape)
 			}
 		}
+		if l.Service != "" && !logSignShape.MatchString(l.Service) {
+			return perr(field(loc, "service"), "%q must match %s", l.Service, logSignShape)
+		}
 		for _, other := range b.LogRecords[:i] {
 			if other.Client == l.Client {
 				return perr(field(loc, "client"), "%q is listed twice", l.Client)
+			}
+			if other.Service == l.Service && l.Service != "" {
+				return perr(field(loc, "service"), "%q is that of %q too", l.Service, other.Client)
 			}
 			for _, signs := range [][2]string{{l.Scope, other.Scope}, {l.Event, other.Event}} {
 				if one, of := signs[0], signs[1]; one != "" && of != "" && (strings.HasPrefix(one, of) || strings.HasPrefix(of, one)) {

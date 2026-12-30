@@ -57,6 +57,7 @@ func checkAgentLogs(t *testing.T, r *schema.Report) {
 		"Claude Code": {{"", "", 0, true}, {"dana@corp.test", "device_owner", 0, false}, {"sam@corp.test", "device_owner", 1, true}},
 		"Codex":       {{"dana@corp.test", "device_owner", 0, false}, {"lee@corp.test", "device_owner", 0, true}},
 		"Gemini CLI":  {{"kim@corp.test", "device_owner", 0, true}},
+		"Qwen Code":   {{"", "", 0, false}, {"lin@corp.test", "device_owner", 0, true}},
 	} {
 		have := got[name]
 		slices.SortFunc(have, func(a, b found) int { return slices.Compare([]string{a.person}, []string{b.person}) })
