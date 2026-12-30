@@ -30,7 +30,7 @@ func line(service attrs, spans ...testSpan) string {
 	for _, s := range spans {
 		b.Spans = append(b.Spans, tracestest.Span{Trace: s.trace, ID: s.id, Parent: s.parent, Kind: s.kind, Ago: s.ago, Attrs: s.attrs})
 	}
-	return jsonOf(tracestest.Bare(b))
+	return jsonOf(tracestest.Bare(connectortest.Now, b))
 }
 
 func jsonOf(resourceSpans []map[string]any) string {

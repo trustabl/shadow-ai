@@ -58,7 +58,7 @@ func TestParse_AsTempoWritesIt(t *testing.T) {
 		}},
 		{Resource: service("tickets-mcp"), Spans: []tracestest.Span{{ID: "d", Parent: "c", Kind: 2, Attrs: attrs{"mcp.method.name": "tools/call"}}}},
 	}
-	want, got := runLines(t, jsonOf(tracestest.OTLP(batches...))), runLines(t, jsonOf(tracestest.Protobuf(batches...)))
+	want, got := runLines(t, jsonOf(tracestest.OTLP(connectortest.Now, batches...))), runLines(t, jsonOf(tracestest.Protobuf(connectortest.Now, batches...)))
 	if len(want.Observations) != 1 || !slices.Contains(want.Observations[0].Evidence["connectors"].([]string), "mcp:tickets-mcp") {
 		t.Fatalf("records = %+v", want.Observations)
 	}

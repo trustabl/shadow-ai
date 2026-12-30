@@ -10,12 +10,12 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/hex"
+	"iter"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/trustabl/shadow-ai/connector/connectortest"
 )
 
 // Planted marks the values that no output may show.
@@ -54,7 +54,7 @@ var Content = []string{
 type Attrs = map[string]any
 
 // Span is one span. Its ids are short hexadecimal, and its trace is "1" unless it
-// says otherwise. It ran for a second, which ended Ago before the tests' now.
+// says otherwise. It ran for a second, which ended Ago before now.
 type Span struct {
 	Trace, ID, Parent string
 	Kind              int
@@ -63,12 +63,68 @@ type Span struct {
 }
 
 // Start is when the span began.
-func (s Span) Start() time.Time { return connectortest.Now.Add(-s.Ago - time.Second) }
+func (s Span) Start(now time.Time) time.Time { return now.Add(-s.Ago - time.Second) }
 
 // Batch is spans that one program sent.
 type Batch struct {
 	Resource Attrs
 	Spans    []Span
+}
+
+// Trace is one trace, by what each program sent of it.
+type Trace []Batch
+
+// ID is the trace's id at its full length, in hexadecimal.
+func (t Trace) ID() string { return padded(cmp.Or(t[0].Spans[0].Trace, "1"), 32) }
+
+// Start is when its first span began.
+func (t Trace) Start(now time.Time) time.Time {
+	first := now
+	for _, s := range t.Spans() {
+		if at := s.Start(now); at.Before(first) {
+			first = at
+		}
+	}
+	return first
+}
+
+// Spans are its spans, each with the resource of its program.
+func (t Trace) Spans() iter.Seq2[Attrs, Span] {
+	return func(yield func(Attrs, Span) bool) {
+		for _, b := range t {
+			for _, s := range b.Spans {
+				if !yield(b.Resource, s) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// Has tells whether one span has what is asked of it.
+func (t Trace) Has(which func(resource Attrs, s Span) bool) bool {
+	for resource, s := range t.Spans() {
+		if which(resource, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// SignIn is what a fake of a trace store takes: a token, a user with a password, or
+// nothing when it is open.
+type SignIn struct{ Token, User, Password string }
+
+// Allows tells whether a request signs in as it should.
+func (s SignIn) Allows(r *http.Request) bool {
+	switch {
+	case s.Token != "":
+		return r.Header.Get("Authorization") == "Bearer "+s.Token
+	case s.User != "":
+		user, password, ok := r.BasicAuth()
+		return ok && user == s.User && password == s.Password
+	}
+	return r.Header.Get("Authorization") == ""
 }
 
 // Service is the resource of a program with a name.
@@ -89,9 +145,6 @@ func Web(id, parent string) Span {
 	return Span{ID: id, Parent: parent, Kind: 2, Attrs: Attrs{"http.request.method": "POST"}}
 }
 
-// TraceID is a short trace id at its full length, in hexadecimal.
-func TraceID(short string) string { return padded(cmp.Or(short, "1"), 32) }
-
 func padded(id string, size int) string {
 	if id == "" {
 		return ""
@@ -102,16 +155,20 @@ func padded(id string, size int) string {
 type object = map[string]any
 
 // OTLP is the batches as OTLP JSON has them: the value of "resourceSpans".
-func OTLP(batches ...Batch) []object { return write(batches, inHex, byNumber, true) }
+func OTLP(now time.Time, batches ...Batch) []object {
+	return write(now, batches, padded, byNumber, true)
+}
 
 // Bare is the same with nothing but names and ids in it, for tests with many spans.
-func Bare(batches ...Batch) []object { return write(batches, inHex, byNumber, false) }
+func Bare(now time.Time, batches ...Batch) []object {
+	return write(now, batches, padded, byNumber, false)
+}
 
 // Protobuf is the same as OTLP the way Grafana Tempo writes it: ids in base64 and
 // kinds by name.
-func Protobuf(batches ...Batch) []object { return write(batches, inBase64, byName, true) }
-
-func inHex(id string, size int) string { return padded(id, size) }
+func Protobuf(now time.Time, batches ...Batch) []object {
+	return write(now, batches, inBase64, byName, true)
+}
 
 func inBase64(id string, size int) string {
 	raw, err := hex.DecodeString(padded(id, size))
@@ -127,7 +184,7 @@ func byName(kind int) any {
 	return []string{"SPAN_KIND_UNSPECIFIED", "SPAN_KIND_INTERNAL", "SPAN_KIND_SERVER", "SPAN_KIND_CLIENT", "SPAN_KIND_PRODUCER", "SPAN_KIND_CONSUMER"}[kind]
 }
 
-func write(batches []Batch, id func(short string, size int) string, kind func(int) any, plant bool) []object {
+func write(now time.Time, batches []Batch, id func(short string, size int) string, kind func(int) any, plant bool) []object {
 	out := []object{}
 	for _, b := range batches {
 		spans := []object{}
@@ -135,7 +192,7 @@ func write(batches []Batch, id func(short string, size int) string, kind func(in
 			at := func(t time.Time) string { return strconv.FormatInt(t.UnixNano(), 10) }
 			one := object{
 				"traceId": id(cmp.Or(s.Trace, "1"), 32), "spanId": id(s.ID, 16), "name": "a span", "kind": kind(s.Kind),
-				"startTimeUnixNano": at(s.Start()), "endTimeUnixNano": at(s.Start().Add(time.Second)), "attributes": attributes(s.Attrs),
+				"startTimeUnixNano": at(s.Start(now)), "endTimeUnixNano": at(s.Start(now).Add(time.Second)), "attributes": attributes(s.Attrs),
 			}
 			if s.Parent != "" {
 				one["parentSpanId"] = id(s.Parent, 16)
@@ -143,7 +200,7 @@ func write(batches []Batch, id func(short string, size int) string, kind func(in
 			if plant {
 				one["name"], one["traceState"] = secret("span name"), "vendor="+secret("trace state")
 				one["attributes"] = append(attributes(s.Attrs), planted()...)
-				one["events"] = []object{{"timeUnixNano": at(s.Start()), "name": secret("event name"), "attributes": append(planted(), attributes(Attrs{"gen_ai.tool.name": secret("event")})...)}}
+				one["events"] = []object{{"timeUnixNano": at(s.Start(now)), "name": secret("event name"), "attributes": append(planted(), attributes(Attrs{"gen_ai.tool.name": secret("event")})...)}}
 				one["links"] = []object{{"traceId": id("1", 32), "spanId": id("1", 16), "attributes": planted()}}
 				one["status"] = object{"code": 2, "message": secret("status")}
 			}
