@@ -33,25 +33,11 @@ func PseudonymKey(dir string) (string, error) {
 		return "", fmt.Errorf("state: cannot open the state folder %s: %w", dir, err)
 	}
 	defer root.Close()
-	// A link is not followed, and a named pipe is never opened: that would wait.
-	info, err := root.Lstat(keyName)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("state: cannot read %s: %w", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("state: %s is not a file", path)
-	}
-	f, err := root.Open(keyName)
-	if err != nil {
-		return "", fmt.Errorf("state: cannot open %s: %w", path, err)
+	f, err := openFile(root, dir, keyName)
+	if f == nil || err != nil {
+		return "", err
 	}
 	defer f.Close()
-	if err := owneronly.File(f, path); err != nil {
-		return "", fmt.Errorf("state: %w", err)
-	}
 	data, err := io.ReadAll(io.LimitReader(f, maxKeyBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("state: cannot read %s: %w", path, err)
@@ -60,6 +46,32 @@ func PseudonymKey(dir string) (string, error) {
 		return "", fmt.Errorf("state: %s is too big to be a key", path)
 	}
 	return strings.TrimSpace(string(data)), nil
+}
+
+// openFile opens a file of the state folder dir to read it, or gives nil when there is
+// none. The file is made private again first, in case somebody opened it up. A link is
+// not followed, and a named pipe is never opened: that would wait.
+func openFile(root *os.Root, dir, name string) (*os.File, error) {
+	path := filepath.Join(dir, name)
+	info, err := root.Lstat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("state: cannot read %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("state: %s is not a file", path)
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("state: cannot open %s: %w", path, err)
+	}
+	if err := owneronly.File(f, path); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	return f, nil
 }
 
 // SetPseudonymKey keeps text in the key file, which only its owner can read. A

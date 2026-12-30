@@ -23,6 +23,7 @@ type device struct {
 	Name    string   // the one name the report shows for it, or ""
 	Others  []string // the other names its sources give it, sorted
 	Owner   string   // smallest address among the owner attributes of its device inputs, or ""
+	NamedBy []int    // the inputs that give it this owner, ascending
 	Weak    bool
 }
 
@@ -324,7 +325,10 @@ func resolveDevices(inputs []Input, b *signatures.Bundle, st *state.State, at ti
 		}
 		d := &devices[compDevice[jr.compOf[rank[unitOf[i]]]]]
 		if d.Owner == "" || owner < d.Owner {
-			d.Owner = owner
+			d.Owner, d.NamedBy = owner, nil
+		}
+		if owner == d.Owner {
+			d.NamedBy = append(d.NamedBy, i)
 		}
 	}
 	perm := make([]int, len(devices))

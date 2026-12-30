@@ -25,6 +25,8 @@ type limited struct {
 	d time.Duration
 	// noHosts is set when Sync was refused because no host was known.
 	noHosts atomic.Bool
+	// seen is what the run told the pass of the sources read before it.
+	seen atomic.Pointer[seenRun]
 }
 
 // limit wraps c so its pass ends after d.
@@ -38,6 +40,9 @@ func (l *limited) Sync(ctx context.Context, in connector.Input) (*connector.Outp
 		len(in.List("hosts")) == 0 && (in.Run == nil || len(in.Run.HostsSeen()) == 0) {
 		l.noHosts.Store(true)
 		return nil, errNoHosts
+	}
+	if in.Run != nil {
+		l.seen.Store(&seenRun{repos: in.Run.ReposWithAgents(), studio: in.Run.Synced(studioID)})
 	}
 	inner, cancel := context.WithTimeout(ctx, l.d)
 	defer cancel()

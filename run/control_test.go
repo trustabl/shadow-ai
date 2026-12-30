@@ -177,7 +177,7 @@ func TestFromRepo_ControlSaysNothingOfAnOwner(t *testing.T) {
 	}
 	claims[fp] = code.OwnerClaim{Via: code.ViaCodeOwners, Person: "dana@corp.test", OwnerLooked: true}
 	want := Source{ID: repos.GitHubID, Looked: true, Claim: correlate.Claim{Via: code.ViaCodeOwners, Person: "dana@corp.test"}}
-	if got := fromRepo(src, agent, claims, true); got != want {
+	if got := fromRepo(src, agent, claims, true); !reflect.DeepEqual(got, want) {
 		t.Errorf("with an owner: %+v", got)
 	}
 	if got := fromRepo(src, agent, claims, false); got.Looked {

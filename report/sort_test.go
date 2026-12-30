@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -136,5 +137,53 @@ func TestSorted_TiesBrokenByToolsAndFlags(t *testing.T) {
 	}
 	if !bytes.Equal(a, b) {
 		t.Errorf("tied parts, touches or risks gave other bytes in another order")
+	}
+}
+
+func shuffledChanges() *schema.Changes {
+	return &schema.Changes{
+		Status: schema.ChangesCompared, Since: "2026-11-02T02:15:00Z",
+		New: []string{"dsc_00000000000000b2", "dsc_00000000000000b1"},
+		Changed: []schema.ChangedAgent{
+			{ID: "dsc_00000000000000c2", Facts: []schema.ChangedFact{{Fact: "tool", Added: []string{"b", "a"}, Removed: []string{"d", "c"}}, {Fact: schema.FactOwner, Now: "dana@corp.test"}}},
+			{ID: "dsc_00000000000000c1", Facts: []schema.ChangedFact{{Fact: schema.FactBand, Was: "low", Now: "high"}}},
+		},
+		Gone: []schema.GoneAgent{
+			{ID: "dsc_00000000000000d2", Name: "B", Devices: []string{"lp-2", "lp-1"}, Sources: []string{"github", "entra"}},
+			{ID: "dsc_00000000000000d1", Name: "A", Sources: []string{"entra"}},
+		},
+		NotChecked: []schema.NotCompared{
+			{Source: "github", Why: schema.WhyPartial, Agents: 1}, {Source: "github", Why: schema.WhyOtherPlace, Agents: 1}, {Source: "entra", Why: schema.WhyFailed, Agents: 1},
+		},
+		FirstRead: []schema.FirstRead{{Source: "okta", Agents: 1}, {Source: "m365", OtherVersion: true, Agents: 1}, {Source: "m365", Agents: 1}},
+	}
+}
+
+// What changed is put in order like everything else, and in a copy.
+func TestSorted_Changes(t *testing.T) {
+	r := sampleReport()
+	r.Changes = shuffledChanges()
+	got := Sorted(r).Changes
+	want := &schema.Changes{
+		Status: schema.ChangesCompared, Since: "2026-11-02T02:15:00Z",
+		New: []string{"dsc_00000000000000b1", "dsc_00000000000000b2"},
+		Changed: []schema.ChangedAgent{
+			{ID: "dsc_00000000000000c1", Facts: []schema.ChangedFact{{Fact: schema.FactBand, Was: "low", Now: "high"}}},
+			{ID: "dsc_00000000000000c2", Facts: []schema.ChangedFact{{Fact: schema.FactOwner, Now: "dana@corp.test"}, {Fact: "tool", Added: []string{"a", "b"}, Removed: []string{"c", "d"}}}},
+		},
+		Gone: []schema.GoneAgent{
+			{ID: "dsc_00000000000000d1", Name: "A", Sources: []string{"entra"}},
+			{ID: "dsc_00000000000000d2", Name: "B", Devices: []string{"lp-1", "lp-2"}, Sources: []string{"entra", "github"}},
+		},
+		NotChecked: []schema.NotCompared{
+			{Source: "entra", Why: schema.WhyFailed, Agents: 1}, {Source: "github", Why: schema.WhyPartial, Agents: 1}, {Source: "github", Why: schema.WhyOtherPlace, Agents: 1},
+		},
+		FirstRead: []schema.FirstRead{{Source: "m365", Agents: 1}, {Source: "m365", OtherVersion: true, Agents: 1}, {Source: "okta", Agents: 1}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("changes not in order:\ngot  %+v\nwant %+v", got, want)
+	}
+	if !reflect.DeepEqual(r.Changes, shuffledChanges()) {
+		t.Error("Sorted changed its input")
 	}
 }

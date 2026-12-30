@@ -440,7 +440,7 @@ func (b *builder) report(kept []candidate, o ReportOptions, counts map[string]in
 		// to the cap with the rest.
 		var first, rest []string
 		for _, c := range covered {
-			if makesPartial(c) {
+			if MakesPartial(c) {
 				first = append(first, c)
 			} else {
 				rest = append(rest, c)

@@ -10,7 +10,7 @@ With no command, `trustabl-discover` does the whole run (flags such as `--org`, 
 
 - [README](https://raw.githubusercontent.com/trustabl/shadow-ai/main/README.md): what it finds, quick start, outputs and status
 - [Evaluate](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/evaluate.md): try it on one machine and one repo, and read the report
-- [The run](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/run.md): what one run does, its flags, exit codes and the pull request check
+- [The run](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/run.md): what one run does, which agents are new, changed or gone since the last run, its flags, exit codes and the pull request check
 - [Setup](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/setup.md): install, connect sources and send reports to a Trustabl Console
 - [Docker](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/docker.md): run it in a container, connect sources, keep state and lock it down
 - [Security model](https://raw.githubusercontent.com/trustabl/shadow-ai/main/docs/security-model.md): what it reads, never reads, keeps or sends, and how to check a release

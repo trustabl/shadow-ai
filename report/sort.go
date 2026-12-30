@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/schema"
@@ -83,6 +84,46 @@ func Sorted(r *schema.Report) *schema.Report {
 			return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Client, b.Client))
 		})
 	}
+	out.Changes = sortedChanges(r.Changes)
+	return &out
+}
+
+// sortedChanges puts every list of the changes block in order: agents by id,
+// facts and reasons as the schema lists them.
+func sortedChanges(c *schema.Changes) *schema.Changes {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	out.New = sortedStrings(c.New)
+	out.Changed = slices.Clone(c.Changed)
+	for i, a := range out.Changed {
+		a.Facts = slices.Clone(a.Facts)
+		for j, f := range a.Facts {
+			f.Added, f.Removed = sortedStrings(f.Added), sortedStrings(f.Removed)
+			a.Facts[j] = f
+		}
+		slices.SortStableFunc(a.Facts, func(x, y schema.ChangedFact) int {
+			return cmp.Compare(slices.Index(schema.ChangeFacts, x.Fact), slices.Index(schema.ChangeFacts, y.Fact))
+		})
+		out.Changed[i] = a
+	}
+	slices.SortStableFunc(out.Changed, func(a, b schema.ChangedAgent) int { return cmp.Compare(a.ID, b.ID) })
+	out.Gone = slices.Clone(c.Gone)
+	for i, g := range out.Gone {
+		g.Devices, g.Sources = sortedStrings(g.Devices), sortedStrings(g.Sources)
+		out.Gone[i] = g
+	}
+	slices.SortStableFunc(out.Gone, func(a, b schema.GoneAgent) int { return cmp.Compare(a.ID, b.ID) })
+	out.NotChecked = slices.Clone(c.NotChecked)
+	slices.SortStableFunc(out.NotChecked, func(a, b schema.NotCompared) int {
+		return cmp.Or(cmp.Compare(a.Source, b.Source),
+			cmp.Compare(slices.Index(schema.ChangeWhys, a.Why), slices.Index(schema.ChangeWhys, b.Why)))
+	})
+	out.FirstRead = slices.Clone(c.FirstRead)
+	slices.SortStableFunc(out.FirstRead, func(a, b schema.FirstRead) int {
+		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(strconv.FormatBool(a.OtherVersion), strconv.FormatBool(b.OtherVersion)))
+	})
 	return &out
 }
 

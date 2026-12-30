@@ -267,8 +267,52 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 	t.Run("the same stand-ins in the next run", func(t *testing.T) {
 		next, outs := runOver(t, o, "--pseudonymize")
 		check(t, names, outs)
-		if !bytes.Equal(readWritten(t, first.written, ".json"), readWritten(t, next.written, ".json")) {
+		if !bytes.Equal(apartFromChanges(t, first), apartFromChanges(t, next)) {
 			t.Error("two runs over the same org with the same key wrote different reports")
+		}
+	})
+	t.Run("what changed since the last run", func(t *testing.T) {
+		o, before := o, o.heard
+		o.stateDir = t.TempDir()
+		runOver(t, o) // with the real names, as the state keeps them
+		// Agents go that have a person's name in their own, a person who owns them, or
+		// that person's machine. One gets another owner, and one another tool.
+		lost := without("Dana's weekly reports", "Sandbox of aprillim", "Whitlock support desk", "Helper for moreau",
+			"Expenses of Priya", "danaExpenses", "WIN-0077")
+		o.heard = func(body []byte) []byte {
+			body = lost(before(body))
+			body = bytes.ReplaceAll(body, []byte(`"user_email":"Dana@corp.test"`), []byte(`"user_email":"priya@corp.test"`))
+			return bytes.ReplaceAll(body, []byte("create_issue_for_lee"), []byte("create_issue_for_kim"))
+		}
+		masked := o
+		masked.stateDir = copyTree(t, o.stateDir)
+		plain, _ := runOver(t, o)
+		r, outs := runOver(t, masked, "--pseudonymize")
+		check(t, names, outs)
+		check(t, names, []output{{"the changes block.json", changesOf(t, r)}})
+
+		// What was left out is in play, and it is the same news.
+		was, is := plain.report.Changes, r.report.Changes
+		text := string(changesOf(t, plain))
+		for _, want := range []string{"Dana's weekly reports", "Whitlock support desk", "Helper for moreau", "Expenses of Priya",
+			"danaExpenses", "dana@corp.test", "omar@corp.test", "priya@corp.test", "win-0077", "create_issue_for_lee", "create_issue_for_kim"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("without the flag the block does not hold %q, so this test shows nothing for it", want)
+			}
+		}
+		if !strings.Contains(plain.summary, "  Gone: ") || !strings.Contains(plain.summary, "Whitlock support desk") || !strings.Contains(plain.summary, "owner is now priya@corp.test, was dana@corp.test") {
+			t.Errorf("without the flag the summary does not name them:\n%s", plain.summary)
+		}
+		owners := func(c *schema.Changes) (n int) {
+			for _, a := range c.Changed {
+				n += len(slices.DeleteFunc(slices.Clone(a.Facts), func(f schema.ChangedFact) bool { return f.Fact != schema.FactOwner }))
+			}
+			return n
+		}
+		if len(was.Gone) < 5 || len(was.Changed) < 2 || owners(was) == 0 || len(is.Gone) != len(was.Gone) || len(is.Changed) != len(was.Changed) ||
+			owners(is) != owners(was) || len(is.New) != len(was.New) || !slices.Equal(is.NotChecked, was.NotChecked) {
+			t.Errorf("with stand-ins %d new, %d changed (%d owners), %d gone; with the names %d, %d (%d), %d",
+				len(is.New), len(is.Changed), owners(is), len(is.Gone), len(was.New), len(was.Changed), owners(was), len(was.Gone))
 		}
 	})
 	t.Run("schema version 1", func(t *testing.T) {
@@ -310,14 +354,40 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 		check(t, names, outs)
 		noKey(t, o, outs)
 		two, _ := runOver(t, o, "--pseudonymize")
-		a, b := readWritten(t, one.written, ".json"), readWritten(t, two.written, ".json")
+		a, b := apartFromChanges(t, one), apartFromChanges(t, two)
 		if !bytes.Equal(a, b) {
 			t.Error("with no keychain, two runs with one state folder wrote different reports")
 		}
-		if bytes.Equal(a, readWritten(t, first.written, ".json")) {
+		if bytes.Equal(a, apartFromChanges(t, first)) {
 			t.Error("another key gave the same stand-ins")
 		}
 	})
+}
+
+// apartFromChanges is the JSON report without what changed since the last run, which
+// is another thing in the first run than in the next.
+func apartFromChanges(t *testing.T, out outcome) []byte {
+	t.Helper()
+	var doc map[string]json.RawMessage
+	decodeWritten(t, out.written, ".json", &doc)
+	if doc["changes"] == nil {
+		t.Fatal("the report has no changes block")
+	}
+	delete(doc, "changes")
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func changesOf(t *testing.T, out outcome) []byte {
+	t.Helper()
+	var doc struct {
+		Changes json.RawMessage `json:"changes"`
+	}
+	decodeWritten(t, out.written, ".json", &doc)
+	return doc.Changes
 }
 
 // command runs a subcommand with a push and gives its stdout, its stderr and

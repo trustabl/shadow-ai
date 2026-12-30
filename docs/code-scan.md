@@ -306,7 +306,7 @@ uses them to score each agent.
 Only names are listed, and a call by the name of what it calls. In Python, an item
 of the list can be another expression, such as `search or browse` or
 `make_search() if deep else None`. It names no tool, so it is left out, and the
-agent does not read "none found".
+agent does not read "none found". A comment in the list is passed over.
 
 A tool made by a call, as in `search = StructuredTool.from_function(find)`, is
 listed by its variable. The Analyzer's findings on it are under its own name,
@@ -336,6 +336,20 @@ shows it:
 For any other agent, what was not found is "not checked". That holds for every
 agent in TypeScript, because the Analyzer does not list what `{ tools }` or
 `{ ...options }` gives it.
+
+The [comparison with the last run](run.md#new-changed-and-gone-agents) asks for
+less. A tool or a server that was there is called removed when the lists in the
+code are written out and each entry is a name, a text or a call. Nothing of an
+agent is called removed when:
+
+- a list is held in a variable, or an entry was left out for having no name;
+- the Analyzer does not say all that a list holds, as with the `tools` of the
+  Vercel AI SDK, which are an object, and the `mcps` of CrewAI;
+- it is in TypeScript or JavaScript and has no `tools`, or has no `mcpServers`
+  while the repo has an MCP server for its framework, because `{ tools }` and
+  `{ mcpServers }` read the same as none;
+- it is one of the Claude Agent SDK with no list or an empty one, since that one
+  can use every tool.
 
 Two things are not seen: a tool that the code adds after it made the agent
 (`agent.tools.append(...)`), and a command that a tool starts through another

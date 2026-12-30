@@ -239,15 +239,15 @@ func readInFull(gaps map[string]int) bool {
 		if n <= 0 {
 			continue
 		}
-		if makesPartial(code) {
+		if MakesPartial(code) {
 			return false
 		}
 	}
 	return true
 }
 
-// makesPartial reports whether a counted gap means the scan did not read
+// MakesPartial reports whether a counted gap means the scan did not read
 // everything: no deadline, no denied read, no cap hit.
-func makesPartial(code string) bool {
+func MakesPartial(code string) bool {
 	return code == schema.GapScanDeadline || code == schema.GapSkippedCap || strings.HasPrefix(code, "read_denied.")
 }

@@ -10,6 +10,20 @@ A lead names the person it is tied to. In version 2 one kind of lead may leave t
 
 In version 2, a `run` block says which run made the report. It has `"pseudonymized": true` when the names of people, accounts and machines in the report are stand-ins, and leaves the field out when they are the real names. The addresses of such a report end with `pseudonymized.invalid`, a domain that does not exist. See [pseudonymize.md](pseudonymize.md).
 
+In version 2, a `changes` block says what changed since the last run. The version 1 form leaves it out. [run.md](run.md#new-changed-and-gone-agents) says what counts as new, changed and gone. A field with nothing to say is left out, and all but `status` are only in a block that is `compared`.
+
+| Field | What it holds |
+|---|---|
+| `status` | `compared`; `first_run`, when there was nothing to compare with; or `off`, with `--no-compare`. |
+| `since` | When the last run was. |
+| `oldest` | Set when a source of this run was not read by the last one. Such a source is compared with what it said before, and this is the oldest of those times. |
+| `other_version` | `true` when the last run was made by another version of Discover or of its detection data. |
+| `new` | The ids of the new agents. |
+| `changed` | The `id` of each agent that changed, and its `facts`. A `fact` is `owner`, `band`, `stage`, `platform` (the sources that list it) or a kind of touch, such as `tool`. The first three have `was` and `now`, and an owner has only one of them when nobody was known before or is now. The others have `added` and `removed`. |
+| `gone` | Each agent that is gone, as it was last known: its `id`, `name`, `agent_type`, `owner`, `devices`, `repo`, `band`, the `sources` that listed it, and when one of them last did, as `last_seen`. |
+| `not_checked` | For each `source` and reason, how many agents of earlier runs are not in the report and may still be there (`agents`), and how many agents of the report may have changed (`changes`). `why` is `failed`, `not_connected`, `partial`, `not_read`, `other_place`, `no_account`, `use_only` (it shows an agent only while it is used), `not_named` (it does not name all that the agent reaches, such as a tool that is only known while the code runs), `other_version`, or `first_read` (no earlier run had read it there, so what it says of an agent may be old). |
+| `first_read` | For each `source`, how many `agents` it found where no earlier run had looked. With `other_version`, only another version had. |
+
 ## Versions
 
 The schema has whole-number versions, written as strings: "1" and "2".

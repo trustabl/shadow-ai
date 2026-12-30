@@ -263,6 +263,9 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 				unreadable++
 			}
 		}
+		if res.found || res.none {
+			out.HostsRead = append(out.HostsRead, hosts[i].Host)
+		}
 		if res.found {
 			cards++
 			out.Observations = append(out.Observations, res.observation)
@@ -377,6 +380,8 @@ type readResult struct {
 	observation schema.Observation
 	dropped     int
 	found       bool
+	// none: the host said that it has no card.
+	none bool
 	// notCard: the host answered 2xx with a body that is not a card.
 	notCard bool
 	err     error
@@ -417,7 +422,10 @@ func (r *reader) read(ctx context.Context, origin *url.URL, now time.Time) readR
 	resp, err := r.client.Do(ctx, func() (*connector.Request, error) {
 		return &connector.Request{URL: cardURL.String(), Template: cardPath, API: apiName, MaxBody: maxCard}, nil
 	})
-	if connector.IsStatus(err, http.StatusNotFound, http.StatusGone, http.StatusUnauthorized, http.StatusForbidden) {
+	if connector.IsStatus(err, http.StatusNotFound, http.StatusGone) {
+		return readResult{none: true}
+	}
+	if connector.IsStatus(err, http.StatusUnauthorized, http.StatusForbidden) {
 		return readResult{}
 	}
 	if err != nil {

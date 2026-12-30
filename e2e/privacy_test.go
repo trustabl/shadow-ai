@@ -2,10 +2,12 @@ package e2e
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -203,7 +205,7 @@ func runOutputs(t *testing.T, out outcome, o org, console *pushtest.Server) []ou
 	return append(outs, filesIn(t, o.stateDir, "the state folder")...)
 }
 
-// filesIn reads every file under dir.
+// filesIn reads every file under dir, and unpacks one that is packed.
 func filesIn(t *testing.T, dir, label string) []output {
 	t.Helper()
 	var outs []output
@@ -214,6 +216,15 @@ func filesIn(t *testing.T, dir, label string) []output {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return err
+		}
+		if strings.HasSuffix(p, ".gz") {
+			z, err := gzip.NewReader(bytes.NewReader(data))
+			if err != nil {
+				return err
+			}
+			if data, err = io.ReadAll(z); err != nil {
+				return err
+			}
 		}
 		rel, _ := filepath.Rel(dir, p)
 		outs = append(outs, output{label + ": " + filepath.ToSlash(rel), data})
@@ -560,6 +571,13 @@ func plantedAnalyzer(t *testing.T) string {
 	for _, a := range scan["agents"].([]any) {
 		args := a.(map[string]any)["kwargs"].(map[string]any)["children"].(map[string]any)
 		args["instructions"] = map[string]any{"value": map[string]any{"kind": "literal_string", "text": "PLANTEDSECRET-analyzer-prompt"}}
+		// A comment in a list comes as an entry of it.
+		if refs, ok := a.(map[string]any)["tool_refs"].([]any); ok {
+			const comment = "# PLANTEDSECRET-analyzer-comment"
+			list := args["tools"].(map[string]any)["value"].(map[string]any)
+			list["list"] = append(list["list"].([]any), map[string]any{"kind": "unknown", "text": comment})
+			a.(map[string]any)["tool_refs"] = append(refs, map[string]any{"name": comment, "external": true})
+		}
 	}
 	for _, tl := range scan["tools"].([]any) {
 		tl.(map[string]any)["facts"] = map[string]any{"env": "PLANTEDSECRET-analyzer-facts", "url": "https://fork-code.test/tool"}

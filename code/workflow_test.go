@@ -67,7 +67,7 @@ func TestWorkflowAgents(t *testing.T) {
 		Workflow: &Workflow{
 			Job: "claude", Agent: "claude-code-action", Action: "anthropics/claude-code-action", Ref: "v1",
 			Events: []string{"issue_comment", "pull_request_review_comment"},
-			Writes: []string{"contents:write", "id-token:write", "pull-requests:write"},
+			Writes: []string{"contents:write", "id-token:write", "pull-requests:write"}, PermissionsGiven: true,
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -175,23 +175,27 @@ func TestWorkflowAgents_Permissions(t *testing.T) {
 	for name, tc := range map[string]struct {
 		workflow, job string
 		want          []string
+		given         bool
 	}{
-		"an identity only":      {"", "permissions: {contents: read, id-token: write}", []string{identityToken}},
-		"not said":              {"", "", nil},
-		"all write":             {"", "permissions: write-all", []string{"write-all"}},
-		"all read":              {"", "permissions: read-all", nil},
-		"none":                  {"", "permissions: {}", nil},
-		"from the workflow":     {"permissions:\n  issues: write\n", "", []string{"issues:write"}},
-		"the job's replace":     {"permissions:\n  issues: write\n", "permissions: {contents: read}", nil},
-		"empty in the job":      {"permissions: write-all\n", "permissions:", nil},
-		"several":               {"", "permissions: {pull-requests: write, contents: write, actions: none}", []string{"contents:write", "pull-requests:write"}},
-		"a name of no use":      {"", "permissions: {'PLANTED x': write, issues: write}", []string{"issues:write"}},
-		"a list":                {"", "permissions: [contents]", nil},
-		"a word of another key": {"", "permissions: PLANTED", nil},
+		"an identity only":      {"", "permissions: {contents: read, id-token: write}", []string{identityToken}, true},
+		"not said":              {"", "", nil, false},
+		"all write":             {"", "permissions: write-all", []string{"write-all"}, true},
+		"all read":              {"", "permissions: read-all", nil, true},
+		"none":                  {"", "permissions: {}", nil, true},
+		"from the workflow":     {"permissions:\n  issues: write\n", "", []string{"issues:write"}, true},
+		"the job's replace":     {"permissions:\n  issues: write\n", "permissions: {contents: read}", nil, true},
+		"empty in the job":      {"permissions: write-all\n", "permissions:", nil, false},
+		"several":               {"", "permissions: {pull-requests: write, contents: write, actions: none}", []string{"contents:write", "pull-requests:write"}, true},
+		"a name of no use":      {"", "permissions: {'PLANTED x': write, issues: write}", []string{"issues:write"}, true},
+		"a list":                {"", "permissions: [contents]", nil, false},
+		"a word of another key": {"", "permissions: PLANTED", nil, false},
 	} {
 		a := one(t, tc.workflow+"jobs:\n  a:\n    "+tc.job+"\n    steps:\n      - uses: openai/codex-action@v1\n")
 		if !reflect.DeepEqual(a.Workflow.Writes, tc.want) || a.Privileged != (len(tc.want) > 0 && tc.want[0] != identityToken) || !a.Opaque {
 			t.Errorf("%s: writes %v, want %v (privileged %v, opaque %v)", name, a.Workflow.Writes, tc.want, a.Privileged, a.Opaque)
+		}
+		if a.Workflow.PermissionsGiven != tc.given {
+			t.Errorf("%s: the file gives permissions: %v, want %v", name, a.Workflow.PermissionsGiven, tc.given)
 		}
 	}
 }

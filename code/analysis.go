@@ -72,7 +72,8 @@ type rawScan struct {
 		} `json:"permissions"`
 		DefaultMode string `json:"default_mode"`
 	} `json:"claude_settings"`
-	Findings []struct {
+	MCPServers []rawServer `json:"mcp_servers"`
+	Findings   []struct {
 		RuleID    string `json:"rule_id"`
 		Scope     string `json:"scope"`
 		Severity  string `json:"severity"`
@@ -97,20 +98,28 @@ type rawAgent struct {
 	EndLine   int    `json:"end_line"`
 	Name      string `json:"name"`
 	// Kwargs has the arguments of the call that makes the agent as its parts.
-	Kwargs   argument `json:"kwargs"`
-	ToolRefs []struct {
-		Name string `json:"name"`
-		// External is true for a tool that is not in the code of the repo, or that the
-		// Analyzer does not know there.
-		External bool `json:"external"`
-	} `json:"tool_refs"`
-	HostedToolRefs []struct {
-		Class string `json:"class"`
-	} `json:"hosted_tool_refs"`
-	MCPServerRefs []struct {
-		Class string `json:"class"`
-	} `json:"mcp_server_refs"`
-	Opaque bool `json:"opaque"`
+	Kwargs         argument      `json:"kwargs"`
+	ToolRefs       []rawToolRef  `json:"tool_refs"`
+	HostedToolRefs []rawClassRef `json:"hosted_tool_refs"`
+	MCPServerRefs  []rawClassRef `json:"mcp_server_refs"`
+	Opaque         bool          `json:"opaque"`
+}
+
+// rawServer is an MCP server that the code makes for its agents.
+type rawServer struct {
+	SDK      string `json:"sdk"`
+	Language string `json:"language"`
+}
+
+type rawToolRef struct {
+	Name string `json:"name"`
+	// External is true for a tool that is not in the code of the repo, or that the
+	// Analyzer does not know there.
+	External bool `json:"external"`
+}
+
+type rawClassRef struct {
+	Class string `json:"class"`
 }
 
 type rawTool struct {
@@ -208,7 +217,7 @@ func decodeAnalysis(data []byte) (*analysis, error) {
 		RulesSkipped: len(raw.RulesSkipped),
 	}
 
-	inRepo := toolsOf(raw.Tools)
+	inRepo := toolsOf(raw.Tools, raw.MCPServers)
 
 	type finding struct {
 		rule, scope, tool, path string

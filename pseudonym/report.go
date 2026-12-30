@@ -54,6 +54,7 @@ func (r *Replacer) learnReport(in *schema.Report) {
 	for _, s := range in.Setups {
 		r.learnRepo(s.Repo)
 	}
+	r.learnChanges(in.Changes)
 	var texts []string
 	mapStrings(reflect.ValueOf(*in), "", func(_, s string) string {
 		for _, a := range anyAddress.FindAllString(s, -1) {
@@ -267,7 +268,7 @@ func (p *pass) report(in *schema.Report) *schema.Report {
 	p.learnAbout(in)
 	p.madeIDs(in)
 	head := *in
-	head.Observations, head.Agents, head.Setups = nil, nil, nil
+	head.Observations, head.Agents, head.Setups, head.Changes = nil, nil, nil, nil
 	out := mapStrings(reflect.ValueOf(head), "", p.field).Interface().(schema.Report)
 	if out.Run != nil {
 		out.Run.Pseudonymized = true
@@ -295,6 +296,8 @@ func (p *pass) report(in *schema.Report) *schema.Report {
 		p.about = about{own: p.bySource["repo:"+s.Repo], named: true}
 		out.Setups[i] = mapStrings(reflect.ValueOf(s), "", p.field).Interface().(schema.Setup)
 	}
+	p.about = about{}
+	out.Changes = p.changes(in)
 	return &out
 }
 

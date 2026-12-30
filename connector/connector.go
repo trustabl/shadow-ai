@@ -304,6 +304,11 @@ type Output struct {
 	// or "" when it looks for leaks there and knows of none. A repo that is not
 	// here was not checked. The run gives the risk to the agents in the repo.
 	LeakedKeys map[string]string
+	// HostsRead are the hosts that said whether they have an agent, for a source that
+	// asks many. A host that did not answer, that asks for a sign-in or whose answer makes
+	// no sense is not among them. The run needs it to tell an agent that is gone from one
+	// that cannot be seen.
+	HostsRead []string
 }
 
 // Count is how many of one thing a pass met. What says it in plain words, such

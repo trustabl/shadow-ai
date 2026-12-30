@@ -25,7 +25,7 @@ import (
 // here. The flag goes when a release first writes version 2, and from then on a
 // failure here means a shipped shape changed: revert it, or raise the schema
 // version.
-const goldenSetDigestV2 = "sha256:902beb4b922a01f7b8595c86da095596bc338458fb5b7a255a19e801944625ea"
+const goldenSetDigestV2 = "sha256:4b39967ff1a3b93186e15a85b2aa86c954d6119e7174d3fdafc122aa40ad09a6"
 
 var updateGoldenV2 = flag.Bool("update-golden-v2", false, "rewrite the files in testdata/v2 and log the new digest")
 
@@ -155,10 +155,13 @@ func TestGoldenV2_ReportsParseWhole(t *testing.T) {
 			if report.Tool != nil && report.Run != nil {
 				blocks["tool and run"] = true
 			}
+			if report.Changes != nil {
+				blocks[BlockChanges] = true
+			}
 		})
 	}
-	assertEqual(t, 7, found, "the seven whole reports")
-	for _, name := range []string{BlockSources, BlockRecommendations, BlockAgents, BlockSetups, "tool and run"} {
+	assertEqual(t, 9, found, "the nine whole reports")
+	for _, name := range []string{BlockSources, BlockRecommendations, BlockAgents, BlockSetups, BlockChanges, "tool and run"} {
 		assertTrue(t, blocks[name], "no whole report holds %s", name)
 	}
 }
@@ -524,6 +527,8 @@ func goldenFilesV2(t *testing.T) map[string][]byte {
 		{"parts and parts_read together", inBlock(BlockAgents, agent(map[string]any{"parts": []any{map[string]any{"type": "skill", "name": "review", "scope": "user"}}, "parts_read": false})), BlockAgents, 0, "parts_read", ReasonShape},
 		{"a source with a status the schema does not list", inBlock(BlockSources, with(fixtureSource("endpoint", []any{"found"}, 3), map[string]any{"status": "mostly"})), BlockSources, 0, "status", ReasonUnknownValue},
 		{"a repo in capitals in a setup", inBlock(BlockSetups, map[string]any{"repo": "github.com/Acme/Agents", "client": "claude-code", "findings": map[string]any{"low": 0, "medium": 0, "high": 0, "critical": 0}}), BlockSetups, 0, "repo", ReasonShape},
+		{"a first run that lists new agents", reportV2(map[string]any{BlockChanges: map[string]any{"status": "first_run", "new": []any{AgentID("process-name:x")}}}), BlockChanges, 0, "new", ReasonShape},
+		{"a changed agent with a fact the schema does not list", reportV2(map[string]any{BlockChanges: map[string]any{"status": "compared", "since": "2026-11-02T02:15:00Z", "changed": []any{map[string]any{"id": AgentID("process-name:x"), "facts": []any{map[string]any{"fact": "score", "was": "low", "now": "high"}}}}}}), BlockChanges, 0, "changed.facts.fact", ReasonUnknownValue},
 	}
 	var refusedLines []string
 	for _, f := range refused {
@@ -678,6 +683,44 @@ func goldenFilesV2(t *testing.T) map[string][]byte {
 		})},
 	})
 
+	// The second run over one machine: what is new, changed and gone since the
+	// first, and what could not be checked.
+	compared := machine(map[string]any{
+		"observations": []any{device, claude},
+		"sources": []any{
+			with(fixtureSource("entra", []any{"identity"}, 0), map[string]any{"status": "failed", "problem": "credential_refused"}),
+			fixtureSource("endpoint", []any{"found"}, 2),
+		},
+		"agents": []any{
+			fixtureAgent([]string{digestOf(t, claude)}, map[string]any{"touches": []any{map[string]any{"kind": "mcp_server", "value": "github"}}, "score": 62, "band": "high"}),
+			fixtureAgent([]string{digestOf(t, claude)}, map[string]any{"id": AgentID(fixtureSig("cursor")), "name": "Cursor", "keys": []any{fixtureSig("cursor")}, "primary_key": fixtureSig("cursor")}),
+		},
+		"changes": map[string]any{
+			"status": "compared", "since": "2026-11-02T02:15:00Z", "oldest": "2026-10-26T02:15:00Z",
+			"new": []any{AgentID(fixtureSig("cursor"))},
+			"changed": []any{map[string]any{"id": AgentID(fixtureSig("claude-code")), "facts": []any{
+				map[string]any{"fact": "owner", "now": "dana@corp.test"},
+				map[string]any{"fact": "band", "was": "medium", "now": "high"},
+				map[string]any{"fact": "mcp_server", "added": []any{"github"}, "removed": []any{"notes"}},
+			}}},
+			"gone": []any{
+				map[string]any{"id": AgentID(fixtureSig("windsurf")), "name": "Windsurf", "agent_type": "coding_agent", "owner": "dana@corp.test",
+					"devices": []any{"lp-0142"}, "band": "low", "sources": []any{"endpoint"}, "last_seen": "2026-11-02T02:15:00Z"},
+				map[string]any{"id": AgentID("repo:github.com/acme/agents:old/agent.py"), "name": "Old Bot", "agent_type": "code_agent",
+					"repo": "github.com/acme/agents", "sources": []any{"github"}, "last_seen": "2026-11-02T02:15:00Z"},
+			},
+			"not_checked": []any{
+				map[string]any{"source": "entra", "why": "failed", "agents": 2, "changes": 1},
+				map[string]any{"source": "github", "why": "first_read", "agents": 0, "changes": 1},
+			},
+			"first_read": []any{map[string]any{"source": "endpoint", "agents": 1}, map[string]any{"source": "github", "other_version": true, "agents": 1}},
+		},
+	})
+	firstRun := machine(map[string]any{
+		"sources": []any{fixtureSource("endpoint", []any{"found"}, 0)},
+		"changes": map[string]any{"status": "first_run"},
+	})
+
 	return map[string][]byte{
 		"valid.json":                     []byte("[\n" + strings.Join(validLines, ",\n") + "\n]\n"),
 		"refused.json":                   []byte("[\n" + strings.Join(refusedLines, ",\n") + "\n]\n"),
@@ -688,5 +731,7 @@ func goldenFilesV2(t *testing.T) map[string][]byte {
 		"report-merged-agent.json":       reportFile(merged),
 		"report-coding-agent-parts.json": reportFile(codingParts),
 		"report-pseudonymized.json":      reportFile(pseudonymized),
+		"report-compared.json":           reportFile(compared),
+		"report-first-run.json":          reportFile(firstRun),
 	}
 }

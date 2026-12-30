@@ -8,8 +8,9 @@
 // caller names one that is untested), agents.html (the coding agents of one
 // machine and what each runs with), logs.html (what one of them logs of itself
 // on two machines of one name), controls.html and observed.html (agents that a
-// policy toolkit holds, or only watches) and planted.html (a script planted in
-// an agent's name).
+// policy toolkit holds, or only watches), changed.html (the org a third time, with
+// agents that are new, changed and gone) and planted.html (a script planted in an
+// agent's name).
 // Every screen is drawn in both themes and checked with axe-core against
 // WCAG 2.2 AA. The page must make no request, log no error or warning, and
 // break no rule of its content security policy. The planted script must
@@ -20,7 +21,9 @@
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
 // server on a machine must name that machine. That a session ran without asking
-// must be on the page of its own agent only. The keyboard alone must reach an
+// must be on the page of its own agent only. What is new, changed or gone since the
+// last run must be listed as such, and what could not be compared must be counted
+// apart from it. The keyboard alone must reach an
 // agent and open it. In the agent table, on screen and on paper, every cell must
 // hold its own text. Printing draws every agent, and no page loses a text at the
 // edge of the paper. It prints one line per file and each problem, and exits 1
@@ -39,7 +42,7 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const THEMES = ['dark', 'light'];
-const FILES = ['full.html', 'local.html', 'agents.html', 'logs.html', 'nothing.html', 'one.html', 'controls.html', 'observed.html', 'planted.html'];
+const FILES = ['full.html', 'local.html', 'agents.html', 'logs.html', 'nothing.html', 'one.html', 'controls.html', 'observed.html', 'changed.html', 'planted.html'];
 const TOOLKIT = 'Microsoft Agent Governance Toolkit (AGT)';
 const SENT = 'This run sent the report to the Trustabl Console at ';
 const LOCAL = 'Read-only: nothing in this report left this machine.';
@@ -115,6 +118,7 @@ async function checkFile(name, url) {
   if (name === 'full.html') {
     routes.push('agents/no-owner', 'agents/high', 'agents/sensitive', 'agents/kind:coding_agent', 'agents/stage:not_checked', 'agent/no-such-agent');
   }
+  if (name === 'changed.html') routes.push('agents/new', 'agents/changed', 'agents/gone');
   for (const a of agents) routes.push('agent/' + encodeURIComponent(a.id));
 
   let checked = 0;
@@ -139,6 +143,8 @@ async function checkFile(name, url) {
       if (await opener.count()) {
         await opener.click();
         await axe(page, where);
+        // What the pointer is left over would show its hover colour from here on.
+        await page.mouse.move(0, 0);
         checked++;
       } else if (!(await page.locator('main button[aria-expanded="true"]').count())) {
         problem(where, 'no group to open');
@@ -192,6 +198,7 @@ async function checkFile(name, url) {
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
   if (name === 'full.html') await checkKeyboard(page, name, url);
+  await checkChanges(page, name, url, data);
   if (agents.length) {
     await go(page, 'agents');
     await checkCells(page, name + ' #agents');
@@ -431,6 +438,54 @@ async function checkInCode(page, name, agents) {
   }
 }
 
+// checkChanges: the overview says what is new, changed and gone since the last run, and
+// how many agents could not be told, source by source. Each of the three opens a list
+// of those agents and no others, also as the first address that is opened. The page of an
+// agent that changed says what changed. A name keeps its contrast while the pointer is on
+// it. A run that compared nothing says why.
+async function checkChanges(page, name, url, data) {
+  const c = data.report.changes;
+  const total = (rows, of) => (rows || []).reduce((n, x) => n + x[of], 0);
+  const says = async (route, where, words) => {
+    await go(page, route);
+    const text = await page.evaluate((s) => (document.querySelector(s) || {}).textContent || '', where);
+    for (const w of words) if (!text.includes(w)) problem(name + ' #' + route, 'does not say "' + w + '"');
+  };
+  const since = 'section[aria-labelledby="ov-since-h"]';
+  if (c.status !== 'compared') {
+    await says('overview', since, [c.status === 'off' ? 'to compare nothing and to keep nothing, with --no-compare' : 'There is nothing to compare with yet.']);
+    return;
+  }
+  for (const what of ['new', 'changed', 'gone', 'not_checked', 'first_read', 'oldest']) if (!(c[what] || []).length) problem(name, 'nothing is under ' + what);
+  const unsure = c.not_checked.map((x) => data.page.sources[x.source].name);
+  await says('overview', since, [
+    c.new.length + ' new', c.changed.length + ' changed', c.gone.length + ' gone',
+    total(c.first_read, 'agents') + ' agents are not called new',
+    total(c.not_checked, 'agents') + ' agents that earlier runs saw were not checked this time',
+    'What changed of ' + total(c.not_checked, 'changes') + ' agent could not be checked',
+    'is compared with what it said before',
+  ].concat(unsure, c.gone.map((g) => g.name)));
+  await setTheme(page, 'light');
+  await page.locator(since + ' tbody a').first().hover();
+  await axe(page, name + ' #overview light, the pointer on a name');
+  await page.mouse.move(0, 0);
+  for (const [route, ids] of [['agents/new', c.new], ['agents/changed', c.changed.map((x) => x.id)]]) {
+    await go(page, route);
+    await checkCells(page, name + ' #' + route);
+    const shown = await page.evaluate(() => [...new Set([...document.querySelectorAll('main .agrid a[href^="#agent/"]')].map((a) => a.getAttribute('href')))]);
+    const want = ids.map((id) => '#agent/' + encodeURIComponent(id));
+    if (shown.sort().join() !== want.sort().join()) problem(name + ' #' + route, 'lists ' + shown.join(', ') + ', want ' + want.join(', '));
+  }
+  await says('agents/gone', 'section[aria-labelledby="ag-gone-h"]', c.gone.flatMap((g) => [g.name, g.owner || 'Not known']));
+  await says('agents/gone', 'section[aria-labelledby="ag-unsure-h"]', unsure);
+  for (const a of c.changed) await says('agent/' + encodeURIComponent(a.id), 'main', ['Changed since the last run'].concat(...a.facts.map((f) => (f.added || []).concat(f.removed || []))));
+  const first = await page.context().newPage();
+  await first.goto(url + '#agents/gone');
+  const at = await first.evaluate(() => document.activeElement.id + (scrollY ? '' : ', at the top'));
+  if (at !== 'ag-gone-h') problem(name + ' #agents/gone', 'opens with the focus on "' + at + '"');
+  await first.close();
+}
+
 // checkRuntime: level 3 needs only the code, so the page of an agent that only
 // the code scan found says that no runtime is linked, and shows that level as not
 // reached. The same agent with a machine in the data says that one is.
@@ -564,7 +619,7 @@ async function checkCells(page, where) {
 }
 
 // checkPrint: printing the agent table draws every agent, with no paging, and
-// fits the paper.
+// fits the paper. So does the overview's table of what is new, changed and gone.
 async function checkPrint(page, name, count) {
   const where = name + ' print';
   await go(page, 'agents');
@@ -584,6 +639,9 @@ async function checkPrint(page, name, count) {
   });
   if (wider > 1) problem(where, 'the agent table is ' + wider + ' pixels wider than the paper');
   await checkCells(page, where);
+  await go(page, 'overview');
+  const off = await page.evaluate(() => [...document.querySelectorAll('main .ov-cht5 td')].find((c) => c.getBoundingClientRect().right > innerWidth + 1)?.textContent);
+  if (off) problem(where + ' #overview', '"' + off.slice(0, 60) + '" runs off the paper');
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await page.emulateMedia({ media: 'screen' });
   await page.setViewportSize(SCREEN);

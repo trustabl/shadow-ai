@@ -42,7 +42,7 @@ func Token(name string) string {
 		}
 		name = strings.ToLower(u.Hostname())
 	}
-	if words(name) == "" || OnDisk(name) {
+	if Words(name) == "" || OnDisk(name) {
 		return ""
 	}
 	fits := func(v string) bool {
@@ -75,12 +75,12 @@ func Without(seen, given []string) []string {
 			continue
 		}
 		n := strings.Count(name, "_")
-		if least, met := fewest[words(name)]; !met || n < least {
-			fewest[words(name)] = n
+		if least, met := fewest[Words(name)]; !met || n < least {
+			fewest[Words(name)] = n
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(seen), func(name string) bool {
-		least, met := fewest[words(name)]
+		least, met := fewest[Words(name)]
 		return met && least < strings.Count(name, "_")
 	})
 }
@@ -93,8 +93,14 @@ func isAddress(name string) bool {
 	return alone == nil || withPort == nil
 }
 
-// words is a name with one space for whatever stands between its letters and digits.
-func words(name string) string {
+// TwoForms reports whether two names that differ can be one server's by the rule of Without:
+// they have the same words, and one has more underscores.
+func TwoForms(a, b string) bool {
+	return strings.Count(a, "_") != strings.Count(b, "_") && Words(a) == Words(b)
+}
+
+// Words is a name with one space for whatever stands between its letters and digits.
+func Words(name string) string {
 	return strings.Join(strings.FieldsFunc(name, func(r rune) bool { return !plain(r) }), " ")
 }
 

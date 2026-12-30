@@ -30,7 +30,10 @@ type Agent struct {
 	// AllRead is true when the code names every tool the agent is given and it is known
 	// what each of them is, so that an agent with no MCP server here, or with no tool that
 	// runs commands, has none. False says that there can be more than the lists hold.
-	AllRead    bool
+	AllRead bool
+	// Unlisted is true when a list in the code can hold a tool or a server that is not in
+	// these: it is made elsewhere, or one of its entries is no name.
+	Unlisted   bool
 	Opaque     bool
 	Privileged bool
 	Findings   schema.Findings

@@ -518,14 +518,15 @@ function ovDim(t) {
   return h('span', { class: 'c3' }, t);
 }
 
-function ovOwnerCell(a, withVia) {
+// narrow: an address may take two lines.
+function ovOwnerCell(a, withVia, narrow) {
   const w = ownerWord(a);
   if (!a.owner && !a.unowned) return ovDim(NOT_CHECKED);
   if (!a.owner || !(a.owner.person || a.owner.account)) return ovDim(w);
   let hint = null;
   if (a.owner.strength === 'weak') hint = 'Suggested owner';
   else if (withVia && a.owner.via === 'codeowners') hint = 'From CODEOWNERS';
-  return h('div', null, w, hint ? h('div', { class: 'hint' }, hint) : null);
+  return h('div', null, narrow ? agBreaks(w) : w, hint ? h('div', { class: 'hint' }, hint) : null);
 }
 
 function ovNext(a) {
@@ -759,6 +760,89 @@ function ovGaps() {
     h('ul', { class: 'ov-recs' }, items));
 }
 
+// ovOpen is one sentence for each thing that the comparison could not tell.
+function ovOpen() {
+  const out = [];
+  const say = (rows, of, text) => {
+    const some = rows.filter((x) => x[of]);
+    const n = some.reduce((t, x) => t + x[of], 0);
+    if (n) out.push(text(n) + ': ' + list(some.map((x) => sourceName(x.source) + (x.why ? ' ' + UNSURE[x.why] : '') + ' (' + x[of] + ')')) + '.');
+  };
+  const first = CHANGES.first_read || [];
+  const open = CHANGES.not_checked || [];
+  say(first.filter((x) => !x.other_version), 'agents', (n) => plural(n, 'agent is', 'agents are') + ' not called new, because no earlier run had looked where ' + (n === 1 ? 'it is' : 'they are'));
+  say(first.filter((x) => x.other_version), 'agents', (n) => plural(n, 'agent is', 'agents are') + ' not called new, because ' + (n === 1 ? 'it was' : 'they were') + ' first found after an update and may have been there before');
+  say(open, 'agents', (n) => plural(n, 'agent that an earlier run saw was', 'agents that earlier runs saw were') + ' not checked this time, so ' + (n === 1 ? 'it does' : 'they do') + ' not count as gone');
+  say(open, 'changes', (n) => 'What changed of ' + plural(n, 'agent', 'agents') + ' could not be checked');
+  if (CHANGES.oldest) out.push('A source that the last run did not read is compared with what it said before, back to ' + when(CHANGES.oldest) + '.');
+  return out;
+}
+
+const OV_SINCE_ROWS = 8;
+
+// ovShare takes the first rows of each list, in turn, until there are enough, so that
+// a long list does not hide the others.
+function ovShare(lists, max) {
+  const take = lists.map(() => 0);
+  let left = Math.min(max, lists.reduce((n, l) => n + l.length, 0));
+  while (left > 0) {
+    lists.forEach((l, i) => {
+      if (left > 0 && take[i] < l.length) { take[i]++; left--; }
+    });
+  }
+  return [].concat.apply([], lists.map((l, i) => l.slice(0, take[i])));
+}
+
+// ovSince is what is new, changed and gone since the last run. A report that does not
+// say whether it was compared shows nothing.
+function ovSince() {
+  if (!CHANGES.status) return null;
+  const aside = COMPARED ? 'Compared with ' + when(CHANGES.since) : '';
+  const card = (body) => h('section', { class: 'card', 'aria-labelledby': 'ov-since-h' },
+    h('div', { class: 'card-h' }, h('h2', { class: 'title', id: 'ov-since-h' }, 'Since the last run'), aside ? h('span', { class: 'hint' }, aside) : null), body);
+  if (!COMPARED) {
+    return card(h('div', { class: 'card-b' }, CHANGES.status === 'off'
+      ? 'This run was told to compare nothing and to keep nothing, with --no-compare.'
+      : 'There is nothing to compare with yet. From the next run on, this shows which agents are new, changed or gone.'));
+  }
+  const byScore = (p, q) => ((q.a.score || 0) - (p.a.score || 0)) || (p.index - q.index);
+  const fresh = AGENTS.filter((x) => isNew(x.a)).sort(byScore);
+  const changed = AGENTS.filter((x) => CHANGED_BY_ID[x.a.id]).sort(byScore);
+  const count = (n, word, hash) => h(n ? 'a' : 'span', { class: 'ov-ch', href: n ? hash : null }, h('span', { class: 'ov-big' }, String(n)), ' ', h('span', { class: 'ov-bigw' }, word));
+  const open = ovOpen();
+  const row = (badge, name, hint, what, owner, score) => h('tr', null,
+    h('td', { class: 'ov-chb' }, badge), h('td', null, name, h('div', { class: 'hint' }, hint)),
+    h('td', { class: 'ov-chw' }, what), h('td', null, owner), h('td', null, score));
+  const lists = [
+    fresh.map((x) => row(newBadge(), ovName(x), kindWord(x.a.agent_type) + ' \u00b7 ' + ovWhere(x),
+      ovTouchWords(x.a), ovOwnerCell(x.a, false, true), scoreBadge(x.a))),
+    changed.map((x) => row(h('span', { class: 'badge badge-neutral' }, 'Changed'), ovName(x), kindWord(x.a.agent_type) + ' \u00b7 ' + ovWhere(x),
+      CHANGED_BY_ID[x.a.id].map((f) => h('div', null, factWords(f) + '.')), ovOwnerCell(x.a, false, true), scoreBadge(x.a))),
+    GONE.map((g) => row(h('span', { class: 'badge badge-neutral' }, 'Gone'), h('span', { class: 'ov-gone' }, g.name), kindWord(g.agent_type) + ' \u00b7 ' + goneWhere(g),
+      'No longer ' + goneFrom(g) + '. Last seen ' + day(g.last_seen) + '.', g.owner ? agBreaks(g.owner) : ovDim('Not known'), g.band ? ovDim('was ' + BAND[g.band]) : ovDim('No score'))),
+  ];
+  const rows = ovShare(lists, PRINTING ? Infinity : OV_SINCE_ROWS);
+  const more = fresh.length + changed.length + GONE.length - rows.length;
+  return card([
+    CHANGES.other_version ? h('div', { class: 'card-b' }, 'This is the first run after an update, so it cannot say which agents are new, changed or gone. The next run can.') : null,
+    CHANGES.other_version ? null : h('div', { class: 'card-b ov-chs' }, count(fresh.length, 'new', '#agents/new'), count(changed.length, 'changed', '#agents/changed'), count(GONE.length, 'gone', '#agents/gone')),
+    CHANGES.other_version ? null : !rows.length ? h('div', { class: 'card-b ov-cht' }, open.length ? 'No agent is new, changed or gone in what could be compared.' : 'No agent is new, changed or gone.')
+      : h('div', { class: 'ov-scroll ov-cht' }, h('table', { class: 'tbl ov-tbl ov-cht5' },
+        h('thead', null, h('tr', null, ['', 'Agent', 'What changed', 'Owner', 'Score'].map((t, i) => h('th', { scope: 'col', class: i ? null : 'ov-chb' }, t || h('span', { class: 'sr-only' }, 'Change'))))),
+        h('tbody', null, rows))),
+    more > 0 ? h('div', { class: 'card-b ov-chn' }, 'And ' + more + ' more. ', h('a', { href: '#agents' }, 'See all agents')) : null,
+    open.length ? h('div', { class: 'card-b ov-chn' }, open.map((t) => h('div', null, t))) : null,
+  ]);
+}
+
+// ovTouchWords says what a new agent touches.
+function ovTouchWords(a) {
+  const t = agTouches(a);
+  if (t.text === NOT_CHECKED) return ovDim('What it touches was not checked');
+  if (t.quiet) return ovDim(t.text);
+  return 'Touches ' + (/^(SharePoint|MCP)/.test(t.text) ? t.text : t.text.charAt(0).toLowerCase() + t.text.slice(1));
+}
+
 function ovMain() {
   const total = AGENTS.length + UNLISTED.length;
   const kids = [
@@ -768,6 +852,7 @@ function ovMain() {
         h('p', { class: 'ov-lead' }, ovLead())),
       h('a', { class: 'btn btn-secondary ov-btn', href: '#agents' }, 'See all agents')),
     h('section', { class: 'ov-sum', 'aria-label': 'Summary' }, ovRiskCard(), ovOwnersCard(), ovReachCard(), ovNextCard(), ovKindsCard()),
+    ovSince(),
     h('div', { class: 'ov-cols' }, ovHighest(), ovSourcesCard()),
   ];
   if ((REPORT.recommendations || []).length) kids.push(ovGaps());
@@ -1020,6 +1105,7 @@ function ovLocal() {
       h('h1', { class: 'ov-h1' }, plural(total, 'agent', 'agents') + ' found' + (ovMachineRead() ? ' on this machine' : '')),
       h('p', { class: 'ov-lead' }, lead)),
     h('section', { class: 'ov-sum ov-sum3', 'aria-label': 'Summary' }, ovLocalRisk(), ovLocalOwners(), ovLocalSaw()),
+    ovSince(),
     ovLocalTable(),
     ovRest(),
     h('section', { class: 'alert ov-alert-accent', 'aria-label': 'Share this report' },

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trustabl/shadow-ai/code"
+	"github.com/trustabl/shadow-ai/compare"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/correlate"
 	"github.com/trustabl/shadow-ai/endpoint"
@@ -55,6 +56,10 @@ type Source struct {
 	ID     string // a connector id, "endpoint" or "code"
 	Claim  correlate.Claim
 	Looked bool // the source can see an owner and read this in full
+	// Places is where in the source it was found, and Way how that was read: what the
+	// next run compares with.
+	Places []compare.Place
+	Way    compare.Way
 }
 
 // Gathered is what the sources of one run gave: every observation with the
@@ -73,6 +78,7 @@ type Gathered struct {
 	Machine                       *endpoint.Result      // nil when no machine was scanned
 	InCode                        map[string]code.Agent // agents in code by fingerprint
 	LeakedKeys                    map[string]string     // by repo, as connector.Output has it
+	LeakedFrom                    map[string]Source     // where each of LeakedKeys is known from
 	ForGate                       bool                  // also score every agent for the pull request gate
 	Interactive                   bool                  // a person could be asked
 }
@@ -83,6 +89,8 @@ type Built struct {
 	Gate   []GateAgent // every agent scored for the gate, when ForGate
 	// DeviceAliases are the other names of an agent's machines, by agent id.
 	DeviceAliases map[string][]string
+	// Seen is the agents as the next run compares them.
+	Seen []compare.Agent
 }
 
 // Build is steps 4 to 6 of a run: it correlates the observations into
@@ -123,6 +131,7 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 	read, gateways := readRoles(sources), gatewaysOf(g.Catalog)
 	agents := make([]schema.Agent, 0, len(found.Agents))
 	aliases := map[string][]string{}
+	var seen []compare.Agent
 	type gateInfo struct {
 		facts   risk.Facts
 		anchors []string
@@ -150,6 +159,11 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 		}
 		a.NotChecked = sortedSet(append(a.NotChecked, af.notChecked...))
 		agents = append(agents, a)
+		seen = append(seen, g.seen(rec, a, af, func(members []int) []schema.Touch {
+			one := rec
+			one.Members = members
+			return factsOf(one, g, read, gateways).touches
+		}))
 		if len(rec.DeviceAliases) > 0 {
 			aliases[a.ID] = rec.DeviceAliases
 		}
@@ -179,7 +193,7 @@ func Build(g Gathered, lap func(step string)) (*Built, error) {
 	}
 	final := report.Finish(r, g.Catalog)
 	lap("finish")
-	built := &Built{Report: final, DeviceAliases: aliases}
+	built := &Built{Report: final, DeviceAliases: aliases, Seen: seen}
 	if g.ForGate {
 		for _, a := range final.Agents {
 			info, ok := forGate[a.ID]

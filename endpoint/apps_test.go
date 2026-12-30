@@ -47,8 +47,8 @@ func TestApps_WindowsUninstallKeys(t *testing.T) {
 	if len(got) != 1 || got[0].Product.ID != "codex" || got[0].Home != nil || got[0].Version != "0.40.0" {
 		t.Fatalf("got %+v", got)
 	}
-	if n := s.fs.Gaps()[GapUnloadedProfile]; n != 1 {
-		t.Fatalf("registry_unloaded = %d", n)
+	if n := s.fs.Gaps()[GapUnloadedProfile]; n != 1 || s.homes[0].Unloaded || !s.homes[1].Unloaded {
+		t.Fatalf("registry_unloaded = %d, homes %+v, want lee's alone", n, s.homes)
 	}
 }
 

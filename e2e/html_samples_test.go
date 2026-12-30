@@ -45,7 +45,11 @@ const plantedHost = "customer_support_escalation_and_refunds_build_host"
 // logs.html is a run that only read what Claude Code logs of itself on two Macs.
 // controls.html and observed.html are a repo and a machine with a policy
 // toolkit, which blocks on the machine in the first and only logs there in the
-// second. The check in CI reads them. Without the variable the test is skipped.
+// second. changed.html is the third run in a row over the org: since the second, one
+// agent is new, two changed and one is gone, and a source was not read, one was read
+// for the first time and one for the first time since the first run. The others have
+// nothing to compare with, and logs.html is told not to compare. The check in CI reads
+// them. Without the variable the test is skipped.
 func TestHTMLSamples(t *testing.T) {
 	dir := os.Getenv(samplesVariable)
 	if dir == "" {
@@ -122,8 +126,21 @@ func TestHTMLSamples(t *testing.T) {
 	keep(discover(t, org{
 		now: now, bundle: b,
 		jobs: []connector.Job{{Connector: opentelemetry.New(), Settings: map[string]string{"path": logs}}},
-		args: append([]string{"--only", opentelemetry.ID}, html...),
+		args: append([]string{"--only", opentelemetry.ID, "--no-compare"}, html...),
 	}), "logs.html")
+
+	since, answers := whole(t)
+	since.args = html
+	var third outcome
+	for day, leave := range [][]string{{"slack"}, {"slack", "okta"}, {"cluster-kubernetes"}} {
+		o := since.onDay(day)
+		o.jobs, o.heard = allBut(answers, leave...), without("Policy checker")
+		if day == 2 {
+			o.heard = without("Grok", "Get weather", "https://www.googleapis.com/auth/drive.readonly")
+		}
+		third = discover(t, o)
+	}
+	keep(third, "changed.html")
 
 	for mode, name := range map[string]string{"enforce": "controls.html", "advisory": "observed.html"} {
 		o := governed(t, mode)

@@ -108,6 +108,8 @@ The newest one that your own runs wrote. A run notes in the [state](state.md) fo
 
 The runs of another account, such as those your IT team schedules, are not looked at. On Linux and macOS, the server also refuses a report that belongs to another user, or that other users can write to, unless you name it with `--report`.
 
+A narrow run counts too. After a run with `--only okta` or `--repo ./agents`, the answers are from that smaller report, until the next run.
+
 A run that writes no JSON report, or writes schema version 1, leaves the note as it is. The reports of `endpoint` and `code` are not answered from: they list what is on one machine or in some repos, and do not make agents of it.
 
 ## The tools
@@ -129,4 +131,5 @@ Every answer says when the report was made and what was not read, also when it s
 ## Limits
 
 - The server takes messages of up to 256 KiB and reports of up to 256 MiB.
+- It does not answer what is new, changed or gone since the last run. That is in the report files.
 - It speaks versions 2026-07-28, 2025-11-25, 2025-06-18 and 2024-11-05 of the protocol. It offers tools, and no prompts or resources.

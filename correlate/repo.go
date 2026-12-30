@@ -59,6 +59,7 @@ func settleOwners(bs []*building, inputs []Input, keys []inputKeys, deviceOf []i
 	code := make([]string, len(bs))       // the repo of a code record, else ""
 	winner := make([]*ownerClaim, len(bs))
 	checked := make([]bool, len(bs))
+	looked := make([][]int, len(bs)) // the inputs that looked for an owner
 	codeByKey := map[string][]int{}  // code link key -> code records holding it
 	codeByRepo := map[string][]int{} // repo -> code records of it
 	for i, bd := range bs {
@@ -82,6 +83,7 @@ func settleOwners(bs []*building, inputs []Input, keys []inputKeys, deviceOf []i
 		for _, m := range bd.members {
 			if inputs[m].OwnerLooked {
 				checked[i] = true
+				looked[i] = append(looked[i], m)
 			}
 		}
 		bd.rec.Repo = code[i]
@@ -107,6 +109,7 @@ func settleOwners(bs []*building, inputs []Input, keys []inputKeys, deviceOf []i
 	// borrowed.
 	ownWinner := slices.Clone(winner)
 	ownChecked := slices.Clone(checked)
+	ownLooked := slices.Clone(looked)
 	for i, bd := range bs {
 		if code[i] != "" {
 			continue
@@ -135,6 +138,7 @@ func settleOwners(bs []*building, inputs []Input, keys []inputKeys, deviceOf []i
 			}
 			if ownChecked[j] {
 				checked[i] = true
+				looked[i] = slices.Concat(looked[i], ownLooked[j])
 			}
 		}
 		leads := map[int]bool{}
@@ -157,7 +161,10 @@ func settleOwners(bs []*building, inputs []Input, keys []inputKeys, deviceOf []i
 	}
 	for i, bd := range bs {
 		if winner[i] != nil {
-			bd.rec.Owner = winner[i].owner()
+			bd.rec.Owner, bd.rec.OwnerFrom = winner[i].owner(), winner[i].from
+		} else if len(looked[i]) > 0 {
+			slices.Sort(looked[i])
+			bd.rec.OwnerFrom = slices.Compact(looked[i])
 		}
 		bd.rec.OwnerChecked = checked[i]
 	}

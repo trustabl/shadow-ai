@@ -77,7 +77,7 @@ Questions: [contact].
 
 ## Retention
 
-- `endpoint` keeps nothing on the machine. It prints its report on stdout and writes no file, no copy and no state. Only with `--pseudonymize`, and no key in `TRUSTABL_PSEUDONYM_KEY`, does it keep the key it made, and a note in the [state](state.md) folder of where the key is. Whoever keeps the report decides how long it lives. The discovery run is different: it writes report files and keeps state on the machine (see [run.md](run.md)).
+- `endpoint` keeps nothing on the machine. It prints its report on stdout and writes no file, no copy and no state. Only with `--pseudonymize`, and no key in `TRUSTABL_PSEUDONYM_KEY`, does it keep the key it made, and a note in the [state](state.md) folder of where the key is. Whoever keeps the report decides how long it lives. The discovery run is different: it writes report files and keeps [state](state.md) on the machine, which names agents, their owners and machines so that the next run can say what changed. With `--no-compare` it keeps only the ids and keys of agents.
 - From a device management tool, write the report to a file that only root can read, push it from there, and delete the file when the script ends. Then the report sits neither on the machine nor in the tool's script log. [push.md](push.md) covers the push.
 - A report pushed to a Trustabl Console is kept there. Ask the Console's operator how long it keeps them.
 - Pick a period, put it in the notice, and delete older reports. For a daily scan, the newest report of each machine says what is on it now. Older ones only show history.

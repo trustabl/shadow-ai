@@ -509,7 +509,7 @@ function adHead(m) {
       h('div', { class: 'ad-id' },
         h('div', { class: 'ad-title' },
           h('h1', { class: a.agent_type === 'code_agent' ? 'ad-h1 mono' : 'ad-h1' }, a.name),
-          adBadge(kindWord(a.agent_type), 'badge-neutral')),
+          adBadge(kindWord(a.agent_type), 'badge-neutral'), isNew(a) ? newBadge() : null, CHANGED_BY_ID[a.id] ? adBadge('Changed', 'badge-neutral') : null),
         adDescription(m)),
       h('div', { class: 'ad-facts' },
         h('div', { class: 'ad-fact' }, h('span', { class: 'fill-k' }, 'Score'), score),
@@ -1403,6 +1403,30 @@ function adOthersCard(m) {
     h('div', { class: 'card-b ad-note ad-note-top' }, 'They share no key with this one, and records never join on a name alone.'));
 }
 
+const AD_FACTS = {
+  owner: 'Owner',
+  band: 'Score',
+  stage: 'Stage',
+  platform: 'Where it is listed',
+  tool: 'Tools',
+  mcp_server: 'MCP servers',
+  oauth_scope: 'Permissions',
+  cloud_resource: 'Cloud resources',
+  host: 'Hosts',
+  credential: 'Credentials',
+};
+
+// adSinceCard says what changed of the agent since the last run.
+function adSinceCard(m) {
+  const facts = CHANGED_BY_ID[m.a.id];
+  if (!facts) return null;
+  const one = (f, v) => (f.fact === 'platform' ? list(v.map(sourceName)) : h('span', { class: 'mono' }, v.join(', ')));
+  const rows = facts.map((f) => [AD_FACTS[f.fact],
+    f.added || f.removed ? h('div', null, (f.added || []).length ? h('div', null, 'Added: ', one(f, f.added)) : null, (f.removed || []).length ? h('div', null, 'Removed: ', one(f, f.removed)) : null)
+      : [f.now ? factValue(f.fact, f.now) : 'Not known', h('span', { class: 'c3' }, ', was ' + factValue(f.fact, f.was))]]);
+  return adSection('Changed since the last run', when(CHANGES.since), adTable([{ label: 'Fact', cls: 'ad-w-factor' }, { label: 'What changed' }], rows));
+}
+
 function adTimelineCard(m) {
   const ev = [];
   const run = REPORT.reported_at;
@@ -1459,7 +1483,7 @@ SCREENS.agent = (id) => {
   const g = m.obs.find((o) => o.kind === 'grant' && (o.attributes || {}).app);
   if (g) m.agentApp = g.attributes.app;
 
-  const left = [adScoreCard(m), adWorkflowCard(m), adToolsCard(m), adLeakCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTracesCard(m), adTimelineCard(m)];
+  const left = [adSinceCard(m), adScoreCard(m), adWorkflowCard(m), adToolsCard(m), adLeakCard(m), adFindingsCard(m), adReachCard(m), adPlatformCard(m), adTracesCard(m), adTimelineCard(m)];
   const right = [adNextCard(m), adIsolationCard(m), adFoundCard(m), adOthersCard(m)];
   const node = h('div', { class: 'ad' },
     adHead(m),

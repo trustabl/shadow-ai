@@ -13,6 +13,7 @@ import (
 // A report's tool and run are checked with its other fields and refuse the whole
 // report. Each entry of a list is checked alone, after the observations, and
 // refused alone with a Refusal that names the block and the entry's place in it.
+// What changed since the last run is one more block (see changes.go).
 
 // The names of the blocks, as a Refusal gives them.
 const (
@@ -23,7 +24,7 @@ const (
 )
 
 // reportFieldsV2 is every field a version 2 report may hold.
-var reportFieldsV2 = append(slices.Clone(reportFields), "tool", "run", BlockSources, BlockRecommendations, BlockAgents, BlockSetups)
+var reportFieldsV2 = append(slices.Clone(reportFields), "tool", "run", BlockSources, BlockRecommendations, BlockAgents, BlockSetups, BlockChanges)
 
 // The most entries each block may hold, and the most items one list inside an
 // entry may hold.
@@ -489,10 +490,11 @@ func readRun(r reader) *Run {
 	return run
 }
 
-// pendingBlocks holds the raw entries of the four blocks until the
-// observations have been read.
+// pendingBlocks holds the raw entries of the four lists, and the raw changes
+// block, until the observations have been read.
 type pendingBlocks struct {
-	items map[string][]json.RawMessage
+	items   map[string][]json.RawMessage
+	changes json.RawMessage
 }
 
 // readBlockHeads reads the parts of a version 2 report that refuse it whole: its
@@ -508,7 +510,7 @@ func readBlockHeads(o object, report *Report, now time.Time) (pendingBlocks, str
 	if root.failed() {
 		return pendingBlocks{}, root.f.field, root.f.reason
 	}
-	pending := pendingBlocks{items: map[string][]json.RawMessage{}}
+	pending := pendingBlocks{items: map[string][]json.RawMessage{}, changes: o[BlockChanges]}
 	limits := []struct {
 		name string
 		most int
@@ -568,6 +570,13 @@ func (p pendingBlocks) parse(report *Report, now time.Time) []Refusal {
 			report.Setups = append(report.Setups, e)
 		}
 	})
+	if p.changes != nil {
+		c, refusal := readChangesBlock(p.changes, now)
+		if refusal != nil {
+			return append(refused, *refusal)
+		}
+		report.Changes = c
+	}
 	return refused
 }
 
@@ -594,6 +603,12 @@ func readRecommendation(r reader) Recommendation {
 		Connectors: r.set("connectors", true, 64, checkSlug),
 	}
 }
+
+// bands and stages are the words of an agent's score band and control stage.
+var (
+	bands  = []string{"low", "medium", "high"}
+	stages = []string{"unconstrained", "observed", "constrained", "isolated"}
+)
 
 // touchKinds are the sorts of thing an agent reaches.
 var touchKinds = []string{"mcp_server", "oauth_scope", "credential", "host", "cloud_resource", "tool"}
@@ -659,7 +674,7 @@ func readAgent(r reader) Agent {
 		score := r.num("score", true, 0, 100, ReasonShape)
 		a.Score = &score
 	}
-	a.Band = r.str("band", false, oneOf("low", "medium", "high"))
+	a.Band = r.str("band", false, oneOf(bands...))
 	for _, x := range r.list("factors", maxEntryItems) {
 		x.only("factor", "points")
 		a.Factors = append(a.Factors, Factor{
@@ -669,7 +684,7 @@ func readAgent(r reader) Agent {
 	}
 	a.ScorePartial, _ = r.flag("score_partial", false, ptr(true))
 	a.NotChecked = r.set("not_checked", false, maxEntryItems, checkFieldName)
-	a.Stage = r.str("stage", false, oneOf("unconstrained", "observed", "constrained", "isolated"))
+	a.Stage = r.str("stage", false, oneOf(stages...))
 	if sub, ok := r.object("control", false); ok {
 		sub.only("mechanism", "strength")
 		a.Control = &Control{

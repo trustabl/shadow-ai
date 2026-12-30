@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trustabl/shadow-ai/code"
+	"github.com/trustabl/shadow-ai/compare"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/correlate"
 	"github.com/trustabl/shadow-ai/endpoint"
@@ -71,6 +72,8 @@ type Result struct {
 	// DeviceAliases are the other names of an agent's machines, by agent id:
 	// the report has one name for a machine.
 	DeviceAliases map[string][]string
+	// Seen is what the next run compares with.
+	Seen compare.Run
 }
 
 // Discover does steps 4 to 8 of a run, in order: the connectors (both phases),
@@ -100,6 +103,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		sources      []schema.SourceEntry
 		notCovered   []string
 		setups       []schema.Setup
+		areas        = map[string]area{} // what was read of each source
 	)
 
 	// 1. The connectors, both phases in one call.
@@ -124,29 +128,40 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			return nil, err
 		}
 	}
-	leakedKeys := map[string]string{}
+	leakedKeys, leakedFrom := map[string]string{}, map[string]Source{}
 	isRepo := map[string]bool{}
 	for _, c := range repos.All(nil) {
 		isRepo[c.Info().ID] = true
 	}
 	scan.mu.Lock()
-	claims := scan.claims
+	claims, scans := scan.claims, scan.results
 	scan.mu.Unlock()
 	for i, res := range results {
 		info := infoOf(o.Catalog, res.ID)
-		if l, ok := jobs[i].Connector.(*limited); ok && l.noHosts.Load() {
-			// Nothing to read: the entry says so, and the pass sent nothing.
-			res.Interactions = nil
-			results[i] = res
-			sources = append(sources, report.SkippedEntry(info, lastOK(res.ID, false)))
-			continue
+		var told seenRun
+		if l, ok := jobs[i].Connector.(*limited); ok {
+			if l.noHosts.Load() {
+				// Nothing to read: the entry says so, and the pass sent nothing.
+				res.Interactions = nil
+				results[i] = res
+				sources = append(sources, report.SkippedEntry(info, lastOK(res.ID, false)))
+				continue
+			}
+			if s := l.seen.Load(); s != nil {
+				told = *s
+			}
 		}
+		read := connectorArea(info, jobs[i].Settings, res, told, scans)
+		areas[res.ID] = read
 		used := res.Status == connector.StatusUsed
 		sources = append(sources, report.SourceEntry(info, res, lastOK(res.ID, used)))
 		if res.Output == nil {
 			continue
 		}
 		maps.Copy(leakedKeys, res.Output.LeakedKeys)
+		for repo := range res.Output.LeakedKeys {
+			leakedFrom[repo] = Source{ID: res.ID, Places: leakPlaces(read, repo)}
+		}
 		looked := used && hasRole(info.Roles, connector.RoleIdentity)
 		for _, obs := range res.Output.Observations {
 			// A connector leaves the collector blank: the run names it.
@@ -159,6 +174,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			if isRepo[res.ID] {
 				src = fromRepo(src, obs, claims, used)
 			}
+			src.Places, src.Way = read.of(obs)
 			observations = append(observations, obs)
 			from = append(from, src)
 		}
@@ -224,13 +240,17 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			if out.Report.NotCovered != nil {
 				notCovered = append(notCovered, *out.Report.NotCovered...)
 			}
+			read := machineArea(res, o.Machine.Elevated)
+			areas["endpoint"] = read
 			for i, obs := range out.Report.Observations {
 				c := out.Owners[i]
-				observations = append(observations, obs)
-				from = append(from, Source{
+				src := Source{
 					ID: "endpoint", Claim: correlate.Claim{Via: c.Via, Person: c.Person, Account: c.Account},
 					Looked: c.OwnerLooked,
-				})
+				}
+				src.Places, src.Way = read.of(obs)
+				observations = append(observations, obs)
+				from = append(from, src)
 			}
 		}
 	}
@@ -281,14 +301,18 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			notCovered = append(notCovered, *rep.NotCovered...)
 		}
 		setups = append(setups, rep.Setups...)
+		read := codeArea(res)
+		areas[code.ConnectorID] = read
 		for _, obs := range rep.Observations {
 			c := localClaims[obs.Fingerprint]
-			observations = append(observations, obs)
-			from = append(from, Source{
+			src := Source{
 				ID:     code.ConnectorID,
 				Claim:  correlate.Claim{Via: c.Via, Person: c.Person, Account: c.Account},
 				Looked: c.OwnerLooked,
-			})
+			}
+			src.Places, src.Way = read.of(obs)
+			observations = append(observations, obs)
+			from = append(from, src)
 		}
 		codeRes = res
 		if o.ForGate {
@@ -316,7 +340,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		At: at, RunID: o.RunID, Collector: o.Collector, ToolVersion: o.ToolVersion,
 		Bundle: o.Bundle, State: st, Catalog: o.Catalog,
 		Observations: observations, From: from, Sources: sources,
-		NotCovered: notCovered, Setups: setups, Machine: machine, InCode: agentsInCode, LeakedKeys: leakedKeys,
+		NotCovered: notCovered, Setups: setups, Machine: machine, InCode: agentsInCode, LeakedKeys: leakedKeys, LeakedFrom: leakedFrom,
 		ForGate: o.ForGate, Interactive: o.Interactive,
 	}, o.Lap)
 	if err != nil {
@@ -325,6 +349,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 	return &Result{
 		Report: built.Report, Passes: results, Code: codeRes, Gate: built.Gate, HeadShapes: headShapes,
 		Machine: machine, Took: took, DeviceAliases: built.DeviceAliases,
+		Seen: compare.Run{At: at, Rules: rulesOf(o.ToolVersion, o.Bundle), Reads: readsOf(sources, areas), Agents: built.Seen},
 	}, nil
 }
 

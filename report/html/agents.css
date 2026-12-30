@@ -22,7 +22,7 @@
 .ag-child .ac:first-child{padding-left:52px}
 .ag-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 /* A name from code or an address may have no place to break. */
-.ag-name,.ag-owner{overflow-wrap:anywhere}
+.ag-name,.ag-owner,.ag-diff,#ag-gone td:nth-child(-n+3){overflow-wrap:anywhere}
 /* A risk that does not fit its column takes a second line. */
 @media screen{.agrid .fills .badge{white-space:normal}}
 .ag-link{font-weight:500}

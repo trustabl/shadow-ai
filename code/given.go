@@ -52,6 +52,9 @@ var (
 
 const claudeSDK = "claude_agent_sdk"
 
+// serverLists are the arguments that give an agent a list of MCP servers.
+var serverLists = nameSet(`mcp_servers mcpServers mcps`)
+
 // declaration is how the code of one framework makes an agent.
 type declaration struct {
 	// needs is the argument that must be given by name for an agent with no tools listed to
@@ -101,7 +104,8 @@ var adkFlow = nameSet(`name description sub_agents max_iterations before_agent_c
 // argument too, so no value is read but True.
 type argument struct {
 	kind  string
-	items int
+	items int  // without comments
+	named bool // a list, and each item is a name, a text or a call
 	empty bool // None, or a list with nothing in it
 	on    bool // True
 	parts map[string]argument
@@ -112,17 +116,38 @@ type argument struct {
 func (a *argument) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Value struct {
-			Kind string    `json:"kind"`
-			Text trueText  `json:"text"`
-			List []counted `json:"list"`
+			Kind string   `json:"kind"`
+			Text trueText `json:"text"`
+			List []item   `json:"list"`
 		} `json:"value"`
 		Children map[string]argument `json:"children"`
 	}
 	_ = json.Unmarshal(data, &raw)
 	v := raw.Value
-	*a = argument{kind: v.Kind, items: len(v.List), on: v.Kind == "literal_bool" && bool(v.Text), parts: raw.Children}
+	*a = argument{kind: v.Kind, on: v.Kind == "literal_bool" && bool(v.Text), parts: raw.Children, named: v.Kind == "list"}
+	for _, i := range v.List {
+		if !i.comment {
+			a.items++
+			a.named = a.named && i.named
+		}
+	}
 	a.empty = v.Kind == "literal_none" || v.Kind == "list" && a.items == 0
 	return nil
+}
+
+// item is what is read of an item of a list.
+type item struct{ comment, named bool }
+
+func (i *item) UnmarshalJSON(data []byte) error {
+	var raw struct{ Kind, Text string }
+	_ = json.Unmarshal(data, &raw)
+	*i = item{comment: isComment(raw.Text), named: raw.Kind == "name_ref" || raw.Kind == "literal_string" || raw.Kind == "call"}
+	return nil
+}
+
+// isComment reports whether an item is a comment, which the Analyzer lists like any other.
+func isComment(item string) bool {
+	return strings.HasPrefix(item, "#") || strings.HasPrefix(item, "//") || strings.HasPrefix(item, "/*")
 }
 
 // counted is an item of a list of which only the length is read.
@@ -161,6 +186,37 @@ func (a rawAgent) namesAll() bool {
 		}
 	}
 	return true
+}
+
+// unlisted reports whether a list that the code gives the agent can hold more than the
+// Analyzer ties to it: it is not written out there, or an item of it is worked out while the
+// code runs. A framework can bring a tool in other ways too, such as a decorator, which this
+// does not say.
+func (a rawAgent) unlisted(inRepo repoTools) bool {
+	tools, given := a.Kwargs.parts["tools"]
+	switch {
+	case a.Opaque:
+		return true
+	case a.SDK == claudeSDK && (!given || tools.empty): // it can have every tool there is
+		return true
+	case !given && a.Language != "python": // see namesAll
+		return true
+	case given && !tools.empty && (!tools.named || tools.items != len(a.ToolRefs)+len(a.HostedToolRefs)):
+		return true
+	}
+	servers, listed := 0, false
+	for name := range serverLists {
+		if arg, given := a.Kwargs.parts[name]; given {
+			if !arg.named && !arg.empty {
+				return true
+			}
+			servers, listed = servers+arg.items, true
+		}
+	}
+	if !listed { // { mcpServers } reads the same as none, and a server there can be the agent's
+		return a.Language != "python" && inRepo.servers[a.SDK]
+	}
+	return servers != len(a.MCPServerRefs)
 }
 
 // runsCode reports whether the agent runs commands or code by what it is, with no tool that
@@ -202,11 +258,20 @@ type repoTool struct {
 
 // repoTools are the tools of a repo by the name its code has for them. For a tool made by a
 // call, as in search = StructuredTool.from_function(find), that is the variable that holds it.
-// ofMCP are the ones made for an MCP server, by the name the server gives them.
-type repoTools struct{ byName, ofMCP map[string][]repoTool }
+// ofMCP are the ones made for an MCP server, by the name the server gives them. servers says for
+// which frameworks code in JavaScript or TypeScript makes an MCP server.
+type repoTools struct {
+	byName, ofMCP map[string][]repoTool
+	servers       map[string]bool
+}
 
-func toolsOf(raw []rawTool) repoTools {
-	out := repoTools{map[string][]repoTool{}, map[string][]repoTool{}}
+func toolsOf(raw []rawTool, servers []rawServer) repoTools {
+	out := repoTools{map[string][]repoTool{}, map[string][]repoTool{}, map[string]bool{}}
+	for _, s := range servers {
+		if s.Language != "python" {
+			out.servers[s.SDK] = true
+		}
+	}
 	for _, t := range raw {
 		// The Analyzer lists a tool made by a call also when it did not find the function
 		// behind it. Such a tool has no parameters.
@@ -332,7 +397,9 @@ func mcpTool(name string) (server, tool string, ok bool) {
 // commands or code, and whether that is all. It returns where the findings on its tools
 // are.
 func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
-	all, runs := ra.namesAll(), ra.runsCode()
+	ra.ToolRefs = slices.DeleteFunc(ra.ToolRefs, func(r rawToolRef) bool { return isComment(r.Name) })
+	ra.MCPServerRefs = slices.DeleteFunc(ra.MCPServerRefs, func(r rawClassRef) bool { return isComment(r.Class) })
+	all, unlisted, runs := ra.namesAll(), ra.unlisted(inRepo), ra.runsCode()
 	refs := map[toolAt]bool{}
 	tools, hosted, servers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	// A name can come with more: what a tool may do, as in Bash(git:*), or the call that
@@ -341,13 +408,13 @@ func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
 		if name = cutTool(name); validLabel(name, 128) {
 			set[name] = true
 		} else {
-			all = false
+			all, unlisted = false, true
 		}
 	}
 	for _, r := range ra.ToolRefs {
 		name := ra.spelled(r.Name)
 		if name == "" {
-			all = false
+			all, unlisted = false, true
 			continue
 		}
 		named := inRepo.byName[name]
@@ -393,6 +460,6 @@ func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
 		all = false // what its tools do is not in the code
 	}
 	ag.Tools, ag.HostedTools, ag.MCPServers = sortedKeys(tools), sortedKeys(hosted), sortedKeys(servers)
-	ag.Privileged, ag.AllRead = runs, all
+	ag.Privileged, ag.AllRead, ag.Unlisted = runs, all, unlisted
 	return refs
 }

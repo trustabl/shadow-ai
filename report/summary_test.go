@@ -202,7 +202,7 @@ func TestSummary_ControlCharacters(t *testing.T) {
 	a := sampleReport().Agents[0]
 	a.Name = "evil\x07name"
 	var b bytes.Buffer
-	if err := Gate(&b, "high", []schema.Agent{a}); err != nil {
+	if err := Gate(&b, "high", []schema.Agent{a}, GateScope{}); err != nil {
 		t.Fatal(err)
 	}
 	noControl(t, b.String())
@@ -217,7 +217,7 @@ func TestGate(t *testing.T) {
 	a.Name, a.AgentType = "support", "code_agent"
 	a.Risks = []schema.Risk{{Signal: "cve", Severity: "medium", Sources: 2}, {Signal: "finding", Severity: "high", Sources: 1}}
 	var buf bytes.Buffer
-	if err := Gate(&buf, "high", []schema.Agent{a, b}); err != nil {
+	if err := Gate(&buf, "high", []schema.Agent{a, b}, GateScope{}); err != nil {
 		t.Fatal(err)
 	}
 	want := "Gate --fail-on high: 2 agents met it.\n" +
@@ -230,7 +230,7 @@ func TestGate(t *testing.T) {
 
 	a.Risks = nil
 	buf.Reset()
-	if err := Gate(&buf, "medium", []schema.Agent{a}); err != nil {
+	if err := Gate(&buf, "medium", []schema.Agent{a}, GateScope{}); err != nil {
 		t.Fatal(err)
 	}
 	want = "Gate --fail-on medium: 1 agent met it.\n" +
@@ -241,7 +241,7 @@ func TestGate(t *testing.T) {
 	}
 
 	buf.Reset()
-	if err := Gate(&buf, "high", nil); err != nil {
+	if err := Gate(&buf, "high", nil, GateScope{}); err != nil {
 		t.Fatal(err)
 	}
 	// The note shows also when no agent met it: an agent the report puts in

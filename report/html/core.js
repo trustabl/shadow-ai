@@ -259,6 +259,16 @@ const UNLISTED = (PAGE.unlisted || []).map((j) => OBS[j]).filter(Boolean);
 
 const SOURCES = REPORT.sources || [];
 
+// CHANGES is what is different since the last run. Only a run that compared says
+// so: any other says why it did not.
+const CHANGES = REPORT.changes || {};
+const COMPARED = CHANGES.status === 'compared';
+const GONE = CHANGES.gone || [];
+const NEW_BY_ID = Object.create(null);
+(CHANGES.new || []).forEach((id) => { NEW_BY_ID[id] = true; });
+const CHANGED_BY_ID = Object.create(null);
+(CHANGES.changed || []).forEach((x) => { CHANGED_BY_ID[x.id] = x.facts || []; });
+
 // own reads a key an object holds itself, never one every object inherits,
 // so an address such as #agent/constructor finds nothing.
 function own(o, k) {
@@ -405,6 +415,81 @@ function sensitive(a) {
   return factorPoints(a, 'sensitive_reach') > 0;
 }
 
+// ---------------------------------------------------------------- since the last run
+
+function isNew(a) {
+  return !!NEW_BY_ID[a.id];
+}
+
+// changedFact is one fact of an agent that changed since the last run, or null.
+function changedFact(a, fact) {
+  return (CHANGED_BY_ID[a.id] || []).find((f) => f.fact === fact) || null;
+}
+
+const SET_FACT = {
+  tool: ['tool', 'tools'],
+  mcp_server: ['MCP server', 'MCP servers'],
+  oauth_scope: ['permission', 'permissions'],
+  cloud_resource: ['cloud resource', 'cloud resources'],
+  host: ['host', 'hosts'],
+  credential: ['credential', 'credentials'],
+};
+
+// some names the first few of a list and counts the rest.
+function some(names, max) {
+  const m = max || 3;
+  return names.length <= m ? list(names) : names.slice(0, m).join(', ') + ' and ' + (names.length - m) + ' more';
+}
+
+function setWords(f, max) {
+  const w = SET_FACT[f.fact];
+  const part = (names, did) => (names && names.length ? w[names.length === 1 ? 0 : 1] + ' ' + some(names, max) + ' ' + did : '');
+  return [part(f.added, 'added'), part(f.removed, 'removed')].filter(Boolean).join(', ');
+}
+
+// factValue is a value of a changed fact as the page reads it. Only an owner can have
+// none: then nobody was known.
+function factValue(fact, v) {
+  if (fact === 'band') return BAND[v] || v;
+  if (fact === 'stage') return STAGE[v] || v;
+  return v || 'not known';
+}
+
+// factWords says in one sentence what changed.
+function factWords(f) {
+  switch (f.fact) {
+    case 'owner':
+      return (f.now ? 'Owner is now ' + f.now : 'No owner is known now') + ', was ' + factValue('owner', f.was);
+    case 'band':
+      return 'Score is now ' + factValue('band', f.now) + ', was ' + factValue('band', f.was);
+    case 'stage':
+      return 'Stage is now ' + factValue('stage', f.now) + ', was ' + factValue('stage', f.was);
+    case 'platform':
+      return [(f.added || []).length ? 'Now in ' + some(f.added.map(sourceName)) : '',
+        (f.removed || []).length ? 'no longer in ' + some(f.removed.map(sourceName)) : ''].filter(Boolean).join(', ');
+    default:
+      return SET_FACT[f.fact] ? capital(setWords(f)) : '';
+  }
+}
+
+// Why a source could not say whether an agent it saw before is still there.
+const UNSURE = {
+  failed: 'failed',
+  not_connected: 'is not connected',
+  partial: 'was only partly read',
+  not_read: 'was not read this time',
+  other_place: 'was read in another place',
+  no_account: 'does not say which account it read',
+  use_only: 'only shows agents while they are used',
+  not_named: 'does not name every tool or permission',
+  other_version: 'was last read by another version',
+  first_read: 'had not been read before',
+};
+
+function newBadge(text) {
+  return h('span', { class: ['badge', 'badge-new'] }, text || 'New');
+}
+
 // ---------------------------------------------------------------- shared parts
 
 // cmdbox draws a command with a button that copies it.
@@ -548,7 +633,8 @@ function route() {
   draw(name, arg);
 }
 
-// draw puts a screen in the main area. A screen returns {title, node, tab}.
+// draw puts a screen in the main area. A screen returns {title, node, tab, at}. at is
+// the id of a heading further down that the address names.
 function draw(name, arg) {
   const main = document.getElementById('main');
   const screen = SCREENS[name](arg);
@@ -563,13 +649,16 @@ function draw(name, arg) {
     if (on) t.setAttribute('aria-current', 'page');
     else t.removeAttribute('aria-current');
   });
-  if (!firstDraw && !PRINTING) {
-    const h1 = main.querySelector('h1');
-    if (h1) {
-      h1.setAttribute('tabindex', '-1');
-      h1.focus();
+  const at = screen.at ? document.getElementById(screen.at) : null;
+  // The first screen leaves the focus alone, unless the address names a heading.
+  if (!PRINTING && (!firstDraw || at && draws === 1)) {
+    const top = at || main.querySelector('h1');
+    if (top) {
+      top.setAttribute('tabindex', '-1');
+      top.focus();
     }
-    window.scrollTo(0, 0);
+    if (at) at.scrollIntoView();
+    else window.scrollTo(0, 0);
   }
   firstDraw = false;
 }
