@@ -21,17 +21,19 @@ import (
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/internal/traces"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
-// limits bound one run. The newest traces are read first, so what a limit leaves
-// out is the oldest.
+// limits bound one run. The newest lines are read first, so what a limit leaves out
+// is the oldest.
 type limits struct {
 	bytes   int64 // read from all the files together
 	block   int64 // read from a file at a time, its end first
 	line    int   // the length of a line
 	values  int   // in a line, because a forged one can take far more room here than in its file
 	entries int   // files and folders listed under the path
-	// What is kept of them, as in traces.Limits.
+	// What is kept of the spans, as in traces.Limits, and as much again of the log
+	// records.
 	spans, sayings, agents int
 }
 
@@ -39,20 +41,24 @@ type limits struct {
 // does, before the file is taken for something else.
 const maxBadLines = 100
 
-// reader reads the trace files under a path and hands on their spans.
+// reader reads the files under a path and hands on their spans and log records.
 type reader struct {
 	limits limits
 	out    *connector.Output
-	// take keeps the spans of one line of a file that was written last at written.
-	// It returns false when no more fit.
-	take func(spans []traces.ResourceSpans, written time.Time) bool
+	// bundle says which log records are a coding agent's.
+	bundle *signatures.Bundle
+	// spans and logs keep what one line of a file holds that was written last at
+	// written. They return false when no more fit.
+	spans func(spans []traces.ResourceSpans, written time.Time) bool
+	logs  func(records []logRecord, written time.Time) bool
 
 	// refused holds the files that were not read, by the gap that says why.
 	refused map[string][]string
 	// cut counts last lines that end in the middle, as they do in a file that
 	// is still being written.
 	cut int
-	// other counts lines of logs, metrics and profiles.
+	// other counts lines with something that is not read: metrics, profiles, and log
+	// records of other programs.
 	other int
 }
 
@@ -261,8 +267,12 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		return 0, true
 	}
 
+	type held struct {
+		spans   []traces.ResourceSpans
+		records []logRecord
+	}
 	good, bad, more := 0, 0, true
-	var block [][]traces.ResourceSpans // what the lines of a block hold, the oldest first
+	var block []held // what the lines of a block hold, the oldest first
 	one := func(line []byte, ended bool) bool {
 		line = bytes.TrimSpace(bytes.TrimPrefix(line, utf8Mark))
 		if len(line) == 0 {
@@ -276,10 +286,17 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		switch {
 		case ok:
 			good++
-			if len(b.Spans) > 0 {
-				block = append(block, b.Spans)
-			} else if b.Logs || b.Metrics || b.Profiles {
+			holds, others := held{spans: b.Spans}, bool(b.Metrics || b.Profiles)
+			if b.Logs {
+				var foreign bool
+				holds.records, foreign = readLogs(line, r.bundle)
+				others = others || foreign
+			}
+			if others {
 				r.other++
+			}
+			if len(holds.spans) > 0 || len(holds.records) > 0 {
+				block = append(block, holds)
 			}
 		case !ended && !json.Valid(line):
 			r.cut++
@@ -297,8 +314,8 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		read += end - start
 		block = nil
 		goOn, err := r.lines(f, start, end, one)
-		for _, spans := range slices.Backward(block) {
-			if more = r.take(spans, info.ModTime()); !more {
+		for _, held := range slices.Backward(block) {
+			if more = r.spans(held.spans, info.ModTime()) && r.logs(held.records, info.ModTime()); !more {
 				break
 			}
 		}
@@ -379,7 +396,7 @@ func (r *reader) lines(f io.ReaderAt, start, end int64, do func(line []byte, end
 var whatToDo = []struct{ gap, text string }{
 	{GapFilesCompressed, `not read because compressed. Take "compression" out of the Collector's file exporter and keep "format: json". A gzip file can be unpacked.`},
 	{GapFilesProtobuf, `not read because written as protobuf. Set "format: json" on the Collector's file exporter.`},
-	{GapFilesNotTraces, `not read because it is no trace file. The Collector's file exporter writes one with "format: json" and no "encoding".`},
+	{GapFilesNotTraces, `not read because it is no file of traces or log records. The Collector's file exporter writes one with "format: json" and no "encoding".`},
 	{GapFilesUnreadable, `could not be opened. Check that it exists and that you may read it.`},
 	{GapLinks, `a link, which is not followed. Point the source at what it leads to.`},
 }

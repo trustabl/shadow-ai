@@ -1,0 +1,329 @@
+package opentelemetry
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
+	"github.com/trustabl/shadow-ai/connectors/internal/servername"
+	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/signatures"
+)
+
+// whose tells apart what is reported on its own: one coding agent, as one person
+// uses it, on one machine when its records give one.
+type whose struct {
+	product *signatures.Product
+	person  string
+	machine string // the machine's key
+	// session is set only while nobody is named: another record of the same session
+	// can still say who it is.
+	session sessionID
+}
+
+// use is what all the records of one of them say.
+type use struct {
+	seen    nanos  // the newest record
+	host    string // the machine's name, as the record at hostAt gives it
+	hostAt  nanos
+	servers map[string]bool
+	// named and unnamed are the last time it had an MCP server with a name, and one
+	// whose name was left out.
+	named, unnamed nanos
+	// approvalsOff and sandboxOff are the last time each was off, or 0.
+	approvalsOff, sandboxOff nanos
+	// refused is true when a server has a name the report does not take.
+	refused bool
+}
+
+func (u *use) addHost(name string, at nanos) {
+	if name != "" && (at > u.hostAt || at == u.hostAt && name > u.host) {
+		u.host, u.hostAt = name, at
+	}
+}
+
+// add takes in what another use says.
+func (u *use) add(o *use) {
+	u.seen = max(u.seen, o.seen)
+	u.addHost(o.host, o.hostAt)
+	if u.servers == nil {
+		u.servers = map[string]bool{}
+	}
+	maps.Copy(u.servers, o.servers)
+	u.named, u.unnamed = max(u.named, o.named), max(u.unnamed, o.unnamed)
+	u.approvalsOff, u.sandboxOff = max(u.approvalsOff, o.approvalsOff), max(u.sandboxOff, o.sandboxOff)
+	u.refused = u.refused || o.refused
+}
+
+// people are who uses the coding agents whose log records were read, and how. A file
+// can hold millions of records, so none is kept: only one use for each person and
+// machine, and the sessions, which count once however many records they have.
+type people struct {
+	limits  limits
+	records int
+	uses    map[whose]*use
+	// sessions has every session, with who runs it once a record says so.
+	sessions map[sessionID]string
+	// names has each server's name once. entries counts everything else that is kept.
+	names   map[string]string
+	entries int
+}
+
+func newPeople(l limits) *people {
+	return &people{limits: l, uses: map[whose]*use{}, sessions: map[sessionID]string{}, names: map[string]string{}}
+}
+
+// add takes in the records of one line of a file that was written last at written,
+// the newest line first. It returns false when no more fit.
+func (p *people) add(records []logRecord, written time.Time) bool {
+	for _, r := range slices.Backward(records) {
+		if !p.one(r, nanos(written.UnixNano())) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *people) one(r logRecord, written nanos) bool {
+	if r.session != (sessionID{}) {
+		who, met := p.sessions[r.session]
+		if !met && !p.room() {
+			return false
+		}
+		if who == "" {
+			who = r.person
+			p.sessions[r.session] = who
+		}
+		if r.person == "" {
+			r.person = who
+		}
+	}
+	id := whose{product: r.product, person: r.person, machine: r.machine}
+	if id.person == "" {
+		id.session = r.session
+	}
+	u := p.uses[id]
+	if u == nil {
+		if !p.room() {
+			return false
+		}
+		u = &use{}
+		p.uses[id] = u
+	}
+	p.records++
+
+	// A record with no time is no newer than its file.
+	at := r.at
+	if at == 0 {
+		at = max(1, written)
+	}
+	u.seen = max(u.seen, at)
+	u.addHost(r.host, at)
+	if r.unnamed {
+		u.unnamed = max(u.unnamed, at)
+	}
+	if r.approvalsOff {
+		u.approvalsOff = max(u.approvalsOff, at)
+	}
+	if r.sandboxOff {
+		u.sandboxOff = max(u.sandboxOff, at)
+	}
+	for _, name := range r.servers {
+		u.named = max(u.named, at)
+		if !p.server(u, name) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *people) room() bool {
+	if p.entries >= p.limits.spans {
+		return false
+	}
+	p.entries++
+	return true
+}
+
+// server notes an MCP server by its name.
+func (p *people) server(u *use, name string) bool {
+	token := ""
+	if len(name) <= maxLogText {
+		token = servername.Token(name)
+	}
+	if token == "" {
+		u.refused = true
+		return true
+	}
+	if u.servers[token] {
+		return true
+	}
+	kept, known := p.names[token]
+	if !known {
+		if len(p.names) >= p.limits.sayings {
+			return false
+		}
+		// The text it was cut from can be far longer.
+		kept = strings.Clone(token)
+		p.names[kept] = kept
+	}
+	if !p.room() {
+		return false
+	}
+	if u.servers == nil {
+		u.servers = map[string]bool{}
+	}
+	u.servers[kept] = true
+	return true
+}
+
+// What a person can do about two of the gaps.
+const (
+	noteServerNames = "a coding agent leaves out the names of its MCP servers. Claude Code sends them with OTEL_LOG_TOOL_DETAILS=1, which also sends commands and tool inputs to the Collector."
+	notePeople      = "some log records of coding agents do not say who uses them. Claude Code and Codex can send enduser.id with a person's address as a resource attribute."
+)
+
+// report puts the coding agents into out, each with who uses it, and what the records
+// do not say. With no record of one it adds nothing.
+func (p *people) report(out *connector.Output, now time.Time) {
+	if p.records == 0 {
+		return
+	}
+	out.Read += p.records
+	out.Counts = append(out.Counts,
+		connector.Count{What: "log records of coding agents", N: p.records},
+		connector.Count{What: "sessions of coding agents", N: len(p.sessions)})
+
+	uses := map[whose]*use{}
+	for id, u := range p.uses {
+		if id.person == "" {
+			id.person, id.session = p.sessions[id.session], sessionID{}
+		}
+		if uses[id] == nil {
+			uses[id] = &use{}
+		}
+		uses[id].add(u)
+	}
+	ids := slices.SortedFunc(maps.Keys(uses), func(a, b whose) int {
+		return cmp.Or(cmp.Compare(uses[b].seen, uses[a].seen), cmp.Compare(a.product.ID, b.product.ID),
+			cmp.Compare(a.person, b.person), cmp.Compare(a.machine, b.machine))
+	})
+	if len(ids) > p.limits.agents {
+		ids = ids[:p.limits.agents]
+		out.AddGap(GapAgentsLeftOut, connector.CodeLimitReached)
+	}
+
+	// The records do not list an agent's parts, such as its skills and hooks.
+	out.AddGap(GapAgentParts, connector.CodeNotVisible)
+	for _, id := range ids {
+		u := uses[id]
+		if id.person == "" && !slices.Contains(out.Notes, notePeople) {
+			out.AddGap(GapPeopleNotNamed, connector.CodeNotVisible)
+			out.Notes = append(out.Notes, notePeople)
+		}
+		if id.machine == "" {
+			out.AddGap(GapWithoutMachine, connector.CodeNotVisible)
+		}
+		if u.unnamed > u.named && !slices.Contains(out.Notes, noteServerNames) {
+			out.AddGap(GapServerNamesOff, connector.CodeNotVisible)
+			out.Notes = append(out.Notes, noteServerNames)
+		}
+		observed, leftOut := observe(id, u, now)
+		out.Observations = append(out.Observations, observed...)
+		if leftOut {
+			out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
+		}
+	}
+}
+
+// observe is one coding agent and, for each safety that was off, the settings its
+// sessions ran with. leftOut is true when a value is missing in them.
+//
+// With a machine's key it is the program that a scan of that machine finds, and the
+// person only the one who is signed in there. With none it is the person's own use of
+// it. A machine's name alone is not told, because it would make two machines of one
+// name one machine.
+func observe(id whose, u *use, now time.Time) (out []schema.Observation, leftOut bool) {
+	leftOut = u.refused
+	when := func(at nanos) string {
+		seen := time.Unix(0, int64(at))
+		switch {
+		case at < earliest:
+			seen, leftOut = now, true
+		case seen.After(now):
+			seen = now
+		}
+		return seen.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	agent := id.product.ID
+	if id.machine != "" {
+		agent += "/machine/" + shortHash(id.machine)
+	}
+	switch {
+	case id.person != "":
+		agent += "/person/" + shortHash(id.person)
+	case id.machine == "":
+		agent += "/no-person"
+	}
+	record := func() schema.Evidence {
+		return schema.Evidence{"kind": "platform_record", "platform": ID, "agent_id": agent}
+	}
+
+	fingerprint, source, evidence := "platform:"+ID+":"+agent, "service:"+id.product.ID, record()
+	keys := []string{fingerprint}
+	switch {
+	case id.machine != "":
+		// The fingerprint every source gives the program on a machine.
+		fingerprint, keys = "process:"+id.product.ID, []string{id.machine}
+		if u.host != "" {
+			source, keys = "device:"+u.host, devicekit.Keys(id.machine, "device-name:"+u.host)
+		}
+	case id.person != "":
+		evidence["person_roles"] = []string{"device-owner"}
+	}
+	servers := make([]string, 0, len(u.servers))
+	for name := range u.servers {
+		servers = append(servers, "mcp:"+name)
+	}
+	kept, over := schema.KeepEvidenceValues("platform_record", "connectors", servers)
+	if len(kept) > 0 {
+		evidence["connectors"] = kept
+	}
+	leftOut = leftOut || over > 0
+
+	out = append(out, schema.Observation{
+		Kind: schema.KindAgent, Role: schema.RoleFound, Source: source, ObservedAt: when(u.seen),
+		Layer: id.product.Layer, AgentType: id.product.AgentType, Name: id.product.Name,
+		Fingerprint: fingerprint, Confidence: id.product.Confidence, Evidence: evidence, Person: id.person, Keys: keys,
+	})
+	for _, off := range []struct {
+		flag string
+		at   nanos
+	}{{"approvals_off", u.approvalsOff}, {"sandbox_off", u.sandboxOff}} {
+		if off.at == 0 {
+			continue
+		}
+		out = append(out, schema.Observation{
+			Kind: schema.KindPart, Role: schema.RoleFound, Source: source, ObservedAt: when(off.at),
+			Confidence: id.product.Confidence, Evidence: record(), Keys: slices.Clone(keys),
+			Attributes: schema.Attributes{"part_type": "settings", "client": id.product.ID, "scope": "user", "name": partSessions, "flags": []string{off.flag}},
+		})
+	}
+	return out, leftOut
+}
+
+// partSessions is the name of the settings that sessions ran with. The page knows by
+// it that they are no file on a machine.
+const partSessions = "sessions"
+
+// shortHash stands for a person or a machine in an id.
+func shortHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:8])
+}
