@@ -74,7 +74,7 @@ The same span in two files, such as after a retry or in a copy, counts once. A s
 
 One person's use of one of the four programs is one agent, and that person is its owner. Ten sessions of one person are one agent, and the same session in two files counts once. Two people are two agents.
 
-- **Who** is the address the program sends, or [one that you add](#say-who-uses-it). When only some records of a session give it, the others count for the same person. Records that name nobody are one agent for each program, with no owner (`people-not-named`).
+- **Who** is the address the program sends, or [one that you add](#say-who-uses-it). When only some records of a session give it, the others count for the same person. Records that name nobody are one agent for each program, with no owner (`people-not-named`). A record is no proof: whoever can reach your Collector can send one with another person's address, so keep it closed to others.
 - **On which machine** is known for a Mac only, and only when [its records say so](#join-it-with-your-other-sources). With no machine, one coding agent can be listed twice: by its person here, and by its machine in another source (`coding-agents-without-machine`).
 - **MCP servers** are those the program connected to or started with, by the names they have in its settings.
 - **Approvals and the sandbox** have the same flags as on a [scanned machine](../endpoint.md#what-a-coding-agent-runs-with), with the last time a session ran like that:
@@ -144,7 +144,7 @@ The connector takes no credential, so there is nothing to connect. The Collector
 
 ### Turn it on in the coding agents
 
-Each of the four programs sends nothing until you set it up. Try it in one person's own settings first, then set it for everyone in the settings your organization manages. Their records say who works with which program and when, so tell people before you collect them.
+None of the four programs sends anything to your Collector until you set it up. Try it in one person's own settings first, then set it for everyone in the settings your organization manages. Their records say who works with which program and when, so tell people before you collect them.
 
 They also send more than this page reads. The `transform/agents` processor keeps it out of the file, but it does reach the Collector, and every other place your log pipelines send to:
 
