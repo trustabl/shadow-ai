@@ -60,7 +60,8 @@ type Page struct {
 	// DeviceAliases are the other names of an agent's machines, by agent id:
 	// the report has one name for a machine.
 	DeviceAliases map[string][]string
-	// Apps are the apps on the scanned machine that people sign in to, by name.
+	// Apps are the apps that people sign in to: those on the scanned machine, and those
+	// that a source saw on machines whose person it does not know.
 	Apps []PageApp
 }
 
@@ -70,8 +71,12 @@ type PageApp struct {
 	Name string `json:"name"`
 	// Servers are the MCP servers in its settings files, by name.
 	Servers []string `json:"servers,omitempty"`
-	// Listed is true when the report lists the app on this machine as an agent, because
-	// another source does.
+	// Source is the source that saw the app on other machines, and Machines is how many
+	// they are. Both are empty for an app on the scanned machine.
+	Source   string `json:"source,omitempty"`
+	Machines int    `json:"machines,omitempty"`
+	// Listed is true when the report lists the app on this machine, or on these, as an
+	// agent, because another source does.
 	Listed bool `json:"listed,omitempty"`
 }
 

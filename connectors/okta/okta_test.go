@@ -107,6 +107,12 @@ func gapCodes(out *connector.Output) map[string]string {
 	return m
 }
 
+// onlyLeftOut is true when a pass over the demo names the one gap it has: the sign-in of
+// a service account, which is no person.
+func onlyLeftOut(out *connector.Output) bool {
+	return out.Unattributed == 1 && len(out.Gaps) == 1 && gapCodes(out)[connector.GapRecordsLeftOut] == connector.CodePartial
+}
+
 func logEvent(id string, at time.Time, login, app string) map[string]any {
 	return map[string]any{"uuid": id, "published": at.UTC().Format("2006-01-02T15:04:05.000Z"), "eventType": "user.authentication.sso",
 		"outcome": map[string]any{"result": "SUCCESS"}, "actor": map[string]any{"type": "User", "alternateId": login},
@@ -150,7 +156,7 @@ func TestSpec(t *testing.T) {
 func TestSync_ConsentsAndSignInsOfAgents(t *testing.T) {
 	s := newSetup(t, func(f *oktatest.Fake) { f.RequireDPoP = true; f.PageSize = 2 })
 	out := sync(t, s.in)
-	if out.Read != 13 || len(out.Gaps) != 0 {
+	if out.Read != 13 || !onlyLeftOut(out) {
 		t.Fatalf("read %d, gaps %v", out.Read, out.Gaps)
 	}
 	got := agents(out.Observations)
@@ -168,9 +174,6 @@ func TestSync_ConsentsAndSignInsOfAgents(t *testing.T) {
 	signIn, ok := got["oauth:"+oktatest.DemoChatGPTApp+":sam@corp.test"]
 	if !ok || signIn.Name != "ChatGPT" || signIn.Evidence["kind"] != "log_event" || signIn.ObservedAt != connectortest.Now.Add(-2*time.Hour).Format(time.RFC3339) {
 		t.Fatalf("sign-in %+v", signIn)
-	}
-	if out.Unattributed != 1 {
-		t.Errorf("unattributed %d, want the service account's sign-in", out.Unattributed)
 	}
 	if grants := byKind(out.Observations, schema.KindGrant); len(grants) != 1 || grants[0].Role != "access" || grants[0].Attributes["person"] != "dana@corp.test" {
 		t.Errorf("grants %+v", grants)
@@ -210,7 +213,7 @@ func TestSync_WithAnAPIToken(t *testing.T) {
 func TestSync_WithoutAppsScope(t *testing.T) {
 	s := newSetup(t, func(f *oktatest.Fake) { f.GrantedScopes = []string{"okta.logs.read"} })
 	out := sync(t, s.in)
-	if g := gapCodes(out); len(g) != 1 || g[okta.GapApps] != connector.CodeMissingPermission {
+	if g := gapCodes(out); len(g) != 2 || g[okta.GapApps] != connector.CodeMissingPermission || g[connector.GapRecordsLeftOut] == "" {
 		t.Fatalf("gaps %v", out.Gaps)
 	}
 	got := agents(out.Observations)
@@ -266,7 +269,7 @@ func TestSync_InvalidScopeAsksForTheLogScopeAlone(t *testing.T) {
 	t.Cleanup(srv.Close)
 	s.in.Endpoints["okta"] = srv.URL
 	out := sync(t, s.in)
-	if g := gapCodes(out); len(g) != 1 || g[okta.GapApps] != connector.CodeMissingPermission {
+	if g := gapCodes(out); len(g) != 2 || g[okta.GapApps] != connector.CodeMissingPermission || g[connector.GapRecordsLeftOut] == "" {
 		t.Fatalf("gaps %v", out.Gaps)
 	}
 	if _, ok := agents(out.Observations)["oauth:"+oktatest.DemoChatGPTApp+":sam@corp.test"]; !ok {
@@ -516,7 +519,7 @@ func TestSync_ConsentNamesItsAppInTheGrant(t *testing.T) {
 				a.Evidence["client_id"] != oktatest.DemoClaudeApp || !slices.Equal(a.Evidence["scopes"].([]string), []string{"tickets.write"}) {
 				t.Fatalf("agent %+v (found %v)", a, agents(out.Observations))
 			}
-			if len(out.Gaps) != 0 || out.Unattributed != 1 {
+			if !onlyLeftOut(out) {
 				t.Errorf("gaps %v, unattributed %d", out.Gaps, out.Unattributed)
 			}
 		})
@@ -534,7 +537,7 @@ func TestSync_ConsentWithoutAnAppIsLeftOut(t *testing.T) {
 		}
 	})
 	out := sync(t, s.in)
-	if got := agents(out.Observations); len(got) != 2 || len(out.Gaps) != 0 {
+	if got := agents(out.Observations); len(got) != 2 || !onlyLeftOut(out) {
 		t.Fatalf("agents %v, gaps %v", got, out.Gaps)
 	}
 }
@@ -734,7 +737,7 @@ func TestSync_LogFailureOnALaterPageKeepsWhatWasRead(t *testing.T) {
 	t.Cleanup(srv.Close)
 	s.in.Endpoints["okta"] = srv.URL
 	out := sync(t, s.in)
-	if g := gapCodes(out); g[okta.GapSystemLog] != connector.CodeProviderError || len(out.Gaps) != 1 {
+	if g := gapCodes(out); g[okta.GapSystemLog] != connector.CodeProviderError || g[connector.GapRecordsLeftOut] == "" || len(g) != 2 {
 		t.Fatalf("gaps %v", out.Gaps)
 	}
 	if len(out.Observations) == 0 {
@@ -784,7 +787,7 @@ func TestSync_AppsFailureIsAGapAndTheLogIsRead(t *testing.T) {
 	t.Cleanup(srv.Close)
 	s.in.Endpoints["okta"] = srv.URL
 	out := sync(t, s.in)
-	if g := gapCodes(out); g[okta.GapApps] != connector.CodeProviderError || len(out.Gaps) != 1 {
+	if g := gapCodes(out); g[okta.GapApps] != connector.CodeProviderError || g[connector.GapRecordsLeftOut] == "" || len(g) != 2 {
 		t.Fatalf("gaps %v", out.Gaps)
 	}
 	if len(out.Observations) == 0 || out.Cursor == "" {

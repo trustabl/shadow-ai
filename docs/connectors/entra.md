@@ -73,8 +73,9 @@ Each run requests a token (with a client secret) and then lists and reads, in Mi
 - `entra-sign-ins-licence`: the tenant has no Microsoft Entra ID P1 or P2, so agents seen only in sign-ins are not found.
 - `entra-sign-ins-backlog`: the last 7 days hold more sign-ins than one run reads. A run reads the newest first and keeps no cursor, so the oldest are not seen, and the next run stops the same way.
 - `entra-non-interactive-sign-ins`: Graph's v1.0 sign-in log holds interactive sign-ins only.
+- `records-left-out`: a grant to an agent, or a sign-in to one, names no person with an address the report can use, so it is left out.
 
-A grant whose person cannot be named is counted as unattributed. A value the report format refuses is left out, and the report says so (`values-left-out`).
+A value the report format refuses is left out, and the report says so (`values-left-out`).
 
 ## Feedback
 

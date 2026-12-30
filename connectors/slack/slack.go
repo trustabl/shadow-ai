@@ -75,7 +75,8 @@ func (*Connector) Info() connector.Info {
 			{Kind: connector.ProbeApp, Name: "Slack"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_SLACK_TOKEN"},
 		},
-		Budgets: []connector.Budget{{API: "slack-api", Requests: 100}, {API: "slack-audit", Requests: 100}},
+		SideGaps: []string{connector.GapRecordsLeftOut},
+		Budgets:  []connector.Budget{{API: "slack-api", Requests: 100}, {API: "slack-audit", Requests: 100}},
 	}
 }
 
@@ -357,7 +358,7 @@ func (p *pass) observeAudit(ctx context.Context, st state, sink *idkit.Sink) (st
 		}
 		person := strings.ToLower(e.Actor.User.Email)
 		if !schema.ValidAddress(person) {
-			p.out.Unattributed++
+			p.out.LeaveOut()
 			continue
 		}
 		when := idkit.UTCSecond(time.Unix(e.DateCreate, 0))

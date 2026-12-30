@@ -364,15 +364,15 @@ func TestSync_ScopesLeftOut(t *testing.T) {
 	}
 }
 
-// An install by a person the schema cannot take is counted, not kept.
+// An install by a person the schema cannot take is not kept, and the pass says so.
 func TestSync_UnattributedInstall(t *testing.T) {
 	s := newSetup(t, func(f *slacktest.Fake) {
 		f.AddEntry(map[string]any{"id": "e7", "date_create": int(connectortest.Now.Add(-3 * time.Hour).Unix()), "action": "app_installed",
 			"actor":  map[string]any{"user": map[string]any{"email": ""}},
 			"entity": map[string]any{"app": map[string]any{"id": slacktest.DemoClaudeApp, "name": "Claude"}}})
 	})
-	if out := sync(t, s); out.Unattributed != 1 {
-		t.Fatalf("unattributed %d", out.Unattributed)
+	if out := sync(t, s); out.Unattributed != 1 || gapCodes(out)[connector.GapRecordsLeftOut] != connector.CodePartial {
+		t.Fatalf("unattributed %d, gaps %v", out.Unattributed, out.Gaps)
 	}
 }
 

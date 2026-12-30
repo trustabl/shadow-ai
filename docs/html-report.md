@@ -56,7 +56,7 @@ The page holds one JSON block, `<script type="application/json" id="report-data"
 | `names` | The display name of each signature id the report uses for a coding agent, a hook's program or a control, such as `claude` for Claude Code. |
 | `blocking_events` | For each coding agent whose parts the report holds, the hook events that can stop a call. A hook on any other event is not shown as a control. |
 | `device_aliases` | For each agent id whose machine has other names too: those names, as your sources give them. The report's `devices` hold one name for a machine. Left out when there are none. |
-| `apps` | The apps the machine scan found that people sign in to, such as the Claude desktop app: `name`; `servers`, the MCP servers in the app's settings files, by name; and `listed`, `true` when the report lists the app on this machine as an agent, because another source does. Left out when it found none. |
+| `apps` | The apps the run found that people sign in to, such as the Claude desktop app: `name`; `servers`, the MCP servers in the app's settings files, by name; and `listed`, `true` when the report lists the app on this machine as an agent, because another source does. An app that a source saw on other machines has `source`, the source's id, and `machines`, how many they are; those on which the report lists the app as an agent are an entry of their own. Left out when the run found none. |
 | `members` | For each entry of the report's `agents`, in order, the indexes of its observations in the report's `observations`. |
 | `unlisted` | The indexes of agent observations that no agent entry names: records with low confidence and no id. |
 

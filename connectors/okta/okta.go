@@ -118,7 +118,8 @@ func (*Connector) Info() connector.Info {
 			{Kind: connector.ProbeFile, Name: "~/.okta/okta.yaml"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_OKTA_DOMAIN"},
 		},
-		Budgets: []connector.Budget{{API: api, Requests: 500}},
+		SideGaps: []string{connector.GapRecordsLeftOut},
+		Budgets:  []connector.Budget{{API: api, Requests: 500}},
 	}
 }
 
@@ -614,7 +615,7 @@ func observe(bundle *signatures.Bundle, domain string, apps []app, events []logE
 		}
 		person := strings.ToLower(e.Actor.AlternateID)
 		if !strings.EqualFold(e.Actor.Type, "User") || !schema.ValidAddress(person) {
-			out.Unattributed++
+			out.LeaveOut()
 			continue
 		}
 		key := client + "\x00" + person + "\x00" + map[bool]string{true: "consent", false: "sign-in"}[consent]

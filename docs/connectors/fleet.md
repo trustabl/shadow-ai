@@ -10,9 +10,11 @@ It reads a Fleet server's hosts and the software installed on them. Each host be
 
 - `GET /api/v1/fleet/hosts`, 25 hosts per page, with the software inventory (`populate_software=without_vulnerability_details`, no issues): per host, the id, hostname, computer name, UUID, hardware serial, platform, OS version, last seen time, software update time and software rows (name, version, source, vendor, extension id, the product an extension is for, browser, installed paths).
 
-A host is named by its hostname, else its computer name, cleaned until the report takes it. A host with no usable name is skipped and counted as unattributed. The serial and the hardware UUID are kept only as hashes, never raw. An empty serial, a known placeholder or an all-F UUID is left out, so two machines never meet through a value they share. Fleet's own host id is kept as a key. Home folders in installed paths are written as `~`. A value the report does not take is left out.
+A host is named by its hostname, else its computer name, cleaned until the report takes it. A host with no usable name is left out (`records-left-out`). The serial and the hardware UUID are kept only as hashes, never raw. An empty serial, a known placeholder or an all-F UUID is left out, so two machines never meet through a value they share. Fleet's own host id is kept as a key. Home folders in installed paths are written as `~`. A value the report does not take is left out.
 
 It reads these software sources: apps, programs, deb and rpm packages, Homebrew, npm, Python, VS Code extensions, JetBrains plugins, Chrome and Firefox extensions, and Go binaries. Other sources are ignored. It never runs a live query. Fleet stores each Python package of a Linux host as `python3-` and the package's name, lowercased, so the connector drops that prefix before it matches the name; macOS and Windows hosts keep the package's own name.
+
+An app that people sign in to, such as the ChatGPT desktop app, may be an agent too. The report takes such an app only with the person who uses it, and Fleet does not name one, so `report.json` has no record of it. The terminal summary, the overview and the Sources tab name each such app with the number of machines it is on. They count the machines where another source lists the app as an agent apart, and never name a machine.
 
 ## Set it up
 
@@ -51,6 +53,7 @@ The connector sends the host list request with the token, one request per page. 
 - `processes`: Fleet's inventory cannot see running processes.
 - `hosts`: the host list could not be read in full. The reason is `budget_spent`, `partial` (a page brought no new host) or the error code of the failed page.
 - `host-software`: a host listed no software rows (reason `not_visible`), so nothing on it can be matched.
+- `records-left-out`: a host with an agent or such an app on it has no name the report can use, so it is left out.
 - `values-left-out`: some evidence values (a path, a publisher, a version) were left out because the report does not take them.
 
 ## Feedback

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -45,8 +46,11 @@ type mapped struct {
 	Observations []schema.Observation
 	// LeftOut counts evidence values the schema refused and the mapping dropped.
 	LeftOut int
-	// Unattributed counts leads, or 1 for a host with no usable name.
-	Unattributed int
+	// Apps are the apps on it that people sign in to.
+	Apps []connector.App
+	// Nameless is how many agents and apps are on a host with no usable name, which is
+	// left out.
+	Nameless int
 	// NoSoftware is true when the host listed no software rows.
 	NoSoftware bool
 	// Read is 1 for the host, 1 for each software row and 1 for an inventory
@@ -69,7 +73,13 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 	}
 	name, ok := devicekit.Name(h.Hostname, h.ComputerName)
 	if !ok {
-		m.Unattributed++
+		on := map[string]bool{}
+		for _, s := range h.Software {
+			if match, ok := productOf(s, h.Platform, b); ok {
+				on[match.Product.ID] = true
+			}
+		}
+		m.Nameless = len(on)
 		return m
 	}
 	keys := deviceKeys(h, name, b)
@@ -101,16 +111,14 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 	seenAt := devicekit.ObservedAt(now, h.SoftwareUpdatedAt, h.SeenTime)
 	var agents []schema.Observation
 	for _, s := range h.Software {
-		row, ok := rowOf(s, osOf(h.Platform))
+		match, ok := productOf(s, h.Platform, b)
 		if !ok {
 			continue
 		}
-		match, ok := b.Match(row)
-		if !ok || match.Product == nil {
-			continue
-		}
 		if match.Product.Kind != "agent" {
-			m.Unattributed++
+			if app := (connector.App{Product: match.Product.ID, Device: name}); !slices.Contains(m.Apps, app) {
+				m.Apps = append(m.Apps, app)
+			}
 			continue
 		}
 		ev, left := evidenceOf(s, match)
@@ -131,6 +139,16 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 	}
 	m.Observations = append(m.Observations, devicekit.Dedupe(agents)...)
 	return m
+}
+
+// productOf is the product in the signatures that a row of software is.
+func productOf(s software, platform string, b *signatures.Bundle) (signatures.Match, bool) {
+	row, ok := rowOf(s, osOf(platform))
+	if !ok {
+		return signatures.Match{}, false
+	}
+	match, ok := b.Match(row)
+	return match, ok && match.Product != nil
 }
 
 // deviceKeys are the keys of a host, sorted. A serial or UUID that is blank or

@@ -64,6 +64,13 @@ func TestCheckOutput_FindsEachProblem(t *testing.T) {
 		{"gap twice", func(i *connector.Info, o *connector.Output) {
 			o.Gaps = append(o.Gaps, connector.Gap{Name: "audit-log", Reason: connector.CodePartial})
 		}, "gap 1"},
+		{"records left out and no gap", func(i *connector.Info, o *connector.Output) {
+			o.Unattributed, i.Gaps, o.Gaps = 1, []string{"always"}, []connector.Gap{{Name: "always", Reason: connector.CodeNotVisible}}
+		}, "unattributed"},
+		{"records left out, of a connector that does not list the gap", func(i *connector.Info, o *connector.Output) { o.LeaveOut() }, "records-left-out"},
+		{"an app on no machine", func(i *connector.Info, o *connector.Output) {
+			o.Apps = []connector.App{{Product: "claude-desktop", Device: "ws-0142"}, {Product: "claude-desktop"}}
+		}, "app 1"},
 		{"observations with no read", func(i *connector.Info, o *connector.Output) { o.Read = 0 }, "read"},
 		{"wrong connector", func(i *connector.Info, o *connector.Output) { o.Observations[1].Connector = "other" }, "observation 1: connector"},
 		{"wrong role", func(i *connector.Info, o *connector.Output) { o.Observations[0].Role = "risk" }, "observation 0: role"},

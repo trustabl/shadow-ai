@@ -343,8 +343,8 @@ func TestMapHost(t *testing.T) {
 	if want := []string{"process:claude", "process:claude", "process:claude-chrome", "process:codex", "process:cursor"}; !slices.Equal(fps, want) {
 		t.Errorf("fingerprints = %v, want %v", fps, want)
 	}
-	if m.Unattributed != 1 {
-		t.Errorf("Unattributed = %d", m.Unattributed)
+	if want := []connector.App{{Product: "claude-desktop", Device: "mac-0142"}}; !slices.Equal(m.Apps, want) || m.Nameless != 0 {
+		t.Errorf("apps = %v, want %v, %d left out", m.Apps, want, m.Nameless)
 	}
 	if m.Read != 9 {
 		t.Errorf("Read = %d", m.Read)
@@ -366,14 +366,29 @@ func TestMapHost_NoSoftware(t *testing.T) {
 	}
 }
 
+// A host with no usable name counts for each agent and app on it, however many rows show
+// it, and one with none of them for nothing.
 func TestMapHost_NoName(t *testing.T) {
-	h := host{ID: 5, Software: []software{{Name: "Cursor", Source: "apps"}}}
-	m := mapHost(h, testBundle(t), connectortest.Now)
-	if len(m.Observations) != 0 || m.Unattributed != 1 {
-		t.Errorf("got %d observations, Unattributed %d", len(m.Observations), m.Unattributed)
+	h := host{ID: 5, Platform: "darwin", Software: []software{{Name: "Numbers", Source: "apps"}}}
+	if m := mapHost(h, testBundle(t), connectortest.Now); len(m.Observations) != 0 || m.Nameless != 0 {
+		t.Errorf("no agent: got %d observations, %d left out", len(m.Observations), m.Nameless)
 	}
-	if m.Read != 3 {
-		t.Errorf("Read = %d, want 3", m.Read)
+	h.Software = append(h.Software, software{Name: "Cursor", Source: "apps"}, software{Name: "ChatGPT", Source: "apps"}, software{Name: "ChatGPT Classic", Source: "apps"})
+	m := mapHost(h, testBundle(t), connectortest.Now)
+	if len(m.Observations) != 0 || len(m.Apps) != 0 || m.Nameless != 2 {
+		t.Errorf("got %d observations, apps %v, %d left out, want 2", len(m.Observations), m.Apps, m.Nameless)
+	}
+	if m.Read != 6 {
+		t.Errorf("Read = %d, want 6", m.Read)
+	}
+}
+
+// An app that two rows show is on one machine.
+func TestMapHost_OneAppInTwoRows(t *testing.T) {
+	h := macHost()
+	h.Software = []software{{Name: "ChatGPT", Source: "apps"}, {Name: "ChatGPT Classic", Source: "apps"}}
+	if m, want := mapHost(h, testBundle(t), connectortest.Now), []connector.App{{Product: "chatgpt-desktop", Device: "mac-0142"}}; !slices.Equal(m.Apps, want) {
+		t.Errorf("apps = %v, want %v", m.Apps, want)
 	}
 }
 

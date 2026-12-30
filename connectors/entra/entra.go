@@ -78,7 +78,8 @@ func (*Connector) Info() connector.Info {
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_ENTRA_TENANT_ID"},
 			{Kind: connector.ProbeEnv, Name: "AZURE_TENANT_ID"},
 		},
-		Gaps: []string{"entra-non-interactive-sign-ins"},
+		Gaps:     []string{"entra-non-interactive-sign-ins"},
+		SideGaps: []string{connector.GapRecordsLeftOut},
 		Budgets: []connector.Budget{
 			{API: apiLogin, Requests: 10},
 			{API: apiGraph, Requests: 5000},
@@ -368,7 +369,7 @@ func (p *pass) observeGrants(ctx context.Context) {
 		person := ""
 		if g.ConsentType == "Principal" {
 			if person = p.person(ctx, g.PrincipalID); person == "" {
-				p.out.Unattributed++
+				p.out.LeaveOut()
 				continue
 			}
 		}
@@ -581,7 +582,7 @@ func (p *pass) observeSignIns(ctx context.Context) {
 			}
 			person := strings.ToLower(s.UserPrincipalName)
 			if !schema.ValidAddress(person) {
-				p.out.Unattributed++
+				p.out.LeaveOut()
 				continue
 			}
 			k := key{strings.ToLower(s.AppID), person}

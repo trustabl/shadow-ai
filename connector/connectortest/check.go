@@ -51,6 +51,17 @@ func CheckOutput(info connector.Info, out *connector.Output) []string {
 			add("count %d: its words or its number cannot be shown", i)
 		}
 	}
+	if slices.ContainsFunc(out.Gaps, func(g connector.Gap) bool { return g.Name == connector.GapRecordsLeftOut }) && !slices.Contains(info.SideGaps, connector.GapRecordsLeftOut) {
+		add("gap %s: the connector does not list it in SideGaps", connector.GapRecordsLeftOut)
+	}
+	if out.Unattributed > 0 && !slices.ContainsFunc(out.Gaps, func(g connector.Gap) bool { return !slices.Contains(info.Gaps, g.Name) }) {
+		add("unattributed: records were left out and no gap says so")
+	}
+	for i, a := range out.Apps {
+		if a.Product == "" || a.Device == "" {
+			add("app %d: it names no product or no machine", i)
+		}
+	}
 	if len(out.Observations) > 0 && out.Read == 0 {
 		add("read: the output has observations but Read is 0")
 	}

@@ -198,6 +198,9 @@ async function checkFile(name, url) {
   // Four such apps are not listed, and another source lists a fifth.
   if (name === 'planted.html') await checkSays(page, name, 'overview', '4 apps on this machine may be agents that are not listed, such as the ChatGPT desktop app, Claude Duet and the Grok desktop app.');
   if (name === 'planted.html') await checkSays(page, name, 'sources', '4 installed apps that may be agents (the ChatGPT desktop app, Claude Duet, the Grok desktop app and WorkBuddy), 1 installed app that another source lists as an agent (the Claude desktop app)');
+  // The same for the machines in Fleet, of which the overview names each app.
+  if (name === 'planted.html') await checkSays(page, name, 'overview', '2 apps on machines in Fleet may be agents that are not listed: the ChatGPT desktop app on 214 machines and WorkBuddy on 1 machine.');
+  if (name === 'planted.html') await checkSays(page, name, 'sources', '2 installed apps that may be agents (the ChatGPT desktop app on 214 machines and WorkBuddy on 1 machine) and 1 installed app that another source lists as an agent (the Claude desktop app on 3 machines).');
   // The commands of a first run name the company's domain, when the run knows it, and are
   // for the shell the command ran in.
   if (name === 'local.html') await checkSays(page, name, 'overview', 'See the rest of corp.test');

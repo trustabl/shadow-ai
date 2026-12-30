@@ -299,7 +299,14 @@ func TestSync_Refusals(t *testing.T) {
 				}
 			})
 			out := s.sync(t)
-			if got := gapCodes(out); len(got) != 1 || got[c.gap] != c.code {
+			got := gapCodes(out)
+			if c.gap == entra.GapUsers { // a grant whose person could not be read is left out
+				if got[connector.GapRecordsLeftOut] != connector.CodePartial || out.Unattributed == 0 {
+					t.Errorf("gaps %v, unattributed %d", out.Gaps, out.Unattributed)
+				}
+				delete(got, connector.GapRecordsLeftOut)
+			}
+			if len(got) != 1 || got[c.gap] != c.code {
 				t.Fatalf("gaps %v", out.Gaps)
 			}
 			if n := len(ofKind(out.Observations, schema.KindAgent)); n != c.agents {
@@ -307,6 +314,19 @@ func TestSync_Refusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A sign-in to an agent whose person has no usable address is not kept, and the pass
+// says so.
+func TestSync_SignInOfNobody(t *testing.T) {
+	out := newSetup(t, func(f *entratest.Fake) {
+		f.SignIns = append(f.SignIns, map[string]any{"id": "s9", "createdDateTime": connectortest.Now.Add(-time.Hour).Format(time.RFC3339), "userPrincipalName": "scanner",
+			"appId": entratest.DemoChatGPTAppID, "appDisplayName": "ChatGPT", "isInteractive": true, "status": map[string]any{"errorCode": 0}})
+	}).sync(t)
+	if got := gapCodes(out); len(got) != 1 || got[connector.GapRecordsLeftOut] != connector.CodePartial || out.Unattributed != 1 {
+		t.Errorf("gaps %v, unattributed %d", out.Gaps, out.Unattributed)
+	}
+	connectortest.Check(t, entra.New().Info(), out)
 }
 
 // A wrong secret is refused, and the refusal holds neither the secret nor

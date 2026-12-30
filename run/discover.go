@@ -72,7 +72,8 @@ type Result struct {
 	// DeviceAliases are the other names of an agent's machines, by agent id:
 	// the report has one name for a machine.
 	DeviceAliases map[string][]string
-	// Apps are the apps on the scanned machine that people sign in to.
+	// Apps are the apps that people sign in to: those on the scanned machine, then those
+	// that a source saw on other machines.
 	Apps []report.PageApp
 	// Seen is what the next run compares with.
 	Seen compare.Run
@@ -349,9 +350,11 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	apps := appsOf(machine, built.Report.Agents)
+	apps = append(apps, appsElsewhere(results, o.Bundle, built.Report.Agents, built.DeviceAliases)...)
 	return &Result{
 		Report: built.Report, Passes: results, Code: codeRes, Gate: built.Gate, HeadShapes: headShapes,
-		Machine: machine, Took: took, DeviceAliases: built.DeviceAliases, Apps: appsOf(machine, built.Report.Agents),
+		Machine: machine, Took: took, DeviceAliases: built.DeviceAliases, Apps: apps,
 		Seen: compare.Run{At: at, Rules: rulesOf(o.ToolVersion, o.Bundle), Reads: readsOf(sources, areas), Agents: built.Seen},
 	}, nil
 }
