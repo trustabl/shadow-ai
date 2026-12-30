@@ -13,6 +13,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces"
 	"github.com/trustabl/shadow-ai/connectors/opentelemetry/opentelemetrytest"
 )
 
@@ -26,6 +27,12 @@ func told(records []logRecord) []string {
 			sessions[r.session] = len(sessions) + 1
 		}
 		s := fmt.Sprintf("%s: %s in session %d", connectortest.Now.Sub(time.Unix(0, int64(r.at))), cmp.Or(r.person, r.given, "nobody"), sessions[r.session])
+		if r.agent != nil {
+			s = fmt.Sprintf("%s: an agent of a company", connectortest.Now.Sub(time.Unix(0, int64(r.at))))
+			if r.namesOne {
+				s += " for somebody"
+			}
+		}
 		if r.machine != "" {
 			s += " on " + r.host
 		}
@@ -119,6 +126,29 @@ func TestReadLogs_QwenCode(t *testing.T) {
 	}
 	if got := told(readFile(t, "qwen-code.jsonl")); !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// An agent that a company built sends what the program sends, and names its customers
+// where the program names who uses it.
+func TestReadLogs_OwnAgent(t *testing.T) {
+	want := []string{
+		"7h0m0s: an agent of a company for somebody",
+		"7h0m0s: an agent of a company for somebody, servers orders",
+		"7h0m0s: an agent of a company for somebody",
+		"7h0m0s: an agent of a company for somebody, approvals off",
+		"6h0m0s: an agent of a company for somebody, servers payments",
+		"6h0m0s: an agent of a company for somebody",
+		"6h0m0s: an agent of a company for somebody",
+	}
+	records := readFile(t, "own-agent.jsonl")
+	if got := told(records); !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, r := range records {
+		if s := fmt.Sprintf("%+v %+v", r, *r.agent); strings.Contains(s, opentelemetrytest.Customers) {
+			t.Errorf("a record holds a customer: %s", s)
+		}
 	}
 }
 
@@ -216,10 +246,13 @@ func TestReadLogs_WhoAndWhere(t *testing.T) {
 		maps.Copy(a, more)
 		return a
 	}
+	pod := func(more attrs) attrs { return onKubernetes("claude-code", more) }
 	for name, c := range map[string]struct {
 		resource, record    attrs
 		person, given, host string
 		machine             bool
+		// own is true for an agent that a company built, and names when it names somebody.
+		own, names bool
 	}{
 		"nobody":                          {},
 		"the sign-in":                     {record: attrs{"user.email": "Dana@Corp.test"}, person: "dana@corp.test"},
@@ -241,6 +274,23 @@ func TestReadLogs_WhoAndWhere(t *testing.T) {
 		"Linux":                           {resource: mac(attrs{"os.type": "linux"})},
 		"an id on no system":              {resource: attrs{"host.id": uuid}},
 		"an id on the record":             {record: attrs{"os.type": "darwin", "host.id": uuid}},
+
+		// The company's own agent has a name of its own, or runs as a workload.
+		"another name":                     {resource: attrs{"service.name": "support-bot"}, own: true},
+		"another name, for a customer":     {resource: attrs{"service.name": "support-bot", "enduser.id": "kim@shop.test"}, record: attrs{"enduser.id": "kim@shop.test"}, own: true, names: true},
+		"another name, on the record only": {resource: attrs{"service.name": "support-bot"}, record: attrs{"enduser.id": "kim@shop.test"}, own: true, names: true},
+		"another name, by an email":        {resource: attrs{"service.name": "support-bot", "user.email": "kim@shop.test"}, record: attrs{"user.email": "kim@shop.test"}, own: true, names: true},
+		"another name, on a Mac":           {resource: mac(attrs{"service.name": "support-bot"}), own: true},
+		"another name, by an odd email":    {resource: attrs{"service.name": "support-bot"}, record: attrs{"user.email": "kim"}, own: true},
+		"a workload":                       {resource: pod(nil), own: true},
+		"a workload, for a customer":       {resource: pod(attrs{"enduser.id": "kim@shop.test"}), own: true, names: true},
+		"a workload with no name":          {resource: pod(attrs{"service.name": ""}), own: true},
+		// A person can sign in to either, and an address the company adds is on the resource.
+		"another name, signed in":         {resource: attrs{"service.name": "eng-claude", "enduser.id": "team@corp.test"}, record: attrs{"user.email": "dana@corp.test"}, person: "dana@corp.test", given: "team@corp.test"},
+		"another name, signed in, on Mac": {resource: mac(attrs{"service.name": "eng-claude"}), record: attrs{"user.email": "dana@corp.test"}, person: "dana@corp.test", host: "danas-mac.local", machine: true},
+		"a workload, signed in":           {resource: pod(nil), record: attrs{"user.email": "dana@corp.test"}, person: "dana@corp.test"},
+		"its own name":                    {resource: attrs{"service.name": "claude-code-desktop"}, record: attrs{"enduser.id": "dana@corp.test"}, person: "dana@corp.test"},
+		"a name nobody gave":              {resource: attrs{"service.name": "unknown_service:node"}, record: attrs{"enduser.id": "dana@corp.test"}, person: "dana@corp.test"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			records, _ := readLogs([]byte(logLine(claudeLogs, c.resource, event("user_prompt", c.record))), bundle(t))
@@ -248,6 +298,9 @@ func TestReadLogs_WhoAndWhere(t *testing.T) {
 				t.Fatalf("%d records", len(records))
 			}
 			r := records[0]
+			if own := r.agent != nil; own != c.own || r.namesOne != c.names || own && r.session != (sessionID{}) {
+				t.Errorf("a company's own agent %v, names somebody %v, session %x; want %v, %v and none", own, r.namesOne, r.session, c.own, c.names)
+			}
 			if r.person != c.person || r.given != c.given || r.host != c.host || (r.machine != "") != c.machine {
 				t.Errorf("person %q, given %q, host %q, machine %q; want %q, %q, %q, a machine %v", r.person, r.given, r.host, r.machine, c.person, c.given, c.host, c.machine)
 			}
@@ -357,13 +410,13 @@ func swapped(t *testing.T, line string) (string, int) {
 	n := 0
 	marked := func(where string) string { n++; return opentelemetrytest.Planted + "-" + where }
 	text := func(where string) map[string]any { return map[string]any{"stringValue": marked(where)} }
-	swap := func(owner map[string]any) map[string]bool {
+	swap := func(owner map[string]any, more ...string) map[string]bool {
 		have := map[string]bool{}
 		list, _ := owner["attributes"].([]any)
 		for _, item := range list {
 			a := item.(map[string]any)
 			name := a["key"].(string)
-			if have[name] = true; logAttributes[name] == 0 {
+			if have[name] = true; logAttributes[name] == 0 && !slices.Contains(more, name) {
 				a["value"] = text(name)
 			}
 		}
@@ -377,7 +430,7 @@ func swapped(t *testing.T, line string) (string, int) {
 		r := r.(map[string]any)
 		r["schemaUrl"] = marked("schema")
 		resource := r["resource"].(map[string]any)
-		swap(resource)
+		swap(resource, traces.ResourceAttributes()...)
 		for _, name := range []string{logServer, logServers, logPermission, "gen_ai.tool.name", "tool.name"} {
 			plant(resource, name)
 		}
@@ -424,7 +477,7 @@ func TestReadLogs_NothingElseIsKept(t *testing.T) {
 			}
 			for _, r := range after {
 				r.product = nil
-				if s := fmt.Sprintf("%+v", r); strings.Contains(s, opentelemetrytest.Planted) {
+				if s := fmt.Sprintf("%+v %+v", r, cmp.Or(r.agent, &traces.Program{})); strings.Contains(s, opentelemetrytest.Planted) {
 					t.Errorf("%s: a record holds %s", name, s)
 				}
 			}
@@ -451,12 +504,24 @@ func TestLogAttributes_AreOnThePage(t *testing.T) {
 			kept = append(kept, line)
 		}
 	}
-	for name := range logAttributes {
-		if !strings.Contains(table, "`"+name+"`") {
+	check := func(where, name string) {
+		if !strings.Contains(where, "`"+name+"`") {
 			t.Errorf("the page does not say that %s is read", name)
 		}
 		if !strings.Contains(strings.Join(kept, ""), `"`+name+`"`) {
 			t.Errorf("the settings on the page leave out %s", name)
+		}
+	}
+	for name := range logAttributes {
+		check(table, name)
+	}
+	for _, name := range traces.ResourceAttributes() {
+		check(page, name) // the table sends to the one of traces for these
+	}
+	// What says that an address is not the person's own has to stay on the resource.
+	for _, line := range kept {
+		if strings.Contains(line, "resource.attributes") && (!strings.Contains(line, `"`+logEmail+`"`) || !strings.Contains(line, `"service.name"`)) {
+			t.Errorf("the settings on the page take what tells a company's own agent off the resource: %s", line)
 		}
 	}
 }

@@ -22,11 +22,14 @@ type resource struct {
 	// place is the key of the workload or the runtime it runs in, or "". Other
 	// sources give their agents the same key.
 	place string
-	image string // the key of its image, or ""
-	repo  string // the key of its repository, or ""
-	// maker is the coding agent that gives its service this name, or nil. program is the
-	// same one when its own tracer wrote the spans, and session the session they are of
-	// when sessions are told apart.
+	// deployed is true for a program that runs in a cluster or a runtime, and not on a
+	// person's machine. It can say so without all that a place needs.
+	deployed bool
+	image    string // the key of its image, or ""
+	repo     string // the key of its repository, or ""
+	// maker is the coding agent that gives its service this name, or nil, as it is for a
+	// program that is deployed. program is the same one when its own tracer wrote the
+	// spans, and session the session they are of when sessions are told apart.
 	maker, program *signatures.Product
 	session        SessionID
 }
@@ -55,7 +58,7 @@ var agentCoreRuntime = regexp.MustCompile(`^arn:aws[a-z-]*:bedrock-agentcore:[a-
 
 var imageDigest = regexp.MustCompile(`@(sha256:[0-9a-f]{64})$`)
 
-func readResource(a attributes) resource {
+func readResource(a attributes, b *signatures.Bundle) resource {
 	r := resource{
 		service:     a.one(resService),
 		namespace:   a.one(resNamespace),
@@ -75,6 +78,7 @@ func readResource(a attributes) resource {
 			}
 		}
 	}
+	r.deployed = r.place != "" || a.first(inCluster...) != ""
 	if _, ok := schema.ParseKey(r.place); !ok {
 		r.place = ""
 	}
@@ -87,7 +91,28 @@ func readResource(a attributes) resource {
 	if repo, ok := schema.RepoName(a.one(resRepo)); ok {
 		r.repo = "repo:" + repo
 	}
+	if !r.deployed {
+		r.maker, _ = b.MatchService(r.service)
+	}
 	return r
+}
+
+// Program is a program that sent something else than spans, as its resource describes
+// it.
+type Program struct{ about resource }
+
+// ProgramOf reads the attributes of a resource as OTLP JSON has them, those on the
+// allowlist for spans.
+func ProgramOf(resource []byte, b *signatures.Bundle) Program {
+	var a attributes
+	_ = a.UnmarshalJSON(resource) // it returns none
+	return Program{readResource(a, b)}
+}
+
+// Is tells whether the program is the coding agent p as people use it. An agent that a
+// company builds with p has a name of its own or is deployed.
+func (a Program) Is(p *signatures.Product, b *signatures.Bundle) bool {
+	return !a.about.deployed && (a.about.service == "" || b.OwnService(p, a.about.service))
 }
 
 // span as it is kept: what ties it to other spans, and what it said.
@@ -112,6 +137,14 @@ type Spans struct {
 	index     map[spanID]int32
 	resources distinct[resource]
 	sayings   distinct[said]
+	told      []told
+}
+
+// told is a run of a program that something else than its spans tells of.
+type told struct {
+	about   resource
+	seen    int64 // in nanoseconds since 1970
+	servers []string
 }
 
 // distinct holds each value once and numbers it.
@@ -146,10 +179,7 @@ func (s *Spans) Add(batches []ResourceSpans, written time.Time) bool {
 		s.index = map[spanID]int32{}
 	}
 	for _, b := range batches {
-		sender := readResource(b.Resource.Attributes)
-		if sender.place == "" { // else it runs as a workload, which another source can list
-			sender.maker, _ = s.bundle.MatchService(sender.service)
-		}
+		sender := readResource(b.Resource.Attributes, s.bundle)
 		for _, scope := range b.Scopes {
 			from, r := unset, sender
 			if r.maker != nil {
@@ -186,6 +216,13 @@ func (s *Spans) Add(batches []ResourceSpans, written time.Time) bool {
 		}
 	}
 	return true
+}
+
+// AddRun adds a run of a program that something else than its spans tells of: when it
+// was last seen, in nanoseconds since 1970, and the MCP servers it has. Its agent is
+// the one that the spans show, so with both there is one.
+func (s *Spans) AddRun(p Program, seen int64, servers []string) {
+	s.told = append(s.told, told{p.about, seen, servers})
 }
 
 // identity tells agents apart: where they run when the traces say it, their
@@ -384,9 +421,10 @@ func (s *Spans) agents() ([]*agent, tally) {
 		}
 	}
 
-	count := tally{read: len(s.spans)}
+	var count tally
 	for i, sp := range s.spans {
 		what, n := s.sayings.all[sp.said], ties[i].owner
+		count.read++
 		ofProgram := n != none && all[n].program != nil && all[n].in(s.resources.all[sp.resource])
 		switch {
 		case !what.known && !ofProgram:
@@ -420,7 +458,79 @@ func (s *Spans) agents() ([]*agent, tally) {
 		return a.spans == 0 || !a.named && a.program == nil && a.idle() &&
 			hasNamed[identity{place: a.place, namespace: a.namespace, service: a.service}]
 	})
+	all, nameless := s.addTold(all)
+	count.lost += nameless
 	return all, count
+}
+
+// addTold gives each told run to its agent, after those that the spans show. The second
+// result counts the runs of an agent that has no name.
+//
+// A told run does not say which agent it is of. It is the one with the name of its
+// program, else the one that the spans show in its workload or, when it does not say
+// where it runs, in its service. Where they show several, it is the one that works for
+// no other. When that is not one agent, the run is an agent of its own, so that its MCP
+// servers are in the report.
+func (s *Spans) addTold(all []*agent) ([]*agent, int) {
+	type home struct{ place, namespace, service string }
+	named := map[identity]*agent{}
+	// only has the agent of each home and first the one there that works for no other,
+	// or nil where there are several.
+	only, first := map[home]*agent{}, map[home]*agent{}
+	add := func(to map[home]*agent, h home, a *agent) {
+		if _, some := to[h]; some {
+			a = nil
+		}
+		to[h] = a
+	}
+	for _, a := range all {
+		named[a.identity] = a
+		if a.program != nil {
+			continue
+		}
+		for _, h := range []home{{place: a.place}, {namespace: a.namespace, service: a.service}} {
+			add(only, h, a)
+			if a.top {
+				add(first, h, a)
+			}
+		}
+	}
+
+	nameless := 0
+	for _, run := range s.told {
+		from := run.about
+		id := identity{place: from.place, namespace: from.namespace, service: from.service, name: cmp.Or(from.mainAgent, from.service)}
+		a, others := named[id], false
+		if a == nil && (from.place != "" || from.service != "") {
+			h := home{place: from.place}
+			if from.place == "" {
+				h = home{namespace: from.namespace, service: from.service}
+			}
+			a = cmp.Or(only[h], first[h])
+			_, others = only[h]
+		}
+		switch {
+		case a != nil:
+		case others && len(run.servers) == 0:
+			continue // it is one of them, and says nothing else
+		case id.name == "":
+			nameless++
+			continue
+		default:
+			// It is not top: what the spans show there keeps the key of the place.
+			a = &agent{identity: id, resource: s.resources.of(from)}
+			all, named[id] = append(all, a), a
+		}
+		// The spans say more of where the agent runs, so theirs is kept.
+		if a.spans == 0 && run.seen > a.seen {
+			a.resource = s.resources.of(from)
+		}
+		a.seen = max(a.seen, run.seen)
+		for _, name := range run.servers {
+			a.use(useServer, name)
+		}
+	}
+	return all, nameless
 }
 
 // above is the span above a span, when it is here.
@@ -466,14 +576,17 @@ func (s *Spans) credit(a *agent, i int32, what said) {
 		what.uses[useServer] = from.service
 	}
 	for kind, name := range what.uses {
-		if name == "" {
-			continue
+		if name != "" {
+			a.use(kind, name)
 		}
-		if a.uses[kind] == nil {
-			a.uses[kind] = map[string]bool{}
-		}
-		a.uses[kind][name] = true
 	}
+}
+
+func (a *agent) use(kind int, name string) {
+	if a.uses[kind] == nil {
+		a.uses[kind] = map[string]bool{}
+	}
+	a.uses[kind][name] = true
 }
 
 // newest keeps the agents seen last, up to most, and tells whether any was left

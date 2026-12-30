@@ -319,7 +319,7 @@ type LogRecords struct {
 // Tracer is how a client writes its spans: with a tracer of this name, which
 // OpenTelemetry calls the scope, from a service with one of these names. It takes
 // both. An agent that a company builds with the client's SDK has the same tracer, and
-// is told apart by the name the company gives its service.
+// is told apart by the name the company gives its service, also in log records.
 type Tracer struct {
 	Client   string   `json:"client"`
 	Scope    string   `json:"scope"`

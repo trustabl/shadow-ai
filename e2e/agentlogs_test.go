@@ -86,6 +86,12 @@ func checkAgentLogs(t *testing.T, r *schema.Report) {
 			t.Errorf("%s is listed as a %s from %v", a.Name, a.AgentType, a.Sources)
 		}
 	}
+	// An agent that the company built with Claude Code is listed as one, and the
+	// customers that its log records name are nowhere.
+	if a := agentNamed(t, r, "refund-bot"); a.AgentType != "workload" || a.Owner != nil || a.Action != risk.ActionProposeIsolation ||
+		!slices.Equal(a.Touches, []schema.Touch{{Kind: "mcp_server", Value: "orders"}, {Kind: "mcp_server", Value: "payments"}}) {
+		t.Errorf("refund-bot is a %s of %+v that touches %+v, with next step %q", a.AgentType, a.Owner, a.Touches, a.Action)
+	}
 	// A store of traces lists them too.
 	inJaeger := slices.IndexFunc(r.Agents, func(a schema.Agent) bool { return a.Name == "Goose" && slices.Equal(a.Sources, []string{"jaeger"}) })
 	if inJaeger < 0 || r.Agents[inJaeger].AgentType != "coding_agent" || r.Agents[inJaeger].Action != risk.ActionMoveToConstrain {
@@ -93,6 +99,28 @@ func checkAgentLogs(t *testing.T, r *schema.Report) {
 	}
 	if elsewhere == 0 {
 		t.Error("no other source lists dana's Claude Code, so this shows nothing of an agent listed twice")
+	}
+}
+
+// checkNoCustomer: whom an agent that the company built worked for is in no file that
+// the run wrote, and in nothing that it printed.
+func checkNoCustomer(t *testing.T, out outcome) {
+	t.Helper()
+	said := map[string]string{"what it printed": out.stdout + out.stderr}
+	for _, path := range out.written.Paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		said[filepath.Base(path)] = string(raw)
+	}
+	if len(said) < 4 {
+		t.Errorf("%d files written, want three", len(said)-1)
+	}
+	for where, text := range said {
+		if strings.Contains(text, opentelemetrytest.Customers) {
+			t.Errorf("%s names a customer", where)
+		}
 	}
 }
 

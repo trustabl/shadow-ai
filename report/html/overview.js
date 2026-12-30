@@ -203,6 +203,7 @@ const OV_GAPS = {
   'coding-agents-without-person': 'Who uses a coding agent is not read from its traces, so one that is known by them alone has no owner.',
   'mcp-server-names-off': 'Some coding agents leave out the names of their MCP servers, so those are not listed: the setting that adds them also sends the agent’s commands and tool inputs.',
   'people-not-named': 'Some log records of coding agents do not say who uses them, so those agents have no owner.',
+  'people-not-listed': 'An agent that a company built with a coding agent can name whom it worked for, such as a customer. That person is not listed.',
   'log-and-metric-lines': 'Some of the data is metrics, profiles or log records of other programs, which are not read.',
   'files-compressed': 'Some compressed files were not read, so set the file exporter to format json with no compression.',
   'files-protobuf': 'Some files in protobuf were not read, so set the file exporter to format json.',
@@ -1023,11 +1024,11 @@ function ovRead(src) {
   if (n.device) out.push(plural(n.device, 'machine', 'machines'));
   const gate = isGateway(src.id);
   const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'] }[src.id] ||
-    (readsTraces(src.id) ? ['agent in the traces', 'agents in the traces'] : null);
+    (readsTraces(src.id) ? ['agent in the ' + tracesWord(src.id), 'agents in the ' + tracesWord(src.id)] : null);
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
     if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
-    else if (readsTraces(src.id) && k === 'coding_agent') out.push(plural(c, 'coding agent', 'coding agents') + ' in the ' + (src.id === 'opentelemetry' ? 'telemetry' : 'traces'));
+    else if (readsTraces(src.id) && k === 'coding_agent') out.push(plural(c, 'coding agent', 'coding agents') + ' in the ' + tracesWord(src.id));
     else out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
   });
   if (n.lead) {

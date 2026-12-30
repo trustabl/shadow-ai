@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -57,6 +58,7 @@ func TestSync_CodingAgents(t *testing.T) {
 	}
 	out := run(t, defaultLimits, dir)
 	wantReported(t, out,
+		"refund-bot in refund-bot with mcp:orders mcp:payments, last 2026-01-15T03:30:00Z",
 		"Claude Code in device:sams-macbook-pro.local of sam@corp.test with mcp:claude.ai-Gmail mcp:github, last 2026-01-15T08:30:00Z",
 		"[approvals_off] in device:sams-macbook-pro.local, last 2026-01-15T07:30:00Z",
 		"Claude Code in claude of dana@corp.test, last 2026-01-15T06:30:00Z",
@@ -72,13 +74,17 @@ func TestSync_CodingAgents(t *testing.T) {
 		"[approvals_off] in claude, last 2026-01-14T13:30:00Z",
 		"Codex in codex of dana@corp.test, last 2026-01-14T03:30:00Z",
 	)
-	wantGaps(t, out, append(logGaps, GapPeopleNotNamed, GapServerNamesOff)...)
+	wantGaps(t, out, append(logGaps, GapPeopleNotNamed, GapServerNamesOff, GapPeopleNotListed)...)
 	if len(out.Notes) != 2 || !strings.Contains(strings.Join(out.Notes, "\n"), "OTEL_LOG_TOOL_DETAILS=1, which also sends commands and tool inputs") {
 		t.Errorf("notes = %q", out.Notes)
 	}
 	if records, sessions := counted(out, "log records of coding agents"), counted(out, "sessions of coding agents"); records != 43 || sessions != 9 {
 		t.Errorf("%d records of %d sessions, want 43 of 9", records, sessions)
 	}
+	if n := counted(out, "log records of agents built with a coding agent"); n != 7 {
+		t.Errorf("%d records of the company's own agent, want 7", n)
+	}
+	out.Observations = out.Observations[1:]
 
 	// On a Mac it is the program that a scan of that machine finds, by a key both have.
 	machine := devicekit.UUIDKey(bundle(t), "aaaaaaaa-1111-4222-8333-444444444444")
@@ -120,7 +126,9 @@ func TestSync_LogsBesideTraces(t *testing.T) {
 	}
 	dir := t.TempDir()
 	write(t, dir, "traces.jsonl", sample, 0)
-	for name, lines := range opentelemetrytest.Logs(connectortest.Now) {
+	logs := opentelemetrytest.Logs(connectortest.Now)
+	delete(logs, "own-agent.jsonl") // an agent like those of the traces
+	for name, lines := range logs {
 		write(t, dir, name, lines, time.Minute)
 	}
 	both := run(t, defaultLimits, dir)
@@ -140,8 +148,8 @@ func TestSync_LogsBesideTraces(t *testing.T) {
 	wantGaps(t, both, GapAgentParts, GapWithoutMachine, GapPeopleNotNamed, GapServerNamesOff)
 
 	// Both kinds in one line, and in one file.
-	spans, logs := strings.TrimSuffix(oneAgent("1", "A", "a"), "}\n"), strings.TrimPrefix(logLine(claudeLogs, attrs{"enduser.id": "dana@corp.test"}, event("user_prompt", nil)), "{")
-	out := runLines(t, spans+","+logs)
+	spans, records := strings.TrimSuffix(oneAgent("1", "A", "a"), "}\n"), strings.TrimPrefix(logLine(claudeLogs, attrs{"enduser.id": "dana@corp.test"}, event("user_prompt", nil)), "{")
+	out := runLines(t, spans+","+records)
 	wantAgents(t, out, map[string][]string{"bot/A": {"a"}, "claude/person/" + shortHash("dana@corp.test"): {}})
 	wantGaps(t, out, GapAgentParts, GapWithoutMachine)
 }
@@ -263,6 +271,90 @@ func TestPeople(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An agent that a company built with a coding agent is one of the company's, as its
+// traces show it. Whom it worked for is in no output.
+func TestSync_OwnAgent(t *testing.T) {
+	const customer, seen = "kim@" + opentelemetrytest.Customers, ", last 2026-01-15T08:30:00Z"
+	bot := func(name, customer string, more attrs) attrs {
+		a := service(name)
+		if customer != "" {
+			a["enduser.id"] = customer
+		}
+		maps.Copy(a, more)
+		return a
+	}
+	connected := func(server string, more attrs) attrs {
+		return event("mcp_server_connection", merged(attrs{"status": "connected", "server_name": server}, more))
+	}
+	// Each record repeats what the company put on the resource.
+	record := func(ago int, resource, a attrs) string {
+		if who, ok := resource["enduser.id"]; ok {
+			a = merged(a, attrs{"enduser.id": who})
+		}
+		return sent{time.Duration(ago) * time.Hour, resource, a}.line()
+	}
+	spans := line(service("support-bot"), testSpan{id: "a", kind: 1, ago: 2 * time.Hour, attrs: attrs{"gen_ai.operation.name": "invoke_agent", "session.id": "s1"}},
+		toolCall("b", "a", "Bash"))
+	spans = strings.Replace(spans, `"name":"tests"`, `"name":"com.anthropic.claude_code.tracing"`, 1)
+	named := line(onKubernetes("support-bot", nil), agentRun("1", "", "Support"), toolCall("2", "1", "lookup"))
+	pod := onKubernetes("claude-code", attrs{"enduser.id": customer})
+	const cluster = "resource:kubernetes:lab/agents/deployment/support/app"
+
+	for _, c := range []struct {
+		name  string
+		lines []string
+		want  []string
+		gaps  []string
+		key   string
+	}{
+		{"two of its customers", []string{record(1, bot("support-bot", customer, nil), connected("orders", nil)), record(2, bot("support-bot", "lee@"+opentelemetrytest.Customers, nil), connected("payments", attrs{"session.id": "s2"}))},
+			[]string{"support-bot in support-bot with mcp:orders mcp:payments" + seen}, []string{GapPeopleNotListed}, ""},
+		{"nobody named", []string{record(1, bot("support-bot", "", nil), event("user_prompt", nil))},
+			[]string{"support-bot in support-bot" + seen}, nil, ""},
+		{"two agents", []string{record(1, bot("support-bot", "", nil), event("user_prompt", nil)), record(2, bot("refund-bot", "", nil), event("user_prompt", nil))},
+			[]string{"refund-bot in refund-bot, last 2026-01-15T07:30:00Z", "support-bot in support-bot" + seen}, nil, ""},
+		{"its traces too", []string{spans, record(1, bot("support-bot", customer, nil), connected("orders", nil))},
+			[]string{"support-bot in support-bot with mcp:orders, last 2026-01-15T09:30:00Z"}, []string{GapPeopleNotListed}, ""},
+		{"its traces too, which name it", []string{named, record(1, onKubernetes("support-bot", attrs{"enduser.id": customer}), connected("orders", nil))},
+			[]string{"Support in support-bot with mcp:orders, last 2026-01-15T09:30:00Z"}, []string{GapPeopleNotListed}, cluster},
+		{"in a pod, and no more is known of it", []string{record(1, attrs{"service.name": "claude-code", "k8s.pod.name": "support-7c9d8b6f5c-x2x7q", "enduser.id": customer}, connected("orders", nil))},
+			[]string{"claude-code in claude-code with mcp:orders" + seen}, []string{GapPeopleNotListed}, ""},
+		{"in a workload, by the name of the program", []string{record(1, pod, connected("orders", nil))},
+			[]string{"claude-code in claude-code with mcp:orders" + seen}, []string{GapPeopleNotListed}, cluster},
+		{"with no approvals, on a Mac", []string{record(1, bot("support-bot", "", attrs{"os.type": "darwin", "host.id": "12345678-1111-4222-8333-444444444444"}), event("tool_decision", attrs{"permission_mode": "bypassPermissions"}))},
+			[]string{"support-bot in support-bot" + seen}, nil, ""},
+		{"the names of its servers are off", []string{record(1, bot("support-bot", "", nil), event("mcp_server_connection", attrs{"status": "connected"}))},
+			[]string{"support-bot in support-bot" + seen}, []string{GapServerNamesOff}, ""},
+		{"beside a person's program", []string{record(1, bot("support-bot", customer, nil), connected("orders", nil)), record(1, bot("claude-code", "dana@corp.test", nil), connected("github", attrs{"session.id": "s2"}))},
+			[]string{"support-bot in support-bot with mcp:orders" + seen, "Claude Code in claude of dana@corp.test with mcp:github" + seen}, append([]string{GapPeopleNotListed}, logGaps...), ""},
+		// A company can give the program that its people use another name, too.
+		{"a person who signed in", []string{record(1, bot("engineering-claude", "", nil), connected("github", attrs{"user.email": "dana@corp.test"}))},
+			[]string{"Claude Code in claude of dana@corp.test with mcp:github" + seen}, logGaps, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for range 2 {
+				out := runLines(t, c.lines...)
+				wantReported(t, out, c.want...)
+				wantGaps(t, out, slices.Clone(c.gaps)...)
+				if raw := string(must(json.Marshal(out))); strings.Contains(raw, opentelemetrytest.Customers) {
+					t.Errorf("the output holds a customer: %s", raw)
+				}
+				if o := out.Observations[0]; o.AgentType == "workload" && c.key != "" && !slices.Contains(o.Keys, c.key) {
+					t.Errorf("keys = %v, want %s among them", o.Keys, c.key)
+				}
+				slices.Reverse(c.lines)
+			}
+		})
+	}
+}
+
+// merged is a with the attributes of b.
+func merged(a, b attrs) attrs {
+	all := maps.Clone(a)
+	maps.Copy(all, b)
+	return all
 }
 
 // When approvals were off, and what a session with approvals on says about it.
@@ -540,7 +632,7 @@ func TestSync_NoContentOfLogsComesOut(t *testing.T) {
 				t.Errorf("reported\n\t%s\nwant\n\t%s", strings.Join(b, "\n\t"), strings.Join(a, "\n\t"))
 			}
 			// Nor the ids that only tell sessions, accounts and installations apart.
-			for _, id := range []string{"11111111-aaaa", "22222222-aaaa", "0199a000-1111", "0a0a0a0a", "0b0b0b0b", "0c0c0c0c", "eeeeeeee-1111", "0f0f0f0f", "AAAAAAAA-1111", "aaaaaaaa-1111"} {
+			for _, id := range []string{opentelemetrytest.Customers, "66666666-aaaa", "11111111-aaaa", "22222222-aaaa", "0199a000-1111", "0a0a0a0a", "0b0b0b0b", "0c0c0c0c", "eeeeeeee-1111", "0f0f0f0f", "AAAAAAAA-1111", "aaaaaaaa-1111"} {
 				if strings.Contains(raw, id) {
 					t.Errorf("the output holds the id %s", id)
 				}

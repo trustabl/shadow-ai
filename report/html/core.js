@@ -290,6 +290,12 @@ function readsTraces(id) {
   return TRACE_SOURCES.indexOf(id) >= 0;
 }
 
+// tracesWord is what such a source reads: the OpenTelemetry one has the log records of
+// coding agents too, and of agents that a company built with one.
+function tracesWord(id) {
+  return id === 'opentelemetry' ? 'telemetry' : 'traces';
+}
+
 // throughGateway is true for an agent that a gateway lists.
 function throughGateway(a) {
   return (a.sources || []).some(isGateway);
