@@ -173,9 +173,9 @@ func TestScan_AnalyzerFailsInOneRepo(t *testing.T) {
 	}
 }
 
-// An agent that the Analyzer passes over is not lost: a repo that uses an agent framework and
-// in which it lists none is a candidate. What a coding agent or an MCP client reads there, and
-// an MCP server, are no sign of an agent.
+// An agent that the Analyzer passes over is not lost: a repo that uses an agent framework, or
+// holds an A2A card, and in which it lists none is a candidate. What a coding agent or an MCP
+// client reads there, and an MCP server, are no sign of an agent.
 func TestScan_NoAgentListed(t *testing.T) {
 	answer := filepath.Join(t.TempDir(), "scan.json")
 	if err := os.WriteFile(answer, []byte(`{"agents":null,"tools":[{"name":"find","kind":"mcp_tool"}],"findings":null}`), 0o600); err != nil {
@@ -187,7 +187,10 @@ func TestScan_NoAgentListed(t *testing.T) {
 		".claude/settings.json": "{}\n",
 		".mcp.json":             `{"mcpServers":{"orders":{"command":"orders"}}}`,
 	}
-	const query = "from claude_agent_sdk import query\n"
+	const (
+		query = "from claude_agent_sdk import query\n"
+		card  = ".well-known/agent-card.json"
+	)
 	maybe := func(path string) *Candidate {
 		return &Candidate{Path: path, Framework: "claude-agent-sdk", Language: "python"}
 	}
@@ -198,6 +201,8 @@ func TestScan_NoAgentListed(t *testing.T) {
 		"with a framework": {map[string]string{"src/desk.py": query}, maybe("src/desk.py")},
 		// The walk comes to desk/a.py first.
 		"with two files that show it": {map[string]string{"desk/a.py": query, "desk-b.py": query}, maybe("desk-b.py")},
+		"with a card":                 {map[string]string{"web/" + card: "{}", "Main.java": "class Main {}\n"}, &Candidate{Path: "web/" + card}},
+		"with both":                   {map[string]string{card: "{}", "src/desk.py": query}, maybe("src/desk.py")},
 		"with none":                   {map[string]string{"src/desk.py": "import json\n"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
