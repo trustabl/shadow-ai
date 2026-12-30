@@ -1181,7 +1181,7 @@ func validateMCPConfig(loc string, c *MCPConfig, productIDs map[string]bool) err
 	if err := checkPathTemplate(field(loc, "path"), c.Path, c.Scope); err != nil {
 		return err
 	}
-	if err := checkEnum(field(loc, "format"), c.Format, "json", "jsonc", "toml", "yaml"); err != nil {
+	if err := checkEnum(field(loc, "format"), c.Format, "json", "jsonc", "json5", "toml", "yaml"); err != nil {
 		return err
 	}
 	segs := strings.Split(c.Key, ".")

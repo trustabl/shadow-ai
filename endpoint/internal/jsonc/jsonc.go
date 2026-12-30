@@ -1,7 +1,7 @@
 // Package jsonc decodes JSON with comments and trailing commas, the dialect
-// that editors and agent tools write for their settings files. It strips the
-// extras and hands the rest to encoding/json. Input comes from files other
-// accounts can write, so it never panics and refuses nesting past 64 levels.
+// that editors and agent tools write for their settings files, and JSON5. It
+// strips the extras and hands the rest to encoding/json. Input comes from files
+// other accounts can write, so it never panics and refuses nesting past 64 levels.
 package jsonc
 
 import (
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // maxDepth bounds how deeply arrays and objects may nest.
@@ -46,11 +47,16 @@ func Blank(data []byte) bool {
 // float64, bool and nil, as encoding/json produces for an untyped target.
 func Decode(data []byte) (any, error) {
 	data = bytes.TrimPrefix(data, bom)
-	stripped, err := stripComments(data)
+	stripped, err := stripComments(data, `"`)
 	if err != nil {
 		return nil, err
 	}
-	clean, err := dropTrailingCommas(stripped)
+	return decode(stripped)
+}
+
+// decode parses JSON that may still hold trailing commas.
+func decode(in []byte) (any, error) {
+	clean, err := dropTrailingCommas(in)
 	if err != nil {
 		return nil, err
 	}
@@ -76,13 +82,13 @@ func Object(data []byte) (map[string]any, error) {
 
 // stripComments replaces every // and /* */ comment outside a string with
 // nothing (a line comment keeps its newline, a block comment becomes a space
-// so tokens on either side stay apart).
-func stripComments(in []byte) ([]byte, error) {
+// so tokens on either side stay apart). quotes holds what a string can open with.
+func stripComments(in []byte, quotes string) ([]byte, error) {
 	out := make([]byte, 0, len(in))
 	for i := 0; i < len(in); {
 		c := in[i]
 		switch {
-		case c == '"':
+		case strings.IndexByte(quotes, c) >= 0:
 			end, err := stringEnd(in, i)
 			if err != nil {
 				return nil, err
@@ -115,7 +121,7 @@ func stringEnd(in []byte, start int) (int, error) {
 		switch in[i] {
 		case '\\':
 			i++
-		case '"':
+		case in[start]:
 			return i + 1, nil
 		}
 	}
