@@ -119,6 +119,31 @@ func TestSurvey_DetectGetsHiddenVariables(t *testing.T) {
 	}
 }
 
+// The run refuses plain http before it sends anything, so the survey says so
+// first and hands over no credential. A client made for tests takes it.
+func TestSurvey_PlainHTTPAddress(t *testing.T) {
+	m := detecttest.Machine{GOOS: "linux", Home: "/home/dana", Vars: map[string]string{
+		"TRUSTABL_OKTA_DOMAIN": "http://okta.corp.test", "TRUSTABL_OKTA_TOKEN": planted(),
+	}}
+	o := opts(t, registry(t, fake("okta")), m)
+	p, err := detect.Survey(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := find(t, p, "okta")
+	if s.Status != detect.StatusIncomplete || s.Credential != nil || len(p.Jobs()) != 0 ||
+		s.Why != "settings.domain must start with https://, because a credential is never sent over plain http" {
+		t.Errorf("%s, %q, %d jobs", s.Status, s.Why, len(p.Jobs()))
+	}
+	o.Client = connector.NewClient(connector.ClientOptions{AllowPlainHTTP: true})
+	if p, err = detect.Survey(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if s := find(t, p, "okta"); s.Status != detect.StatusReady {
+		t.Errorf("with a client for tests: %s, %q", s.Status, s.Why)
+	}
+}
+
 func TestSurvey_UnattendedRule(t *testing.T) {
 	cases := []struct {
 		name      string

@@ -32,7 +32,7 @@ You need an n8n instance with its public API turned on.
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| url | `TRUSTABL_N8N_URL` | yes | The address of your instance, for example `https://n8n.corp.test`. A path prefix is allowed and makes a different instance. |
+| url | `TRUSTABL_N8N_URL` | yes | The address of your instance, for example `https://n8n.corp.test`. It must start with `https://`, since the key is never sent over plain http. A path prefix is allowed and makes a different instance. |
 | api_key | `TRUSTABL_N8N_API_KEY` | yes | An n8n API key, sent as the `X-N8N-API-KEY` header. |
 
 There is one credential form. Detect finds no credential. It only notices signs of n8n on this machine (a running process named `n8n`, a `~/.n8n` folder), so you still give the URL and the key. Run `trustabl-discover connect n8n` to store the key in the keychain.
