@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "cupcake eval planted-value-never-printed",
+        "matcher": "planted-value-never-printed"
+      }
+    ]
+  }
+}

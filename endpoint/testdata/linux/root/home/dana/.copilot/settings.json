@@ -1,0 +1,8 @@
+{
+  "defaultPermissionMode": "manual",
+  "permissions": {
+    "allow": [
+      "shell(planted-value-never-printed)"
+    ]
+  }
+}

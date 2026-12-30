@@ -65,3 +65,29 @@ func TestReadPluginManifest(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 }
+
+// Files and servers can stand in one list, and a field that is there counts
+// even when nothing in it can be used.
+func TestReadPluginManifest_Fields(t *testing.T) {
+	m, err := ReadPluginManifest([]byte(`{"name":"lint","skills":null,"mcpServers":["./m.json",{"gh":{"command":"npx"}},{"mcpServers":{"wiki":{"url":"https://wiki.acme.test/x"}}},7]}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(m.MCP, []string{"m.json"}) || len(m.InlineMCP) != 2 || m.InlineMCP[0].Name != "gh" || m.InlineMCP[1].Host != "wiki.acme.test" {
+		t.Errorf("servers: %+v", m)
+	}
+	if !m.Sets("skills") || !m.Sets("mcpServers") || m.Sets("hooks") || m.Sets("agents") {
+		t.Errorf("fields: %+v", m)
+	}
+}
+
+// The open format's manifest names the plugin and moves nothing.
+func TestReadPluginManifest_Open(t *testing.T) {
+	m, err := ReadPluginManifest([]byte(`{"$schema":"https://agent-plugins.org/schemas/plugin.json","name":"lint","version":"1.2","skills":"./other","mcpServers":{"gh":{"command":"npx"}}}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Open || m.Name != "lint" || m.Version != "1.2" || m.Skills != nil || m.InlineMCP != nil || m.Sets("skills") || m.Sets("mcpServers") {
+		t.Errorf("%+v", m)
+	}
+}

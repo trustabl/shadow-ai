@@ -76,7 +76,7 @@ func Scan(ctx context.Context, o Options) (*Result, error) {
 	for code, n := range listFS.Gaps() {
 		fs.Count(code, n)
 	}
-	s := &scanner{env: o.Env, fs: fs, bundle: o.Bundle}
+	s := &scanner{env: o.Env, fs: fs, bundle: o.Bundle, limits: defaultPartLimits, found: map[string]bool{}}
 
 	s.homes = readableHomes(fs, listed)
 	if len(s.homes) == 0 {
@@ -109,6 +109,11 @@ func Scan(ctx context.Context, o Options) (*Result, error) {
 		res.Findings = append(res.Findings, finds...)
 	})
 	step(func() {
+		for _, f := range res.Findings {
+			if f.Product != nil {
+				s.found[f.Product.ID] = true
+			}
+		}
 		var uses []MCPUse
 		res.Parts, res.Controls, res.Setups, uses = s.agentParts()
 		res.MCP = append(res.MCP, uses...)

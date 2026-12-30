@@ -4,6 +4,8 @@
   "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-21-1000-1000-1000-1001": {"ProfileImagePath": "C:\\Users\\dana"},
   "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-21-1000-1000-1000-1002": {"ProfileImagePath": "%SystemDrive%\\Users\\lee"},
   "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Contoso Editor": {"DisplayName": "Contoso Editor", "DisplayVersion": "3.1", "Publisher": "Contoso"},
+  "HKLM\\SOFTWARE\\Policies\\GitHubCopilot": {"permissions.disableBypassPermissionsMode": "disable"},
+  "HKLM\\SOFTWARE\\Policies\\GitHub\\Copilot\\guard": {"Policy": "{\"version\": 1, \"hooks\": {\"preToolUse\": [{\"type\": \"command\", \"command\": \"ptuf check planted-value-never-printed\"}]}}"},
   "HKLM\\SOFTWARE\\Policies\\ClaudeCode": {"Settings": "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"cupcake eval\"}]}]},\"permissions\":{\"deny\":[\"WebFetch\"]}}"},
   "HKU\\S-1-5-21-1000-1000-1000-1001_Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages\\OpenAI.Codex_26.1218.14179.0_x64__2p2nqsd0c76g0": {"PackageRootFolder": "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1218.14179.0_x64__2p2nqsd0c76g0"},
   "HKU\\S-1-5-21-1000-1000-1000-1001_Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages\\Contoso.Notes_1.0.0.0_x64__8wekyb3d8bbwe": {"PackageRootFolder": "C:\\Program Files\\WindowsApps\\Contoso.Notes_1.0.0.0_x64__8wekyb3d8bbwe"},

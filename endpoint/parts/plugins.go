@@ -87,16 +87,36 @@ type PluginManifest struct {
 	Skills, Agents, Hooks, MCP []string
 	InlineHooks                []Hook
 	InlineMCP                  []MCPServer
+	// Open is true for the open Agent Plugins format, whose manifest cannot
+	// move a component.
+	Open bool
+
+	fields map[string]bool // the component fields the manifest has
 }
+
+// Sets reports whether the manifest has a component field, whatever it says.
+func (pm PluginManifest) Sets(field string) bool { return pm.fields[field] }
 
 // ReadPluginManifest reads a plugin manifest. A component path is kept only
 // when relative, slash-separated and free of "..".
 func ReadPluginManifest(data []byte, program ProgramFunc) (PluginManifest, error) {
+	return HookForm{}.ReadManifest(data, program)
+}
+
+// ReadManifest is ReadPluginManifest for a client that writes its hooks in
+// this form.
+func (f HookForm) ReadManifest(data []byte, program ProgramFunc) (PluginManifest, error) {
 	doc, err := decodeObject(data)
 	if err != nil {
 		return PluginManifest{}, err
 	}
-	pm := PluginManifest{Name: str(doc["name"]), Version: str(doc["version"])}
+	pm := PluginManifest{Name: str(doc["name"]), Version: str(doc["version"]), fields: map[string]bool{}}
+	if pm.Open = strings.HasPrefix(str(doc["$schema"]), "https://agent-plugins.org/schemas/"); pm.Open {
+		return pm, nil
+	}
+	for _, field := range []string{"skills", "agents", "hooks", "mcpServers"} {
+		_, pm.fields[field] = doc[field]
+	}
 	pm.Skills = componentPaths(doc["skills"])
 	pm.Agents = componentPaths(doc["agents"])
 	pm.Hooks = componentPaths(doc["hooks"])
@@ -104,10 +124,15 @@ func ReadPluginManifest(data []byte, program ProgramFunc) (PluginManifest, error
 		if inner := asMap(h["hooks"]); inner != nil {
 			h = inner
 		}
-		pm.InlineHooks = ReadHooks(h, program)
+		pm.InlineHooks = f.Read(h, program)
 	}
 	pm.MCP = componentPaths(doc["mcpServers"])
-	if s := asMap(doc["mcpServers"]); s != nil {
+	inline, ok := doc["mcpServers"].([]any)
+	if !ok {
+		inline = []any{doc["mcpServers"]}
+	}
+	for _, v := range inline {
+		s := asMap(v)
 		if inner := asMap(s["mcpServers"]); inner != nil {
 			s = inner
 		}

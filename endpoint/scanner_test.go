@@ -40,13 +40,14 @@ func TestValidLabel(t *testing.T) {
 }
 
 func TestLaterGaps(t *testing.T) {
-	want := []string{"browser_builtin_ai", "jetbrains_bundled", "other_browsers", "parts.gemini-cli", "parts.vscode",
-		"parts.cursor", "parts.codex-hooks"}
-	sort.Strings(want)
+	want := []string{"browser_builtin_ai", "jetbrains_bundled", "other_browsers",
+		"parts.codex-plugins", "parts.codex-rules",
+		"parts.cursor-marketplace-plugins", "parts.cursor-run-mode", "parts.cursor-user-rules",
+		"parts.github-copilot-editor-policies", "parts.github-copilot-saved-approvals", "parts.github-copilot-settings-in-other-editors"}
 	if got := LaterGaps("linux"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
-	if len(LaterGaps("windows")) != 7 || len(LaterGaps("darwin")) != 8 {
+	if len(LaterGaps("windows")) != len(want) || len(LaterGaps("darwin")) != len(want)+1 {
 		t.Error("counts")
 	}
 }
@@ -75,8 +76,8 @@ func TestCollectorGaps(t *testing.T) {
 			}
 		}
 	}
-	if len(got) != 9 || !seen[GapWSL] {
-		t.Errorf("got %d gaps, want 9 with %q: %v", len(got), GapWSL, got)
+	if len(got) != 13 || !seen[GapWSL] {
+		t.Errorf("got %d gaps, want 13 with %q: %v", len(got), GapWSL, got)
 	}
 }
 

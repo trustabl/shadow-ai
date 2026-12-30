@@ -28,6 +28,8 @@ type Hook struct {
 	Event, Handler, Matcher string // Handler is command, http, mcp_tool, prompt or agent
 	Program                 string // bundle id, "other" for an unknown command, "" for other handlers
 	Trustabl                bool
+	Async                   bool // runs in the background, so it can stop nothing
+	Off                     bool // switched off by name in the client's own settings
 }
 
 func str(v any) string {

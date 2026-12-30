@@ -16,6 +16,8 @@ type scanner struct {
 	fs     *safefs.Reader
 	bundle *signatures.Bundle
 	homes  []Home
+	limits partLimits
+	found  map[string]bool // the products the scan found so far
 }
 
 // homePath joins a "~/x" template to a home's path.

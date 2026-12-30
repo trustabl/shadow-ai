@@ -2,7 +2,6 @@ package endpoint
 
 import (
 	"bytes"
-	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -45,22 +44,9 @@ func (s *scanner) plistDoc(p, class string) (map[string]any, readState) {
 
 // regSettings reads a registry value that holds a settings JSON string.
 func (s *scanner) regSettings(root, keyPath, value string) (map[string]any, readState) {
-	reg := s.env.Registry
-	if reg == nil {
-		return nil, readMissing
-	}
-	vals, err := reg.Values(root, keyPath, value)
-	if err != nil {
-		if errors.Is(err, winreg.ErrNotExist) {
-			return nil, readMissing
-		}
-		switch {
-		case errors.Is(err, winreg.ErrDenied):
-			s.fs.Count(schema.GapReadDenied(classManaged), 1)
-		case errors.Is(err, winreg.ErrCap):
-			s.fs.Count(schema.GapSkippedCap, 1)
-		}
-		return nil, readFailed
+	vals, st := s.regValues(root, keyPath, value)
+	if st != readOK {
+		return nil, st
 	}
 	v := strings.TrimSpace(vals[value])
 	if v == "" {
@@ -222,20 +208,9 @@ func (s *scanner) claudeControls(p *signatures.Product, machine []claudeSrc, eff
 	if eff.ManagedFrom == "" || evidence == "" {
 		return
 	}
-	blocking := map[string]bool{}
-	for _, e := range p.BlockingHookEvents {
-		blocking[e] = true
-	}
 	strength := 0
 	for _, h := range eff.ManagedHooks {
-		if !blocking[h.Event] || h.Program == "" || h.Program == "other" {
-			continue
-		}
-		v := 2
-		if h.Trustabl {
-			v = 3
-		}
-		strength = max(strength, v)
+		strength = max(strength, hookStrength(p, h))
 	}
 	target := agentKey(p)
 	if strength > 0 {
@@ -383,68 +358,13 @@ func opensFrontmatter(data []byte) bool {
 }
 
 func (s *scanner) addSkill(p *signatures.Product, h *Home, fp, scope, plugin, evidence, class string, hooksOff bool, out *agentOut) {
-	data, ok := s.readHead(fp, class)
-	if !ok {
-		return
-	}
-	fallback := path.Base(path.Dir(fp))
-	sk, err := parts.ReadSkill(data, fallback, s.programFunc())
-	if err != nil {
-		s.fs.Count(GapUnparsed, 1)
-	}
-	name := sk.Name
-	if !validLabel(name, 200) {
-		name = fallback
-		if !s.keepLabel(name, 200) {
-			return
-		}
-	}
-	a := newAttrs(p.ID, "skill", scope, name)
-	if tools := s.keepTools(sk.Tools); len(tools) > 0 {
-		a["tools"] = tools
-	}
-	if sk.ShellAny {
-		a["flags"] = []string{"shell_any"}
-	}
-	if plugin != "" {
-		a["plugin"] = plugin
-	}
-	out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
-	for _, hk := range sk.Hooks {
-		if ha, ok := s.hookPart(p.ID, hk, "skill", "", name+" ", plugin, hooksOff); ok {
-			out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: ha})
-		}
-	}
+	w := where{p: p, h: h, scope: scope, plugin: plugin, evidence: evidence, class: class}
+	s.skillPart(w, fp, clientRules{hooksOff: hooksOff}, false, out)
 }
 
 func (s *scanner) addSubagent(p *signatures.Product, h *Home, fp, scope, plugin, evidence, class string, out *agentOut) {
-	data, ok := s.readHead(fp, class)
-	if !ok {
-		return
-	}
-	fallback := strings.TrimSuffix(path.Base(fp), path.Ext(fp))
-	sa, err := parts.ReadSubagent(data, fallback)
-	if err != nil {
-		s.fs.Count(GapUnparsed, 1)
-	}
-	name := sa.Name
-	if !validLabel(name, 200) {
-		name = fallback
-		if !s.keepLabel(name, 200) {
-			return
-		}
-	}
-	a := newAttrs(p.ID, "subagent", scope, name)
-	if tools := s.keepTools(sa.Tools); len(tools) > 0 {
-		a["tools"] = tools
-	}
-	if sa.Model != "" && s.keepLabel(sa.Model, 128) {
-		a["model"] = sa.Model
-	}
-	if plugin != "" {
-		a["plugin"] = plugin
-	}
-	out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
+	w := where{p: p, h: h, scope: scope, plugin: plugin, evidence: evidence, class: class}
+	s.subagentPart(w, fp, clientRules{agentTools: true}, false, out)
 }
 
 // pluginEnabled finds a plugin's enabled flag: the winning managed source
