@@ -308,8 +308,13 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	if len(started) > 0 {
 		views = append(views, codeView(started))
 	}
-	if fromMachine && machine != nil && rec.AgentType == "coding_agent" && slices.Contains(read["endpoint"], schema.RoleAccess) {
-		views = append(views, machineView(g.Bundle, machine, clientsOf(rec.Keys)))
+	if fromMachine && machine != nil && slices.Contains(read["endpoint"], schema.RoleAccess) {
+		// A personal agent that runs on the machine shows the servers found for
+		// it. With none found, its other sources decide.
+		v := machineView(g.Bundle, machine, clientsOf(rec.Keys))
+		if rec.AgentType == "coding_agent" || rec.AgentType == "personal_agent" && v.reach == risk.Found {
+			views = append(views, v)
+		}
 	}
 	judgedGrants := rec.AgentType == "personal_agent" && grantSourceRead(rec, from, read)
 	if v, ok := grantView(rec.Members, observations, judgedGrants); ok {

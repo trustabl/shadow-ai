@@ -8,6 +8,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/jsonc"
 	"github.com/trustabl/shadow-ai/endpoint/internal/tomlish"
+	"github.com/trustabl/shadow-ai/endpoint/internal/yamlish"
 )
 
 func TestMCPServers(t *testing.T) {
@@ -43,6 +44,89 @@ func TestMCPServers(t *testing.T) {
 	}
 }
 
+// Some clients write a server in a shape of their own: the command and its
+// arguments as one list, "cmd" and "uri", a list of tables, or a key that has a
+// dot in its name. Some keep other things in the same place, and there the type
+// tells a server from them.
+func TestMCPServers_OtherShapes(t *testing.T) {
+	const (
+		oneList = `{"files":{"type":"local","command":["npx","-y","@acme/files@1.2","PLANTED"],"environment":{"TOKEN":"PLANTED"}},
+		  "docs":{"type":"remote","url":"https://MCP.corp.test/PLANTED?key=PLANTED","headers":{"Authorization":"PLANTED"}}}`
+		cmdAndURI = `
+extensions:
+  developer:
+    type: builtin
+    name: developer
+    enabled: true
+  files:
+    type: stdio
+    name: PLANTED
+    cmd: uvx
+    args:
+    - mcp-server-files
+    - PLANTED
+    envs:
+      TOKEN: PLANTED
+  docs:
+    type: streamable_http
+    uri: "https://mcp.corp.test/PLANTED?key=PLANTED"
+    headers: {Authorization: PLANTED}
+`
+		tables = `
+[[mcp_servers]]
+name = "files"
+transport = "stdio"
+command = ["npx", "@acme/files", "PLANTED"]
+env = { "TOKEN" = "PLANTED" }
+
+[[mcp_servers]]
+name = "docs"
+transport = "http"
+url = "https://mcp.corp.test/PLANTED"
+headers = { "Authorization" = "PLANTED" }
+`
+		dotted = `{"amp.mcpServers":{"files":{"command":"npx","args":["@acme/files","PLANTED"]}},
+		  "amp.tools.disable":["PLANTED"],"amp":{"mcpServers":{"docs":{"url":"https://mcp.corp.test/PLANTED"}}}}`
+	)
+	docs := MCPServer{Name: "docs", Host: "mcp.corp.test"}
+	files := MCPServer{Name: "files", Launcher: "npx", Package: "@acme/files"}
+	localRemote := []string{"local", "remote"}
+	cases := []struct {
+		name, format, text, key string
+		types                   []string
+		want                    []MCPServer
+	}{
+		{"one list", "jsonc", `{"mcp":{"servers":` + oneList + `}}`, "mcp.servers", localRemote, []MCPServer{docs, files}},
+		{"one list, older place", "jsonc", `{"mcp":` + oneList + `}`, "mcp", localRemote, []MCPServer{docs, files}},
+		{"newer place read as the older", "jsonc", `{"mcp":{"timeout":{"catalog":1},"servers":` + oneList + `}}`, "mcp", localRemote, nil},
+		{"older place read as the newer", "jsonc", `{"mcp":{"servers":{"type":"local","command":["x"],"environment":{"A":"PLANTED"}}}}`, "mcp.servers", localRemote, nil},
+		{"cmd and uri", "yaml", cmdAndURI, "extensions", []string{"stdio", "sse", "streamable_http"},
+			[]MCPServer{docs, {Name: "files", Launcher: "uvx", Package: "mcp-server-files"}}},
+		{"list of tables", "toml", tables, "mcp_servers", nil, []MCPServer{files, docs}},
+		{"list in brackets", "toml", "mcp_servers = [\n  { name = \"files\", command = \"npx\", args = [\"@acme/files\", \"PLANTED\"] },\n" +
+			"  { name = \"docs\", url = \"https://mcp.corp.test/PLANTED\" },\n]\n", "mcp_servers", nil, []MCPServer{files, docs}},
+		{"dot in the key", "jsonc", dotted, "amp.mcpServers", nil, []MCPServer{docs, files}},
+	}
+	for _, c := range cases {
+		var doc any
+		var err error
+		switch c.format {
+		case "jsonc":
+			doc, err = jsonc.Decode([]byte(c.text))
+		case "yaml":
+			doc, err = yamlish.Parse([]byte(c.text))
+		case "toml":
+			doc, err = tomlish.Parse([]byte(c.text))
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := MCPServers(doc, c.key, c.types...); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestServerFrom(t *testing.T) {
 	args := func(a ...string) map[string]any {
 		l := make([]any, len(a))
@@ -63,6 +147,10 @@ func TestServerFrom(t *testing.T) {
 		{map[string]any{"command": "npx.cmd", "args": args("-p", "other", "real-pkg")["args"]}, "npx", "real-pkg"},
 		{map[string]any{"command": "node", "args": args("server.js")["args"]}, "node", ""},
 		{map[string]any{"command": "npx", "args": args("-y", "bad pkg!")["args"]}, "npx", ""},
+		{map[string]any{"command": args("npx", "-y")["args"], "args": args("@acme/files")["args"]}, "npx", "@acme/files"},
+		{map[string]any{"command": args()["args"], "args": args("@acme/files")["args"]}, "", ""},
+		{map[string]any{"command": args("")["args"]}, "", ""},
+		{map[string]any{"cmd": "uvx", "args": args("mcp-server-fetch")["args"]}, "uvx", "mcp-server-fetch"},
 	}
 	for _, c := range cases {
 		s := ServerFrom("n", c.decl)
@@ -103,6 +191,10 @@ func FuzzServerFrom(f *testing.F) {
 		}
 		if strings.Contains(fmt.Sprintf("%+v", s), planted) {
 			t.Fatal("leak")
+		}
+		list := ServerFrom("n", map[string]any{"command": []any{cmd, a1, a2, "--from"}, "uri": url})
+		if cmd != "" && list != s {
+			t.Fatalf("one list reads as %+v, command and args as %+v", list, s)
 		}
 	})
 }

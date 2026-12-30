@@ -85,8 +85,13 @@ func TestHTMLSamples(t *testing.T) {
 		args:     html,
 	}), "local.html")
 
-	// Five coding agents, one of them with a policy that is not in force.
+	// Five coding agents, one of them with a policy that is not in force, and a
+	// sixth of which only the MCP servers are read.
 	agents := codingAgents(t)
+	agents.Root = copyTree(t, agents.Root)
+	writeFiles(t, agents.Root, map[string]string{
+		"home/dana/.config/goose/config.yaml": "extensions:\n  tickets:\n    type: stdio\n    name: tickets\n    cmd: npx\n",
+	})
 	agents.AdminOnly = func(path string) (bool, error) { return !strings.Contains(path, "gemini-cli"), nil }
 	keep(discover(t, org{now: now, bundle: b, machine: agents, args: html}), "agents.html")
 

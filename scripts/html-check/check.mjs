@@ -240,7 +240,8 @@ async function checkPlanted(page, agents) {
 }
 
 // checkCodingAgents: the page of each coding agent whose parts the scan reads
-// shows them, and says what was not read, naming each source once.
+// shows them, and says what was not read, naming each source once. An agent of
+// which only the MCP servers are read names them.
 async function checkCodingAgents(page, name, agents) {
   const every = ['Skills', 'Subagents', 'Hooks', 'Permission settings'];
   const want = {
@@ -261,6 +262,17 @@ async function checkCodingAgents(page, name, agents) {
     const text = await page.evaluate(() => document.querySelector('section.ad-parts').textContent);
     for (const w of every.concat(want[client])) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
   }
+  // Only the MCP servers of Goose are read. Its page names the server, so what
+  // it says was not read must leave the servers out.
+  const where = name + ' #agent Goose';
+  const goose = agents.find((x) => x.name === 'Goose');
+  if (!goose) {
+    problem(where, 'not in the report');
+    return;
+  }
+  await go(page, 'agent/' + encodeURIComponent(goose.id));
+  const text = await page.evaluate(() => document.getElementById('main').textContent);
+  for (const w of ['1 MCP server', 'tickets', 'so its plugins, skills,']) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
 }
 
 // checkSetup: the image has no keychain, so each source that needs a credential

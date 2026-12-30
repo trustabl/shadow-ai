@@ -85,6 +85,7 @@ type Product struct {
 	Reader             string   `json:"reader"`
 	Layouts            []Layout `json:"layouts"`
 	BlockingHookEvents []string `json:"blocking_hook_events"`
+	MCPElsewhere       bool     `json:"mcp_elsewhere"`
 	Sources            []string `json:"sources"`
 	Note               string   `json:"note"`
 
@@ -175,7 +176,8 @@ type SecretType struct {
 	Sources  []string `json:"sources"`
 }
 
-// MCPConfig says where a client keeps its MCP servers.
+// MCPConfig says where a client keeps its MCP servers. With Types, an entry
+// under Key is a server only when its "type" is one of them.
 type MCPConfig struct {
 	Client  string   `json:"client"`
 	Scope   string   `json:"scope"`
@@ -183,6 +185,7 @@ type MCPConfig struct {
 	Path    string   `json:"path"`
 	Format  string   `json:"format"`
 	Key     string   `json:"key"`
+	Types   []string `json:"types"`
 	Sources []string `json:"sources"`
 }
 
@@ -307,6 +310,7 @@ var (
 	domainShape   = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	regKeyShape   = regexp.MustCompile(`^HK(LM|CU)\\[A-Za-z0-9 _.\\-]+(\\\*)?$`)
 	mcpKeyShape   = regexp.MustCompile(`^([A-Za-z0-9_-]+|\*)$`)
+	mcpTypeShape  = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 	providerShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	actionShape   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_.-]{1,100}){1,8}$`)
 	jobShape      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,99}$`)
@@ -1152,6 +1156,18 @@ func validateMCPConfig(loc string, c *MCPConfig, productIDs map[string]bool) err
 	for _, s := range segs {
 		if !mcpKeyShape.MatchString(s) {
 			return perr(field(loc, "key"), "%q is not a dotted path of names or *", c.Key)
+		}
+	}
+	types := field(loc, "types")
+	if len(c.Types) > 8 {
+		return perr(types, "has more than 8 types")
+	}
+	for i, t := range c.Types {
+		if !mcpTypeShape.MatchString(t) {
+			return perr(at(types, i), "%q must match %s", t, mcpTypeShape)
+		}
+		if slices.Contains(c.Types[:i], t) {
+			return perr(at(types, i), "repeats %q", t)
 		}
 	}
 	return checkSources(field(loc, "sources"), c.Sources)

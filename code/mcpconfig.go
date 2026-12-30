@@ -2,6 +2,8 @@ package code
 
 import (
 	"encoding/json"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -12,9 +14,10 @@ const (
 )
 
 // mcpServerNames returns the sorted server names an MCP client config holds
-// under key. Only names are read, never commands, arguments or values. read is
-// false when the format is not read or the file does not parse.
-func mcpServerNames(data []byte, format, key string) (names []string, read bool) {
+// under key. With types, only an entry whose "type" is one of them is a server.
+// Only names are read, never commands, arguments or values. read is false when
+// the format is not read or the file does not parse.
+func mcpServerNames(data []byte, format, key string, types ...string) (names []string, read bool) {
 	var raw []string
 	switch format {
 	case "json", "jsonc":
@@ -25,27 +28,31 @@ func mcpServerNames(data []byte, format, key string) (names []string, read bool)
 		if err := json.Unmarshal(data, &cur); err != nil {
 			return nil, false
 		}
-		for _, part := range strings.Split(key, ".") {
-			obj, ok := cur.(map[string]interface{})
-			if !ok {
-				return nil, false
-			}
-			next, present := obj[part]
-			if !present {
-				return nil, true
-			}
-			cur = next
-		}
-		obj, ok := cur.(map[string]interface{})
+		nodes, ok := objectsAt(cur, strings.Split(key, "."))
 		if !ok {
 			return nil, false
 		}
-		for n := range obj {
-			raw = append(raw, n)
+		for _, obj := range nodes {
+			for n, v := range obj {
+				if len(types) > 0 {
+					entry, _ := v.(map[string]interface{})
+					typ, _ := entry["type"].(string)
+					if !slices.Contains(types, typ) {
+						continue
+					}
+				}
+				raw = append(raw, n)
+			}
 		}
 	case "toml":
-		prefix := strings.TrimSuffix(key, "*")
-		raw = tomlTableNames(string(data), prefix)
+		if prefix, named := strings.CutSuffix(key, "*"); named {
+			raw, read = tomlTableNames(string(data), prefix)
+		} else {
+			raw, read = tomlListNames(string(data), key)
+		}
+		if !read {
+			return nil, false
+		}
 	default:
 		return nil, false
 	}
@@ -63,12 +70,121 @@ func mcpServerNames(data []byte, format, key string) (names []string, read bool)
 	return names, true
 }
 
-// tomlTableNames returns the first name segment after prefix in every table
-// header such as [prefix.name] or [prefix."name".sub].
-func tomlTableNames(data, prefix string) []string {
-	var out []string
+// objectsAt returns the objects at a path of names. A file may write the path as
+// nested names or, as editor settings do, as one name with the dots in it. ok
+// is false when something other than an object is in the way.
+func objectsAt(node interface{}, path []string) (found []map[string]interface{}, ok bool) {
+	obj, isObj := node.(map[string]interface{})
+	if !isObj {
+		return nil, false
+	}
+	if len(path) == 0 {
+		return []map[string]interface{}{obj}, true
+	}
+	for i := 1; i <= len(path); i++ {
+		if next, present := obj[strings.Join(path[:i], ".")]; present {
+			more, ok := objectsAt(next, path[i:])
+			if !ok {
+				return nil, false
+			}
+			found = append(found, more...)
+		}
+	}
+	return found, true
+}
+
+var (
+	tomlEmptyList = regexp.MustCompile(`^\[\s*\]\s*(#.*)?$`)
+	tomlPlainText = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
+)
+
+// tomlLines returns the lines of a TOML file that start a table or a key. The
+// lines in the middle of a value are left out, so that nothing in a value is
+// taken for either. whole is false when a value has no end.
+func tomlLines(data string) (lines []string, whole bool) {
+	var open tomlOpen
 	for _, line := range strings.Split(data, "\n") {
-		t := strings.TrimSpace(line)
+		if open == (tomlOpen{}) {
+			lines = append(lines, strings.TrimSpace(line))
+		}
+		open.read(line)
+	}
+	return lines, open == tomlOpen{}
+}
+
+// tomlOpen is what is still open where a line ends: the marks of a text over
+// several lines, and the number of brackets.
+type tomlOpen struct {
+	text     string
+	brackets int
+}
+
+func (o *tomlOpen) read(line string) {
+	for n := 0; line != ""; line = line[n:] {
+		n = 1
+		switch c := line[0]; {
+		case o.text != "" && strings.HasPrefix(line, o.text):
+			// Of more than three marks in a row, the last three end the text.
+			if len(o.text) == 1 || !strings.HasPrefix(line[3:], o.text[:1]) {
+				n, o.text = len(o.text), ""
+			}
+		case o.text != "":
+			if c == '\\' && o.text[0] == '"' {
+				n = min(2, len(line)) // the next mark is part of the text
+			}
+		case c == '#':
+			return
+		case strings.HasPrefix(line, `"""`), strings.HasPrefix(line, `'''`):
+			n, o.text = 3, line[:3]
+		case c == '"', c == '\'':
+			o.text = line[:1]
+		case c == '[', c == '{':
+			o.brackets++
+		case c == ']', c == '}':
+			o.brackets--
+		}
+	}
+	if len(o.text) == 1 {
+		o.text = "" // a text in single marks ends with its line
+	}
+}
+
+// tomlListNames returns the name of every table in a list of tables, where each
+// one starts with [[key]]. read is false when a value has no end, and for a list
+// written in brackets that is not empty: it is not read.
+func tomlListNames(data, key string) (names []string, read bool) {
+	lines, whole := tomlLines(data)
+	if !whole {
+		return nil, false
+	}
+	top, inList := true, false
+	for _, t := range lines {
+		if strings.HasPrefix(t, "[") {
+			head, _, _ := strings.Cut(strings.TrimPrefix(t, "[["), "]]")
+			top, inList = false, strings.HasPrefix(t, "[[") && strings.TrimSpace(head) == key
+			continue
+		}
+		k, v, _ := strings.Cut(t, "=")
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if top && k == key && !tomlEmptyList.MatchString(v) {
+			return nil, false
+		}
+		if m := tomlPlainText.FindStringSubmatch(v); inList && k == "name" && m != nil {
+			names = append(names, m[1]+m[2])
+		}
+	}
+	return names, true
+}
+
+// tomlTableNames returns the first name segment after prefix in every table
+// header such as [prefix.name] or [prefix."name".sub]. read is false when a
+// value has no end.
+func tomlTableNames(data, prefix string) (out []string, read bool) {
+	lines, whole := tomlLines(data)
+	if !whole {
+		return nil, false
+	}
+	for _, t := range lines {
 		if !strings.HasPrefix(t, "[") || strings.HasPrefix(t, "[[") {
 			continue
 		}
@@ -100,7 +216,7 @@ func tomlTableNames(data, prefix string) []string {
 			out = append(out, name)
 		}
 	}
-	return out
+	return out, true
 }
 
 // stripJSONC removes comments and trailing commas outside strings.

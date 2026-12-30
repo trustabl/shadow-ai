@@ -2,6 +2,7 @@ package parts
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -13,18 +14,22 @@ type MCPServer struct{ Name, Launcher, Package, Host string }
 // MCPServers finds the servers in a decoded document. key is a dotted path in
 // which "*" matches any key. When the last segment is "*", each match is one
 // server named by its key; otherwise the node is a map of servers by name, or
-// a list of servers named by their "name".
-func MCPServers(doc any, key string) []MCPServer {
+// a list of servers named by their "name". With types, only an entry whose
+// "type" is one of them is a server.
+func MCPServers(doc any, key string, types ...string) []MCPServer {
 	segs := strings.Split(key, ".")
 	if len(segs) == 0 || key == "" {
 		return nil
+	}
+	isServer := func(d map[string]any) bool {
+		return d != nil && (len(types) == 0 || slices.Contains(types, str(d["type"])))
 	}
 	var out []MCPServer
 	if segs[len(segs)-1] == "*" {
 		for _, parent := range walk(doc, segs[:len(segs)-1]) {
 			m := asMap(parent)
 			for _, name := range sortedKeys(m) {
-				if d := asMap(m[name]); d != nil {
+				if d := asMap(m[name]); isServer(d) {
 					out = append(out, ServerFrom(name, d))
 				}
 			}
@@ -35,13 +40,13 @@ func MCPServers(doc any, key string) []MCPServer {
 		switch t := node.(type) {
 		case map[string]any:
 			for _, name := range sortedKeys(t) {
-				if d := asMap(t[name]); d != nil {
+				if d := asMap(t[name]); isServer(d) {
 					out = append(out, ServerFrom(name, d))
 				}
 			}
 		case []any:
 			for _, e := range t {
-				if d := asMap(e); d != nil {
+				if d := asMap(e); isServer(d) {
 					if name, ok := d["name"].(string); ok {
 						out = append(out, ServerFrom(name, d))
 					}
@@ -52,6 +57,8 @@ func MCPServers(doc any, key string) []MCPServer {
 	return out
 }
 
+// walk returns the nodes at a path. A file may write the path as nested names
+// or, as editor settings do, as one name with the dots in it.
 func walk(node any, segs []string) []any {
 	if len(segs) == 0 {
 		return []any{node}
@@ -60,18 +67,19 @@ func walk(node any, segs []string) []any {
 	if m == nil {
 		return nil
 	}
+	var out []any
 	if segs[0] == "*" {
-		var out []any
 		for _, k := range sortedKeys(m) {
 			out = append(out, walk(m[k], segs[1:])...)
 		}
 		return out
 	}
-	child, ok := m[segs[0]]
-	if !ok {
-		return nil
+	for i := 1; i <= len(segs) && segs[i-1] != "*"; i++ {
+		if child, ok := m[strings.Join(segs[:i], ".")]; ok {
+			out = append(out, walk(child, segs[i:])...)
+		}
 	}
-	return walk(child, segs[1:])
+	return out
 }
 
 var (
@@ -91,7 +99,7 @@ var packageValueFlags = map[string]bool{"-p": true, "--package": true, "--from":
 // ServerFrom reads one server declaration.
 func ServerFrom(name string, decl map[string]any) MCPServer {
 	s := MCPServer{Name: name}
-	cmd := strings.TrimSpace(str(decl["command"]))
+	cmd, args := commandOf(decl)
 	if cmd != "" {
 		base := cmd
 		if i := strings.LastIndexAny(base, `/\`); i >= 0 {
@@ -104,15 +112,30 @@ func ServerFrom(name string, decl map[string]any) MCPServer {
 		if launcherRe.MatchString(base) {
 			s.Launcher = base
 		}
-		s.Package = launchedPackage(base, stringList(decl["args"]))
+		s.Package = launchedPackage(base, args)
 	}
-	for _, k := range []string{"url", "serverUrl", "httpUrl"} {
+	for _, k := range []string{"url", "serverUrl", "httpUrl", "uri"} {
 		if h := hostOf(str(decl[k])); h != "" {
 			s.Host = h
 			break
 		}
 	}
 	return s
+}
+
+// commandOf returns the program a declaration starts, and its arguments. Some
+// clients write both as one list, and one names the program "cmd".
+func commandOf(decl map[string]any) (string, []string) {
+	for _, k := range []string{"command", "cmd"} {
+		words := stringList(decl[k])
+		if c := str(decl[k]); c != "" {
+			words = []string{c}
+		}
+		if len(words) > 0 {
+			return strings.TrimSpace(words[0]), append(words[1:], stringList(decl["args"])...)
+		}
+	}
+	return "", nil
 }
 
 func launchedPackage(launcher string, args []string) string {

@@ -8,6 +8,8 @@ Some readers are newer. This is what was checked by 2026-12-30:
 
 | Reader | Checked on |
 |---|---|
+| [The agents it knows](../endpoint.md#which-agents-it-knows) | Windows 11: Claude Code, Claude for Chrome, the Claude desktop app, Cline, Cursor, OpenClaw and OpenCode. Ubuntu 22.04: Claude Code, GitHub Copilot and NemoClaw. The names of the others are confirmed by their makers, package lists or stores, and were tried on made-up data only. |
+| MCP server lists | Windows 11, with the servers of Claude Code in a real account. For the other clients, made-up files laid out as each maker shows. |
 | MSIX packages and WSL distributions | Windows 11, with the lists of a real account. |
 | rpm packages | Real databases from CentOS, Fedora, SUSE and other systems, in all three forms. Not yet on a machine that uses rpm. |
 | snaps | Ubuntu 22.04, with real snaps, none of them an AI app. The AI apps were made-up folders. |

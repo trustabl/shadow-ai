@@ -320,6 +320,11 @@ var readMarks = []readMark{
 	{"~/.gemini/settings.json", agentIn("Sentry MCP server", "~/.gemini/settings.json")},
 	{"the Claude desktop config", agentIn("Filesystem MCP server", "~/Library/Application Support/Claude/claude_desktop_config.json")},
 	{"managed-mcp.json", agentIn("Memory MCP server", "/Library/Application Support/ClaudeCode/managed-mcp.json")},
+	{"~/.config/goose/config.yaml", agentIn("GitHub MCP server", "~/.config/goose/config.yaml")},
+	{"~/.config/opencode/opencode.json", agentIn("Notion MCP server", "~/.config/opencode/opencode.json")},
+	{"~/.config/amp/settings.json", agentIn("Sentry MCP server", "~/.config/amp/settings.json")},
+	{"~/.vibe/config.toml", agentIn("Memory MCP server", "~/.vibe/config.toml")},
+	{"~/.hermes/config.yaml", agentIn("Filesystem MCP server", "~/.hermes/config.yaml")},
 	{"~/.claude/settings.json", partWith("endpoint", "part_type", "settings", "scope", "user", "default_mode", "bypasspermissions")},
 	{"the hook in ~/.claude/settings.json", partWith("endpoint", "part_type", "hook", "scope", "user", "event", "PreToolUse")},
 	{"the skill in ~/.claude/skills", partWith("endpoint", "part_type", "skill", "scope", "user", "name", "review")},
@@ -440,6 +445,24 @@ func plantedMachine(t *testing.T) *endpoint.Env {
 		"Users/dana/.gemini/settings.json": `{"mcpServers":{"notes":{"httpUrl":"https://mcp.acme.test/notes",` +
 			`"headers":{"Authorization":"Bearer PLANTEDSECRET-gemini-header"}},` +
 			`"errors":{"command":"npx","args":["-y","@sentry/mcp-server"],"env":{"SENTRY_ACCESS_TOKEN":"PLANTEDSECRET-gemini-env"}}}}`,
+		// The clients whose file has a layout of its own.
+		"Users/dana/.config/goose/config.yaml": "extensions:\n  github:\n    type: stdio\n    name: github\n    cmd: npx\n" +
+			"    args: [\"-y\", \"@modelcontextprotocol/server-github\", \"--token\", \"PLANTEDSECRET-goose-arg\"]\n" +
+			"    envs: {GITHUB_TOKEN: PLANTEDSECRET-goose-env}\n" +
+			"  docs:\n    type: streamable_http\n    name: docs\n    uri: https://mcp.acme.test/PLANTEDSECRET-goose-path\n" +
+			"    headers: {Authorization: Bearer PLANTEDSECRET-goose-header}\n",
+		"Users/dana/.config/opencode/opencode.json": `{"mcp":{"servers":{` +
+			`"pages":{"type":"local","command":["npx","-y","@notionhq/notion-mcp-server","--token","PLANTEDSECRET-opencode-arg"],` +
+			`"environment":{"NOTION_TOKEN":"PLANTEDSECRET-opencode-env"}},` +
+			`"docs":{"type":"remote","url":"https://mcp.acme.test/PLANTEDSECRET-opencode-path","headers":{"X-Key":"PLANTEDSECRET-opencode-header"}}}}}`,
+		"Users/dana/.config/amp/settings.json": `{"amp.mcpServers":{"errors":{"command":"npx",` +
+			`"args":["-y","@sentry/mcp-server","--access-token=PLANTEDSECRET-amp-arg"],"env":{"SENTRY_ACCESS_TOKEN":"PLANTEDSECRET-amp-env"}}}}`,
+		"Users/dana/.vibe/config.toml": "[[mcp_servers]]\nname = \"memory\"\ntransport = \"stdio\"\ncommand = \"npx\"\n" +
+			"args = [\"-y\", \"@modelcontextprotocol/server-memory\", \"PLANTEDSECRET-vibe-arg\"]\n" +
+			"env = { MEMORY_KEY = \"PLANTEDSECRET-vibe-env\" }\n",
+		"Users/dana/.hermes/config.yaml": "mcp_servers:\n  files:\n    command: npx\n" +
+			"    args: [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/Users/dana\"]\n" +
+			"    env: {FS_TOKEN: PLANTEDSECRET-hermes-env}\n",
 		"Users/dana/Library/Application Support/Google/Chrome/Default/Extensions/" + claudeChrome + "/1.0.40_0/manifest.json": `{"name":"Claude",` +
 			`"oauth2":{"client_id":"PLANTEDSECRET-extension-manifest"}}`,
 		"Users/dana/Library/Application Support/Google/Chrome/Default/Preferences": `{"account_info":[{"email":"PLANTEDSECRET-chrome-account"}]}`,

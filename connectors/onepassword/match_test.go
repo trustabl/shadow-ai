@@ -44,24 +44,35 @@ func TestMatch_Installed(t *testing.T) {
 		{"Cursor", "Desktop app", "", "cursor", "Cursor", typeCoding, 85},
 		{"Cursor", "CLI", "", "cursor-agent", "Cursor Agent", typeCoding, 85},
 		{"Gemini", "gemini", byCommand, "gemini-cli", "Gemini CLI", typeCoding, 85},
+		{"Gemini", "Gemini", byDesktop, "gemini-desktop", "Gemini desktop app", typePersonal, 80},
+		{"Perplexity", "Perplexity", byDesktop, "perplexity-desktop", "Perplexity desktop app", typePersonal, 80},
 		{"GitHub Copilot", "Visual Studio Code", byEditor, "github-copilot", "GitHub Copilot", typeCoding, 85},
 		{"OpenClaw", "", "", "openclaw", "OpenClaw", typePersonal, 85},
+		{"Goose", "goose", byCommand, "goose", "Goose", typeCoding, 85},
+		{"Goose", "Cursor", byEditor, "goose", "Goose", typeCoding, 85},
+		{"Kiro", "", byEditor, "kiro", "Kiro", typeCoding, 85},
+		{"Devin", "", byCommand, "devin-cli", "Devin CLI", typeCoding, 85},
 
+		// Its vendor has two coding agents, and its name says which one it is.
 		{"Amazon Q Developer", "Visual Studio Code", byEditor, "amazon-q", "Amazon Q", typeCoding, 85},
 
 		// A coding agent that a person signs in to is not another one of its vendor.
-		{"Kiro", "", byEditor, "", "Kiro", typeCoding, 85},
 		{"Roomote", "CLI", "", "", "Roomote", typeCoding, 85},
-		{"Devin", "", byCommand, "", "Devin", typeCoding, 85},
+		{"Devin", "", byEditor, "", "Devin", typeCoding, 85},
+		// Nor is an agent that is a desktop app itself, and has none beside it.
+		{"Claude Duet", "", byCommand, "", "Claude Duet", typeCoding, 85},
+		{"WorkBuddy", "Visual Studio Code", byEditor, "", "WorkBuddy", typeCoding, 85},
+		{"WorkBuddy", "", byDesktop, "workbuddy", "WorkBuddy", typePersonal, 80},
 
 		// Nothing says how the agent was used, so it is only the agent.
 		{"Claude", "Something new", "unknown", "", "Claude", typePersonal, 85},
-		{"Perplexity", "Perplexity", byDesktop, "", "Perplexity", typePersonal, 85},
 		// Only 1Password lists these.
-		{"Goose", "goose", byCommand, "", "Goose", typeCoding, 60},
-		{"Goose", "Cursor", byEditor, "", "Goose", typeCoding, 60},
+		{"Pieces", "pieces", byCommand, "", "Pieces", typeCoding, 60},
+		{"Pieces", "Cursor", byEditor, "", "Pieces", typeCoding, 60},
 		{"Granola", "Granola", byDesktop, "", "Granola", typePersonal, 60},
-		{"Gemini", "Gemini", byDesktop, "", "Gemini", typePersonal, 60},
+		// An app no name stands for is not the tool it was used in, also when the
+		// signatures name no vendor of that tool.
+		{"Granola", "oh-my-pi", byCommand, "", "Granola", typeCoding, 60},
 		// A name that only holds a product's name is not that product.
 		{"Copilot", "Visual Studio Code", byEditor, "", "Copilot", typeCoding, 60},
 		{"Claude Monet Studio", "", byDesktop, "", "Claude Monet Studio", typePersonal, 60},
