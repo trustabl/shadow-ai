@@ -180,9 +180,9 @@ async function checkFile(name, url) {
   if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
   if (name === 'controls.html') await checkInCode(page, name, agents);
   if (name === 'local.html') await checkRuntime(context, name, url, agents);
-  // A repository that uses an agent framework, with no agent listed in it, and a folder with
-  // no remote.
-  if (name === 'local.html') await checkSays(page, name, 'overview', '1 repository may hold agents that are not listed: acme/desk (desk.py). The agents of a repository with no usable remote are not listed.');
+  // A repository that uses an agent framework, with no agent listed in it, a folder with
+  // no remote, and an app that people sign in to.
+  if (name === 'local.html') await checkSays(page, name, 'overview', '1 repository may hold agents that are not listed: acme/desk (desk.py). The agents of a repository with no usable remote are not listed. 1 app on this machine may be an agent that is not listed: the Claude desktop app.');
   // This run read three folders, of which the report names two. Another read one, which it names.
   if (name === 'local.html') await checkSays(page, name, 'overview', 'and 3 repositories were scanned.');
   if (name === 'controls.html') await checkSays(page, name, 'overview', 'and the repository acme/governed were scanned.');
@@ -191,7 +191,13 @@ async function checkFile(name, url) {
   // Those two have one name. Nobody installed them.
   if (name === 'local.html') await checkSays(page, name, 'agents', 'Agent in code · 2 records');
   // The machine scan writes a record for each place it saw an agent in, seven for these three.
-  if (name === 'local.html') await checkSays(page, name, 'sources', '1 machine, 3 coding agents, 1 MCP server, 1 installed app that may be an agent');
+  if (name === 'local.html') await checkSays(page, name, 'sources', '1 machine, 3 coding agents, 1 MCP server, 1 installed app that may be an agent (the Claude desktop app)');
+  // This one has servers of its own.
+  if (name === 'agents.html') await checkSays(page, name, 'overview', 'the Claude desktop app (2 MCP servers).');
+  if (name === 'agents.html') await checkSays(page, name, 'sources', 'The Claude desktop app has the MCP servers crm and docs.');
+  // Four such apps are not listed, and another source lists a fifth.
+  if (name === 'planted.html') await checkSays(page, name, 'overview', '4 apps on this machine may be agents that are not listed, such as the ChatGPT desktop app, Claude Duet and the Grok desktop app.');
+  if (name === 'planted.html') await checkSays(page, name, 'sources', '4 installed apps that may be agents (the ChatGPT desktop app, Claude Duet, the Grok desktop app and WorkBuddy), 1 installed app that another source lists as an agent (the Claude desktop app)');
   // The commands of a first run name the company's domain, when the run knows it, and are
   // for the shell the command ran in.
   if (name === 'local.html') await checkSays(page, name, 'overview', 'See the rest of corp.test');

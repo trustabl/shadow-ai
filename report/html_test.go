@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -158,6 +159,7 @@ func TestHTML_PageData(t *testing.T) {
 		Names:          map[string]string{"claude-code": "Claude Code"},
 		BlockingEvents: map[string][]string{"claude-code": {"PreToolUse"}},
 		DeviceAliases:  map[string][]string{r.Agents[0].ID: {"sam-s-macbook-pro"}},
+		Apps:           []PageApp{{Name: "Claude desktop app", Servers: []string{"crm"}}, {Name: "WorkBuddy", Listed: true}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +196,9 @@ func TestHTML_PageData(t *testing.T) {
 	}
 	if !slices.Equal(got.Aliases[r.Agents[0].ID], []string{"sam-s-macbook-pro"}) {
 		t.Errorf("other machine names %v", got.Aliases)
+	}
+	if want := []PageApp{{Name: "Claude desktop app", Servers: []string{"crm"}}, {Name: "WorkBuddy", Listed: true}}; !reflect.DeepEqual(got.Apps, want) {
+		t.Errorf("apps %+v, want %+v", got.Apps, want)
 	}
 	// Members and unlisted point into the embedded, sorted observations.
 	obs := e.Report.Observations

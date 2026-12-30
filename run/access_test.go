@@ -1,6 +1,7 @@
 package run
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -203,6 +204,48 @@ func TestAccess_OddServerNames(t *testing.T) {
 	res.MCP = res.MCP[1:]
 	if v := machineView(res, []string{"claude"}); len(v.touches) != 0 || v.judged || v.reach != risk.Found {
 		t.Fatalf("no name fits: view = %+v", v)
+	}
+}
+
+// An app that people sign in to is no agent of the report, unless another source lists it on
+// this machine. It counts once, with the servers of every home, also with nobody to name.
+func TestAppsOf(t *testing.T) {
+	b := embeddedBundle(t)
+	product := func(id string) *signatures.Product {
+		for i := range b.Products {
+			if b.Products[i].ID == id {
+				return &b.Products[i]
+			}
+		}
+		t.Fatalf("no product %s", id)
+		return nil
+	}
+	dana, sam := &endpoint.Home{Account: "dana"}, &endpoint.Home{Account: "sam"}
+	m := &endpoint.Result{
+		Machine: endpoint.Machine{Name: "ws-0142"},
+		Findings: []endpoint.Finding{
+			{Product: product("workbuddy")}, {Product: product("claude")}, {},
+			{Product: product("claude-desktop"), Home: dana}, {Product: product("claude-desktop"), Home: sam},
+		},
+		MCP: []endpoint.MCPUse{
+			{Client: "claude-desktop", Home: sam, Server: parts.MCPServer{Name: "files"}},
+			{Client: "claude-desktop", Home: dana, Server: parts.MCPServer{Name: "crm"}},
+			{Client: "claude-desktop", Home: dana, Server: parts.MCPServer{Name: "files"}},
+			{Client: "claude", Home: dana, Server: parts.MCPServer{Name: "tickets"}},
+		},
+	}
+	listed := schema.Agent{Fingerprints: []string{"process:claude-desktop"}, Devices: []string{"ws-0143"}}
+	want := []report.PageApp{{Name: "Claude desktop app", Servers: []string{"crm", "files"}}, {Name: "WorkBuddy"}}
+	if got := appsOf(m, []schema.Agent{listed}); !reflect.DeepEqual(got, want) {
+		t.Errorf("listed on another machine: apps %+v, want %+v", got, want)
+	}
+	listed.Devices = []string{"ws-0142", "ws-0143"}
+	want[0].Listed = true
+	if got := appsOf(m, []schema.Agent{listed}); !reflect.DeepEqual(got, want) {
+		t.Errorf("listed on this machine: apps %+v, want %+v", got, want)
+	}
+	if got := appsOf(nil, nil); got != nil {
+		t.Errorf("no machine scan: apps %+v", got)
 	}
 }
 

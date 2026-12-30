@@ -69,7 +69,7 @@ func pseudonymized(r *schema.Report) bool { return r.Run != nil && r.Run.Pseudon
 // checked, the sources, the connectors that would fill blank columns, and
 // where the files went.
 // Missing data is said as missing, never as clean.
-func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Info) error {
+func Summary(w io.Writer, r *schema.Report, page Page, out Written, catalog []connector.Info) error {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	if r == nil {
@@ -157,13 +157,18 @@ func Summary(w io.Writer, r *schema.Report, out Written, catalog []connector.Inf
 		line("%s", l)
 	}
 
-	if repos := maybeRepos(r); len(repos) > 0 {
-		named := strings.Join(repos[:min(len(repos), 3)], ", ")
-		if n := len(repos) - 3; n > 0 {
+	unlistedIn := func(what string, names []string) {
+		if len(names) == 0 {
+			return
+		}
+		named := strings.Join(names[:min(len(names), 3)], ", ")
+		if n := len(names) - 3; n > 0 {
 			named += fmt.Sprintf(" and %d more", n)
 		}
-		line("Repos that may hold agents not listed here: %d (%s)", len(repos), named)
+		line("%s not listed here: %d (%s)", what, len(names), named)
 	}
+	unlistedIn("Repos that may hold agents", maybeRepos(r))
+	unlistedIn("Apps on this machine that may be agents", maybeApps(page))
 
 	notChecked := map[string]int{}
 	var unowned, ownerUnknown, weak int
@@ -420,6 +425,17 @@ func topRisk(risks []schema.Risk) schema.Risk {
 	return slices.MinFunc(risks, func(x, y schema.Risk) int {
 		return cmp.Or(cmp.Compare(rank(x.Severity), rank(y.Severity)), cmp.Compare(x.Signal, y.Signal))
 	})
+}
+
+// maybeApps are the apps that may be agents and that the report does not list, by name.
+func maybeApps(page Page) []string {
+	var out []string
+	for _, app := range page.Apps {
+		if !app.Listed {
+			out = append(out, clean(app.Name))
+		}
+	}
+	return out
 }
 
 // maybeRepos are the repos that may hold agents the report does not list, by name.

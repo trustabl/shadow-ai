@@ -495,14 +495,14 @@ func (p *pass) given(o schema.Observation) map[string]bool {
 		people = append(people, s)
 	}
 	for _, person := range people {
-		p.givenOf(person, out)
+		p.r.givenOf(person, out)
 	}
 	return out
 }
 
-func (p *pass) givenOf(person string, out map[string]bool) {
+func (r *Replacer) givenOf(person string, out map[string]bool) {
 	local, _, _ := strings.Cut(person, "@")
-	if words := wordsOf(local); len(words) > 0 && p.r.names.given[words[0]] {
+	if words := wordsOf(local); len(words) > 0 && r.names.given[words[0]] {
 		out[words[0]] = true
 	}
 }
@@ -512,12 +512,12 @@ func (p *pass) givenOf(person string, out map[string]bool) {
 func (p *pass) givenAgent(a schema.Agent) map[string]bool {
 	out := map[string]bool{}
 	if a.Owner != nil {
-		p.givenOf(a.Owner.Person, out)
-		p.givenOf(bareAccount(a.Owner.Account), out)
+		p.r.givenOf(a.Owner.Person, out)
+		p.r.givenOf(bareAccount(a.Owner.Account), out)
 	}
 	for _, k := range a.Keys {
 		if fp, ok := schema.ParseFingerprint(k); ok {
-			p.givenOf(fp.User, out)
+			p.r.givenOf(fp.User, out)
 			maps.Copy(out, p.bySource["repo:"+fp.Repo])
 		}
 	}

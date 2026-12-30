@@ -103,12 +103,13 @@ func TestHTMLSamples(t *testing.T) {
 		args:     html,
 	}), "local.html")
 
-	// Five coding agents, one of them with a policy that is not in force, and a
-	// sixth of which only the MCP servers are read.
+	// Five coding agents, one of them with a policy that is not in force, a sixth of
+	// which only the MCP servers are read, and an app with servers.
 	agents := codingAgents(t)
 	agents.Root = copyTree(t, agents.Root)
 	writeFiles(t, agents.Root, map[string]string{
-		"home/dana/.config/goose/config.yaml": "extensions:\n  tickets:\n    type: stdio\n    name: tickets\n    cmd: npx\n",
+		"home/dana/.config/goose/config.yaml":                 "extensions:\n  tickets:\n    type: stdio\n    name: tickets\n    cmd: npx\n",
+		"home/dana/.config/Claude/claude_desktop_config.json": `{"mcpServers": {"crm": {"command": "crm"}, "docs": {"command": "docs"}}}`,
 	})
 	agents.AdminOnly = func(path string) (bool, error) { return !strings.Contains(path, "gemini-cli"), nil }
 	keep(discover(t, org{now: now, bundle: b, machine: agents, args: html}), "agents.html")
@@ -168,7 +169,10 @@ func TestHTMLSamples(t *testing.T) {
 		{Signal: "finding", Severity: "critical", Sources: 12},
 	}
 	r.Agents[top].NotChecked = slices.DeleteFunc(r.Agents[top].NotChecked, func(what string) bool { return what == "risks" })
-	page, err := report.HTML(r, report.Page{})
+	// More apps than the overview names, and one that another source lists as an agent.
+	page, err := report.HTML(r, report.Page{Apps: []report.PageApp{
+		{Name: "ChatGPT desktop app"}, {Name: "Claude Duet"}, {Name: "Claude desktop app", Listed: true}, {Name: "Grok desktop app"}, {Name: "WorkBuddy"},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}

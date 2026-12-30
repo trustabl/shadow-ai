@@ -47,6 +47,8 @@ type names struct {
 	out io.Writer
 	// keyed is true when the key was given, so none is looked for.
 	keyed bool
+	// here is the people and the accounts of the machine that was scanned.
+	here []string
 }
 
 // withNames runs a command. With --pseudonymize, everything the command prints
@@ -118,6 +120,7 @@ func (n *names) learnHomes(res *endpoint.Result) {
 		accounts = append(accounts, h.Account)
 	}
 	n.r.Learn(people, accounts, nil)
+	n.here = slices.Concat(people, accounts)
 }
 
 // learnRun learns from what a run read, and not only from what it reports.
@@ -341,15 +344,24 @@ func (n *names) page(p report.Page) report.Page {
 	p.Sources = sources
 	aliases := make(map[string][]string, len(p.DeviceAliases))
 	for id, machines := range p.DeviceAliases {
-		var out []string
-		for _, m := range machines {
-			out = append(out, n.r.Machine(m))
-		}
-		slices.Sort(out)
-		aliases[n.r.ID(id)] = slices.Compact(out)
+		aliases[n.r.ID(id)] = replaced(machines, n.r.Machine)
 	}
 	p.DeviceAliases = aliases
+	p.Apps = slices.Clone(p.Apps)
+	for i := range p.Apps {
+		p.Apps[i].Servers = replaced(p.Apps[i].Servers, func(s string) string { return n.r.NamedBy(n.here, s) })
+	}
 	return p
+}
+
+// replaced is the list with what in gives for each entry, as a sorted set.
+func replaced(list []string, in func(string) string) []string {
+	var out []string
+	for _, s := range list {
+		out = append(out, in(s))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // agents are the agents the gate prints, with the ids and the names they have in

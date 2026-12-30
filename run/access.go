@@ -8,6 +8,7 @@ import (
 	"github.com/trustabl/shadow-ai/correlate"
 	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/internal/servername"
+	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/risk"
 	"github.com/trustabl/shadow-ai/schema"
 )
@@ -139,6 +140,34 @@ func machineView(m *endpoint.Result, clients []string) view {
 	}
 	v.touches, _ = namedTouches("mcp_server", names)
 	return v
+}
+
+// appsOf are the apps people sign in to that the scan of this machine found: one entry
+// for each, with the servers of every home. The scan reports them as leads, which join no
+// record, so an app is among the agents of the report only when another source lists it.
+func appsOf(m *endpoint.Result, agents []schema.Agent) []report.PageApp {
+	if m == nil {
+		return nil
+	}
+	var out []report.PageApp
+	seen := map[string]bool{}
+	for _, f := range m.Findings {
+		p := f.Product
+		if p == nil || p.Kind != schema.KindLead || seen[p.ID] {
+			continue
+		}
+		seen[p.ID] = true
+		app := report.PageApp{Name: p.Name}
+		for _, t := range machineView(m, []string{p.ID}).touches {
+			app.Servers = append(app.Servers, t.Value)
+		}
+		app.Listed = slices.ContainsFunc(agents, func(a schema.Agent) bool {
+			return slices.Contains(a.Fingerprints, "process:"+p.ID) && slices.Contains(a.Devices, m.Machine.Name)
+		})
+		out = append(out, app)
+	}
+	slices.SortFunc(out, func(a, b report.PageApp) int { return strings.Compare(a.Name, b.Name) })
+	return out
 }
 
 // settingsPriv judges privileged access from the settings of the given

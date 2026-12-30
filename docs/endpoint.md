@@ -256,7 +256,7 @@ Each home belongs to an account, and each agent found in a home is tied to a per
 - With one person account on the machine, `--person` is the owner of the device and of everything on it. A person account is counted only when its home holds something the scan found (an agent, a part or an MCP server). A home with nothing found, such as a setup account, a service home or the stale profile of a former user, does not change who `--person` names, and neither do the other accounts a scan that is not elevated cannot read. If the scan ran out of time it cannot tell which homes hold something, so it counts every person home it listed.
 - With several, `--person` goes only on machine-wide items. Each home's items take `account@DOMAIN` from `--person-domain`, else that home's git email, else nobody.
 - The `root` home counts as machine-wide.
-- A lead, such as the ChatGPT desktop app, needs a person. With none known it is left out and counted as `lead_without_person`. An agent, such as an AI browser, is reported either way.
+- A lead, such as the ChatGPT desktop app, needs a person. With none known it is left out and counted as `lead_without_person`. An agent, such as an AI browser, is reported either way. The report of a whole run counts no lead as an agent. The Sources tab of its HTML page names each such app, also one that was left out, with the MCP servers in its settings files. The overview and the terminal summary name up to three that the report does not list as agents.
 
 The report also tells the Console how each person was learned: by the person domain (a strong claim) or from the account name and git email (a weaker one), and whether every owner file of the home was looked at.
 
