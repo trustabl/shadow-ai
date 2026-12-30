@@ -121,11 +121,7 @@ func TestFind_ServerFilesOfEditorAgents(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, m := range f.MCPConfigs {
-		want := []string{"docs"}
-		if m.Client == "continue" { // a YAML file counts, but its servers are not read
-			want = nil
-		}
-		if m.ServersRead != (want != nil) || !reflect.DeepEqual(m.Servers, want) {
+		if !m.ServersRead || !reflect.DeepEqual(m.Servers, []string{"docs"}) {
 			t.Errorf("%+v", m)
 		}
 		got[m.Path] = m.Client

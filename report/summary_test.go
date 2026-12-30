@@ -155,6 +155,31 @@ func TestSummary_AppsThatMayBeAgents(t *testing.T) {
 	}
 }
 
+// A server that two repos set up, or two coding agents in one, is one server.
+func TestSummary_ServersThatReposSetUp(t *testing.T) {
+	page := Page{Setups: []PageSetup{{Repo: "github.com/acme/shop", Client: "codex", Files: map[string]int{"settings": 1}}}}
+	if got := summaryWith(t, &schema.Report{}, page, Written{}); strings.Contains(got, "MCP servers") {
+		t.Errorf("a setup with no server gives a line:\n%s", got)
+	}
+	page.Setups = append(page.Setups, PageSetup{Repo: "github.com/acme/shop", Client: "claude", Servers: []string{"docs", "linear"}},
+		PageSetup{Repo: "github.com/acme/shop", Client: "github-copilot", Servers: []string{"docs", "linear", "sentry"}})
+	want := "MCP servers that repos set up for coding agents: 3 in 1 repo (docs, linear, sentry)\n"
+	if got := summaryWith(t, &schema.Report{}, page, Written{}); !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+	page.Setups = append(page.Setups, PageSetup{Repo: "github.com/acme/desk", Client: "cursor", Servers: []string{"crm", "docs"}})
+	want = "MCP servers that repos set up for coding agents: 4 in 2 repos (crm, docs, linear and 1 more)\n"
+	if got := summaryWith(t, &schema.Report{}, page, Written{}); !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+	// Another file could not be read, so there can be more.
+	page.Setups = append(page.Setups, PageSetup{Repo: "github.com/acme/desk", Client: "junie", Unread: true})
+	want = "MCP servers that repos set up for coding agents: at least 4 in 2 repos (crm, docs, linear and 1 more)\n"
+	if got := summaryWith(t, &schema.Report{}, page, Written{}); !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
+
 func TestSummary_NoAgentsEveryCandidateFailed(t *testing.T) {
 	r := &schema.Report{
 		Sources:         []schema.SourceEntry{{ID: "a", Status: "failed"}, {ID: "b", Status: "partial"}},

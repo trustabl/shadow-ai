@@ -26,7 +26,8 @@ func (r *Replacer) Report(in *schema.Report) *schema.Report {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.learnReport(in)
-	p := &pass{r: r, observations: map[string]string{}, bySource: map[string]map[string]bool{}}
+	r.bySource = map[string]map[string]bool{}
+	p := &pass{r: r, observations: map[string]string{}, bySource: r.bySource}
 	return p.report(in)
 }
 

@@ -333,8 +333,15 @@ const OV_COLUMN = { found: 'Found', owner: 'Owner', touches: 'Touches', risks: '
 
 // ---------------------------------------------------------------- facts
 
-// ovRepos are the repositories the run names, as host/owner/name.
-function ovRepos() {
+// ovProviderRead is true when the run read the repositories of a provider, such as GitHub.
+function ovProviderRead() {
+  return SOURCES.some((s) => OV_PROVIDERS.indexOf(s.id) >= 0 && (s.status === 'used' || s.status === 'partial'));
+}
+
+// ovRepos are the repositories the run names, as host/owner/name. A setup does not say
+// whether its repository was read on this machine or at a provider, so with local they
+// count only when no provider was read.
+function ovRepos(local) {
   const seen = [];
   OBS.forEach((o) => {
     if (o.connector === 'code' && typeof o.source === 'string' && o.source.indexOf('repo:') === 0) {
@@ -342,7 +349,8 @@ function ovRepos() {
       if (seen.indexOf(r) < 0) seen.push(r);
     }
   });
-  (REPORT.setups || []).forEach((st) => {
+  if (local && ovProviderRead()) return seen;
+  (REPORT.setups || []).concat(PAGE.setups || []).forEach((st) => {
     if (typeof st.repo === 'string' && st.repo && seen.indexOf(st.repo) < 0) seen.push(st.repo);
   });
   return seen;
@@ -351,7 +359,7 @@ function ovRepos() {
 // ovReposRead says what the code scan read on this machine: the one repository by its name,
 // when the report knows it, or how many.
 function ovReposRead() {
-  const names = ovRepos();
+  const names = ovRepos(true);
   return PAGE.repos === 1 && names.length === 1 ? 'the repository ' + adRepo('repo:' + names[0]) : plural(PAGE.repos || 0, 'repository', 'repositories');
 }
 
@@ -386,6 +394,17 @@ function ovMaybeApps(source) {
   const found = apps.slice(0, 3).map((a) => ovApp(a) + (a.servers ? ' (' + plural(a.servers.length, 'MCP server', 'MCP servers') + ')' : ''));
   return ' ' + plural(apps.length, 'app ' + where + ' may be an agent that is not listed', 'apps ' + where + ' may be agents that are not listed') +
     (apps.length > 3 ? ', such as ' : ': ') + list(found) + '.';
+}
+
+// ovRepoServers says how many MCP servers the repositories set up for coding agents. There
+// can be more when one of their settings files was not read in full.
+function ovRepoServers() {
+  const having = (PAGE.setups || []).filter((st) => st.servers);
+  const repos = Array.from(new Set(having.map((st) => st.repo)));
+  const servers = new Set([].concat(...having.map((st) => st.servers)));
+  const more = (PAGE.setups || []).some((st) => st.unread);
+  return repos.length ? (more ? ' At least ' : ' ') + plural(servers.size, 'MCP server is', 'MCP servers are') + ' set up for coding agents in ' +
+    (repos.length === 1 ? ovShort(repos[0]) : repos.length + ' repositories') + '.' : '';
 }
 
 // ovShort drops the host from a repository name: acme/support-agents.
@@ -595,7 +614,7 @@ function ovLead() {
   if (rest.length) t += ' ' + capital(list(rest)) + '.';
   if (ran) t += (ran === 1 ? ' What it saw' : ' What they saw') + ' is joined into one record per agent.';
   if (PAGE.ms != null) t += ' The run took ' + took(PAGE.ms) + '.';
-  return t + ovMaybe();
+  return t + ovMaybe() + ovRepoServers();
 }
 
 function ovRiskCard() {
@@ -1125,7 +1144,7 @@ function ovLocal() {
   else if (scanned.length) parts.push('No company tool was read');
   let lead = parts.join('. ') + ', so app grants, cloud agents and other machines are not in this report.';
   if (ovBands().partial) lead += ' A score marked “at least” has factors no source could check.';
-  lead += ovMaybe();
+  lead += ovMaybe() + ovRepoServers();
   const kids = [
     h('section', { class: 'ov-head2' },
       h('h1', { class: 'ov-h1' }, plural(total, 'agent', 'agents') + ' found' + (ovMachineRead() ? ' on this machine' : '')),
@@ -1237,7 +1256,7 @@ function ovHint(src) {
   let where = f.where || '';
   if (src.id === 'endpoint') where = PAGE.machine || '';
   if (src.id === 'code') {
-    const repos = ovRepos();
+    const repos = ovRepos(true);
     where = repos.length ? 'repositories: ' + ovRepoText(repos) : '';
   }
   return origin + (where ? ', ' + where : '');
@@ -1309,14 +1328,34 @@ function ovSourceRow(src) {
   return h('tr', null, cells);
 }
 
-function ovSetupParts(st) {
+// ovSetupRows are the setups for coding agents in the repositories: those of the report, and
+// those of a repository that the Analyzer did not read, which only the scan saw. seen is what
+// the scan saw of each.
+function ovSetupRows() {
+  const key = (st) => st.repo + ' ' + st.client;
+  const seen = new Map((PAGE.setups || []).map((st) => [key(st), st]));
+  const rows = (REPORT.setups || []).map((st) => ({ st: st, seen: seen.get(key(st)), read: true }));
+  rows.forEach((r) => seen.delete(key(r.st)));
+  seen.forEach((st) => rows.push({ st: st, seen: st, read: false }));
+  return rows.sort((p, q) => (p.st.repo < q.st.repo ? -1 : p.st.repo > q.st.repo ? 1 : 0));
+}
+
+// ovSetupParts says what a setup holds: how many of each kind of part, and the MCP servers
+// by name. The Analyzer passes over a file it cannot read, so the scan can have seen more.
+function ovSetupParts(st, seen) {
   const names = { skill: ['skill', 'skills'], subagent: ['subagent', 'subagents'], plugin: ['plugin', 'plugins'], hook: ['hook', 'hooks'], settings: ['settings file', 'settings files'] };
   const parts = st.parts || [];
+  const files = (seen && seen.files) || {};
   const bits = Object.keys(names).map((k) => {
-    const n = parts.filter((p) => p.type === k).length;
+    const n = Math.max(files[k] || 0, parts.filter((p) => p.type === k).length);
     return n ? plural(n, names[k][0], names[k][1]) : '';
   }).filter(Boolean);
-  return bits.length ? capital(list(bits)) + '.' : 'No parts read.';
+  if (!seen) return bits.length ? capital(list(bits)) + '.' : 'No parts read.';
+  const servers = seen.servers || [];
+  if (servers.length) bits.push(plural(servers.length, 'MCP server', 'MCP servers') + ' (' + list(servers) + ')');
+  const unread = 'Not all of its MCP servers are known: a settings file was not read in full, or a name cannot be shown.';
+  if (!bits.length) return seen.unread ? unread : 'No MCP servers.';
+  return capital(list(bits)) + '.' + (seen.unread ? ' ' + unread : '');
 }
 
 function ovFindings(st) {
@@ -1329,24 +1368,21 @@ function ovFindings(st) {
 }
 
 function ovSetups() {
-  const setups = REPORT.setups || [];
-  const code = SOURCES.find((s) => s.id === 'code' && (s.status === 'used' || s.status === 'partial'));
-  const repos = ovRepos();
-  let rows;
-  if (setups.length) {
-    rows = setups.map((st) => h('tr', null,
-      h('td', null, h('span', { class: 'ov-sname' }, ovShort(st.repo))),
-      h('td', null, displayName(st.client)),
-      h('td', { class: 'c2' }, ovSetupParts(st)),
-      h('td', null, ovFindings(st))));
-  } else {
-    let t;
-    if (!code) t = 'No repository was read in this run.';
-    else if (repos.length === 1) t = 'None found in ' + ovShort(repos[0]) + ', the one repository this run read.';
-    else if (repos.length > 1) t = 'None found in the ' + repos.length + ' repositories this run read.';
-    else t = 'None found.';
-    rows = [h('tr', null, h('td', { colspan: 4, class: 'c3' }, t))];
+  const rows = ovSetupRows().map((r) => h('tr', null,
+    h('td', null, h('span', { class: 'ov-sname' }, ovShort(r.st.repo))),
+    h('td', null, displayName(r.st.client)),
+    h('td', { class: 'c2' }, ovSetupParts(r.st, r.seen)),
+    h('td', null, r.read ? ovFindings(r.st) : ovDim(NOT_CHECKED))));
+  let t = '';
+  if (PAGE.setups_no_name) {
+    t = plural(PAGE.setups_no_name, 'repository sets', 'repositories set') + ' up a coding agent and ' + (PAGE.setups_no_name === 1 ? 'is' : 'are') +
+      ' not listed, because the run does not know ' + (PAGE.setups_no_name === 1 ? 'its name' : 'their names') + '. A repository takes its name from its origin remote.';
+  } else if (!rows.length) {
+    t = 'No repository was read in this run.';
+    if (ovProviderRead()) t = 'None found in the repositories this run read.';
+    else if (ovCodeRead()) t = 'None found. This run read ' + ovReposRead() + '.';
   }
+  if (t) rows.push(h('tr', null, h('td', { colspan: 4, class: 'c3' }, t)));
   return h('section', { class: 'card', 'aria-labelledby': 'ov-setups-h' },
     h('div', { class: 'card-h' }, h('h2', { class: 'title', id: 'ov-setups-h' }, 'Coding-agent setups in repositories'),
       h('span', { class: 'hint' }, 'A setup applies to everyone who opens the repository with that coding agent')),

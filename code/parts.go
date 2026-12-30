@@ -2,8 +2,10 @@ package code
 
 import (
 	"path"
+	"slices"
 	"sort"
 
+	"github.com/trustabl/shadow-ai/internal/servername"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
@@ -66,6 +68,51 @@ func repoSetups(f *Finding, a *analysis, b *signatures.Bundle) []RepoSetup {
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Client < out[j].Client })
+	return out
+}
+
+// SeenSetup is what the finder saw of a repo's setup for one coding-agent client.
+// It needs no Analyzer, so it says nothing of what is in the parts.
+type SeenSetup struct {
+	Client string
+	// Files is how many files the repo has of each kind of part, such as a skill.
+	Files map[string]int
+	// Servers are the MCP servers in its settings files, by the name a report shows.
+	Servers []string
+	// Unread is true when there can be more servers: a file was not read in full, or a
+	// name in it cannot be shown.
+	Unread bool
+}
+
+// SeenSetups gives one setup per client the finder saw, by client.
+func (f *Finding) SeenSetups(b *signatures.Bundle) []SeenSetup {
+	var out []SeenSetup
+	for _, sf := range f.Setups {
+		s := SeenSetup{Client: sf.Client, Files: map[string]int{}}
+		for part, patterns := range layoutPaths(b, sf.Client) {
+			for _, p := range sf.Paths {
+				if matchesAny(patterns, p) {
+					s.Files[part]++
+				}
+			}
+		}
+		for _, m := range f.MCPConfigs {
+			if m.Client != sf.Client {
+				continue
+			}
+			s.Unread = s.Unread || !m.ServersRead
+			for _, name := range m.Servers {
+				if name = servername.Token(name); name == "" {
+					s.Unread = true
+					continue
+				}
+				s.Servers = append(s.Servers, name)
+			}
+		}
+		slices.Sort(s.Servers)
+		s.Servers = slices.Compact(s.Servers)
+		out = append(out, s)
+	}
 	return out
 }
 

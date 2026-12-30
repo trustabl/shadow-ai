@@ -241,14 +241,20 @@ func TestNames_Page(t *testing.T) {
 	n := &names{r: pseudonym.New()}
 	n.r.Learn([]string{"dana@corp.test"}, nil, []string{"ws-0142"})
 	n.learnHomes(&endpoint.Result{Homes: []endpoint.Home{{Account: "grant"}}})
-	in := &schema.Report{SchemaVersion: "2", Machine: "ws-0142"}
-	n.report(in)
+	// Grant has the first repo, and nobody is known to have the second.
+	in := &schema.Report{SchemaVersion: "2", Machine: "ws-0142", Setups: []schema.Setup{{Repo: "github.com/acme/dana-tools", Client: "claude"}},
+		Observations: []schema.Observation{{Kind: schema.KindLead, Source: "repo:github.com/acme/dana-tools", Person: "grant@corp.test"}}}
+	out := n.report(in)
 	page := report.Page{
 		RunBy: "dana@corp.test", Push: &report.PagePush{To: "ws-0142:8443", Outcome: report.PushSent},
 		Sources:       map[string]report.PageSource{"fleet": {Name: "Fleet", Where: "https://fleet.dana.example.test", Setup: "Set FLEET_URL"}},
 		Names:         map[string]string{"cursor": "Cursor"},
 		DeviceAliases: map[string][]string{"dsc_0123456789abcdef": {"WS-0142", "ws-0143"}},
 		Apps:          []report.PageApp{{Name: "Claude desktop app", Servers: []string{"crm", "grant-notes", "ws-0142-files"}}},
+		Setups: []report.PageSetup{
+			{Repo: "github.com/acme/dana-tools", Client: "claude", Files: map[string]int{"skill": 1}, Servers: []string{"crm", "grant-notes"}, Unread: true},
+			{Repo: "github.com/acme/shop", Client: "cursor", Servers: []string{"dana-files", "grant-access"}},
+		},
 	}
 	before := maps.Clone(page.Sources)
 	got := n.page(page)
@@ -268,6 +274,18 @@ func TestNames_Page(t *testing.T) {
 	slices.Sort(servers)
 	if a := got.Apps[0]; a.Name != "Claude desktop app" || !slices.Equal(a.Servers, servers) {
 		t.Errorf("the app is %+v", a)
+	}
+	// A repo has the name it has in the report, and what is in it is read as the report reads it.
+	mine, other := got.Setups[0], got.Setups[1]
+	if mine.Repo != out.Setups[0].Repo || strings.Contains(mine.Repo, "dana") || mine.Client != "claude" || mine.Files["skill"] != 1 || !mine.Unread ||
+		!slices.Contains(mine.Servers, "crm") || len(mine.Servers) != 2 || strings.Contains(strings.Join(mine.Servers, " "), "grant") {
+		t.Errorf("the setup is %+v, and the report calls the repo %s", mine, out.Setups[0].Repo)
+	}
+	if other.Repo != "github.com/acme/shop" || !slices.Contains(other.Servers, "grant-access") || len(other.Servers) != 2 || strings.Contains(strings.Join(other.Servers, " "), "dana") {
+		t.Errorf("the setup of the other repo is %+v", other)
+	}
+	if page.Setups[0].Repo != "github.com/acme/dana-tools" || page.Setups[0].Servers[1] != "grant-notes" {
+		t.Errorf("the page given changed: %+v", page.Setups[0])
 	}
 	if got.Names["cursor"] != "Cursor" || !maps.Equal(fmtSources(before), fmtSources(page.Sources)) || page.Push.To != "ws-0142:8443" || page.Apps[0].Servers[2] != "ws-0142-files" {
 		t.Error("a product's name went, or the page given changed")

@@ -68,10 +68,9 @@ devices, pipes and other entries that are not regular files are skipped and
 counted (`skipped_special_file`). A limit that is hit is named as a gap, and
 the scan still finishes.
 
-MCP configs keep server names only (at most 64 per file). JSON and JSONC
-configs are read. TOML configs are read for `[mcp_servers.<name>]` headers and
-for the `name` in each `[[mcp_servers]]` table. YAML configs are noted as
-present, and nothing more is read.
+MCP configs keep server names only (at most 64 per file). They are read the way
+the [machine scan](endpoint.md) reads them, in JSON, JSON with comments, TOML
+and YAML.
 
 ## GitHub workflow files
 
@@ -373,6 +372,15 @@ gap is listed in the report, but it does not make the source partial: it is a
 limit of the scan, not a failed read, and no agent's risks or touches come from
 setup parts.
 
+The [HTML report](html-report.md) shows more, on its Sources page. It lists the
+setups of a repo that was not analyzed too, with their findings as "Not
+checked". For each setup it gives how many skills, subagents and settings files
+the repo has, and the MCP servers in its MCP configs by name. It says so when
+there can be more servers: a config could not be read in full, it names more
+than 64, or a name in it cannot be shown. A repo with no name is not listed. The
+page says how many of those set up a coding agent. The summary in the terminal
+says how many MCP servers the repos set up.
+
 Flags read from repo settings:
 
 - `shell_any` on a settings part: the allow list has a bare `Bash` or
@@ -473,6 +481,9 @@ The Analyzer's JSON does not hold:
 ## What never leaves the machine
 
 The report holds no file contents, prompts, rule strings, commands, URLs or
-environment values. Git remote URLs, MCP server names and ARNs are used to
-work out names and keys, and are not printed as they are. Git runs with a
-fixed, minimal environment and only reads (`config`, `log`, `rev-parse`).
+environment values. Git remote URLs and ARNs are used to work out names and
+keys, and are not printed as they are. MCP servers are in the HTML report and
+the terminal by the names the configs give them. Of a name that is a web
+address, such as `https://mcp.corp.test/v1`, only the host is kept, and one that
+is a path on a machine is left out. Git runs with a fixed, minimal environment
+and only reads (`config`, `log`, `rev-parse`).
