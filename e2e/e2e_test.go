@@ -285,6 +285,24 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 			t.Errorf("%s: sensitive_reach scores %d, not_checked %v; want 20 and both checked", tc.name, p, a.NotChecked)
 		}
 	}
+	// An admin controls the agents of the first three platforms there. A company can run n8n
+	// itself, so its agents can go into a sandbox.
+	for source, want := range map[string]string{"agent-365": risk.ActionMoveToConstrain, "agentforce": risk.ActionMoveToConstrain,
+		"copilot-studio": risk.ActionMoveToConstrain, "n8n": risk.ActionProposeIsolation} {
+		listed := 0
+		for _, a := range r.Agents {
+			if !has(a.Sources, source) {
+				continue
+			}
+			listed++
+			if a.Action != want {
+				t.Errorf("%s from %v: action %q, want %q", a.Name, a.Sources, a.Action, want)
+			}
+		}
+		if listed == 0 {
+			t.Errorf("no agent from %s", source)
+		}
+	}
 	// The agent the traces and the cluster both know is one agent. The two that
 	// only the traces know touch what they were seen using, and whether they
 	// reach anything else is not checked.

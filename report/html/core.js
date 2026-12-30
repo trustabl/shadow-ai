@@ -292,6 +292,9 @@ function isGateway(id) {
   return GATEWAYS.indexOf(id) >= 0;
 }
 
+// PLATFORMS are those where an admin can limit or block the agents they list.
+const PLATFORMS = ['agent-365', 'agentforce', 'copilot-studio'];
+
 // TRACE_SOURCES read the traces agents send. Their records hold what an agent was
 // seen using, not what it is set up with.
 const TRACE_SOURCES = ['jaeger', 'opentelemetry', 'tempo'];

@@ -107,6 +107,10 @@ type Facts struct {
 	// the people who sign in to it, and nothing shows it on a machine. The caller
 	// sets it.
 	VendorHosted bool
+	// OnPlatform is true when a platform lists the agent where an admin can limit or
+	// block it, as Copilot Studio does, and nothing shows it running anywhere else. The
+	// caller sets it.
+	OnPlatform bool
 	// EnforcementPoint is true when something sits in the agent's path that can
 	// enforce a control.
 	EnforcementPoint bool

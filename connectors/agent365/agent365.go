@@ -153,7 +153,9 @@ func (c *Connector) Info() connector.Info {
 		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity},
 		Category: connector.CategoryIdentity,
 		Mode:     connector.ModeSnapshot,
-		Spec:     spec(),
+		// An admin can block an agent there, whatever built it, and an agent identity in Entra.
+		GovernsAgents: true,
+		Spec:          spec(),
 		Probes: []connector.Probe{
 			{Kind: connector.ProbeCommand, Name: "az"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_ENTRA_TENANT_ID"},

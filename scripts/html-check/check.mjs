@@ -21,7 +21,8 @@
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
 // server on a machine must name that machine. The table and an agent's page must give
-// the same reason to propose isolation. That a session ran without asking
+// the same reason to propose isolation, and an agent that an admin controls on its
+// platform must name the platform. That a session ran without asking
 // must be on the page of its own agent only. What is new, changed or gone since the
 // last run must be listed as such, and what could not be compared must be counted
 // apart from it. The keyboard alone must reach an
@@ -199,6 +200,7 @@ async function checkFile(name, url) {
   if (name === 'full.html') await checkServerRuntime(page, name, agents);
   if (name === 'full.html') await checkIsolationReason(context, name, url, agents);
   if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
+  if (name === 'full.html') await checkPlatforms(page, name, agents);
   if (name === 'full.html') await checkKeyboard(page, name, url);
   await checkChanges(page, name, url, data);
   if (agents.length) {
@@ -541,8 +543,9 @@ async function checkServerRuntime(page, name, agents) {
 async function checkIsolationReason(context, name, url, agents) {
   const sent = agents.find((a) => a.action === 'propose_isolation' && a.score < 70);
   const used = agents.find((a) => a.agent_type === 'personal_agent' && !a.devices && (a.sources || []).join() === 'onepassword');
-  if (!sent || !used) {
-    problem(name, 'has no agent under 70 to isolate, or no personal agent that 1Password alone saw');
+  const listed = agents.find((a) => (a.sources || []).join() === 'agent-365');
+  if (!sent || !used || !listed) {
+    problem(name, 'has no agent under 70 to isolate, no personal agent that 1Password alone saw, or none that Agent 365 alone lists');
     return;
   }
   const high = { score: 85, band: 'high' };
@@ -551,6 +554,8 @@ async function checkIsolationReason(context, name, url, agents) {
     [sent, high, 'High score', '85, which is High'],
     // As 1Password lists OpenClaw, which runs on its own, when it names no machine.
     [used, { ...high, layer: 2, action: 'propose_isolation' }, 'High score', '85, which is High'],
+    // As if an agent that Agent 365 lists were sent to isolation.
+    [listed, { ...high, action: 'propose_isolation' }, 'High score', '85, which is High'],
   ]) {
     const where = name + ' #agent ' + agent.name + ' at ' + (change.score || agent.score);
     const page = await context.newPage();
@@ -572,8 +577,30 @@ async function checkIsolationReason(context, name, url, agents) {
     await page.goto(url + own);
     const text = await page.evaluate(() => document.getElementById('main').textContent);
     if (!text.includes(onPage)) problem(where, 'does not say "' + onPage + '"');
-    if (text.includes('nothing to move into a sandbox')) problem(where, 'also says that there is nothing to move into a sandbox');
+    if (/nothing to move into a sandbox|not to move it into a sandbox/.test(text)) problem(where, 'also says not to move it into a sandbox');
     await page.close();
+  }
+}
+
+// checkPlatforms: an admin controls the agents of these platforms there, so the page of such
+// an agent names the platform and says that it is not moved into a sandbox. The first one is
+// known only from its Entra agent identity, and the registry lists the second as well.
+async function checkPlatforms(page, name, agents) {
+  for (const [agent, where] of [
+    ['Invoice reconciler', 'Microsoft Entra'],
+    ['Acme Sales Agent', 'Microsoft Agent 365'],
+    ['Researcher', 'Microsoft Agent 365'],
+    ['Customer Service Agent', 'Salesforce Agentforce'],
+    ['HR helper', 'Microsoft Agent 365 and Microsoft Copilot Studio'],
+  ]) {
+    const a = agents.find((x) => x.name === agent);
+    if (!a) {
+      problem(name, 'has no agent ' + agent);
+      continue;
+    }
+    const own = 'agent/' + encodeURIComponent(a.id);
+    await checkSays(page, name, own, 'an admin can control it in ' + where + '.');
+    await checkSays(page, name, own, 'control it in ' + where + ', not to move it into a sandbox.');
   }
 }
 

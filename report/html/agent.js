@@ -149,6 +149,16 @@ function adUse(m) {
   return sourceName('onepassword') + ' saw it ' + (ways.length ? 'used ' + list(ways.map((w) => AD_WAYS[w])) : 'in use') + '.';
 }
 
+// adGovernedIn names the platforms where an admin can limit or block an agent, or ''. For
+// an agent identity that the Agent 365 registry gives no status, it names Entra, where an
+// admin can control every agent identity.
+function adGovernedIn(m) {
+  const records = m.obs.filter((o) => o.connector === 'agent-365').map((o) => o.evidence || {});
+  const identityOnly = records.length > 0 && records.every((e) => e.platform === 'entra-agent-id' && !e.status);
+  return list((m.a.sources || []).filter((id) => PLATFORMS.indexOf(id) >= 0)
+    .map((id) => (id === 'agent-365' && identityOnly ? 'Microsoft Entra' : sourceName(id))));
+}
+
 function adMono(t) {
   return { m: t };
 }
@@ -1151,7 +1161,9 @@ function adNextCard(m) {
         : a.agent_type === 'coding_agent' ? 'its hooks and settings are'
           : throughGateway(a) ? 'the gateway it goes through is'
             : 'the platform it runs on is';
-  if (a.action === 'move_to_constrain') {
+  if (a.action === 'move_to_constrain' && adGovernedIn(m)) {
+    paras.push(scoreWord + ', and an admin can control it in ' + adGovernedIn(m) + '.');
+  } else if (a.action === 'move_to_constrain') {
     paras.push(scoreWord + ', and ' + place + ' a place to control it' + (a.agent_type === 'code_agent' ? ', so it is constrained where it runs rather than moved into a sandbox.' : '.'));
   } else if (a.action === 'manage_in_trustabl' && a.control && a.control.mechanism === 'mcp-gateway') {
     paras.push('Its gateway already enforces limits on it. Manage it in Trustabl from here.');
@@ -1244,6 +1256,8 @@ function adIsolationCard(m) {
     say = 'Found, but it runs in the vendor\u2019s cloud, so there is nothing to move into a sandbox. Control it through the grant and sign-in instead.';
   } else if (a.agent_type === 'coding_agent') {
     say = 'A coding agent works on a person\u2019s machine, so it is controlled in place, ' + (adHost(m) ? '' : 'through hooks and settings, ') + 'not moved into a sandbox.';
+  } else if (a.action === 'move_to_constrain' && adGovernedIn(m)) {
+    say = 'The next step is to control it in ' + adGovernedIn(m) + ', not to move it into a sandbox.';
   }
   return h('section', { class: 'card' },
     h('div', { class: 'card-h' }, h('h2', { class: 'title' }, 'Isolation readiness'), aside),

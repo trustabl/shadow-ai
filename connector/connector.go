@@ -83,6 +83,10 @@ type Info struct {
 	Category string
 	// Free is true when the vendor charges nothing for the API it reads.
 	Free bool
+	// GovernsAgents is true for a platform its vendor runs, where an admin can limit or
+	// block the agents it lists. They are controlled there, so the run proposes to isolate
+	// one only when another source shows it running somewhere else.
+	GovernsAgents bool
 	// Mode is ModeSnapshot or ModeIncremental.
 	Mode   string
 	Tested Tested

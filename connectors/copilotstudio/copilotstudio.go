@@ -109,6 +109,8 @@ func (c *Connector) Info() connector.Info {
 		Roles:    []connector.Role{connector.RoleFound, connector.RoleAccess},
 		Category: connector.CategoryBuilder,
 		Mode:     connector.ModeSnapshot,
+		// Data policies say which connectors and channels an agent may use.
+		GovernsAgents: true,
 		Spec: connector.Spec{
 			Settings: []connector.Field{
 				{Name: "tenant_id", Required: true, Check: checkTenant},
