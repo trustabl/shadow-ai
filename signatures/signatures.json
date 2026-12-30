@@ -7198,7 +7198,7 @@
       "client": "continue",
       "scope": "user",
       "path": "~/.continue/mcpServers/*.json",
-      "format": "json",
+      "format": "jsonc",
       "key": "mcpServers",
       "sources": [
         "https://github.com/continuedev/continue/blob/main/core/context/mcp/json/loadJsonMcpConfigs.ts"
@@ -7229,10 +7229,11 @@
       "client": "continue",
       "scope": "project",
       "path": ".continue/mcpServers/*.json",
-      "format": "json",
+      "format": "jsonc",
       "key": "mcpServers",
       "sources": [
-        "https://docs.continue.dev/customize/deep-dives/mcp"
+        "https://docs.continue.dev/customize/deep-dives/mcp",
+        "https://github.com/continuedev/continue/blob/main/core/context/mcp/json/loadJsonMcpConfigs.ts"
       ]
     },
     {

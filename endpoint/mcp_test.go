@@ -332,7 +332,7 @@ func TestMCP_PlacesInAHome(t *testing.T) {
 		{".tabnine/mcp_servers.json", list, "tabnine"},
 		{".cursor/mcp.json", list, "cursor cursor-agent"},
 		{".gemini/settings.json", list, "gemini-cli " + assist},
-		{".continue/mcpServers/team.json", list, "continue"},
+		{".continue/mcpServers/team.json", "// the team's\n" + list, "continue"},
 		{".continue/mcpServers/local.yaml", yaml, "continue"},
 		{".continue/mcpServers/other.yml", yaml, "continue"},
 		{".openclaw/openclaw.json", claw, "openclaw"},

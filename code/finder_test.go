@@ -105,6 +105,7 @@ func TestFind_ServerFilesOfEditorAgents(t *testing.T) {
 		".amazonq/agents/default.json":    "amazon-q",
 		".amazonq/mcp.json":               "amazon-q",
 		".amazonq/cli-agents/review.json": "amazon-q",
+		".continue/mcpServers/docs.yml":   "continue",
 		".gitlab/duo/mcp.json":            "gitlab-duo",
 		".junie/mcp/mcp.json":             "junie",
 		".tabnine/mcp_servers.json":       "tabnine",
@@ -120,7 +121,11 @@ func TestFind_ServerFilesOfEditorAgents(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, m := range f.MCPConfigs {
-		if !m.ServersRead || !reflect.DeepEqual(m.Servers, []string{"docs"}) {
+		want := []string{"docs"}
+		if m.Client == "continue" { // a YAML file counts, but its servers are not read
+			want = nil
+		}
+		if m.ServersRead != (want != nil) || !reflect.DeepEqual(m.Servers, want) {
 			t.Errorf("%+v", m)
 		}
 		got[m.Path] = m.Client
@@ -128,7 +133,7 @@ func TestFind_ServerFilesOfEditorAgents(t *testing.T) {
 	if !reflect.DeepEqual(got, places) || len(f.MCPConfigs) != len(places) {
 		t.Errorf("mcp %+v", f.MCPConfigs)
 	}
-	if len(f.Setups) != 5 || !f.Candidate() {
+	if len(f.Setups) != 6 || !f.Candidate() {
 		t.Errorf("setups %+v", f.Setups)
 	}
 }

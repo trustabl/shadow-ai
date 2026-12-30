@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // maxDepth bounds how deeply arrays and objects may nest.
@@ -47,7 +46,7 @@ func Blank(data []byte) bool {
 // float64, bool and nil, as encoding/json produces for an untyped target.
 func Decode(data []byte) (any, error) {
 	data = bytes.TrimPrefix(data, bom)
-	stripped, err := stripComments(data, `"`)
+	stripped, err := stripComments(data)
 	if err != nil {
 		return nil, err
 	}
@@ -82,13 +81,13 @@ func Object(data []byte) (map[string]any, error) {
 
 // stripComments replaces every // and /* */ comment outside a string with
 // nothing (a line comment keeps its newline, a block comment becomes a space
-// so tokens on either side stay apart). quotes holds what a string can open with.
-func stripComments(in []byte, quotes string) ([]byte, error) {
+// so tokens on either side stay apart).
+func stripComments(in []byte) ([]byte, error) {
 	out := make([]byte, 0, len(in))
 	for i := 0; i < len(in); {
 		c := in[i]
 		switch {
-		case strings.IndexByte(quotes, c) >= 0:
+		case c == '"':
 			end, err := stringEnd(in, i)
 			if err != nil {
 				return nil, err
@@ -97,7 +96,7 @@ func stripComments(in []byte, quotes string) ([]byte, error) {
 			i = end
 		case c == '/' && i+1 < len(in) && in[i+1] == '/':
 			i += 2
-			for i < len(in) && in[i] != '\n' {
+			for i < len(in) && in[i] != '\n' && in[i] != '\r' {
 				i++
 			}
 		case c == '/' && i+1 < len(in) && in[i+1] == '*':
