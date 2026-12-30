@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +66,28 @@ func TestNamesOf_Mechanism(t *testing.T) {
 	got := namesOf(&schema.Report{Observations: []schema.Observation{control("agt"), control("mcp-gateway")}}, b)
 	if want := map[string]string{"agt": "Microsoft Agent Governance Toolkit (AGT)"}; !maps.Equal(got, want) {
 		t.Errorf("names %v, want %v", got, want)
+	}
+}
+
+// The page gets the hook events that can stop a call for the coding agents whose
+// parts the report holds, and for no other.
+func TestBlockingEvents(t *testing.T) {
+	b, err := signatures.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	part := func(client string) schema.Observation {
+		return schema.Observation{Kind: schema.KindPart, Attributes: schema.Attributes{"client": client, "part_type": "hook"}}
+	}
+	if got := blockingEvents(&schema.Report{Observations: []schema.Observation{part("cursor")}}, b); len(got) != 0 {
+		t.Errorf("events %v for a coding agent with none in the signatures", got)
+	}
+	got := blockingEvents(&schema.Report{Observations: []schema.Observation{part("claude"), part("claude")}}, b)
+	if len(got) != 1 || !slices.Contains(got["claude"], "PreToolUse") || slices.Contains(got["claude"], "SessionStart") {
+		t.Errorf("events %v", got)
+	}
+	if got := blockingEvents(nil, b); got != nil {
+		t.Errorf("events %v without a report", got)
 	}
 }
 

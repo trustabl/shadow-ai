@@ -212,7 +212,7 @@ function adPartsOf(a, obs) {
     seen.add(o);
     const at = o.attributes || {};
     list.push({
-      type: at.part_type, name: at.name, scope: at.scope, plugin: at.plugin, tools: at.tools, flags: at.flags,
+      type: at.part_type, client: at.client, name: at.name, scope: at.scope, plugin: at.plugin, tools: at.tools, flags: at.flags,
       marketplace: at.marketplace, marketplace_source: at.marketplace_source, version: at.version,
       enabled: at.enabled, event: at.event, matcher: at.matcher, program: at.program,
       managed_source: at.managed_source, rules: at.rules, default_mode: at.default_mode,
@@ -975,7 +975,10 @@ function adPartsBody(m) {
     m.controls.forEach((o) => { modes[(o.attributes || {}).mechanism] = (o.attributes || {}).mode; });
     const held = (p) => p.scope === 'managed' || (p.scope === 'plugin' && !!own(modes, p.program)
       && !hooks.some((x) => x.scope === 'managed' && x.program === p.program));
-    const blocks = (p) => held(p) && (own(modes, p.program) || own(modes, 'hooks')) === 'enforce';
+    const events = (p) => own(PAGE.blocking_events, p.client) || [];
+    const blocks = (p) => held(p) && events(p).indexOf(p.event) >= 0 && (own(modes, p.program) || own(modes, 'hooks')) === 'enforce';
+    const why = (p) => (!held(p) ? 'The user can change it'
+      : events(p).length && events(p).indexOf(p.event) < 0 ? 'Its event cannot block a call' : 'Nothing shows that it blocks a call');
     const ctl = hooks.filter(blocks).length;
     const who = m.a.owner && m.a.owner.person ? m.a.owner.person.split('@')[0] : 'The user';
     cards.push(adSection('Hooks', hooks.length + (ctl ? ', and ' + (ctl > 1 ? ctl + ' count' : hooks.length > 1 ? 'one counts' : 'it counts') + ' as a control' : ''),
@@ -986,7 +989,7 @@ function adPartsBody(m) {
         p.program ? h('span', { class: 'tok' }, displayName(p.program)) : h('span', { class: 'c3' }, NOT_CHECKED),
         blocks(p)
           ? h('div', null, adBadge('Yes', 'badge-success'), h('div', { class: 'hint' }, p.scope === 'managed' ? who + ' cannot change it' : 'Its managed settings turn it on'))
-          : h('div', null, adBadge('No', 'badge-neutral'), h('div', { class: 'hint' }, held(p) ? 'Nothing shows that it blocks a call' : 'The user can change it')),
+          : h('div', null, adBadge('No', 'badge-neutral'), h('div', { class: 'hint' }, why(p))),
       ])), 'h3'));
   }
   const sets = P('settings');

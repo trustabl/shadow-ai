@@ -32,11 +32,12 @@ type pageFacts struct {
 // page gathers the page data of the HTML report.
 func (f pageFacts) page() report.Page {
 	p := report.Page{
-		Took:          f.took,
-		RunBy:         f.runBy(),
-		Sources:       map[string]report.PageSource{},
-		Names:         namesOf(f.res.Report, f.bundle),
-		DeviceAliases: f.res.DeviceAliases,
+		Took:           f.took,
+		RunBy:          f.runBy(),
+		Sources:        map[string]report.PageSource{},
+		Names:          namesOf(f.res.Report, f.bundle),
+		BlockingEvents: blockingEvents(f.res.Report, f.bundle),
+		DeviceAliases:  f.res.DeviceAliases,
 	}
 	if f.push != "" {
 		p.Push = &report.PagePush{To: pushHost(f.push), Outcome: report.PushSending}
@@ -192,4 +193,23 @@ func namesOf(r *schema.Report, b *signatures.Bundle) map[string]string {
 		}
 	}
 	return names
+}
+
+// blockingEvents gives, for each coding agent whose parts the report holds, the
+// hook events that can stop a call.
+func blockingEvents(r *schema.Report, b *signatures.Bundle) map[string][]string {
+	if r == nil || b == nil {
+		return nil
+	}
+	events := map[string][]string{}
+	for _, o := range r.Observations {
+		client, _ := o.Attributes["client"].(string)
+		if o.Kind != schema.KindPart || client == "" || events[client] != nil {
+			continue
+		}
+		if p, ok := b.ProductByID(client); ok && len(p.BlockingHookEvents) > 0 {
+			events[client] = p.BlockingHookEvents
+		}
+	}
+	return events
 }

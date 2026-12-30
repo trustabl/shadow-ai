@@ -266,7 +266,7 @@ async function checkControls(page, name, agents) {
     const strength = a.control ? a.control.strength : 0;
     const want = [['No control found in its code'], [TOOLKIT + ', not seen to block a call', 'nothing read shows that it blocks'],
       ['Enforced by ' + TOOLKIT, 'A control already enforces it: ' + TOOLKIT]][strength];
-    if (a.agent_type === 'coding_agent') want.push(strength === 2 ? 'count as a control' : 'Nothing shows that it blocks a call', 'Control file');
+    if (a.agent_type === 'coding_agent') want.push(strength === 2 ? 'one counts as a control' : 'Nothing shows that it blocks a call', 'Its event cannot block a call', 'Control file');
     for (const w of want) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
     const slip = strength < 2 && text.match(/.*(?:\benforce|as a control).*/i);
     if (slip) problem(where, 'the page says "' + slip[0] + '"');
