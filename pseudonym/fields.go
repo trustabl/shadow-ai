@@ -83,7 +83,7 @@ func (p *pass) field(name, s string) string {
 		}
 		return k.digest(s)
 	case "Setup.Repo", "Isolation.Source", "evidence.workload.source":
-		return p.repo(s)
+		return p.r.repo(s)
 	case "Report.NotCovered", "SourceEntry.Gaps":
 		return p.gap(s)
 	case "evidence.repo_file.path":
@@ -189,7 +189,7 @@ func (p *pass) source(s string) string {
 	case "device":
 		value = p.r.key.machine(value)
 	case "repo":
-		value = p.repo(value)
+		value = p.r.repo(value)
 	case "service":
 		value = p.r.sweep(p.hashes(value, true), reading{})
 	default:
@@ -216,12 +216,12 @@ func (p *pass) gap(s string) string {
 }
 
 // repo is a repo's name, host/owner/name.
-func (p *pass) repo(s string) string {
-	now := p.r.sweep(s, reading{})
+func (r *Replacer) repo(s string) string {
+	now := r.sweep(s, reading{})
 	if _, ok := schema.ParseKey("repo:" + now); ok {
 		return now
 	}
-	whole := p.r.key.whole(s)
+	whole := r.key.whole(s)
 	return Domain + "/" + whole + "/" + whole
 }
 
@@ -264,7 +264,7 @@ func (p *pass) agentKey(s string) string {
 		at := strings.LastIndex(s, "@")
 		return s[:at+1] + k.deviceID(s[at+1:])
 	case schema.KeyRepoCandidate:
-		return prefix + ":" + p.repo(value)
+		return prefix + ":" + p.r.repo(value)
 	case schema.KeyRepo:
 		return p.repoKey(s)
 	case schema.KeyOAuth:
@@ -296,7 +296,7 @@ func (p *pass) repoKey(s string) string {
 	_, value, _ := strings.Cut(s, ":")
 	repo, file, _ := strings.Cut(value, ":")
 	file, symbol, has := strings.Cut(file, "#")
-	now := "repo:" + p.repo(repo) + ":" + p.repoPath(file)
+	now := "repo:" + p.r.repo(repo) + ":" + p.repoPath(file)
 	if !has {
 		return now
 	}

@@ -1,6 +1,7 @@
 package code
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -82,5 +83,33 @@ func TestRepoSetups_CodexHasNoParts(t *testing.T) {
 	got := repoSetups(f, loadFixture(t), embeddedBundle(t))
 	if len(got) != 1 || got[0].Client != "codex" || len(got[0].Parts) != 0 || got[0].PartsRead {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// What a repo sets up is known without the Analyzer: how many files of each kind, and the MCP
+// servers by name. A name that is an address gives its host. The list stays open when a file
+// cannot be read, or when a name is a path, which is not shown.
+func TestFinding_SeenSetups(t *testing.T) {
+	b := embeddedBundle(t)
+	f, err := find(context.Background(), writeRepo(t, map[string]string{
+		".claude/settings.json":          `{}`,
+		".claude/settings.local.json":    `{}`,
+		".claude/skills/deploy/SKILL.md": "PLANTED",
+		".codex/config.toml":             "[mcp_servers.docs]\ncommand = \"PLANTED\"\n",
+		".cursor/mcp.json":               `{"mcpServers": {`,
+		".mcp.json":                      `{"mcpServers":{"linear":{},"https://ci:PLANTED@mcp.corp.test/sse":{}}}`,
+		".vscode/mcp.json":               `{"servers":{"/home/dana/bin/server":{},"linear":{}}}`,
+	}), b, DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []SeenSetup{
+		{Client: "claude", Files: map[string]int{"settings": 2, "skill": 1}, Servers: []string{"linear", "mcp.corp.test"}},
+		{Client: "codex", Files: map[string]int{"settings": 1}, Servers: []string{"docs"}},
+		{Client: "cursor", Files: map[string]int{}, Unread: true},
+		{Client: "github-copilot", Files: map[string]int{}, Servers: []string{"linear", "mcp.corp.test"}, Unread: true},
+	}
+	if got := f.SeenSetups(b); !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }

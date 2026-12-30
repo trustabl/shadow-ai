@@ -63,6 +63,25 @@ type Page struct {
 	// Apps are the apps that people sign in to: those on the scanned machine, and those
 	// that a source saw on machines whose person it does not know.
 	Apps []PageApp
+	// Setups are the setups for coding agents in the repos the code scans read. The report
+	// holds one only when the Analyzer ran, and never the MCP servers in it. SetupsNoName is
+	// how many repos more have one: their name is not known, so they are left out.
+	Setups       []PageSetup
+	SetupsNoName int
+}
+
+// PageSetup is what a repo sets up for everyone who opens it with a coding agent.
+type PageSetup struct {
+	Repo string `json:"repo"`
+	// Client is the coding agent, by its signature id.
+	Client string `json:"client"`
+	// Files is how many files the repo has of each kind of part, such as a skill.
+	Files map[string]int `json:"files,omitempty"`
+	// Servers are the MCP servers in its settings files, by name.
+	Servers []string `json:"servers,omitempty"`
+	// Unread is true when there can be more servers: a file was not read in full, or a name
+	// in it cannot be shown.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // PageApp is an app that people sign in to. It may be an agent, and the machine scan
@@ -133,6 +152,8 @@ type pageData struct {
 	BlockingEvents map[string][]string `json:"blocking_events,omitempty"`
 	Aliases        map[string][]string `json:"device_aliases,omitempty"`
 	Apps           []PageApp           `json:"apps,omitempty"`
+	Setups         []PageSetup         `json:"setups,omitempty"`
+	SetupsNoName   int                 `json:"setups_no_name,omitempty"`
 	// Members are, for each agent entry in order, the indexes of its
 	// observations in the report's observations.
 	Members [][]int `json:"members"`
@@ -170,6 +191,8 @@ func dataOf(s *schema.Report, p Page) pageData {
 		BlockingEvents: p.BlockingEvents,
 		Aliases:        p.DeviceAliases,
 		Apps:           p.Apps,
+		Setups:         p.Setups,
+		SetupsNoName:   p.SetupsNoName,
 		Members:        membersOf(s),
 		Unlisted:       Unlisted(s),
 	}

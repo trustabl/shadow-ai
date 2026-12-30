@@ -351,6 +351,11 @@ func (n *names) page(p report.Page) report.Page {
 	for i := range p.Apps {
 		p.Apps[i].Servers = replaced(p.Apps[i].Servers, func(s string) string { return n.r.NamedBy(n.here, s) })
 	}
+	p.Setups = slices.Clone(p.Setups)
+	for i, s := range p.Setups {
+		p.Setups[i].Repo = n.r.Repo(s.Repo)
+		p.Setups[i].Servers = replaced(s.Servers, func(name string) string { return n.r.InRepo(s.Repo, name) })
+	}
 	return p
 }
 

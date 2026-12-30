@@ -95,6 +95,11 @@ func TestHTMLSamples(t *testing.T) {
 			".github/workflows/review.yml": "on: pull_request\njobs:\n  review:\n    steps:\n      - uses: anthropics/claude-code-action@v1\n",
 		})
 	}
+	// One of them is set up for two coding agents.
+	writeFiles(t, support, map[string]string{
+		".claude/skills/deploy/SKILL.md": "---\nname: deploy\n---\nDeploy it.\n",
+		".mcp.json":                      `{"mcpServers": {"tickets": {"command": "npx"}, "docs": {"type": "http", "url": "https://mcp.corp.test"}}}`,
+	})
 	keep(discover(t, org{
 		now: now, bundle: b,
 		machine:  machineAt(t, hostname),
@@ -169,11 +174,17 @@ func TestHTMLSamples(t *testing.T) {
 		{Signal: "finding", Severity: "critical", Sources: 12},
 	}
 	r.Agents[top].NotChecked = slices.DeleteFunc(r.Agents[top].NotChecked, func(what string) bool { return what == "risks" })
-	// More apps than the overview names, and one that another source lists as an agent.
-	page, err := report.HTML(r, report.Page{Sources: map[string]report.PageSource{"fleet": {Name: "Fleet"}}, Apps: []report.PageApp{
+	// More apps than the overview names, and one that another source lists as an agent. And
+	// setups in repositories that were not analyzed, which the report does not hold, two of
+	// them with no name.
+	page, err := report.HTML(r, report.Page{Sources: map[string]report.PageSource{"fleet": {Name: "Fleet"}}, Names: map[string]string{"cursor": "Cursor"}, Apps: []report.PageApp{
 		{Name: "ChatGPT desktop app"}, {Name: "Claude Duet"}, {Name: "Claude desktop app", Listed: true}, {Name: "Grok desktop app"}, {Name: "WorkBuddy"},
 		{Name: "ChatGPT desktop app", Source: "fleet", Machines: 214}, {Name: "Claude desktop app", Source: "fleet", Machines: 3, Listed: true}, {Name: "WorkBuddy", Source: "fleet", Machines: 1},
-	}})
+	}, Setups: []report.PageSetup{
+		{Repo: "github.com/acme/desk", Client: "codex", Files: map[string]int{"settings": 1}},
+		{Repo: "github.com/acme/shop", Client: "cursor", Unread: true},
+		{Repo: "github.com/acme/shop", Client: "windsurf", Servers: []string{"crm", plantedHost, plantedName}, Unread: true},
+	}, SetupsNoName: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-// Package tomlish parses the subset of TOML that agent tools use for their
+// Package tomlish parses the subset of TOML 1.1 that agent tools use for their
 // config files. Values come back as string, int64, float64, bool, []any and
 // map[string]any; dates and times stay as their text. The input comes from
 // files other accounts can write, so the parser never panics, refuses nesting
@@ -390,13 +390,18 @@ func (p *parser) inlineTable(depth int) (any, error) {
 	}
 	p.pos++ // {
 	m := map[string]any{}
-	p.skipWS()
-	if p.peek() == '}' && !p.eof() {
-		p.pos++
-		p.meta[ptr(m)] = fSealed
-		return m, nil
-	}
 	for {
+		if err := p.skipBlank(); err != nil {
+			return nil, err
+		}
+		if p.eof() {
+			return nil, p.errf("unterminated inline table")
+		}
+		if p.s[p.pos] == '}' {
+			p.pos++
+			p.meta[ptr(m)] = fSealed
+			return m, nil
+		}
 		parts, err := p.keyPath()
 		if err != nil {
 			return nil, err
@@ -413,17 +418,13 @@ func (p *parser) inlineTable(depth int) (any, error) {
 		if err := p.setKey(m, parts, v); err != nil {
 			return nil, err
 		}
-		p.skipWS()
-		if p.eof() {
-			return nil, p.errf("unterminated inline table")
+		if err := p.skipBlank(); err != nil {
+			return nil, err
 		}
-		switch p.s[p.pos] {
+		switch p.peek() {
 		case ',':
 			p.pos++
 		case '}':
-			p.pos++
-			p.meta[ptr(m)] = fSealed
-			return m, nil
 		default:
 			return nil, p.errf("expected , or } in inline table")
 		}
@@ -492,15 +493,14 @@ func (p *parser) escape(b *strings.Builder) error {
 		b.WriteByte('\f')
 	case 'r':
 		b.WriteByte('\r')
+	case 'e':
+		b.WriteByte('\x1b')
 	case '"':
 		b.WriteByte('"')
 	case '\\':
 		b.WriteByte('\\')
-	case 'u', 'U':
-		n := 4
-		if c == 'U' {
-			n = 8
-		}
+	case 'x', 'u', 'U':
+		n := map[byte]int{'x': 2, 'u': 4, 'U': 8}[c]
 		if p.pos+n > len(p.s) {
 			return p.errf("short unicode escape")
 		}
@@ -638,8 +638,8 @@ func (p *parser) multiLiteral() (string, error) {
 
 var (
 	reDate     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	reDateTime = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})?$`)
-	reTime     = regexp.MustCompile(`^\d{2}:\d{2}:\d{2}(\.\d+)?$`)
+	reDateTime = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})?$`)
+	reTime     = regexp.MustCompile(`^\d{2}:\d{2}(:\d{2}(\.\d+)?)?$`)
 	reDecInt   = regexp.MustCompile(`^[+-]?(0|[1-9](_?[0-9])*)$`)
 	reFloat    = regexp.MustCompile(`^[+-]?(0|[1-9](_?[0-9])*)(\.[0-9](_?[0-9])*)?([eE][+-]?[0-9](_?[0-9])*)?$`)
 )

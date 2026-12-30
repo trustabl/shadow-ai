@@ -157,20 +157,29 @@ func Summary(w io.Writer, r *schema.Report, page Page, out Written, catalog []co
 		line("%s", l)
 	}
 
-	unlistedIn := func(what string, names []string) {
-		if len(names) == 0 {
-			return
-		}
+	few := func(names []string) string {
 		named := strings.Join(names[:min(len(names), 3)], ", ")
 		if n := len(names) - 3; n > 0 {
 			named += fmt.Sprintf(" and %d more", n)
 		}
-		line("%s not listed here: %d (%s)", what, len(names), named)
+		return named
+	}
+	unlistedIn := func(what string, names []string) {
+		if len(names) > 0 {
+			line("%s not listed here: %d (%s)", what, len(names), few(names))
+		}
 	}
 	unlistedIn("Repos that may hold agents", maybeRepos(r))
 	unlistedIn("Apps on this machine that may be agents", maybeApps(page, ""))
 	for _, id := range appSources(page) {
 		unlistedIn("Apps on machines in "+cmp.Or(clean(page.Sources[id].Name), clean(id))+" that may be agents", maybeApps(page, id))
+	}
+	if servers, repos, more := repoServers(page); repos > 0 {
+		atLeast := ""
+		if more {
+			atLeast = "at least "
+		}
+		line("MCP servers that repos set up for coding agents: %s%d in %d %s (%s)", atLeast, len(servers), repos, plural(repos, "repo", "repos"), few(servers))
 	}
 
 	notChecked := map[string]int{}
@@ -456,6 +465,21 @@ func appSources(page Page) []string {
 		}
 	}
 	return out
+}
+
+// repoServers are the MCP servers that repos set up for coding agents, by name, and how
+// many repos set one up. more is true when there can be others.
+func repoServers(page Page) (servers []string, repos int, more bool) {
+	with := map[string]bool{}
+	for _, s := range page.Setups {
+		more = more || s.Unread
+		for _, name := range s.Servers {
+			with[s.Repo] = true
+			servers = append(servers, clean(name))
+		}
+	}
+	slices.Sort(servers)
+	return slices.Compact(servers), len(with), more
 }
 
 // maybeRepos are the repos that may hold agents the report does not list, by name.

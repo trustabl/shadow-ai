@@ -201,6 +201,17 @@ async function checkFile(name, url) {
   // The same for the machines in Fleet, of which the overview names each app.
   if (name === 'planted.html') await checkSays(page, name, 'overview', '2 apps on machines in Fleet may be agents that are not listed: the ChatGPT desktop app on 214 machines and WorkBuddy on 1 machine.');
   if (name === 'planted.html') await checkSays(page, name, 'sources', '2 installed apps that may be agents (the ChatGPT desktop app on 214 machines and WorkBuddy on 1 machine) and 1 installed app that another source lists as an agent (the Claude desktop app on 3 machines).');
+  // What repositories set up for coding agents: with what the Analyzer found, and of a
+  // repository that it did not read. One MCP server counts once for two coding agents.
+  if (name === 'local.html') await checkSays(page, name, 'overview', '2 MCP servers are set up for coding agents in acme/support-agents.');
+  if (name === 'local.html') await checkSays(page, name, 'sources', 'Claude Code1 skill and 2 MCP servers (docs and tickets).None');
+  if (name === 'local.html') await checkSays(page, name, 'sources', 'GitHub Copilot2 MCP servers (docs and tickets).None');
+  if (name === 'planted.html') await checkSays(page, name, 'sources', 'codex1 settings file.Not checked');
+  if (name === 'planted.html') await checkSays(page, name, 'sources', 'CursorNot all of its MCP servers are known: a settings file was not read in full, or a name cannot be shown.Not checked');
+  if (name === 'planted.html') await checkSays(page, name, 'sources', '2 repositories set up a coding agent and are not listed, because the run does not know their names. A repository takes its name from its origin remote.');
+  if (name === 'planted.html') await checkSays(page, name, 'overview', 'At least 3 MCP servers are set up for coding agents in acme/shop.');
+  if (name === 'planted.html') await checkSays(page, name, 'sources', 'windsurf3 MCP servers (crm, ');
+  if (name === 'nothing.html') await checkSays(page, name, 'sources', 'No repository was read in this run.');
   // The commands of a first run name the company's domain, when the run knows it, and are
   // for the shell the command ran in.
   if (name === 'local.html') await checkSays(page, name, 'overview', 'See the rest of corp.test');

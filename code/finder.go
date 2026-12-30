@@ -42,7 +42,8 @@ type FrameworkHit struct {
 	ID, Kind, Path, Language string
 }
 
-// MCPConfigFile is an MCP client config found at the repo root.
+// MCPConfigFile is an MCP client config found at the repo root. ServersRead is
+// false when it can hold more servers than Servers names.
 type MCPConfigFile struct {
 	Path, Client string
 	Servers      []string
@@ -264,8 +265,8 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 				last.Servers = append(last.Servers, mc.Servers...)
 				slices.Sort(last.Servers)
 				last.Servers = slices.Compact(last.Servers)
+				last.ServersRead = last.ServersRead && mc.ServersRead && len(last.Servers) <= maxServerNames
 				last.Servers = last.Servers[:min(len(last.Servers), maxServerNames)]
-				last.ServersRead = last.ServersRead && mc.ServersRead
 				continue
 			}
 			f.MCPConfigs = append(f.MCPConfigs, mc)

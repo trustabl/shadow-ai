@@ -205,6 +205,9 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 			t.Errorf("the run without the flag does not name the part %s, so this test shows nothing for it", part)
 		}
 	}
+	if !bytes.Contains(readWritten(t, plain.written, ".html"), []byte(repoServer)) {
+		t.Errorf("the page of the run without the flag does not name the MCP server %s, so this test shows nothing for it", repoServer)
+	}
 
 	check := func(t *testing.T, names *nameList, outs []output) {
 		t.Helper()
@@ -1011,6 +1014,10 @@ func accountOfThisTest(t *testing.T) string {
 // called after people.
 var namedParts = []string{"priya-review", "ask-omar", "sams-release", "moreau-scout", "whitlock-docs", "lee-planner", "dana-moreau.instructions.md"}
 
+// repoServer is an MCP server that namedRepo sets up for a coding agent, called after a
+// person. Only the page has its name.
+const repoServer = "whitlock-crm"
+
 // namedMachine is the planted machine with people's names where people put
 // them: a subagent, a skill, a hook's matcher, an extension, a file of
 // instructions and a project folder.
@@ -1050,6 +1057,7 @@ func namedRepo(t *testing.T, now time.Time) string {
 		"CODEOWNERS":               string(owners) + "/docs/ dana@corp.test olga.finch@corp.test @casimir-wojno @acme/platform\n",
 		"src/agents/triage_lee.py": string(source),
 		".claude/agents/priya.md":  "---\nname: priya\ntools: Read\n---\nReview.\n",
+		".cursor/mcp.json":         `{"mcpServers":{"` + repoServer + `":{"command":"notes"}}}`,
 	}
 	for account := range repoPeople {
 		files[".claude/agents/"+account+".md"] = "---\nname: " + account + "-notes\ntools: Read\n---\nTake notes.\n"

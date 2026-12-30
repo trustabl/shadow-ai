@@ -75,6 +75,10 @@ type Result struct {
 	// Apps are the apps that people sign in to: those on the scanned machine, then those
 	// that a source saw on other machines.
 	Apps []report.PageApp
+	// Setups are the setups for coding agents in the repos that were read, and SetupsNoName
+	// how many repos more have one and no name.
+	Setups       []report.PageSetup
+	SetupsNoName int
 	// Seen is what the next run compares with.
 	Seen compare.Run
 }
@@ -333,6 +337,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		agentsInCode[fp] = a
 	}
 	setups = append(setups, scan.setups...)
+	seen, noName := setupsSeen(append([]*code.Result{codeRes}, scan.results...), o.Bundle)
 	scan.mu.Unlock()
 
 	if o.Bundle.Stale(at) {
@@ -355,6 +360,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 	return &Result{
 		Report: built.Report, Passes: results, Code: codeRes, Gate: built.Gate, HeadShapes: headShapes,
 		Machine: machine, Took: took, DeviceAliases: built.DeviceAliases, Apps: apps,
+		Setups: seen, SetupsNoName: noName,
 		Seen: compare.Run{At: at, Rules: rulesOf(o.ToolVersion, o.Bundle), Reads: readsOf(sources, areas), Agents: built.Seen},
 	}, nil
 }

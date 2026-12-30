@@ -160,6 +160,8 @@ func TestHTML_PageData(t *testing.T) {
 		BlockingEvents: map[string][]string{"claude-code": {"PreToolUse"}},
 		DeviceAliases:  map[string][]string{r.Agents[0].ID: {"sam-s-macbook-pro"}},
 		Apps:           []PageApp{{Name: "Claude desktop app", Servers: []string{"crm"}}, {Name: "WorkBuddy", Listed: true}},
+		Setups:         []PageSetup{{Repo: "github.com/acme/shop", Client: "claude", Files: map[string]int{"skill": 2}, Servers: []string{"docs"}, Unread: true}},
+		SetupsNoName:   2,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -199,6 +201,9 @@ func TestHTML_PageData(t *testing.T) {
 	}
 	if want := []PageApp{{Name: "Claude desktop app", Servers: []string{"crm"}}, {Name: "WorkBuddy", Listed: true}}; !reflect.DeepEqual(got.Apps, want) {
 		t.Errorf("apps %+v, want %+v", got.Apps, want)
+	}
+	if want := []PageSetup{{Repo: "github.com/acme/shop", Client: "claude", Files: map[string]int{"skill": 2}, Servers: []string{"docs"}, Unread: true}}; !reflect.DeepEqual(got.Setups, want) || got.SetupsNoName != 2 {
+		t.Errorf("setups %+v, want %+v, %d of no name", got.Setups, want, got.SetupsNoName)
 	}
 	// Members and unlisted point into the embedded, sorted observations.
 	obs := e.Report.Observations

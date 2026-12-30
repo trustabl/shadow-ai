@@ -49,10 +49,12 @@ func (f pageFacts) page() report.Page {
 		RunBy:          f.runBy(),
 		PowerShell:     f.powershell,
 		Sources:        map[string]report.PageSource{},
-		Names:          namesOf(f.res.Report, f.bundle),
+		Names:          namesOf(f.res.Report, f.res.Setups, f.bundle),
 		BlockingEvents: blockingEvents(f.res.Report, f.bundle),
 		DeviceAliases:  f.res.DeviceAliases,
 		Apps:           f.res.Apps,
+		Setups:         f.res.Setups,
+		SetupsNoName:   f.res.SetupsNoName,
 	}
 	if f.res.Code != nil {
 		p.Repos = len(f.res.Code.Repos)
@@ -202,12 +204,15 @@ func pushHost(address string) string {
 // namesOf gives the display name of each signature id the report holds: a
 // setup's coding agent, a part's coding agent, a hook's program, a control's
 // mechanism.
-func namesOf(r *schema.Report, b *signatures.Bundle) map[string]string {
+func namesOf(r *schema.Report, setups []report.PageSetup, b *signatures.Bundle) map[string]string {
 	if r == nil || b == nil {
 		return nil
 	}
 	want := map[string]bool{}
 	for _, s := range r.Setups {
+		want[s.Client] = true
+	}
+	for _, s := range setups {
 		want[s.Client] = true
 	}
 	for _, o := range r.Observations {

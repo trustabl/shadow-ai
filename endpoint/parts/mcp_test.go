@@ -127,6 +127,36 @@ headers = { "Authorization" = "PLANTED" }
 	}
 }
 
+// Something in another form is no server, and there can be one behind it.
+func TestMCPServersAt_Whole(t *testing.T) {
+	for _, c := range []struct {
+		name, format, text, key string
+		types                   []string
+		want                    int
+		whole                   bool
+	}{
+		{"all of them", "json", "\ufeff" + `{"mcpServers":{"a":{},"b":{}}}`, "mcpServers", nil, 2, true},
+		{"none", "json", `{"mcpServers":{}}`, "mcpServers", nil, 0, true},
+		{"no such key", "json", `{"other":1}`, "mcpServers", nil, 0, true},
+		{"nothing in the file", "json", "\n", "mcpServers", nil, 0, true},
+		{"nothing at the key", "yaml", "mcpServers:\n", "mcpServers", nil, 0, true},
+		{"a text", "json", `{"mcpServers":"a"}`, "mcpServers", nil, 0, false},
+		{"a text before the key", "jsonc", `{"mcp":"a"}`, "mcp.servers", nil, 0, false},
+		{"a text for one", "json", `{"mcpServers":{"a":{},"b":"c"}}`, "mcpServers", nil, 1, false},
+		{"one with no name", "yaml", "mcpServers:\n  - name: a\n  - url: b\n", "mcpServers", nil, 1, false},
+		{"a list for tables", "toml", "[[mcp_servers]]\nname = \"a\"\n", "mcp_servers.*", nil, 0, false},
+		{"other things of another type", "jsonc", `{"mcp":{"timeout":5,"a":{"type":"local"}}}`, "mcp", []string{"local"}, 1, true},
+	} {
+		doc, err := DecodeMCP([]byte(c.text), c.format)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got, whole := MCPServersAt(doc, c.key, c.types...); len(got) != c.want || whole != c.whole {
+			t.Errorf("%s: %+v, whole %v", c.name, got, whole)
+		}
+	}
+}
+
 func TestServerFrom(t *testing.T) {
 	args := func(a ...string) map[string]any {
 		l := make([]any, len(a))

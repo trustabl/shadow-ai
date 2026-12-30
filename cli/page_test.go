@@ -14,6 +14,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
+	"github.com/trustabl/shadow-ai/report"
 	discover "github.com/trustabl/shadow-ai/run"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -65,8 +66,13 @@ func TestNamesOf_Mechanism(t *testing.T) {
 	control := func(mechanism string) schema.Observation {
 		return schema.Observation{Kind: schema.KindControl, Attributes: schema.Attributes{"mechanism": mechanism}}
 	}
-	got := namesOf(&schema.Report{Observations: []schema.Observation{control("agt"), control("mcp-gateway")}}, b)
+	got := namesOf(&schema.Report{Observations: []schema.Observation{control("agt"), control("mcp-gateway")}}, nil, b)
 	if want := map[string]string{"agt": "Microsoft Agent Governance Toolkit (AGT)"}; !maps.Equal(got, want) {
+		t.Errorf("names %v, want %v", got, want)
+	}
+	// So is a coding agent that a repo is set up for, also when only the scan saw it.
+	got = namesOf(&schema.Report{Setups: []schema.Setup{{Client: "claude"}}}, []report.PageSetup{{Client: "claude"}, {Client: "cursor"}}, b)
+	if want := map[string]string{"claude": "Claude Code", "cursor": "Cursor"}; !maps.Equal(got, want) {
 		t.Errorf("names %v, want %v", got, want)
 	}
 }

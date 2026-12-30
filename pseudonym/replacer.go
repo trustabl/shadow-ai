@@ -30,6 +30,8 @@ type Replacer struct {
 	hashed  map[[sha256.Size]byte]bool
 	// made are the ids this tool made that have changed, old to new.
 	made map[string]string
+	// bySource is the names in what a repo or a machine of the last report holds.
+	bySource map[string]map[string]bool
 	// places are the words of what a report is about: repo owners, publishers,
 	// tenants. A word of one with 's is not a person.
 	places map[string]bool
@@ -290,6 +292,22 @@ func (r *Replacer) NamedBy(people []string, s string) string {
 		r.givenOf(bareAccount(p), own)
 	}
 	return r.sweep(s, reading{own: own})
+}
+
+// InRepo is a name that somebody gave something in a repo, such as an MCP server in its
+// settings files, with stand-ins. It is read as the replaced report reads one there, so it
+// comes after that.
+func (r *Replacer) InRepo(repo, s string) string {
+	r.ready()
+	defer r.mu.Unlock()
+	return r.sweep(s, reading{own: r.bySource["repo:"+repo]})
+}
+
+// Repo is the name that the replaced report gives a repo, host/owner/name.
+func (r *Replacer) Repo(s string) string {
+	r.ready()
+	defer r.mu.Unlock()
+	return r.repo(s)
 }
 
 // Person is the stand-in for a person as the report writes one: an address, or

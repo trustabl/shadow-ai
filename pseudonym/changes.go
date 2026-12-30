@@ -154,9 +154,9 @@ func (p *pass) gone(g schema.GoneAgent, shown map[string]bool) schema.GoneAgent 
 	}
 	if g.Repo != "" {
 		known := shown[g.Repo]
-		g.Repo = p.repo(g.Repo)
+		g.Repo = p.r.repo(g.Repo)
 		if at := strings.LastIndex(g.Repo, "/"); at >= 0 && !known {
-			g.Repo = p.repo(g.Repo[:at+1] + p.r.unknown(g.Repo[at+1:]))
+			g.Repo = p.r.repo(g.Repo[:at+1] + p.r.unknown(g.Repo[at+1:]))
 		}
 	}
 	return g

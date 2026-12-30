@@ -1,9 +1,16 @@
 package parts
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/trustabl/shadow-ai/endpoint/internal/jsonc"
+	"github.com/trustabl/shadow-ai/endpoint/internal/tomlish"
+	"github.com/trustabl/shadow-ai/endpoint/internal/yamlish"
 )
 
 // MCPServer is the declared identity of one MCP server. Package is the
@@ -11,75 +18,105 @@ import (
 // headers and other arguments are never read.
 type MCPServer struct{ Name, Launcher, Package, Host string }
 
+// DecodeMCP decodes an MCP config by its declared format. An empty JSON file
+// has no server in it, and is no damage: VS Code makes one by itself.
+func DecodeMCP(data []byte, format string) (any, error) {
+	if strings.HasPrefix(format, "json") && jsonc.Blank(data) {
+		return nil, nil
+	}
+	switch format {
+	case "json":
+		var v any
+		err := json.Unmarshal(bytes.TrimPrefix(data, []byte("\ufeff")), &v)
+		return v, err
+	case "jsonc":
+		return jsonc.Decode(data)
+	case "json5":
+		return jsonc.Decode5(data)
+	case "toml":
+		return tomlish.Parse(data)
+	case "yaml":
+		return yamlish.Parse(data)
+	}
+	return nil, errors.New("unknown format")
+}
+
 // MCPServers finds the servers in a decoded document. key is a dotted path in
 // which "*" matches any key. When the last segment is "*", each match is one
 // server named by its key; otherwise the node is a map of servers by name, or
 // a list of servers named by their "name". With types, only an entry whose
 // "type" is one of them is a server.
 func MCPServers(doc any, key string, types ...string) []MCPServer {
+	servers, _ := MCPServersAt(doc, key, types...)
+	return servers
+}
+
+// MCPServersAt is MCPServers, and whether those are all that stand there. They
+// are not when something there has another form, such as an entry of no name.
+func MCPServersAt(doc any, key string, types ...string) (servers []MCPServer, whole bool) {
+	if key == "" {
+		return nil, true
+	}
 	segs := strings.Split(key, ".")
-	if len(segs) == 0 || key == "" {
-		return nil
+	byKey := segs[len(segs)-1] == "*"
+	if byKey {
+		segs = segs[:len(segs)-1]
 	}
-	isServer := func(d map[string]any) bool {
-		return d != nil && (len(types) == 0 || slices.Contains(types, str(d["type"])))
+	nodes, whole := walk(doc, segs)
+	add := func(name string, named bool, entry any) {
+		d := asMap(entry)
+		switch {
+		case len(types) > 0 && !slices.Contains(types, str(d["type"])):
+		case d == nil || !named:
+			whole = false
+		default:
+			servers = append(servers, ServerFrom(name, d))
+		}
 	}
-	var out []MCPServer
-	if segs[len(segs)-1] == "*" {
-		for _, parent := range walk(doc, segs[:len(segs)-1]) {
-			m := asMap(parent)
+	for _, node := range nodes {
+		list, isList := node.([]any)
+		switch m := asMap(node); {
+		case m != nil:
 			for _, name := range sortedKeys(m) {
-				if d := asMap(m[name]); isServer(d) {
-					out = append(out, ServerFrom(name, d))
-				}
+				add(name, true, m[name])
 			}
-		}
-		return out
-	}
-	for _, node := range walk(doc, segs) {
-		switch t := node.(type) {
-		case map[string]any:
-			for _, name := range sortedKeys(t) {
-				if d := asMap(t[name]); isServer(d) {
-					out = append(out, ServerFrom(name, d))
-				}
+		case isList && !byKey:
+			for _, e := range list {
+				name, named := asMap(e)["name"].(string)
+				add(name, named, e)
 			}
-		case []any:
-			for _, e := range t {
-				if d := asMap(e); isServer(d) {
-					if name, ok := d["name"].(string); ok {
-						out = append(out, ServerFrom(name, d))
-					}
-				}
-			}
+		case node != nil:
+			whole = false
 		}
 	}
-	return out
+	return servers, whole
 }
 
 // walk returns the nodes at a path. A file may write the path as nested names
-// or, as editor settings do, as one name with the dots in it.
-func walk(node any, segs []string) []any {
+// or, as editor settings do, as one name with the dots in it. whole is false
+// when something on the way holds no names.
+func walk(node any, segs []string) (nodes []any, whole bool) {
 	if len(segs) == 0 {
-		return []any{node}
+		return []any{node}, true
 	}
 	m := asMap(node)
-	if m == nil {
-		return nil
+	whole = m != nil || node == nil
+	next := func(child any, segs []string) {
+		more, all := walk(child, segs)
+		nodes, whole = append(nodes, more...), whole && all
 	}
-	var out []any
 	if segs[0] == "*" {
 		for _, k := range sortedKeys(m) {
-			out = append(out, walk(m[k], segs[1:])...)
+			next(m[k], segs[1:])
 		}
-		return out
+		return nodes, whole
 	}
 	for i := 1; i <= len(segs) && segs[i-1] != "*"; i++ {
 		if child, ok := m[strings.Join(segs[:i], ".")]; ok {
-			out = append(out, walk(child, segs[i:])...)
+			next(child, segs[i:])
 		}
 	}
-	return out
+	return nodes, whole
 }
 
 var (
