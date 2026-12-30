@@ -58,7 +58,7 @@ func TestDecode_Invalid(t *testing.T) {
 func TestBlank(t *testing.T) {
 	for in, want := range map[string]bool{
 		"": true, " \r\n\t": true, "\xEF\xBB\xBF": true, "// a note": true, "\xEF\xBB\xBF\n/* a */ // b\n /* c */\n": true,
-		"{}": false, "null": false, ",": false, "/": false, "/* open": false, "/*/": false, "// a\n{": false, "\x00": false,
+		"{}": false, "null": false, ",": false, "/": false, "/* open": false, "/*/": false, "// a\n{": false, "// a\r{": false, "\x00": false,
 	} {
 		if got := Blank([]byte(in)); got != want {
 			t.Errorf("Blank(%q) = %v", in, got)

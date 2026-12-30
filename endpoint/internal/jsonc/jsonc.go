@@ -26,7 +26,11 @@ func Blank(data []byte) bool {
 		case len(data) == 0:
 			return true
 		case bytes.HasPrefix(data, []byte("//")):
-			_, data, _ = bytes.Cut(data, []byte("\n"))
+			end := bytes.IndexAny(data, "\r\n")
+			if end < 0 {
+				return true
+			}
+			data = data[end:]
 		case bytes.HasPrefix(data, []byte("/*")):
 			var closed bool
 			if _, data, closed = bytes.Cut(data[2:], []byte("*/")); !closed {
