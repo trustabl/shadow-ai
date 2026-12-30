@@ -99,3 +99,16 @@ a.ov-line:hover .ov-lt{color:var(--color-accent-default)}
 @media (max-width:900px){
 .ov-sum3,.ov-g2,.ov-g3{grid-template-columns:minmax(0,1fr)}
 }
+/* Paper does not scroll, so a table there is as wide as the sheet. */
+@media print{
+.ov-scroll{overflow:visible}
+.ov-tbl,.ov-tbl4,.ov-tbl6,.ov-st{min-width:0}
+.ov-tbl th,.ov-tbl td{padding:8px 6px}
+.ov-tbl th:first-child,.ov-tbl td:first-child{padding-left:12px}
+.ov-tbl th:last-child,.ov-tbl td:last-child{padding-right:12px}
+.ov-tbl td{height:auto;font-size:12px;line-height:16px;overflow-wrap:anywhere}
+.ov-tbl td:nth-last-child(-n+2),.ov-st td:nth-child(2),.ov-st td:nth-child(n+4){overflow-wrap:normal}
+.ov-tbl th,.ov-tbl td .hint,.ov-tbl .badge{font-size:10px;line-height:14px}
+.ov-tbl6 th:first-child{width:20%}.ov-tbl6 th:nth-child(2){width:16%}.ov-tbl6 th:nth-child(3){width:22%}
+.ov-w1{width:100px}.ov-w2,.ov-w3,.ov-w4{width:64px}.ov-w5{width:40px}.ov-w6{width:48px}
+}
