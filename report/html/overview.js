@@ -927,7 +927,7 @@ function ovTouches(x) {
   const parts = a.parts || [];
   const bits = [];
   const names = mcp.concat(tools, clouds, hosts, creds);
-  if (names.length) bits.push(ovNoDot(list(names.slice(0, 4)) + (names.length > 4 ? ' and ' + (names.length - 4) + ' more' : '')) + '.');
+  if (names.length) bits.push(ovNoDot(some(names, 4)) + '.');
   const kinds = [['plugin', 'plugin', 'plugins'], ['skill', 'skill', 'skills'], ['subagent', 'subagent', 'subagents'], ['hook', 'hook', 'hooks']];
   const have = kinds.map((k) => {
     const n = parts.filter((p) => p.type === k[0]).length;

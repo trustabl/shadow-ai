@@ -350,6 +350,7 @@ async function checkCodingAgents(page, name, agents) {
   await go(page, 'agent/' + encodeURIComponent(goose.id));
   const text = await page.evaluate(() => document.getElementById('main').textContent);
   for (const w of ['1 MCP server', 'tickets', 'so its plugins, skills,']) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
+  if (text.includes('Read from its settings')) problem(where, 'says that its settings were read, and that they were not');
 }
 
 // checkSessions: Sam and Kim each have a Mac, and both have one name. A session of
