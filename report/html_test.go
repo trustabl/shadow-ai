@@ -152,7 +152,7 @@ func TestHTML_PageData(t *testing.T) {
 		Push:  &PagePush{To: "console.corp.test", Outcome: PushSending},
 		Sources: map[string]PageSource{
 			"okta":          {Name: "Okta", Origin: "env", Where: "acme.okta.com", Took: 3 * time.Second, Timed: true},
-			"opentelemetry": {Name: "OpenTelemetry traces", Counts: []connector.Count{{What: "spans read", N: 1200}, {What: "spans not recognized", N: 0}}},
+			"opentelemetry": {Name: "OpenTelemetry", Counts: []connector.Count{{What: "spans read", N: 1200}, {What: "spans not recognized", N: 0}}, Standing: []string{"log-only-tools"}},
 			"slack":         {Name: "Slack", LeftOut: "left out with --skip"},
 		},
 		Names:          map[string]string{"claude-code": "Claude Code"},
@@ -179,6 +179,9 @@ func TestHTML_PageData(t *testing.T) {
 	}
 	if len(okta.Counts) != 0 || !slices.Equal(got.Sources["opentelemetry"].Counts, []connector.Count{{What: "spans read", N: 1200}, {What: "spans not recognized", N: 0}}) {
 		t.Errorf("counts %+v and %+v", okta.Counts, got.Sources["opentelemetry"].Counts)
+	}
+	if never := got.Sources["opentelemetry"].Standing; len(okta.Standing) != 0 || !slices.Equal(never, []string{"log-only-tools"}) {
+		t.Errorf("gaps that stand in every run: %v and %v", okta.Standing, never)
 	}
 	if okta.LeftOut != "" || got.Sources["slack"].LeftOut != "left out with --skip" {
 		t.Errorf("left out: okta %q, slack %q", okta.LeftOut, got.Sources["slack"].LeftOut)

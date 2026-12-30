@@ -39,6 +39,7 @@ The run reads the services below with their connectors. Fleet, Kubernetes, n8n, 
 - **Agent platforms and cloud:** Microsoft Agent 365, Microsoft Copilot Studio, OpenAI Frontier, Amazon Bedrock AgentCore and Amazon ECS (Untested), Salesforce Agentforce (live 2026-12-17, developer), Kubernetes and A2A agent cards (live 2026-12-17, self-hosted), and n8n (live 2026-12-18, self-hosted)
 - **AI and MCP gateways:** LiteLLM and IBM ContextForge (live 2026-12-30, self-hosted)
 - **What agents did:** traces, from the files of an OpenTelemetry Collector, Jaeger or Grafana Tempo (live 2026-12-30, self-hosted), which show the tools, MCP servers, models and data sources each instrumented agent used. Prompts, answers and what a tool was given or gave back are never kept
+- **Who uses a coding agent, and how:** the log records of Claude Code, Codex, Gemini CLI and Qwen Code in the files of an OpenTelemetry Collector, which show the people, their MCP servers and the sessions with approvals or the sandbox off (checked with real records of Claude Code only)
 
 ## Quick start
 

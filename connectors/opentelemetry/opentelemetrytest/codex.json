@@ -1,0 +1,174 @@
+[
+  {"resourceLogs": [
+    {"resource": {"attributes": [
+      {"key": "service.name", "value": {"stringValue": "codex_cli_rs"}},
+      {"key": "service.version", "value": {"stringValue": "0.133.0"}},
+      {"key": "env", "value": {"stringValue": "prod"}},
+      {"key": "host.name", "value": {"stringValue": "lees-desk"}},
+      {"key": "telemetry.sdk.language", "value": {"stringValue": "rust"}}
+    ]}, "scopeLogs": [{"scope": {"name": "codex_otel.log_only"}, "logRecords": [
+      {"observedTimeUnixNano": "{{ago 8h}}", "severityNumber": 9, "severityText": "INFO", "eventName": "event otel/src/events/session_telemetry.rs:778", "attributes": [
+        {"key": "event.name", "value": {"stringValue": "codex.conversation_starts"}},
+        {"key": "config.legacy_multi_agent_disabled_sources", "value": {"stringValue": "none"}},
+        {"key": "provider_name", "value": {"stringValue": "openai"}},
+        {"key": "auth.env_openai_api_key_present", "value": {"boolValue": false}},
+        {"key": "auth.env_codex_api_key_present", "value": {"boolValue": false}},
+        {"key": "auth.env_codex_api_key_enabled", "value": {"boolValue": false}},
+        {"key": "auth.env_provider_key_present", "value": {"boolValue": false}},
+        {"key": "auth.env_refresh_token_url_override_present", "value": {"boolValue": false}},
+        {"key": "reasoning_effort", "value": {"stringValue": "medium"}},
+        {"key": "reasoning_summary", "value": {"stringValue": "auto"}},
+        {"key": "context_window", "value": {"intValue": "272000"}},
+        {"key": "auto_compact_token_limit", "value": {"intValue": "244800"}},
+        {"key": "approval_policy", "value": {"stringValue": "never"}},
+        {"key": "sandbox_policy", "value": {"stringValue": "danger-full-access"}},
+        {"key": "mcp_servers", "value": {"stringValue": "docs, linear"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 8h}}"}},
+        {"key": "conversation.id", "value": {"stringValue": "0199a000-1111-7222-8333-000000000001"}},
+        {"key": "app.version", "value": {"stringValue": "0.133.0"}},
+        {"key": "auth_mode", "value": {"stringValue": "Chatgpt"}},
+        {"key": "originator", "value": {"stringValue": "codex_cli_rs"}},
+        {"key": "user.account_id", "value": {"stringValue": "{{secret account}}"}},
+        {"key": "user.email", "value": {"stringValue": "lee@corp.test"}},
+        {"key": "terminal.type", "value": {"stringValue": "iTerm.app/3.5.10"}},
+        {"key": "model", "value": {"stringValue": "gpt-5-codex"}},
+        {"key": "slug", "value": {"stringValue": "gpt-5-codex"}}
+      ]},
+      {"observedTimeUnixNano": "{{ago 8h}}", "severityNumber": 9, "severityText": "INFO", "eventName": "event otel/src/events/session_telemetry.rs:778", "attributes": [
+        {"key": "event.name", "value": {"stringValue": "codex.user_prompt"}},
+        {"key": "prompt_length", "value": {"stringValue": "31"}},
+        {"key": "prompt", "value": {"stringValue": "{{secret prompt}}"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 8h}}"}},
+        {"key": "conversation.id", "value": {"stringValue": "0199a000-1111-7222-8333-000000000001"}},
+        {"key": "app.version", "value": {"stringValue": "0.133.0"}},
+        {"key": "auth_mode", "value": {"stringValue": "Chatgpt"}},
+        {"key": "originator", "value": {"stringValue": "codex_cli_rs"}},
+        {"key": "user.account_id", "value": {"stringValue": "{{secret account}}"}},
+        {"key": "user.email", "value": {"stringValue": "lee@corp.test"}},
+        {"key": "terminal.type", "value": {"stringValue": "iTerm.app/3.5.10"}},
+        {"key": "model", "value": {"stringValue": "gpt-5-codex"}},
+        {"key": "slug", "value": {"stringValue": "gpt-5-codex"}}
+      ]},
+      {"observedTimeUnixNano": "{{ago 7h}}", "severityNumber": 9, "severityText": "INFO", "eventName": "event otel/src/events/session_telemetry.rs:778", "attributes": [
+        {"key": "event.name", "value": {"stringValue": "codex.tool_decision"}},
+        {"key": "tool_name", "value": {"stringValue": "shell"}},
+        {"key": "tool_namespace", "value": {"stringValue": "functions"}},
+        {"key": "call_id", "value": {"stringValue": "call_01"}},
+        {"key": "decision", "value": {"stringValue": "approved"}},
+        {"key": "source", "value": {"stringValue": "config"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 7h}}"}},
+        {"key": "conversation.id", "value": {"stringValue": "0199a000-1111-7222-8333-000000000001"}},
+        {"key": "app.version", "value": {"stringValue": "0.133.0"}},
+        {"key": "auth_mode", "value": {"stringValue": "Chatgpt"}},
+        {"key": "originator", "value": {"stringValue": "codex_cli_rs"}},
+        {"key": "user.account_id", "value": {"stringValue": "{{secret account}}"}},
+        {"key": "user.email", "value": {"stringValue": "lee@corp.test"}},
+        {"key": "terminal.type", "value": {"stringValue": "iTerm.app/3.5.10"}},
+        {"key": "model", "value": {"stringValue": "gpt-5-codex"}},
+        {"key": "slug", "value": {"stringValue": "gpt-5-codex"}}
+      ]},
+      {"observedTimeUnixNano": "{{ago 7h}}", "severityNumber": 9, "severityText": "INFO", "eventName": "event otel/src/events/session_telemetry.rs:778", "attributes": [
+        {"key": "event.name", "value": {"stringValue": "codex.tool_result"}},
+        {"key": "tool_name", "value": {"stringValue": "shell"}},
+        {"key": "call_id", "value": {"stringValue": "call_01"}},
+        {"key": "arguments", "value": {"stringValue": "{\"command\":\"{{secret command}}\"}"}},
+        {"key": "duration_ms", "value": {"stringValue": "120"}},
+        {"key": "success", "value": {"stringValue": "true"}},
+        {"key": "output", "value": {"stringValue": "{{secret tool output}}"}},
+        {"key": "mcp_server", "value": {"stringValue": ""}},
+        {"key": "mcp_server_origin", "value": {"stringValue": "{{secret address of a server}}"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 7h}}"}},
+        {"key": "conversation.id", "value": {"stringValue": "0199a000-1111-7222-8333-000000000001"}},
+        {"key": "app.version", "value": {"stringValue": "0.133.0"}},
+        {"key": "auth_mode", "value": {"stringValue": "Chatgpt"}},
+        {"key": "originator", "value": {"stringValue": "codex_cli_rs"}},
+        {"key": "user.account_id", "value": {"stringValue": "{{secret account}}"}},
+        {"key": "user.email", "value": {"stringValue": "lee@corp.test"}},
+        {"key": "terminal.type", "value": {"stringValue": "iTerm.app/3.5.10"}},
+        {"key": "model", "value": {"stringValue": "gpt-5-codex"}},
+        {"key": "slug", "value": {"stringValue": "gpt-5-codex"}}
+      ]}
+    ]}], "schemaUrl": "https://opentelemetry.io/schemas/1.36.0"}
+  ]},
+  {"resourceLogs": [
+    {"resource": {"attributes": [
+      {"key": "service.name", "value": {"stringValue": "codex_cli_rs"}},
+      {"key": "service.version", "value": {"stringValue": "0.133.0"}},
+      {"key": "env", "value": {"stringValue": "prod"}},
+      {"key": "host.name", "value": {"stringValue": "lees-desk"}},
+      {"key": "telemetry.sdk.language", "value": {"stringValue": "rust"}}
+    ]}, "scopeLogs": [{"scope": {"name": "codex_otel.log_only"}, "logRecords": [
+      {"observedTimeUnixNano": "{{ago 6h}}", "severityNumber": 9, "severityText": "INFO", "eventName": "event otel/src/events/session_telemetry.rs:778", "attributes": [
+        {"key": "event.name", "value": {"stringValue": "codex.skill_invocation"}},
+        {"key": "skill.name", "value": {"stringValue": "{{secret skill}}"}},
+        {"key": "skill.invocation_type", "value": {"stringValue": "explicit"}},
+        {"key": "skill.scope", "value": {"stringValue": "user"}},
+        {"key": "turn.id", "value": {"stringValue": "0199a000-1111-7222-8333-0000000000aa"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 6h}}"}},
+        {"key": "conversation.id", "value": {"stringValue": "0199a000-1111-7222-8333-000000000001"}},
+        {"key": "app.version", "value": {"stringValue": "0.133.0"}},
+        {"key": "auth_mode", "value": {"stringValue": "Chatgpt"}},
+        {"key": "originator", "value": {"stringValue": "codex_cli_rs"}},
+        {"key": "user.account_id", "value": {"stringValue": "{{secret account}}"}},
+        {"key": "terminal.type", "value": {"stringValue": "iTerm.app/3.5.10"}},
+        {"key": "model", "value": {"stringValue": "gpt-5-codex"}},
+        {"key": "slug", "value": {"stringValue": "gpt-5-codex"}}
+      ]}
+    ]}], "schemaUrl": "https://opentelemetry.io/schemas/1.36.0"}
+  ]},
+  {"resourceLogs": [
+    {"resource": {"attributes": [
+      {"key": "service.name", "value": {"stringValue": "codex_cli_rs"}},
+      {"key": "service.version", "value": {"stringValue": "0.133.0"}},
+      {"key": "env", "value": {"stringValue": "prod"}},
+      {"key": "host.name", "value": {"stringValue": "dana-win11"}},
+      {"key": "telemetry.sdk.language", "value": {"stringValue": "rust"}}
+    ]}, "scopeLogs": [{"scope": {"name": "codex_otel.log_only"}, "logRecords": [
+      {"observedTimeUnixNano": "{{ago 30h}}", "severityNumber": 9, "severityText": "INFO", "eventName": "event otel/src/events/session_telemetry.rs:778", "attributes": [
+        {"key": "event.name", "value": {"stringValue": "codex.conversation_starts"}},
+        {"key": "config.legacy_multi_agent_disabled_sources", "value": {"stringValue": "none"}},
+        {"key": "provider_name", "value": {"stringValue": "openai"}},
+        {"key": "auth.env_openai_api_key_present", "value": {"boolValue": false}},
+        {"key": "auth.env_codex_api_key_present", "value": {"boolValue": false}},
+        {"key": "auth.env_codex_api_key_enabled", "value": {"boolValue": false}},
+        {"key": "auth.env_provider_key_present", "value": {"boolValue": false}},
+        {"key": "auth.env_refresh_token_url_override_present", "value": {"boolValue": false}},
+        {"key": "reasoning_effort", "value": {"stringValue": "medium"}},
+        {"key": "reasoning_summary", "value": {"stringValue": "auto"}},
+        {"key": "context_window", "value": {"intValue": "272000"}},
+        {"key": "auto_compact_token_limit", "value": {"intValue": "244800"}},
+        {"key": "approval_policy", "value": {"stringValue": "on-request"}},
+        {"key": "sandbox_policy", "value": {"stringValue": "workspace-write"}},
+        {"key": "mcp_servers", "value": {"stringValue": ""}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 30h}}"}},
+        {"key": "conversation.id", "value": {"stringValue": "0199a000-1111-7222-8333-000000000002"}},
+        {"key": "app.version", "value": {"stringValue": "0.133.0"}},
+        {"key": "auth_mode", "value": {"stringValue": "Chatgpt"}},
+        {"key": "originator", "value": {"stringValue": "codex_cli_rs"}},
+        {"key": "user.account_id", "value": {"stringValue": "{{secret account}}"}},
+        {"key": "user.email", "value": {"stringValue": "dana@corp.test"}},
+        {"key": "terminal.type", "value": {"stringValue": "iTerm.app/3.5.10"}},
+        {"key": "model", "value": {"stringValue": "gpt-5-codex"}},
+        {"key": "slug", "value": {"stringValue": "gpt-5-codex"}}
+      ]},
+      {"observedTimeUnixNano": "{{ago 30h}}", "severityNumber": 9, "severityText": "INFO", "eventName": "event otel/src/events/session_telemetry.rs:778", "attributes": [
+        {"key": "event.name", "value": {"stringValue": "codex.sse_event"}},
+        {"key": "event.kind", "value": {"stringValue": "response.completed"}},
+        {"key": "input_token_count", "value": {"intValue": "1200"}},
+        {"key": "output_token_count", "value": {"intValue": "80"}},
+        {"key": "cached_token_count", "value": {"intValue": "900"}},
+        {"key": "duration_ms", "value": {"stringValue": "1500"}},
+        {"key": "event.timestamp", "value": {"stringValue": "{{at 30h}}"}},
+        {"key": "conversation.id", "value": {"stringValue": "0199a000-1111-7222-8333-000000000002"}},
+        {"key": "app.version", "value": {"stringValue": "0.133.0"}},
+        {"key": "auth_mode", "value": {"stringValue": "Chatgpt"}},
+        {"key": "originator", "value": {"stringValue": "codex_cli_rs"}},
+        {"key": "user.account_id", "value": {"stringValue": "{{secret account}}"}},
+        {"key": "user.email", "value": {"stringValue": "dana@corp.test"}},
+        {"key": "terminal.type", "value": {"stringValue": "iTerm.app/3.5.10"}},
+        {"key": "model", "value": {"stringValue": "gpt-5-codex"}},
+        {"key": "slug", "value": {"stringValue": "gpt-5-codex"}}
+      ]}
+    ]}], "schemaUrl": "https://opentelemetry.io/schemas/1.36.0"}
+  ]}
+]

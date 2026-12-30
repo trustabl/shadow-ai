@@ -128,6 +128,7 @@ What this does not see:
 
 - What the app or the vendor's server keeps, and a few places the scan does not read yet. The report names each with a `parts.` code (see "What it says it could not cover").
 - Whether a person trusted a hook of Codex. Codex runs a person's own hook only after that.
+- A session that a person started with approvals or the sandbox off, such as with a flag on the command line, because it leaves no setting. The [log records](connectors/opentelemetry.md#who-uses-a-coding-agent) of Claude Code, Codex and Gemini CLI show it.
 - What one agent takes over from another agent's folder, such as the Claude Code hooks Cursor can run. Those are listed with the agent whose folder it is.
 - Whether Gemini CLI refuses an extension because of `security.allowedExtensions` or `security.blockGitExtensions`.
 - Which harness VS Code uses. Only its Local harness reads the `prompts` folder, and Microsoft plans to remove that one in February 2027.

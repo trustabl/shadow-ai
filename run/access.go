@@ -362,8 +362,12 @@ func platformView(source string, evidence schema.Evidence, full bool) view {
 	return v
 }
 
+// logSource is the source that reads the log records coding agents send about
+// themselves, beside traces.
+const logSource = "opentelemetry"
+
 // traceSources are the sources whose records say what an agent was seen using.
-var traceSources = []string{"jaeger", "opentelemetry", "tempo"}
+var traceSources = []string{"jaeger", logSource, "tempo"}
 
 // addTraces adds what an agent's traces show to v, what the other sources say of
 // it: each tool and MCP server it was seen using. Traces hold only what ran while
@@ -371,6 +375,10 @@ var traceSources = []string{"jaeger", "opentelemetry", "tempo"}
 // did not find, stays as it says, except that a server that was seen is reach.
 // The models and data sources in a trace's record are not touches, as for the
 // platforms.
+//
+// The log records of a coding agent are read the same way. A session of it that ran
+// without asking, or outside of its sandbox, is privileged access, as the settings
+// of a machine that turn them off are. One that asked says nothing of the others.
 func addTraces(v view, members []int, observations []schema.Observation, from []Source) view {
 	for _, m := range members {
 		if !slices.Contains(traceSources, from[m].ID) {
@@ -389,6 +397,10 @@ func addTraces(v view, members []int, observations []schema.Observation, from []
 				v.reach = risk.Found
 				add("mcp_server", server)
 			}
+		}
+		flags := attrSet(observations[m].Attributes, "flags")
+		if slices.Contains(flags, "approvals_off") || slices.Contains(flags, "sandbox_off") {
+			v.priv = risk.Found
 		}
 	}
 	v.touches = touchSet(v.touches)

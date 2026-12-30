@@ -6,9 +6,10 @@
 // fixture org, pushed), local.html (no tool connected), nothing.html
 // (nothing read and Okta skipped, in the Docker image), one.html (every tool set up, and the
 // caller names one that is untested), agents.html (the coding agents of one
-// machine and what each runs with), controls.html and observed.html (agents
-// that a policy toolkit holds, or only watches) and planted.html (a script
-// planted in an agent's name).
+// machine and what each runs with), logs.html (what one of them logs of itself
+// on two machines of one name), controls.html and observed.html (agents that a
+// policy toolkit holds, or only watches) and planted.html (a script planted in
+// an agent's name).
 // Every screen is drawn in both themes and checked with axe-core against
 // WCAG 2.2 AA. The page must make no request, log no error or warning, and
 // break no rule of its content security policy. The planted script must
@@ -18,7 +19,8 @@
 // flag and never read as not set up. An agent's page must say what holds it, and
 // a control that only logs must never read as one that enforces. An agent that
 // only the code scan found must not read as one with a known runtime, and an MCP
-// server on a machine must name that machine. The keyboard alone must reach an
+// server on a machine must name that machine. That a session ran without asking
+// must be on the page of its own agent only. The keyboard alone must reach an
 // agent and open it. In the agent table, on screen and on paper, every cell must
 // hold its own text. Printing draws every agent. It prints one line per file and
 // each problem, and exits 1 when there is a problem.
@@ -36,7 +38,7 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const THEMES = ['dark', 'light'];
-const FILES = ['full.html', 'local.html', 'agents.html', 'nothing.html', 'one.html', 'controls.html', 'observed.html', 'planted.html'];
+const FILES = ['full.html', 'local.html', 'agents.html', 'logs.html', 'nothing.html', 'one.html', 'controls.html', 'observed.html', 'planted.html'];
 const TOOLKIT = 'Microsoft Agent Governance Toolkit (AGT)';
 const SENT = 'This run sent the report to the Trustabl Console at ';
 const LOCAL = 'Read-only: nothing in this report left this machine.';
@@ -162,6 +164,7 @@ async function checkFile(name, url) {
 
   if (name === 'planted.html') await checkPlanted(page, agents);
   if (name === 'agents.html') await checkCodingAgents(page, name, agents);
+  if (name === 'logs.html') await checkSessions(page, name, agents);
   if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
   if (name === 'nothing.html' || name === 'one.html') await checkLeftOut(page, name, data.report.sources, data.page.sources || {});
   if (name === 'controls.html' || name === 'observed.html') await checkControls(page, name, agents);
@@ -284,6 +287,29 @@ async function checkCodingAgents(page, name, agents) {
   await go(page, 'agent/' + encodeURIComponent(goose.id));
   const text = await page.evaluate(() => document.getElementById('main').textContent);
   for (const w of ['1 MCP server', 'tickets', 'so its plugins, skills,']) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
+}
+
+// checkSessions: Sam and Kim each have a Mac, and both have one name. A session of
+// Claude Code ran without asking on Sam's, and only the page of that one says so. That
+// Kim's always asked is no proof for the next session.
+async function checkSessions(page, name, agents) {
+  const off = ['It ran with approvals off (last seen ', 'In a session, last seen '];
+  const not = ['None of its log records shows approvals off'];
+  for (const [person, says, never] of [['sam@corp.test', off, not], ['kim@corp.test', not, off]]) {
+    const where = name + ' #agent of ' + person;
+    const a = agents.find((x) => (x.owner || {}).person === person && (x.devices || []).length);
+    if (!a) {
+      problem(where, 'not in the report');
+      continue;
+    }
+    await go(page, 'agent/' + encodeURIComponent(a.id));
+    const text = await page.evaluate(() => document.getElementById('main').innerText);
+    for (const w of ['What its log records show', 'github'].concat(says)) if (!text.includes(w)) problem(where, 'does not say "' + w + '"');
+    for (const w of never) if (text.includes(w)) problem(where, 'says "' + w + '"');
+  }
+  await go(page, 'sources');
+  const row = await page.evaluate(() => document.getElementById('main').innerText);
+  if (!row.includes('2 coding agents in the log records.')) problem(name + ' #sources', 'does not say how many coding agents the log records name');
 }
 
 // checkSetup: the image has no keychain, so each source that needs a credential

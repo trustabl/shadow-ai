@@ -35,7 +35,7 @@ Either way, a repo needs an `origin` remote, because the report names a repo by 
 
 ## Connect sources
 
-The machine scan (`endpoint`) and the code scan (`code`) need no credentials. Neither do [A2A agent cards](connectors/a2a-cards.md) and [OpenTelemetry traces](connectors/opentelemetry.md), which need to know where to look: the hosts, or the folder with the trace files. The trace stores [Jaeger](connectors/jaeger.md) and [Grafana Tempo](connectors/tempo.md) need their address, and a credential only when they ask for a sign-in.
+The machine scan (`endpoint`) and the code scan (`code`) need no credentials. Neither do [A2A agent cards](connectors/a2a-cards.md) and [OpenTelemetry](connectors/opentelemetry.md) traces and log records, which need to know where to look: the hosts, or the folder with the files. The trace stores [Jaeger](connectors/jaeger.md) and [Grafana Tempo](connectors/tempo.md) need their address, and a credential only when they ask for a sign-in.
 
 Connectors for services such as GitHub, Okta and Microsoft Entra ID are built in. The discovery run (`./trustabl-discover` with no command, see [run.md](run.md)) reads every source it finds a credential for. Set up their credentials with:
 

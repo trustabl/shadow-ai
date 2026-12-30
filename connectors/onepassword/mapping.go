@@ -2,8 +2,6 @@ package onepassword
 
 import (
 	"maps"
-	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +10,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
 	"github.com/trustabl/shadow-ai/connectors/internal/idkit"
+	"github.com/trustabl/shadow-ai/connectors/internal/servername"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
@@ -332,7 +331,7 @@ func (w *writer) agent(s *sighting, now time.Time) (schema.Observation, int) {
 	var servers []string
 	leftOut := 0
 	for name := range s.servers {
-		if token := serverToken(name); token != "" {
+		if token := servername.Token(name); token != "" {
 			servers = append(servers, "mcp:"+token)
 		} else {
 			leftOut++
@@ -393,48 +392,6 @@ func osOf(deviceType string) string {
 		return "linux"
 	}
 	return ""
-}
-
-// onDisk finds a path on a machine: a slash that no name comes before, as in a
-// path from the root, a drive, a home folder or the current folder; the folder
-// that holds the home folders; or a program file two folders down. A name of two
-// parts that ends the same way, such as acme/next.js, is a repository.
-var onDisk = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_-])/|(?:^|/)(?:users|home)/|/.*/[^/]*\.(?:[cm]?[jt]s|py|rb|jar|sh|ps1|bat|cmd|exe|json)$`)
-
-// serverToken is an MCP server's name as a touch holds it, or blank when none
-// fits. People name servers, so a name can be an address, of which only the host
-// is kept, or a path on a machine, which is not used at all. It can hold spaces,
-// which a touch does not take: each run of what it does not take becomes a hyphen.
-func serverToken(name string) string {
-	const marks = "._:/@+-"
-	name = strings.ReplaceAll(strings.TrimSpace(name), "\u2019", "'")
-	if strings.Contains(name, "://") {
-		u, err := url.Parse(name)
-		// An @ in the path is a password with a slash in it, so what looks like the
-		// host is a part of that.
-		if err != nil || u.Scheme == "file" || strings.Contains(u.Path, "@") {
-			return ""
-		}
-		name = strings.ToLower(u.Hostname())
-	}
-	if onDisk.MatchString(name) {
-		return ""
-	}
-	fits := func(v string) bool {
-		_, leftOut := schema.KeepEvidenceValues("platform_record", "connectors", []string{"mcp:" + v})
-		return leftOut == 0 && schema.KeepTouch("mcp_server", v)
-	}
-	if fits(name) {
-		return name
-	}
-	if !schema.KeepTouch("tool", name) {
-		return ""
-	}
-	clean := strings.Join(strings.FieldsFunc(name, func(r rune) bool { return !plain(r) && !strings.ContainsRune(marks, r) }), "-")
-	if clean = strings.TrimLeft(clean, marks); !fits(clean) {
-		return ""
-	}
-	return clean
 }
 
 // opaque is an id in the form the report's keys take.

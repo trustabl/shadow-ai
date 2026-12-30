@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry/opentelemetrytest"
 	"github.com/trustabl/shadow-ai/e2e/fakeorg"
 	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/report/pushtest"
@@ -38,6 +41,7 @@ const plantedHost = "customer_support_escalation_and_refunds_build_host"
 // one that is untested. planted.html is the whole org's report with a script
 // planted in an agent's name, and an owner, a machine and risks as long as a
 // cell of the agent table may have to hold.
+// logs.html is a run that only read what Claude Code logs of itself on two Macs.
 // controls.html and observed.html are a repo and a machine with a policy
 // toolkit, which blocks on the machine in the first and only logs there in the
 // second. The check in CI reads them. Without the variable the test is skipped.
@@ -105,6 +109,14 @@ func TestHTMLSamples(t *testing.T) {
 		args: append([]string{"--only", "slack"}, html...),
 	}), "one.html")
 
+	logs := t.TempDir()
+	writeFiles(t, logs, map[string]string{"logs.jsonl": twoMacs(now)})
+	keep(discover(t, org{
+		now: now, bundle: b,
+		jobs: []connector.Job{{Connector: opentelemetry.New(), Settings: map[string]string{"path": logs}}},
+		args: append([]string{"--only", opentelemetry.ID}, html...),
+	}), "logs.html")
+
 	for mode, name := range map[string]string{"enforce": "controls.html", "advisory": "observed.html"} {
 		o := governed(t, mode)
 		o.args = html
@@ -135,4 +147,18 @@ func TestHTMLSamples(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "planted.html"), page, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// twoMacs is what Claude Code logs of itself on two Macs of one name: Sam's, where a
+// session ran without asking, and Kim's, where each of them asked.
+func twoMacs(now time.Time) string {
+	var sams strings.Builder
+	for line := range strings.Lines(opentelemetrytest.Logs(now)["claude-code.jsonl"]) {
+		if strings.Contains(line, "AAAAAAAA-1111") {
+			sams.WriteString(line)
+		}
+	}
+	kims := strings.NewReplacer("AAAAAAAA-1111", "CCCCCCCC-1111", "Sam@Corp.test", "kim@corp.test", "-aaaa-4aaa-", "-cccc-4ccc-",
+		"bypassPermissions", "default").Replace(sams.String())
+	return sams.String() + kims
 }

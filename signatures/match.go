@@ -275,6 +275,31 @@ func hasAnyWord(have, words []string) bool {
 	return false
 }
 
+// LogMatch is the client that wrote a log record.
+type LogMatch struct {
+	Product *Product
+	Reader  string
+	// Event is the event's name, without what the names of all the client's events
+	// begin with.
+	Event string
+}
+
+// MatchLogRecord finds the client that wrote a log record, by the name of its
+// logger, which OpenTelemetry calls the scope, or by that of the event.
+func (b *Bundle) MatchLogRecord(scope, event string) (LogMatch, bool) {
+	if b == nil {
+		return LogMatch{}, false
+	}
+	for i := range b.LogRecords {
+		l := &b.LogRecords[i]
+		name, its := strings.CutPrefix(event, l.Event)
+		if its && l.Event != "" || l.Scope != "" && strings.HasPrefix(scope, l.Scope) {
+			return LogMatch{Product: l.product, Reader: l.Reader, Event: name}, true
+		}
+	}
+	return LogMatch{}, false
+}
+
 // ProductByID returns the product with this id.
 func (b *Bundle) ProductByID(id string) (*Product, bool) {
 	for i := range b.Products {
