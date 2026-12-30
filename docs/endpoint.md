@@ -122,7 +122,7 @@ Flags on a part say what that file switches off. The score looks at all the file
 | `sandbox_off` | Commands run with no sandbox. Codex: `sandbox_mode` is `danger-full-access`. Cursor: `sandbox.json` has the type `insecure_none`. |
 | `auto_approve` | A whole kind of tool runs without asking. Cursor and Gemini CLI: every tool of every MCP server is allowed. VS Code: `chat.tools.global.autoApprove` is on. |
 
-With no flag, an agent's privileged access says "none found". It says "not checked" instead when the scan may have missed a setting of the machine or of a home. That is always so for Cursor and GitHub Copilot, which keep some approvals where the scan does not look. For the others it is so when a settings file could not be read, and for Gemini CLI also when its settings name policy files in other places.
+With no flag, an agent's privileged access says "none found". It says "not checked" instead when the scan may have missed a setting of the machine or of a home. That is always so for Cursor and GitHub Copilot, which keep some approvals where the scan does not look. For the others it is so when a settings file could not be read, for Gemini CLI also when its settings name policy files in other places, and for Claude Code also when a Windows account that uses it is not signed in and the machine has no policy: the account may have one of its own, which could then not be read.
 
 What this does not see:
 
@@ -226,7 +226,7 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `scan_deadline` | The scan reached its time limit (5 minutes) and reports what it had. |
 | `other_accounts` | Accounts that were not read: other accounts when the scan was not elevated, and Windows profiles that sit on a network share. |
 | `lead_without_person` | A personal-agent app was found but no person could be named, so it was left out. Pass `--person` or `--person-domain`. |
-| `registry_unloaded` | Windows only: a profile whose registry hive is not loaded, as when its account is not signed in. Its uninstall keys and WSL distributions were not read. |
+| `registry_unloaded` | Windows only: a profile whose registry hive is not loaded, as when its account is not signed in. Its uninstall keys, its WSL distributions and its own Claude Code policy were not read. |
 | `snap_settings` | Linux only: an AI app installed as a snap keeps its settings in `~/snap/<name>`, which is not read. |
 | `wsl.<name>` | Windows only: a WSL distribution on the machine. Nothing inside it was read (see "Installed apps"). One whose name does not fit here, and every one after the first 16, is counted as `wsl`. |
 | `server_managed_policy` | Claude Code, Codex, Cursor, Gemini CLI or GitHub Copilot is on the machine, and no local managed policy was found for it. Policy that only a server holds cannot be seen from here. |
@@ -273,7 +273,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 ## Known limits
 
 - On macOS, a process row carries a name only (no program path), and no serial number is read, because it takes a system library this build does not load. The hardware id is read, with the system call osquery uses. So a Mac that Fleet also lists is one device in a run. A source that lists a Mac by its serial number alone gives a second one. This has not been checked on a real Mac yet.
-- On Windows, a profile whose registry hive is not loaded gives no uninstall keys and no WSL distributions. Its MSIX packages and the files in its home are still read, and `registry_unloaded` is named.
+- On Windows, a profile whose registry hive is not loaded gives no uninstall keys and no WSL distributions. Its MSIX packages and the files in its home are still read, and `registry_unloaded` is named. A Claude Code policy of the account's own is in that hive too. Where the machine has a policy, that one wins and nothing is missed. Where it has none and the account uses Claude Code, the stage of Claude Code on that machine says "not checked".
 - Inside a WSL distribution there is no serial number or hardware id, so the scan there has only the name you give it.
 - On macOS, managed preferences are read at the device level only (`/Library/Managed Preferences/<domain>.plist`). The per-user folders under it name an account, so they are not read.
 - A signed-in command line tool's address is not read. The owner fields in the bundle hold git only.

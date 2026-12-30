@@ -179,7 +179,7 @@ const OV_GAPS = {
   'scan_deadline': 'The scan reached its time limit before it finished.',
   'other_accounts': 'The home folders of other accounts on the machine were not read.',
   'lead_without_person': 'Some installed apps have no person to name.',
-  'registry_unloaded': 'Some account settings were not loaded, so their apps are not seen.',
+  'registry_unloaded': 'Some accounts are not signed in, so their apps and a Claude Code policy of their own are not seen.',
   'server_managed_policy': 'A policy a vendor’s server sets is not visible from here.',
   'snap_settings': 'An agent installed as a snap keeps its settings in a folder of its own, which is not read.',
   'wsl': 'The files inside a WSL distribution are not read, because that takes a scan inside it.',
