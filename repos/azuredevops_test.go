@@ -10,6 +10,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 func adoPAT() string { return strings.Repeat("a1b2c3", 8) }
@@ -82,6 +83,10 @@ func TestAzureDevOps_ProjectWithSpace(t *testing.T) {
 	}
 	if want := "https://dev.azure.com/acme/Agent%20Platform/_git/Tools"; r.Clone != want {
 		t.Fatalf("clone = %q, want %q", r.Clone, want)
+	}
+	// The scan of a clone on somebody's machine gives the same name.
+	if local, _ := schema.RepoName(r.Clone); local != r.Name {
+		t.Fatalf("the clone is named %q, the repo %q", local, r.Name)
 	}
 	var seen string
 	routed := routedTransport(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

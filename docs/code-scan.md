@@ -213,10 +213,17 @@ updated.
 ## Observations and keys
 
 A repo needs a name. It is the name the caller gave, else the first address of
-the `origin` remote in the repo's own git config, cleaned. User info and an ssh
+the `origin` remote in the repo's own git config, cleaned. User info and a
 port are dropped, so `https://user:secret@github.com/acme/agents.git` and
 `ssh://git@github.com:22/acme/agents.git` both give
-`github.com/acme/agents`. The raw URL is never stored or printed. A repo with
+`github.com/acme/agents`. A repo of Azure DevOps is
+`dev.azure.com/org/project/repo`, with a hyphen for a space in a name, whether
+it was cloned over https or ssh, from `dev.azure.com` or from the older
+`visualstudio.com`. An ssh alias that starts with a public host, such as
+`github.com-work`, is read as that host. Any other alias, such as
+`github-work`, names no host, and the repo has no usable name. The scan of an
+organization uses the same names, so a repo that both read is one repo in the
+report. The raw URL is never stored or printed. A repo with
 no usable name gives no rows, only its gaps (`repo_no_remote`). The Analyzer
 still runs on such a repo if the finder saw something, even though the repo
 gives no rows. The command prints a note on stderr for it.

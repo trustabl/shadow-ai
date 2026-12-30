@@ -16,6 +16,11 @@ func TestCleanRemote(t *testing.T) {
 		"git@github.com:acme/agents.git",
 		"ssh://git@github.com:22/acme/agents.git",
 		"https://x-access-token:PLANTEDSECRET@github.com/acme/agents.git",
+		"https://github.com:443/acme/agents.git",
+		"ssh://git@ssh.github.com:443/acme/agents.git",
+		"org-1234@github.com:acme/agents.git",
+		"git@github.com:/acme/agents.git",
+		"github.com:acme/agents.git",
 	}
 	for _, raw := range good {
 		got, ok := cleanRemote(raw)
@@ -26,7 +31,22 @@ func TestCleanRemote(t *testing.T) {
 			t.Errorf("secret leaked for %q", raw)
 		}
 	}
-	for _, raw := range []string{"/home/dana/agents", "file:///tmp/x", "https://github.com/acme", "", "https://x:PLANTEDSECRET@github.com/acme"} {
+	for raw, want := range map[string]string{
+		"https://git.corp.test:8443/acme/agents.git":                      "git.corp.test/acme/agents",
+		"ssh://git@git.corp.test:2222/acme/agents.git":                    "git.corp.test/acme/agents",
+		"https://acme@dev.azure.com/acme/platform/_git/agents":            "dev.azure.com/acme/platform/agents",
+		"https://x:PLANTEDSECRET@dev.azure.com/acme/A%20Team/_git/agents": "dev.azure.com/acme/a-team/agents",
+		"git@ssh.dev.azure.com:v3/acme/A%20Team/agents":                   "dev.azure.com/acme/a-team/agents",
+		"acme@vs-ssh.visualstudio.com:v3/acme/platform/agents":            "dev.azure.com/acme/platform/agents",
+	} {
+		if got, ok := cleanRemote(raw); !ok || got != want {
+			t.Errorf("cleanRemote(%q) = %q, %v; want %q", raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{
+		"/home/dana/agents", "file:///tmp/x", "https://github.com/acme", "", "https://x:PLANTEDSECRET@github.com/acme",
+		`C:\repos\acme\agents`, "../acme:old/agents", "x:PLANTEDSECRET@github.com/acme/agents", "https://[::1]:8443/acme/agents",
+	} {
 		got, ok := cleanRemote(raw)
 		if ok || got != "" {
 			t.Errorf("cleanRemote(%q) = %q, %v; want false", raw, got, ok)
