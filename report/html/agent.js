@@ -1112,6 +1112,7 @@ function adLevelRows(m) {
     else if ((coding || installed(a)) && added) h2 = 'Installed' + onDevice;
     else if (coding || installed(a)) h2 = 'The ' + (proc || adSignature(a) || 'agent') + ' command' + onDevice + (coding ? ' and its settings' : '');
     else if (a.agent_type === 'code_agent') h2 = 'A runtime is linked to this code';
+    else if (m.devices.length) h2 = 'Found' + onDevice;
     else if (m.obs.some((o) => (o.evidence || {}).kind === 'workload')) h2 = 'Its cluster names the image it runs';
     else h2 = 'Its platform record names where it runs';
   } else {
