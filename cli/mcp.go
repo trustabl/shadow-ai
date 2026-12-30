@@ -15,13 +15,14 @@ import (
 
 func newMCPCommand(now func() time.Time, d deps) *cobra.Command {
 	var file string
+	page := docsFile(currentBuildInfo().Version, "docs/mcp-server.md")
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Let a coding agent ask about the newest report on this machine",
 		Long: "Answer the questions of a coding agent, such as Claude Code, Codex, Cursor or\n" +
 			"VS Code, about the newest report on this machine. It speaks the Model Context\n" +
 			"Protocol on standard input and output. The coding agent starts this command\n" +
-			"itself: docs/mcp-server.md has the lines for its settings.\n\n" +
+			"itself. The lines for its settings are on this page:\n" + page + "\n\n" +
 			"It only reads a finished report. It starts no scan, opens no port, makes no\n" +
 			"network call and reads no credential. What it answers becomes part of the\n" +
 			"coding agent's conversation, so it goes to the company that runs the model.",
@@ -33,14 +34,14 @@ func newMCPCommand(now func() time.Time, d deps) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMCP(cmd, now, d, file)
+			return runMCP(cmd, now, d, file, page)
 		},
 	}
 	cmd.Flags().StringVar(&file, "report", "", "answer from the JSON report in `FILE` (default: the newest one a run on this machine wrote)")
 	return cmd
 }
 
-func runMCP(cmd *cobra.Command, now func() time.Time, d deps, file string) error {
+func runMCP(cmd *cobra.Command, now func() time.Time, d deps, file, page string) error {
 	if cmd.Flags().Changed("report") {
 		if file == "" {
 			return usageError("--report needs a file")
@@ -61,8 +62,8 @@ func runMCP(cmd *cobra.Command, now func() time.Time, d deps, file string) error
 	home, _ := os.UserHomeDir() // without it, a path is shown in full
 	stderr := cmd.ErrOrStderr()
 	if d.terminal(stderr).Interactive() {
-		fmt.Fprintln(stderr, "A coding agent starts this command and talks to it on standard input and output.\n"+
-			"See docs/mcp-server.md for its settings. Press Ctrl-C to stop.")
+		fmt.Fprintf(stderr, "A coding agent starts this command and talks to it on standard input and output.\n"+
+			"See %s for its settings. Press Ctrl-C to stop.\n", page)
 	}
 	return mcpserver.Serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), mcpserver.Options{
 		Find: func() (string, error) {

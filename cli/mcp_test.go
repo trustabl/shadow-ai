@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -256,7 +257,8 @@ func TestMCP_ByHandSaysWhatItIs(t *testing.T) {
 	reg, m, _ := oneSource(t)
 	d := testDeps(t, reg, m)
 	d.terminal = func(io.Writer) detect.Terminal { return &detecttest.Terminal{} }
-	if code, stderr := startMCP(t, d).stop(); code != 0 || !strings.Contains(stderr, "A coding agent starts this command") {
+	page := docsFile(currentBuildInfo().Version, "docs/mcp-server.md")
+	if code, stderr := startMCP(t, d).stop(); code != 0 || !strings.Contains(stderr, "A coding agent starts this command") || !strings.Contains(stderr, page) {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
 }
@@ -268,6 +270,78 @@ func TestMCP_BadUse(t *testing.T) {
 		code, stdout, stderr := runDeps(d, args...)
 		if code != ExitError || stdout != "" || stderr == "" || strings.Contains(stderr, planted()) {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)
+		}
+	}
+}
+
+// A person copies the lines of the docs page, and learns from it what to ask.
+func TestMCP_DocsPage(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "docs", "mcp-server.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := strings.ReplaceAll(string(raw), "\r\n", "\n")
+
+	reg, m, _ := oneSource(t)
+	d := testDeps(t, reg, m)
+	d.stdin = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n")
+	code, stdout, stderr := runDeps(d, "mcp")
+	var list struct {
+		Result struct {
+			Tools []struct {
+				Name        string
+				InputSchema struct{ Properties map[string]any }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(stdout), &list); err != nil || code != 0 || len(list.Result.Tools) == 0 {
+		t.Fatalf("exit %d, stdout %q, stderr %q, %v", code, stdout, stderr, err)
+	}
+	for _, tool := range list.Result.Tools {
+		_, row, found := strings.Cut(page, "\n| `"+tool.Name+"` |")
+		if row, _, _ = strings.Cut(row, "\n"); !found {
+			t.Errorf("the page has no row for %s", tool.Name)
+		}
+		for name := range tool.InputSchema.Properties {
+			if !strings.Contains(row, "`"+name+"`") {
+				t.Errorf("the row of %s does not name %s", tool.Name, name)
+			}
+		}
+	}
+	for _, flag := range []string{"`--report FILE`", "`--state-dir DIR`"} {
+		if !strings.Contains(page, flag) {
+			t.Errorf("the page does not name %s", flag)
+		}
+	}
+
+	blocks := map[string][]string{}
+	for i, part := range strings.Split(page, "\n```") {
+		if language, text, ok := strings.Cut(part, "\n"); ok && i%2 == 1 {
+			blocks[language] = append(blocks[language], text)
+		}
+	}
+	if want := []string{
+		"claude mcp add --transport stdio --scope user trustablDiscover -- trustabl-discover mcp",
+		"codex mcp add trustablDiscover -- trustabl-discover mcp",
+	}; !slices.Equal(blocks["sh"], want) {
+		t.Errorf("the commands are %q, want %q", blocks["sh"], want)
+	}
+	if want := []string{"[mcp_servers.trustablDiscover]\ncommand = \"trustabl-discover\"\nargs = [\"mcp\"]"}; !slices.Equal(blocks["toml"], want) {
+		t.Errorf("the TOML is %q, want %q", blocks["toml"], want)
+	}
+	if len(blocks["json"]) != 2 {
+		t.Errorf("%d JSON blocks, want one for Cursor and one for VS Code", len(blocks["json"]))
+	}
+	for _, block := range blocks["json"] {
+		var file struct {
+			Servers map[string]struct {
+				Type, Command string
+				Args          []string
+			} `json:"mcpServers"`
+		}
+		err := json.Unmarshal([]byte(block), &file)
+		if s := file.Servers["trustablDiscover"]; err != nil || s.Type != "stdio" || s.Command != "trustabl-discover" || !slices.Equal(s.Args, []string{"mcp"}) {
+			t.Errorf("this does not start the server: %v\n%s", err, block)
 		}
 	}
 }
