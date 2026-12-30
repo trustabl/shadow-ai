@@ -98,7 +98,7 @@ Since the last run (2026-12-14 09:00 UTC): 1 new, 1 changed, 1 gone.
 Agents are compared by their ids, never by name.
 
 - **New:** no earlier run saw the agent, and one had looked where it is. When none had, as with a source you just connected or another organization, the agent is not called new. The summary counts it as "Not called new".
-- **Changed:** another owner, score band or stage, other sources that list it, or other tools, MCP servers, scopes, cloud resources, hosts or credentials. The report says what each was and is. A new name, a date and the points for the time without governance are not changes. Neither is what a source says the first time it is read.
+- **Changed:** another owner, score band or stage, other sources that list it, or other tools, MCP servers, scopes, cloud resources, hosts or credentials. The report says what each was and is. A new name, a date and the points for the time without governance are not changes. What a source says of an agent the first time it is read is not one either. The run counts it as not checked, since it may have been so before.
 - **Gone:** every source that saw the agent before was read in full this time, in the same place, and none lists it any more. In any other case it is "not checked", because it may still be there. The next run that can check it says so.
 
 A place is what a source is pointed at: an account, an organization, a region, a repo or a home folder. So a run over one repo says nothing about the agents of another, and `--only okta` says nothing about those that Slack found. These count as another place too: another subfolder of a repo, another number of `days` for Jaeger or Grafana Tempo, and on Linux a machine scan as root or as another user, because only root can read the machine's hardware id. Another branch of the same repo is the same place.
@@ -106,9 +106,11 @@ A place is what a source is pointed at: an account, an organization, a region, a
 ### What it cannot tell
 
 - **The first run** has nothing to compare with, and says so.
-- **The first run after an update** of Discover or its detection data says nothing is new, changed or gone in what the old version read, because the new one may know agents that the old one missed. An update of the Analyzer does the same for agents in code. The run after it compares as always. It calls an agent gone that the new version no longer finds.
-- **Agents in code are never called gone without the Analyzer,** because the code scan is then read in part. The same goes for every source that a missing license or permission keeps from being read in full.
-- **Some sources never prove that an agent is gone.** Okta, Jaeger, Grafana Tempo and trace files show an agent only while it is used. Slack and 1Password do not say which account was read. An A2A agent card on a host that only another source named can be gone or just not answer.
+- **After an update** of Discover or its detection data, nothing is new, changed or gone the first time a source is read, because the new version may know agents that the old one missed. What differs is counted as not checked. An update of the Analyzer does the same for agents in code. From the second read on, the run compares as always. It then calls an agent gone that the new version no longer finds.
+- **Agents in code are never called gone without the Analyzer, or with one that is older than its rules,** because the code scan is then read in part. The same goes for every source that a missing license or permission keeps from being read in full.
+- **Some sources never prove that an agent is gone.** Okta, Jaeger, Grafana Tempo and trace files show an agent only while it is used. Slack and 1Password do not say which account was read.
+- **An agent with an A2A card is gone only when its host says that it has no card.** A host that does not answer, that asks for a sign-in or that no source names any more was not checked.
+- **A machine scan passes some things over** and still counts as read in full. When some files cannot be understood and their number is not the same as before, or a Windows account is signed out now, what the scan no longer shows is not checked. There is one exception. The scan follows no links, so when a file becomes a link, what it held reads as removed.
 - **An agent can be called new that was there before,** when the last run read its source only in part.
 - **Use the same sign-in each time.** When a token sees fewer repos or projects than the one before and the service does not say so, their agents look gone.
 - **Two agents that turn out to be one,** or one that turns out to be two, are not compared in that run.
@@ -207,7 +209,8 @@ What counts depends on the two flags:
 | `--new-only` | Those no earlier run saw | Those no earlier run saw |
 | Both | New or changed since `REF` | Those no earlier run saw |
 
-- **Each agent fails the check once,** in the run that first sees it. An agent that was seen before does not count, also when it scores higher now.
+- **An agent fails the check in the run that first sees it,** and not in the ones after it, also when it scores higher then. One that was gone and is back is new again.
+- **Give each branch of a repo its own state folder.** When two branches take turns with one folder, an agent that is only in the first is gone and new again each time.
 - **Do one run without `--fail-on` first.** In a first run there is nothing to compare with, so every agent counts.
 - **What may not be new counts too,** because nobody has seen it yet: an agent of a source that was read for the first time, or one first found after an update. The check says how many of those it counted.
 - **In CI, keep the state folder also when the check fails.** The failed run has kept what it saw, so the next one passes. If you keep the folder only after a run that passed, the check fails each time until the agent is dealt with.

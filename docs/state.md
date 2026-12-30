@@ -40,7 +40,8 @@ The folder holds `state.json`, the state itself, `state.lock`, the lock below, `
 
 It holds no evidence, such as a path, a record id or the time of an event, and no history: only the latest of each. The names are the real ones, also after a run with `--pseudonymize`.
 
-- **How long.** An agent stays in it for as long as runs see it. An agent that a run calls gone leaves it with that run. What no run could check for 90 days leaves it too, but never before one more run had a chance to check it. That is not in a report: nobody knows whether the agent is gone.
+- **How long.** An agent stays in it for as long as runs see it, and leaves it with the run that calls it gone. An agent that no run could see or check for 90 days leaves it too, but never before one more run had a chance to. No report says so: nobody knows whether that agent is gone.
+- **What a source said of an agent** also leaves after 90 days in which no run could check it. That the source listed the agent stays, so nothing calls the agent gone while that source is not read.
 - **To keep nothing,** use `--no-compare` in every run. It deletes the file, compares nothing, and the report says so. The ids, keys and first-seen dates in `state.json` stay as they are.
 - **To start over,** delete `seen.json.gz`. The next run has nothing to compare with, and says so. To delete everything, delete the folder.
 
