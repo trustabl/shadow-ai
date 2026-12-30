@@ -22,14 +22,25 @@ var (
 	ErrNotExist = errors.New("registry key does not exist")
 	// ErrDenied means the account may not read the key.
 	ErrDenied = errors.New("registry access denied")
+	// ErrCap means the key holds more than a Reader takes.
+	ErrCap = errors.New("registry key is over the limit")
+)
+
+// What one call takes. A person can write their own part of the registry, so
+// a key can hold any number of subkeys and a value can state any size.
+const (
+	maxSubKeys    = 20_000
+	maxValueBytes = 1 << 20
 )
 
 // Reader reads registry keys. It never writes.
 type Reader interface {
-	// SubKeys returns the names of the direct subkeys, sorted.
+	// SubKeys returns the names of the direct subkeys, sorted, or ErrCap when
+	// there are too many.
 	SubKeys(root, path string) ([]string, error)
 	// Values returns the named values that are REG_SZ or REG_EXPAND_SZ, not
-	// expanded. A missing name is absent from the map.
+	// expanded. A missing name is absent from the map. It returns ErrCap when
+	// one of them is too long.
 	Values(root, path string, names ...string) (map[string]string, error)
 }
 
