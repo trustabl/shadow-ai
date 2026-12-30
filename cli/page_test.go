@@ -117,6 +117,29 @@ func TestPage_PowerShell(t *testing.T) {
 	}
 }
 
+// The page gets how many repositories were read, since the report names only those in which
+// something was found.
+func TestPage_Repos(t *testing.T) {
+	empty, other := t.TempDir(), t.TempDir()
+	for _, c := range []struct {
+		args []string
+		want any
+	}{
+		{nil, nil},
+		{[]string{"--repo", empty}, 1.},
+		{[]string{"--repo", empty, "--repo", other}, 2.},
+	} {
+		dir := filepath.Join(t.TempDir(), "r")
+		d := testDeps(t, registryOf(t), detecttest.Machine{GOOS: "linux", Home: t.TempDir()})
+		if code, _, errOut := runDeps(d, append(c.args, "--no-endpoint", "--no-analyze", "--yes", "--out", dir)...); code != 5 {
+			t.Fatalf("%v: exit %d: %s", c.args, code, errOut)
+		}
+		if got := pageData(t, dir)["repos"]; got != c.want {
+			t.Errorf("%v: repos is %v, want %v", c.args, got, c.want)
+		}
+	}
+}
+
 // Where the OS keychain cannot be used, as in a container, connect stores
 // nothing, so the page names the variables of a source that is not set up.
 func TestPage_NoKeychainNamesTheVariables(t *testing.T) {

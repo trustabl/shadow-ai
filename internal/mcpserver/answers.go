@@ -243,13 +243,14 @@ type summaryCounts struct {
 
 // blankColumn is a column that is blank for some agents, and the sources that
 // would fill it: those to connect, and those that were connected and did not
-// read everything.
+// read everything. An owner nobody has confirmed is counted apart.
 type blankColumn struct {
-	Column  text           `json:"column"`
-	Agents  int            `json:"blank_for"`
-	Connect []text         `json:"connect,omitempty"`
-	Fix     []text         `json:"fix,omitempty"`
-	LeftOut map[string]int `json:"left_out,omitempty"`
+	Column    text           `json:"column"`
+	Agents    int            `json:"blank_for"`
+	Suggested int            `json:"only_suggested_for,omitempty"`
+	Connect   []text         `json:"connect,omitempty"`
+	Fix       []text         `json:"fix,omitempty"`
+	LeftOut   map[string]int `json:"left_out,omitempty"`
 }
 
 type repoSetups struct {
@@ -312,9 +313,14 @@ func summarize(q *question) (func(*limits) any, error) {
 					connect = append(connect, id)
 				}
 			}
+			agents, suggested := b.Agents, 0
+			if b.Column == "owner" {
+				// The report's number holds both.
+				agents, suggested = owners[notChecked], owners[ownerSuggested]
+			}
 			l := l.within(10, 64)
 			out.Blank = append(out.Blank, blankColumn{
-				Column: l.text(b.Column), Agents: b.Agents,
+				Column: l.text(b.Column), Agents: agents, Suggested: suggested,
 				Connect: l.list("connect", connect), Fix: l.list("fix", fix), LeftOut: l.left,
 			})
 		}

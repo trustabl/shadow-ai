@@ -53,6 +53,9 @@ func (f pageFacts) page() report.Page {
 		BlockingEvents: blockingEvents(f.res.Report, f.bundle),
 		DeviceAliases:  f.res.DeviceAliases,
 	}
+	if f.res.Code != nil {
+		p.Repos = len(f.res.Code.Repos)
+	}
 	if f.push != "" {
 		p.Push = &report.PagePush{To: pushHost(f.push), Outcome: report.PushSending}
 	}

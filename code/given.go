@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -277,17 +278,43 @@ func runsByFacts(raw json.RawMessage) bool {
 	return false
 }
 
-// spelled returns the name the code gives a tool or a server. The Claude Agent SDK takes names
-// as texts, whose quotes the Analyzer can keep. In any other agent's list a text names none.
-func (a rawAgent) spelled(name string) string {
-	n := len(name)
-	switch {
-	case n < 2 || name[0] != '"' && name[0] != '\'':
-		return name
-	case a.SDK == claudeSDK && name[n-1] == name[0]:
-		return name[1 : n-1]
+var (
+	// pythonName is a name in Python code, such as search or shop.search.
+	pythonName = regexp.MustCompile(`^[\pL_][\pL\pM\pN_]*(\.[\pL_][\pL\pM\pN_]*)*$`)
+
+	// oneText is a text in its quotes, which 'a' if x else 'b' is not.
+	oneText = regexp.MustCompile(`(?s)^("([^"\\]|\\.)*"|'([^'\\]|\\.)*')$`)
+
+	// pythonTexts are the texts in a piece of Python code, and pythonCalls its round brackets
+	// that hold no others, with what is in them.
+	pythonTexts = regexp.MustCompile(`(?s)""".*?"""|'''.*?'''|"([^"\\]|\\.)*"|'([^'\\]|\\.)*'`)
+	pythonCalls = regexp.MustCompile(`\([^()]*\)`)
+)
+
+// called is a piece of Python code without what its calls are given: make for make("a", f(b)).
+// Brackets more than 16 deep stay.
+func called(code string) string {
+	code = pythonTexts.ReplaceAllString(code, `""`)
+	for range 16 {
+		code = pythonCalls.ReplaceAllString(code, "")
 	}
-	return ""
+	return strings.TrimSpace(code)
+}
+
+// spelled returns what the code names as a tool or a server, a call with what it is given, and
+// "" when it names none. The Claude Agent SDK takes names as texts, whose quotes the Analyzer can
+// keep. In any other agent's list a text names none. What is in a list in Python comes as it is
+// written, so it can be an expression, such as search or browse, which is not the name of a tool.
+func (a rawAgent) spelled(item string) string {
+	switch {
+	case a.SDK == claudeSDK && oneText.MatchString(item):
+		return item[1 : len(item)-1]
+	case strings.HasPrefix(item, `"`), strings.HasPrefix(item, "'"):
+		return ""
+	case a.Language == "python" && !pythonName.MatchString(called(item)):
+		return ""
+	}
+	return item
 }
 
 // mcpTool splits the name Claude Code gives a tool of an MCP server, mcp__server__tool. The
@@ -319,6 +346,10 @@ func readGiven(ag *Agent, ra rawAgent, inRepo repoTools) map[toolAt]bool {
 	}
 	for _, r := range ra.ToolRefs {
 		name := ra.spelled(r.Name)
+		if name == "" {
+			all = false
+			continue
+		}
 		named := inRepo.byName[name]
 		server, tool, ofMCP := mcpTool(name)
 		if ofMCP = ofMCP && ra.SDK == claudeSDK; ofMCP {

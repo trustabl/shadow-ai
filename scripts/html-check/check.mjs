@@ -174,6 +174,9 @@ async function checkFile(name, url) {
   // A repository that uses an agent framework, with no agent listed in it, and a folder with
   // no remote.
   if (name === 'local.html') await checkSays(page, name, 'overview', '1 repository may hold agents that are not listed: acme/desk (desk.py). The agents of a repository with no usable remote are not listed.');
+  // This run read three folders, of which the report names two. Another read one, which it names.
+  if (name === 'local.html') await checkSays(page, name, 'overview', 'and 3 repositories were scanned.');
+  if (name === 'controls.html') await checkSays(page, name, 'overview', 'and the repository acme/governed were scanned.');
   // Two agents of the Analyzer, and two that a workflow starts, which have two records each.
   if (name === 'local.html') await checkSays(page, name, 'sources', '4 agents in code and 1 repository that may hold agents.');
   // Those two have one name. Nobody installed them.

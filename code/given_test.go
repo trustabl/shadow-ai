@@ -29,11 +29,16 @@ const repoToolsJSON = `[
 	{"name":"either","kind":"openai_tool","file_path":"u.py","param_names":["order"],"facts":{"shells_out":"true"}}]`
 
 // given is an agent as the scan reads it from the Analyzer's answer. kind is its SDK and its
-// class. args are its arguments, each with the kind of its value, a list with its length.
-// refs are the tools the Analyzer ties to it: "~name" is one it does not know, "#class" one
-// that comes with a framework or a provider, and "@class" an MCP server.
+// class, after "typescript " for one that is not in Python. args are its arguments, each with
+// the kind of its value, a list with its length. refs are the tools the Analyzer ties to it:
+// "~name" is one it does not know, "#class" one that comes with a framework or a provider, and
+// "@class" an MCP server.
 func given(t *testing.T, kind, args string, refs ...string) Agent {
 	t.Helper()
+	language := "python"
+	if rest, ok := strings.CutPrefix(kind, "typescript "); ok {
+		language, kind = "typescript", rest
+	}
 	sdk, class, _ := strings.Cut(kind, " ")
 	children := map[string]any{}
 	for _, a := range strings.Fields(args) {
@@ -61,7 +66,7 @@ func given(t *testing.T, kind, args string, refs ...string) Agent {
 		}
 	}
 	data, err := json.Marshal(map[string]any{
-		"agents": []any{map[string]any{"sdk": sdk, "class": class, "language": "python", "file_path": "a.py", "start_line": 1,
+		"agents": []any{map[string]any{"sdk": sdk, "class": class, "language": language, "file_path": "a.py", "start_line": 1,
 			"kwargs": map[string]any{"children": children}, "tool_refs": tools, "hosted_tool_refs": hosted, "mcp_server_refs": servers}},
 		"tools": json.RawMessage(repoToolsJSON),
 	})
@@ -98,6 +103,7 @@ func TestGiven_AllRead(t *testing.T) {
 		"tools=TOOLS":                          {openai, "name=literal_string tools=name_ref", nil, false},
 		"tools=[lookup, *more]":                {openai, "name=literal_string tools=list:2", []string{"lookup", "~*more"}, false},
 		"an item that is not listed":           {openai, "name=literal_string tools=list:2", []string{"lookup"}, false},
+		"tools=[lookup, lookup or run_it]":     {openai, "name=literal_string tools=list:2", []string{"lookup", "lookup or run_it"}, false},
 		"a tool from a package":                {openai, "name=literal_string tools=list:1", []string{"~other.search"}, false},
 		"a name no report can hold":            {openai, "name=literal_string tools=list:1", []string{"~a\"b"}, false},
 		"a tool that uses other tools":         {openai, "name=literal_string tools=list:1", []string{"#ToolSearchTool"}, false},
@@ -178,21 +184,29 @@ func TestGiven_RunsCommands(t *testing.T) {
 }
 
 // A tool keeps its name, without its quotes and what it may do, and an MCP server its own,
-// without the call that makes it. A name that a report cannot hold is left out.
+// without the call that makes it. A name that a report cannot hold is left out, and so is an
+// expression in a Python list, which is no name.
 func TestGiven_Names(t *testing.T) {
 	for name, tc := range map[string]struct {
 		kind                   string
 		refs                   []string
 		tools, hosted, servers []string
 	}{
-		"spaces":              {"s Agent", []string{"Look up an order", "search"}, []string{"Look up an order", "search"}, nil, nil},
-		"what it may do":      {"claude_agent_sdk AgentDefinition", []string{`"Bash(git diff:*)"`, `'Bash(npm test)'`, `"Read"`}, []string{"Bash", "Read"}, nil, nil},
-		"odd ones":            {"s Agent", []string{"search", `a"b`, "(x)", "#a<b", "@a\nserver"}, []string{"search"}, nil, nil},
-		"a server's address":  {"openai_agents Agent", []string{"@make_server('https://mcp.corp.test/x')"}, nil, nil, []string{"make_server"}},
-		"servers as tools":    {"google_adk LlmAgent", []string{"McpToolset(connection_params=x)", "#HostedMCPTool", "#WebSearchTool"}, nil, []string{"WebSearchTool"}, []string{"HostedMCPTool", "McpToolset"}},
-		"texts":               {"google_adk LlmAgent", []string{`"The password is x"`, `'db.corp.test'`}, nil, nil, nil},
-		"a tool of a server":  {"claude_agent_sdk AgentDefinition", []string{`"mcp__shop__lookup"`, `"mcp__docs"`}, []string{"mcp__docs", "mcp__shop__lookup"}, nil, []string{"docs", "shop"}},
-		"the same, elsewhere": {"openai_agents Agent", []string{"mcp__shop__lookup"}, []string{"mcp__shop__lookup"}, nil, nil},
+		"spaces":               {"typescript s Agent", []string{"Look up an order", "search"}, []string{"Look up an order", "search"}, nil, nil},
+		"parts, other letters": {"s Agent", []string{"shop.search", "self._find2", "検索"}, []string{"self._find2", "shop.search", "検索"}, nil, nil},
+		"calls": {"s Agent", []string{"make()", `Agent(name=":)", tools=[f(g(1))]).as_tool("x")`, "Tool(\n\tname='a', description=\"\"\"1) \"b\" 2)\"\"\")", "@files(')')"},
+			[]string{"Agent", "Tool", "make"}, nil, []string{"files"}},
+		"expressions": {"openai_agents Agent", []string{"search or browse", "browse if deep else search", "lambda q: q", "not search", "await browse()", "3", "...", "@files or docs",
+			"make() or search", "make('a') if deep else None", "make()[0]", "@files() or docs()", strings.Repeat("f(", 20) + strings.Repeat(")", 20)},
+			nil, nil, nil},
+		"expressions of texts": {"claude_agent_sdk AgentDefinition", []string{`'Bash' if deep else 'Grep'`, `READ or 'Glob'`, `f'mcp__shop__find'`, "READ"}, []string{"READ"}, nil, nil},
+		"what it may do":       {"claude_agent_sdk AgentDefinition", []string{`"Write(\"a b\")"`, `'Bash(npm test)'`, `"Read"`}, []string{"Bash", "Read", "Write"}, nil, nil},
+		"odd ones":             {"s Agent", []string{"search", `a"b`, "(x)", "#a<b", "@a\nserver"}, []string{"search"}, nil, nil},
+		"a server's address":   {"openai_agents Agent", []string{"@make_server('https://mcp.corp.test/x')"}, nil, nil, []string{"make_server"}},
+		"servers as tools":     {"google_adk LlmAgent", []string{"McpToolset(connection_params=x)", "#HostedMCPTool", "#WebSearchTool"}, nil, []string{"WebSearchTool"}, []string{"HostedMCPTool", "McpToolset"}},
+		"texts":                {"google_adk LlmAgent", []string{`"The password is x"`, `'db.corp.test'`}, nil, nil, nil},
+		"a tool of a server":   {"claude_agent_sdk AgentDefinition", []string{`"mcp__shop__lookup"`, `"mcp__docs"`}, []string{"mcp__docs", "mcp__shop__lookup"}, nil, []string{"docs", "shop"}},
+		"the same, elsewhere":  {"openai_agents Agent", []string{"mcp__shop__lookup"}, []string{"mcp__shop__lookup"}, nil, nil},
 	} {
 		got := given(t, tc.kind, "", tc.refs...)
 		if !slices.Equal(got.Tools, tc.tools) || !slices.Equal(got.HostedTools, tc.hosted) || !slices.Equal(got.MCPServers, tc.servers) || got.AllRead {

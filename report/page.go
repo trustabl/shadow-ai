@@ -44,6 +44,9 @@ type Page struct {
 	// PowerShell is true when the command ran in PowerShell: a command the page gives that
 	// sets a variable is then written for it.
 	PowerShell bool
+	// Repos is how many repositories the code scan read on this machine. The report names only
+	// those in which something was found.
+	Repos int
 	// Push is where the run sends the report, nil when it does not.
 	Push *PagePush
 	// Sources are the facts of each source, by id.
@@ -104,6 +107,7 @@ type pageData struct {
 	RunBy      string                `json:"run_by,omitempty"`
 	Org        string                `json:"org,omitempty"`
 	PowerShell bool                  `json:"powershell,omitempty"`
+	Repos      int                   `json:"repos,omitempty"`
 	Push       *pushData             `json:"push,omitempty"`
 	Sources    map[string]pageSource `json:"sources,omitempty"`
 	Names      map[string]string     `json:"names,omitempty"`
@@ -142,6 +146,7 @@ func dataOf(s *schema.Report, p Page) pageData {
 		RunBy:          p.RunBy,
 		Org:            orgOf(p.RunBy),
 		PowerShell:     p.PowerShell,
+		Repos:          p.Repos,
 		Names:          p.Names,
 		BlockingEvents: p.BlockingEvents,
 		Aliases:        p.DeviceAliases,

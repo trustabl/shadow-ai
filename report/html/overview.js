@@ -347,6 +347,13 @@ function ovRepos() {
   return seen;
 }
 
+// ovReposRead says what the code scan read on this machine: the one repository by its name,
+// when the report knows it, or how many.
+function ovReposRead() {
+  const names = ovRepos();
+  return PAGE.repos === 1 && names.length === 1 ? 'the repository ' + adRepo('repo:' + names[0]) : plural(PAGE.repos || 0, 'repository', 'repositories');
+}
+
 // ovMaybe says which repositories may hold agents the report does not list: each that uses
 // an agent framework, with the file that shows it, and one whose name is not known.
 function ovMaybe() {
@@ -928,12 +935,11 @@ function ovLocalOwners() {
 function ovLocalSaw() {
   const by = ovStats();
   const ranIds = by.used.concat(by.partial).map((s) => s.id);
-  const repos = ovRepos();
   const row = (k, v) => h('div', { class: 'ov-line' }, h('span', null, k), h('span', { class: 'ov-lv' }, v));
   return card('What this run saw', {
     body: h('div', { class: 'card-b ov-cb ov-gap6' },
       row('Machines', ranIds.indexOf('endpoint') >= 0 ? '1, this one' : '0'),
-      row('Repositories', ranIds.indexOf('code') >= 0 ? (repos.length || 1) + ', ' + (repos.length > 1 ? 'in this folder' : 'this folder') : '0'),
+      row('Repositories', String(PAGE.repos || 0)),
       row('Company tools', ovToolsLeftOut() ? '0 read' : '0 connected')),
   });
 }
@@ -971,7 +977,7 @@ function ovRest() {
     'trustabl-discover endpoint --person-domain ' + (dom || 'DOMAIN'),
     h('span', null, h('span', { class: 'mono' }, '--person-domain'), ' turns each account into a person, so the account dana is dana@' + (dom || 'DOMAIN') + '.'));
   const code = ovRestCard('Code', '',
-    (ovCodeRead() ? 'This run read the ' + (repos.length > 1 ? 'repositories' : 'repository') + ' in this folder. ' : 'This run read no repository. ') + 'Scan every repository in your organization.',
+    (ovCodeRead() ? 'This run read ' + ovReposRead() + '. ' : 'This run read no repository. ') + 'Scan every repository in your organization.',
     ovOrgCmd(provider),
     'Uses your sign-in to the provider, or the token you set. The Analyzer checks each agent it finds.');
   const rest = ovRestCard('Everything else', '',
@@ -1000,11 +1006,10 @@ function ovLocal() {
   const by = ovStats();
   const total = AGENTS.length + UNLISTED.length;
   const ran = by.used.concat(by.partial).map((s) => s.id);
-  const repos = ovRepos();
   const scanned = [];
   if (ran.indexOf('endpoint') >= 0) scanned.push(PAGE.machine || 'this machine');
-  if (ran.indexOf('code') >= 0) scanned.push('the ' + (repos.length > 1 ? plural(repos.length, 'repository', 'repositories') : 'repository') + ' in this folder');
-  const parts = [scanned.length ? 'Only ' + list(scanned) + (scanned.length === 1 ? ' was' : ' were') + ' scanned' : 'Nothing was read in this run'];
+  if (ran.indexOf('code') >= 0) scanned.push(ovReposRead());
+  const parts = [scanned.length ? 'Only ' + list(scanned) + (scanned.length > 1 || PAGE.repos > 1 ? ' were' : ' was') + ' scanned' : 'Nothing was read in this run'];
   if (!ovToolsLeftOut()) parts.push('No company tools are connected yet');
   else if (scanned.length) parts.push('No company tool was read');
   let lead = parts.join('. ') + ', so app grants, cloud agents and other machines are not in this report.';
