@@ -291,6 +291,10 @@ type Output struct {
 	// did not look for, in a connector that fills owners for others. The run
 	// says their owner was not checked, not that they have none.
 	OwnerNotRead []string
+	// RuntimeKnown holds the fingerprints of the agents that the source knows to
+	// run in something it can name, such as a cluster's workload, when their
+	// records have no place for it. The run counts their runtime as known.
+	RuntimeKnown []string
 	// Counts says how much of what was read the pass could use, for a source
 	// that meets records it does not know. The terminal and the HTML report
 	// show them. The report itself has no place for them.

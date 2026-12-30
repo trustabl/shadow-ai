@@ -271,6 +271,8 @@ An agent in the traces becomes one record with an agent from another source only
 
 The record then keeps what the other source says, and gains the tools and MCP servers from the traces. When several agents run in one workload, or give the same ARN as their id, the one that starts the others is joined. When none does, none is, because the key would make them one agent (`workloads-not-joined`).
 
+An agent whose spans name its pod, container or workload, its AgentCore runtime, or its image by digest has a known runtime, which is level 2 of its isolation readiness. That needs no other source. Any other `cloud.resource_id` does not count, because a Collector can add its own to all that it passes on.
+
 The Collector's `k8s_attributes` processor can add the Kubernetes attributes, all but the cluster's name. List the ones you need in its `extract.metadata`. When a pod has several containers, the program itself has to send `k8s.container.name` or `container.id`, for example through `OTEL_RESOURCE_ATTRIBUTES`. A `resource` processor can add the cluster's name.
 
 Of the coding agents, only Claude Code sends both that a Mac needs. On Windows and Linux, `host.id` is not an id that those sources read, and a machine's name is no proof that two machines are one, so nothing is joined there.

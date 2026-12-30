@@ -56,6 +56,9 @@ type Source struct {
 	ID     string // a connector id, "endpoint" or "code"
 	Claim  correlate.Claim
 	Looked bool // the source can see an owner and read this in full
+	// RuntimeKnown is true when the source knows what this runs in, and the record has
+	// no place for it.
+	RuntimeKnown bool
 	// Places is where in the source it was found, and Way how that was read: what the
 	// next run compares with.
 	Places []compare.Place
@@ -268,11 +271,11 @@ type agentFacts struct {
 func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateways map[string]bool) agentFacts {
 	observations, from, machine := g.Observations, g.From, g.Machine
 	var codeAgents []code.Agent
-	var fromMachine, throughGateway, workload bool
+	var fromMachine, throughGateway, runtimeKnown bool
 	for _, m := range rec.Members {
 		// A cluster's record of a workload names the image it runs.
-		if observations[m].Evidence["kind"] == "workload" {
-			workload = true
+		if observations[m].Evidence["kind"] == "workload" || from[m].RuntimeKnown {
+			runtimeKnown = true
 		}
 		if a, ok := g.InCode[observations[m].Fingerprint]; ok {
 			codeAgents = append(codeAgents, a)
@@ -299,7 +302,7 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 		OnPersonsMachine:  rec.AgentType == "coding_agent" && onTheirs,
 		InBrowser:         inBrowser(g.Bundle, rec, observations),
 		VendorHosted:      rec.AgentType == "personal_agent" && rec.Layer == 4 && len(rec.Devices) == 0,
-		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3 || workload,
+		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3 || runtimeKnown,
 		Repo:              rec.Repo,
 		FrameworkDetected: len(codeAgents) > 0,
 	}

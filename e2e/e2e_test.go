@@ -298,6 +298,13 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 			t.Errorf("%s from %v touches %+v, not_checked %v; want %s, and the reach not checked", name, a.Sources, a.Touches, a.NotChecked, tool)
 		}
 	}
+	// Refunds works in the workload of Support, which alone has its key. Nothing says
+	// where concierge runs.
+	for name, level := range map[string]int{"Refunds": risk.ReadinessRuntime, "concierge": risk.ReadinessFound} {
+		if a := agentNamed(t, r, name); a.Isolation == nil || a.Isolation.Level != level {
+			t.Errorf("%s: isolation = %+v, want level %d", name, a.Isolation, level)
+		}
+	}
 	// The classic chatbot's topics and what a runtime's code calls are not read:
 	// neither reads as none found.
 	for _, name := range []string{"Benefits FAQ (classic)", "support_agent"} {
