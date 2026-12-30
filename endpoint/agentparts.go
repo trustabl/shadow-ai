@@ -150,7 +150,12 @@ func (s *scanner) readJSONDoc(p, class string) (map[string]any, readState) {
 	return s.parseJSONDoc(data)
 }
 
+// parseJSONDoc reads such a file's text. An editor makes a settings file before
+// anything is in it, and that one says no more than one that is not there.
 func (s *scanner) parseJSONDoc(data []byte) (map[string]any, readState) {
+	if jsonc.Blank(data) {
+		return nil, readMissing
+	}
 	doc, err := jsonc.Object(data)
 	if err != nil {
 		s.fs.Count(GapUnparsed, 1)

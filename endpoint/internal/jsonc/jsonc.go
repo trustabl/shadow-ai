@@ -14,10 +14,38 @@ import (
 // maxDepth bounds how deeply arrays and objects may nest.
 const maxDepth = 64
 
+var bom = []byte{0xEF, 0xBB, 0xBF}
+
+// Blank reports whether a document holds nothing: no bytes, or only spaces and
+// comments. Decode refuses it, as JSON does.
+func Blank(data []byte) bool {
+	data = bytes.TrimPrefix(data, bom)
+	for {
+		data = bytes.TrimLeft(data, " \t\r\n")
+		switch {
+		case len(data) == 0:
+			return true
+		case bytes.HasPrefix(data, []byte("//")):
+			end := bytes.IndexAny(data, "\r\n")
+			if end < 0 {
+				return true
+			}
+			data = data[end:]
+		case bytes.HasPrefix(data, []byte("/*")):
+			var closed bool
+			if _, data, closed = bytes.Cut(data[2:], []byte("*/")); !closed {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+}
+
 // Decode parses JSONC. The result holds map[string]any, []any, string,
 // float64, bool and nil, as encoding/json produces for an untyped target.
 func Decode(data []byte) (any, error) {
-	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	data = bytes.TrimPrefix(data, bom)
 	stripped, err := stripComments(data)
 	if err != nil {
 		return nil, err

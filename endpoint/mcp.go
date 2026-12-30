@@ -29,8 +29,12 @@ type MCPUse struct {
 	Server parts.MCPServer
 }
 
-// decodeMCP decodes an MCP config by its declared format.
+// decodeMCP decodes an MCP config by its declared format. An empty JSON file
+// has no server in it, and is no damage: VS Code makes one by itself.
 func decodeMCP(data []byte, format string) (any, error) {
+	if (format == "json" || format == "jsonc") && jsonc.Blank(data) {
+		return nil, nil
+	}
 	switch format {
 	case "json":
 		var v any
