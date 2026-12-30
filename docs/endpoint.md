@@ -18,7 +18,7 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 | Homes | Which accounts have a home folder. On Windows the profile list in the registry; elsewhere the home folders. |
 | Applications | The record each installer leaves of an app: macOS app bundles, Windows uninstall keys and MSIX packages, and dpkg, rpm, snap and Flatpak packages on Linux (see "Installed apps"). |
 | Packages | Global npm packages, Python packages, pipx and uv tools, Homebrew formulae and casks, and scoop apps. |
-| Extensions | Editor extension folders in each home. |
+| Extensions | The names of the extension folders of VS Code and VSCodium (their Insiders builds too), code-server, Cursor, Windsurf (now Devin Desktop), TRAE, Google Antigravity, Kiro, Qoder and Positron in each home, and of the server each runs on a machine somebody works on from another. |
 | Browser extensions | The names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile (see "Browsers and JetBrains editors"). |
 | JetBrains plugins | `META-INF/plugin.xml`, the file that says which plugin it is, in each plugin installed in a JetBrains editor or Android Studio. |
 | Config files | Whether each product's config file exists in a home. Nothing is read from it. |
@@ -281,6 +281,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 - MCP servers are read from the settings files of a person and of the machine, and from the plugins of Claude Code, Cursor, Gemini CLI and GitHub Copilot. Almost every coding agent takes servers from other places too: a project folder, other plugins, another tool's files, or the person's account with the maker. So an agent with no server found says "not checked", never "none found".
 - A coding agent that a script installed has no record with a package manager. It is found while it runs, or by the settings file it writes in the home. Not every one writes a file of its own: Auggie, Devin CLI and Qoder CLI share theirs with the maker's app or editor plugins, so the file does not count.
 - What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
+- An AI extension in any other editor built on VS Code is not looked for, nor one in a folder that somebody chose for the editor (`--extensions-dir`).
 
 ## Moving from the V1 endpoint collector
 

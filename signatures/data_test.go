@@ -681,12 +681,14 @@ func TestData_NoDetectionListInGoCode(t *testing.T) {
 	// that package's directory; the term anywhere else still fails.
 	// "bedrock-agentcore" is the AgentCore connector's id and the name AWS
 	// signs AgentCore requests for (SigV4). "continue" is the name of an
-	// editor plugin, and also the Kubernetes API's paging field. "windsurf" is
-	// a Linux package, and also the editor an extension was found in. A
-	// Copilot plugin keeps its MCP servers in a file named like a project's.
+	// editor plugin, and also the Kubernetes API's paging field. "antigravity"
+	// and "windsurf" are Linux packages, and also the editors an extension was
+	// found in. A Copilot plugin keeps its MCP servers in a file named like a
+	// project's.
 	allowed := map[string]string{
 		".github/mcp.json":  "endpoint",
 		".mcp.json":         "endpoint",
+		"antigravity":       "endpoint",
 		"bedrock-agentcore": "connectors/agentcore",
 		"continue":          "connectors/kubernetes",
 		"windsurf":          "endpoint",
