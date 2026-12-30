@@ -306,27 +306,39 @@ func TestSync_SaysWhichRuntimesAreNotNamed(t *testing.T) {
 }
 
 // The registry's platform is the product that built an agent, or a place it is made for, such
-// as teams or web. Only a product that runs what it builds says where the agent runs.
+// as teams or web. Only a product that runs what it builds says where the agent runs, and one
+// of the agent's packages is enough to say it.
 func TestAgent_NamesRuntime(t *testing.T) {
+	type names struct{ publisher, platform string } // as the registry spells them
 	for _, tc := range []struct {
-		publisher, platform string // as the registry spells them
-		bot                 string // the Copilot Studio source found the bot "studio"
-		want                bool
+		packages  []names // of one agent
+		bot       string  // the Copilot Studio source found the bot "studio"
+		builtWith string
+		want      bool
 	}{
-		{"custom", "Copilot Studio", "", true},
-		{"external", "Microsoft 365 Copilot Agent Builder", "", true},
-		{"custom", "", "studio", true},
-		{"microsoft", "", "", true},
-		{"microsoft", "web", "", true},
-		{"external", "", "other", false},
-		{"external", "web", "", false},
-		{"custom", "teams", "", false},
-		{"shared", "Something New", "", false},
+		{[]names{{"custom", "Copilot Studio"}}, "", "copilot-studio", true},
+		{[]names{{"external", "Microsoft 365 Copilot Agent Builder"}}, "", "microsoft-365-copilot-agent-builder", true},
+		{[]names{{"custom", ""}}, "studio", "", true},
+		{[]names{{"microsoft", ""}}, "", "", true},
+		{[]names{{"microsoft", "web"}}, "", "web", true},
+		{[]names{{"custom", "teams"}, {"shared", "Copilot Studio"}}, "", "copilot-studio", true},
+		{[]names{{"external", ""}}, "other", "", false},
+		{[]names{{"external", "web"}}, "", "web", false},
+		{[]names{{"custom", "teams"}, {"shared", "web"}}, "", "teams", false},
+		{[]names{{"shared", "Something New"}}, "", "something-new", false},
 	} {
+		var pkgs []*pkg
+		for _, n := range tc.packages {
+			k := &pkg{ID: flexString("P_" + n.publisher), Type: flexString(n.publisher), Platform: flexString(n.platform), ManifestID: "m-1"}
+			if tc.bot != "" {
+				k.bots = []string{tc.bot}
+			}
+			pkgs = append(pkgs, k)
+		}
 		p := &pass{studio: map[string][]string{"studio": {"env/studio"}}}
-		k := &pkg{ID: "P_a", Type: flexString(tc.publisher), Platform: flexString(tc.platform), bots: []string{tc.bot}}
-		if got := p.reconcile([]*pkg{k}, nil, &tally{gaps: map[string]string{}})[0].namesRuntime(); got != tc.want {
-			t.Errorf("%s agent, platform %q, bot %q: got %v, want %v", tc.publisher, tc.platform, tc.bot, got, tc.want)
+		a := p.reconcile(pkgs, nil, &tally{gaps: map[string]string{}})[0]
+		if a.builtWith != tc.builtWith || a.namesRuntime() != tc.want {
+			t.Errorf("%v, bot %q: built with %q, runtime named %v, want %q and %v", tc.packages, tc.bot, a.builtWith, a.namesRuntime(), tc.builtWith, tc.want)
 		}
 	}
 }

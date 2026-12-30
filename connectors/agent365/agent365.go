@@ -853,7 +853,8 @@ func (p *pass) registryAgent(group []*pkg) (*agent, []string) {
 		}
 		s := slug(string(k.Platform))
 		studioBuilt = studioBuilt || s == PlatformCopilotStudio
-		if builtWith == "" {
+		// One package can name the product, and another only a place the agent is made for.
+		if builtWith == "" || slices.Contains(hostingBuilders, s) && !slices.Contains(hostingBuilders, builtWith) {
 			builtWith = s
 		}
 		if name == "" {
