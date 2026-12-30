@@ -1,6 +1,8 @@
 package pseudonym
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"regexp"
 	"strings"
@@ -20,8 +22,11 @@ type Replacer struct {
 	// text and machines, in lower case.
 	addresses, accounts, people, said, machines map[string]bool
 	// ids are the vendors' ids of people and machines, and the kind of stand-in
-	// each gets.
-	ids map[string]string
+	// each gets. serials are the serial numbers of machines, in capitals. Of some
+	// serial numbers and hardware ids a run has only the hash.
+	ids     map[string]string
+	serials map[string]bool
+	hashed  map[[sha256.Size]byte]bool
 	// made are the ids this tool made that have changed, old to new.
 	made map[string]string
 	// places are the words of what a report is about: repo owners, publishers,
@@ -42,7 +47,7 @@ func New() *Replacer {
 	r := &Replacer{
 		key: NewKey(), products: map[string]bool{}, productNames: map[string]bool{},
 		addresses: map[string]bool{}, accounts: map[string]bool{}, people: map[string]bool{}, said: map[string]bool{}, machines: map[string]bool{},
-		ids: map[string]string{}, made: map[string]string{}, places: map[string]bool{},
+		ids: map[string]string{}, serials: map[string]bool{}, hashed: map[[sha256.Size]byte]bool{}, made: map[string]string{}, places: map[string]bool{},
 	}
 	r.rebuild()
 	return r
@@ -102,6 +107,7 @@ func (r *Replacer) Learn(addresses, accounts, machines []string) {
 // LearnHome says where a home folder of the person who runs the tool is. In a
 // text it turns into ~, and the folder's name is learned as an account.
 func (r *Replacer) LearnHome(path string) {
+	path = string([]rune(path)) // a name on Linux can hold any bytes, and a pattern cannot
 	parts := strings.FieldsFunc(path, func(c rune) bool { return c == '/' || c == '\\' })
 	if len(parts) == 0 {
 		return
@@ -122,8 +128,7 @@ func (r *Replacer) LearnHome(path string) {
 }
 
 func (r *Replacer) learnAddress(a string) {
-	a = strings.ToLower(strings.TrimSpace(a))
-	if wholeAddress.MatchString(a) && addressIn(a) != "" {
+	if a = addressIn(strings.TrimSpace(a)); wholeAddress.MatchString(a) {
 		r.addresses[a] = true
 	}
 }
@@ -156,12 +161,59 @@ var inBrackets = regexp.MustCompile(`\([^()]*\)|\[[^\[\]]*\]`)
 // address. One in ordinary words alone is no name to look for: it can be a team's
 // or an app's.
 func (r *Replacer) learnPerson(n string) {
-	n = strings.ToLower(strings.TrimSpace(inBrackets.ReplaceAllString(n, "")))
+	n = strings.ToLower(n)
+	for _, more := range inBrackets.FindAllString(n, -1) {
+		if strings.ContainsFunc(n, dense) { // Wei Zhang (张伟)
+			r.learnPerson(strings.Trim(more, "()[]"))
+		}
+	}
+	n = strings.TrimSpace(inBrackets.ReplaceAllString(n, ""))
 	if wholeAddress.MatchString(n) {
 		r.learnAddress(n)
 	} else if n != "" && !standIn.MatchString(n) {
 		r.people[n] = true
 	}
+}
+
+// serialNumber is one that is found in a text. Some makers write "None" or "To
+// be filled by O.E.M." there. madeSerial is one inside a machine's name, where
+// web01 is none and 4F7K2L1 is.
+var (
+	serialNumber = regexp.MustCompile(`^(?:[A-Z0-9]*[A-Z][A-Z0-9]*|[0-9]{8,})$`)
+	madeSerial   = regexp.MustCompile(`[0-9][a-z]`)
+)
+
+// learnSerial learns the serial number of a machine.
+func (r *Replacer) learnSerial(s string) {
+	r.learnID(s)
+	s = strings.ToUpper(s)
+	if len(s) >= 5 && serialNumber.MatchString(s) && strings.ContainsAny(s, "0123456789") {
+		r.serials[s] = true
+	}
+}
+
+// learnHash learns the SHA-256 of a serial number or a hardware id.
+func (r *Replacer) learnHash(sum string) {
+	if raw, err := hex.DecodeString(sum); err == nil && len(raw) == sha256.Size {
+		r.hashed[[sha256.Size]byte(raw)] = true
+	}
+}
+
+func (r *Replacer) knowsHash(v string) bool {
+	return len(r.hashed) > 0 && r.hashed[sha256.Sum256([]byte(v))]
+}
+
+// idIn stands for the id or the serial number that a piece of a text is.
+func (r *Replacer) idIn(s string) (string, bool) {
+	serial, small := strings.ToUpper(s), strings.ToLower(s)
+	// A word of small letters alone is no serial number.
+	if r.serials[serial] || s != small && r.knowsHash(serial) || strings.ContainsAny(s, "0123456789") && r.knowsHash(serial) {
+		return r.key.id(serial), true
+	}
+	if id, ok := r.idStandIn(s); ok {
+		return id, true
+	}
+	return r.idStandIn(small) // an account that is an id was learned in lower case
 }
 
 // idStandIn stands for the id of a person or a machine that r knows.
@@ -177,8 +229,14 @@ func (r *Replacer) idStandIn(id string) (string, bool) {
 
 func (r *Replacer) learnMachine(m string) {
 	m = strings.ToLower(strings.TrimSpace(m))
-	if m != "" && !standIn.MatchString(m) {
-		r.machines[m] = true
+	if m == "" || standIn.MatchString(m) {
+		return
+	}
+	r.machines[m] = true
+	for _, part := range idPart.FindAllString(m, -1) { // desktop-4f7k2l1
+		if len(part) >= 7 && madeSerial.MatchString(part) {
+			r.learnSerial(part)
+		}
 	}
 }
 

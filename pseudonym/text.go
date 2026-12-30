@@ -77,11 +77,15 @@ func (e edits) apply(s string) string {
 
 func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
 
-// alone reports whether a piece of s has no letter or digit on either side.
+// alone reports whether a piece of s has no letter or digit on either side. One of
+// a dense script beside one of another counts as none.
 func alone(s string, from, to int) bool {
 	before, _ := utf8.DecodeLastRuneInString(s[:from])
+	first, _ := utf8.DecodeRuneInString(s[from:])
+	last, _ := utf8.DecodeLastRuneInString(s[:to])
 	after, _ := utf8.DecodeRuneInString(s[to:])
-	return (from == 0 || !wordRune(before)) && (to == len(s) || !wordRune(after))
+	return (from == 0 || !wordRune(before) || dense(before) != dense(first)) &&
+		(to == len(s) || !wordRune(after) || dense(after) != dense(last))
 }
 
 // reading is what is known about a text besides its letters.
@@ -100,11 +104,42 @@ type reading struct {
 func (d reading) person(r *Replacer, s string, toks []token, i int) bool {
 	w := toks[i].fold
 	product := r.products[w]
-	return d.own[w] && (d.named || !product) || r.names.given[w] && (!d.tool || !product) && possessive(s, toks, i)
+	if d.own[w] && (d.named || !product) && !inSentence(s, toks, i) {
+		return true
+	}
+	known := r.names.given[w] || r.names.family[w] && toks[i].capital
+	return known && (!d.tool || !product) && possessive(s, toks, i)
 }
 
-// sweep is s with every name in it replaced.
+// grammar are the names that are mostly something else in the middle of a
+// sentence. forPerson are the words that a person does follow there.
+var (
+	grammar = readWords("an are back can di do down else even ever go just la like may mean means mine more my nor of per said saw say se see so " +
+		"than to true wake well will you")
+	forPerson = readWords("and ask by for from hey hi or with")
+)
+
+// inSentence reports whether a word is itself and no name: the agent that will
+// page. In "will helper" and "ask will first" it is a name.
+func inSentence(s string, toks []token, i int) bool {
+	return grammar[toks[i].fold] && !toks[i].capital && i > 0 && i+1 < len(toks) && !forPerson[toks[i-1].fold] &&
+		s[toks[i-1].to:toks[i].from] == " " && s[toks[i].to:toks[i+1].from] == " "
+}
+
+// sweep is s with every name in it replaced. A changed text is read again: what
+// stood beside a name is now a word of its own, and can be one too.
 func (r *Replacer) sweep(s string, d reading) string {
+	for range 5 {
+		now := r.sweepOnce(s, d)
+		if now == s {
+			break
+		}
+		s = now
+	}
+	return s
+}
+
+func (r *Replacer) sweepOnce(s string, d reading) string {
 	if len(s) < 2 {
 		return s
 	}
@@ -125,8 +160,9 @@ func (r *Replacer) sweep(s string, d reading) string {
 }
 
 var (
-	// anyAddress is an address inside a text. The @ may be written %40.
-	anyAddress = regexp.MustCompile(`(?i)[a-z0-9][a-z0-9._%+'-]*(?:@|%40)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z](?:[a-z0-9-]*[a-z0-9])?`)
+	// anyAddress is an address inside a text. The @ may be written %40, and a
+	// guest's in Entra has #EXT# before it.
+	anyAddress = regexp.MustCompile(`(?i)[a-z0-9][a-z0-9._%+'-]*(?:#ext#)?(?:@|%40)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z](?:[a-z0-9-]*[a-z0-9])?`)
 	// wholeAddress is a text that is one address.
 	wholeAddress = regexp.MustCompile(`(?i)^[a-z0-9][a-z0-9._%+'-]*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$`)
 	// aVersion starts what follows the @ of package@1.2.3.
@@ -135,11 +171,15 @@ var (
 	madeID = regexp.MustCompile(`(?:dsc|dev)_[0-9a-f]{16}|agt_[0-9a-f]{8}`)
 	// longHex is a GUID or a hash.
 	longHex = regexp.MustCompile(`[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|[0-9a-fA-F]{16,}`)
-	// idWord is a text that a vendor's id could be, or a part of one.
-	idWord = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9_-]{6,}[A-Za-z0-9]`)
+	// idWord is a text that a vendor's id could be, or a part of one, and idPart
+	// a piece of it with no dash.
+	idWord = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9_-]{3,}[A-Za-z0-9]`)
+	idPart = regexp.MustCompile(`[A-Za-z0-9]{5,}`)
 	// homeFolder ends where the name of a person's home folder starts. The path
-	// is a whole one: app/users/agent.py is a file in a repo.
-	homeFolder = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_.~-])(?:[a-z]:)?[\\/]+(?:(?:mnt|var|private|export|host|hostfs|rootfs|system[\\/]+volumes[\\/]+data|[a-z])[\\/]+)*(?:users|home|documents and settings)[\\/]+`)
+	// is a whole one: app/users/agent.py is a file in a repo. A person's files
+	// in OneDrive are in a folder of theirs too.
+	homeFolder = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_.~-])(?:[a-z]:)?[\\/]+(?:(?:mnt|var|private|export|host|hostfs|rootfs|system[\\/]+volumes[\\/]+data|[a-z])[\\/]+)*(?:users|home|documents and settings)[\\/]+` +
+		`|-my\.sharepoint\.[a-z]+/(?::[a-z]:/[a-z]/)?personal/`)
 )
 
 // sharedHomes are the folders beside the home folders that are nobody's.
@@ -175,23 +215,29 @@ func (r *Replacer) shapes(s string, e *edits) {
 			}
 		}
 	}
-	if len(s) >= 8 {
+	if len(s) >= 5 && len(r.ids)+len(r.serials)+len(r.hashed) > 0 {
 		for _, m := range idWord.FindAllStringIndex(s, -1) {
-			// An account that is an id was learned in lower case.
-			id, ok := r.idStandIn(s[m[0]:m[1]])
-			if !ok {
-				id, ok = r.idStandIn(strings.ToLower(s[m[0]:m[1]]))
-			}
-			if ok {
+			if id, ok := r.idIn(s[m[0]:m[1]]); ok {
 				e.put(m[0], m[1], id)
+				continue
+			}
+			for _, part := range idPart.FindAllStringIndex(s[m[0]:m[1]], -1) { // agent-C02ABC123DEF
+				if id, ok := r.idIn(s[m[0]+part[0] : m[0]+part[1]]); ok {
+					e.put(m[0]+part[0], m[0]+part[1], id)
+				}
 			}
 		}
+	}
+	if len(s) >= 16 {
 		for _, m := range longHex.FindAllStringIndex(s, -1) {
 			if !alone(s, m[0], m[1]) {
 				continue
 			}
-			if id, ok := r.idStandIn(strings.ToLower(s[m[0]:m[1]])); ok {
+			whole := strings.ToLower(s[m[0]:m[1]])
+			if id, ok := r.idStandIn(whole); ok {
 				e.put(m[0], m[1], id)
+			} else if r.knowsHash(whole) {
+				e.put(m[0], m[1], r.key.id(whole))
 			} else {
 				e.keep(m[0], m[1])
 			}
@@ -211,7 +257,7 @@ func (r *Replacer) shapes(s string, e *edits) {
 				break
 			}
 			from := at + m[1]
-			to := from + folderName(s[from:])
+			to := from + r.folderName(s[from:])
 			if name := s[from:to]; !sharedHomes[strings.ToLower(name)] {
 				e.put(from, to, r.key.name(name))
 			}
@@ -225,9 +271,20 @@ func (r *Replacer) shapes(s string, e *edits) {
 
 // addressIn is the address in a piece that looks like one, or "" when it is
 // something else: git@github.com is how git signs in and package@1.2.3 a version.
+// Entra writes dana@partner.test as dana_partner.test#EXT#@corp.test when Dana is
+// a guest.
 func addressIn(s string) string {
-	a := strings.ToLower(strings.Replace(s, "%40", "@", 1))
+	a := strings.ToLower(s)
+	if strings.Contains(a, "%") {
+		a = strings.ReplaceAll(strings.Replace(a, "%40", "@", 1), "%23", "#")
+	}
 	local, domain, _ := strings.Cut(a, "@")
+	if guest, ok := strings.CutSuffix(local, "#ext#"); ok {
+		local, a = guest, guest+"@"+domain
+		if name, home, ok := cutLast(guest, "_"); ok && wholeAddress.MatchString(name+"@"+home) {
+			local, domain, a = name, home, name+"@"+home
+		}
+	}
 	if local == "git" || domain == Domain || aVersion.MatchString(domain) {
 		return ""
 	}
@@ -243,8 +300,9 @@ func endsFolder(rest string) bool {
 }
 
 // folderName is the size of the folder's name that s starts with. On Windows it
-// can hold spaces, and then it counts only when the path goes on after it.
-func folderName(s string) int {
+// can hold spaces, and then it counts when the path goes on after it or when it
+// is an account's.
+func (r *Replacer) folderName(s string) int {
 	n := strings.IndexAny(s, `/\:*?"<>|`+"\r\n\t")
 	if n < 0 {
 		n = len(s)
@@ -254,6 +312,11 @@ func folderName(s string) int {
 		return n
 	}
 	if i := strings.IndexAny(name, " ,;)'"); i >= 0 {
+		for end := i; end < len(name) && end < i+60; end++ {
+			if r.accounts[strings.ToLower(name[:end+1])] && endsFolder(s[end+1:]) {
+				return end + 1
+			}
+		}
 		name = name[:i]
 	}
 	return len(strings.TrimRight(name, "."))
@@ -286,10 +349,22 @@ func (r *Replacer) nameAt(s string, toks []token, i int, d reading, e *edits) in
 		e.put(t.from, t.to, r.key.name(t.fold))
 		return i + 1
 	}
-	if from, to := r.inside(t.fold); to > 0 {
+	r.within(t.fold, 0, func(from, to int) {
 		e.put(offset(s, t, from), offset(s, t, to), r.key.name(t.fold[from:to]))
-	}
+	})
 	return i + 1
+}
+
+// within gives found every name inside a word. A script without spaces writes
+// several in one.
+func (r *Replacer) within(w string, at int, found func(from, to int)) {
+	from, to := r.inside(w)
+	if to == 0 {
+		return
+	}
+	found(at+from, at+to)
+	r.within(w[:from], at, found)
+	r.within(w[to:], at+to, found)
 }
 
 // nameStandIn stands for a known name written as text.
@@ -421,7 +496,7 @@ func (r *Replacer) inside(w string) (from, to int) {
 	}
 	for _, size := range r.names.sizes {
 		for n := 0; n+size <= len(w); n++ {
-			if r.names.person(w[n : n+size]) {
+			if name := w[n : n+size]; r.names.person(name) && anywhere(name) {
 				return n, n + size
 			}
 		}

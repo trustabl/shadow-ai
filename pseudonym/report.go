@@ -59,10 +59,16 @@ func (r *Replacer) learnReport(in *schema.Report) {
 		for _, a := range anyAddress.FindAllString(s, -1) {
 			r.learnAddress(strings.Replace(a, "%40", "@", 1))
 		}
-		for _, m := range seenMachine.FindAllStringSubmatch(s, -1) {
-			if m[1] == "" || !r.notAPerson(strings.ToLower(m[1])) {
-				r.learnMachine(m[0])
+		for _, m := range seenMachine.FindAllStringSubmatchIndex(s, -1) {
+			if m[2] < 0 && inFileName(s, m[0], m[1]) {
+				continue
 			}
+			if m[2] >= 0 { // kevins-macbook, and not kubernetes-desktop
+				if w := strings.ToLower(s[m[2]:m[3]]); r.notAPerson(w) || r.notAPerson(w+"s") {
+					continue
+				}
+			}
+			r.learnMachine(s[m[0]:m[1]])
 		}
 		if strings.ContainsAny(s, "'’") {
 			texts = append(texts, s)
@@ -82,6 +88,16 @@ func (r *Replacer) learnReport(in *schema.Report) {
 // the word that may be their name: kevins-macbook-pro, or anything that ends as a
 // name does on a home network.
 var seenMachine = regexp.MustCompile(`(?i)\b([a-z]{3,}?)-?s-(?:macbook|mbp|mba|imac|mac|air|pc|iphone|ipad|desktop|workstation|notebook|lap[a-z]{3}|thinkpad|surface|xps)(?:-(?:air|pro|mini|max|se|[0-9]{1,4}))*(?:\.(?:local|lan|home\.arpa|home|localdomain))?\b|\b[a-z0-9][a-z0-9-]*\.(?:local|lan|home\.arpa|localdomain)\b`)
+
+// inFileName reports whether a piece of s that looks like a machine's name is a
+// part of a file's: settings.local.json, .env.local.
+func inFileName(s string, from, to int) bool {
+	rest := s[to:]
+	if len(rest) > 1 && rest[0] == '.' && wordRune(rune(rest[1])) {
+		return true
+	}
+	return from > 0 && s[from-1] == '.' && (from == 1 || strings.IndexByte("/\\ \"'`", s[from-2]) >= 0)
+}
 
 func (r *Replacer) learnObservation(o schema.Observation) {
 	r.learnMachine(schema.MachineOf(o.Source))
@@ -146,6 +162,8 @@ func (r *Replacer) learnKey(k string, person bool) {
 	switch form {
 	case schema.KeyDeviceName:
 		r.learnMachine(value)
+	case schema.KeyDeviceSerial, schema.KeyDeviceUUID:
+		r.learnHash(value)
 	case schema.KeyDeviceMDM:
 		_, id, _ := strings.Cut(value, ":")
 		r.learnID(id)

@@ -45,26 +45,30 @@ type names struct {
 	// fixed is the names with one spelling, by their first token.
 	fixed map[string][]fixed
 	// given is the ordinary words and the words of products that are somebody's
-	// first name in this run.
-	given map[string]bool
+	// first name in this run, and family the ones that are a last name.
+	given, family map[string]bool
 	// starts is the first two letters of every name, to pass over the rest fast.
 	starts map[string]bool
 	// longest is the size of the longest name.
 	longest int
-	// sizes are the sizes of the names of eight letters or more, longest first.
-	// Those are looked for inside a word too.
+	// sizes are the sizes of the names that are looked for anywhere inside a
+	// word, longest first.
 	sizes []int
 }
 
-// minInside is the fewest letters a name needs to be looked for inside a word.
-const minInside = 8
+// anywhere reports whether a name is looked for anywhere inside a word: one of
+// eight letters or more, or of two characters in a script without spaces.
+func anywhere(name string) bool {
+	first, size := utf8.DecodeRuneInString(name)
+	return len(name) >= 8 || dense(first) && len(name) > size
+}
 
 func (r *Replacer) ordinary(w string) bool { return ordinaryWords[w] || r.products[w] }
 
 // rebuild makes the names again from everything learned.
 func (r *Replacer) rebuild() {
 	r.stale = false
-	r.names = names{by: map[string]known{}, fixed: map[string][]fixed{}, given: map[string]bool{}, starts: map[string]bool{}}
+	r.names = names{by: map[string]known{}, fixed: map[string][]fixed{}, given: map[string]bool{}, family: map[string]bool{}, starts: map[string]bool{}}
 	domains := map[string]int{}
 	for a := range r.addresses {
 		_, domain, _ := strings.Cut(a, "@")
@@ -77,8 +81,8 @@ func (r *Replacer) rebuild() {
 		if people < 2 {
 			continue
 		}
-		for _, t := range split(domain) {
-			r.company[t.fold] = true
+		for _, w := range wordsOf(ownDomain(domain)) {
+			r.company[w] = true
 		}
 	}
 	// So is a word that several people have in their names and that a repo or a
@@ -96,28 +100,32 @@ func (r *Replacer) rebuild() {
 	}
 	for a := range r.addresses {
 		local, domain, _ := strings.Cut(a, "@")
+		if strings.HasPrefix(domain, "users.noreply.") {
+			local = strings.TrimLeft(local, "0123456789+-") // 48213+dana on GitHub, 48213-dana on GitLab
+		}
 		local, _, _ = strings.Cut(local, "+")
 		if isProgram(local, domain) {
 			r.addWhole(local)
 			continue
 		}
-		r.addPerson(local)
+		r.addPerson(local, false)
 	}
 	for a := range r.accounts {
 		if isProgram(a, "") {
 			r.addWhole(a)
 			continue
 		}
-		r.addPerson(a)
+		r.addPerson(a, false)
 	}
 	for n := range r.people {
-		if words := wordsOf(n); isProgram(n, "") || r.howSpelled(words) == exactly {
-			continue
+		for _, part := range nameEnds.Split(n, -1) {
+			if !isProgram(part, "") && r.howSpelled(wordsOf(part), true) != exactly {
+				r.addPerson(part, true)
+			}
 		}
-		r.addPerson(n)
 	}
 	for n := range r.said {
-		r.addPerson(n)
+		r.addPerson(n, false)
 	}
 	r.addMachines()
 
@@ -127,7 +135,7 @@ func (r *Replacer) rebuild() {
 		if len(k) >= 2 {
 			r.names.starts[k[:2]] = true
 		}
-		if len(k) >= minInside && len(e.machines) == 0 {
+		if len(e.machines) == 0 && anywhere(k) {
 			sizes[len(k)] = true
 		}
 	}
@@ -151,6 +159,31 @@ func asInt(b bool) int {
 	return 0
 }
 
+// nameEnds is what stands between a person's name and what a company adds to it:
+// Dana Smith - Acme.
+var nameEnds = regexp.MustCompile(`\s+[-–—|/·]+\s+`)
+
+// secondLevel are the names that many countries keep under their own domain.
+var secondLevel = readWords("com co org net ac gov edu or ne go")
+
+// ownDomain is the part of a domain that is its owner's: acme of acme.com.ng. Ng
+// is somebody's name as well.
+func ownDomain(domain string) string {
+	own, top, _ := cutLast(domain, ".")
+	if rest, second, ok := cutLast(own, "."); ok && len(top) == 2 && secondLevel[second] {
+		return rest
+	}
+	return own
+}
+
+func cutLast(s, sep string) (before, after string, ok bool) {
+	i := strings.LastIndex(s, sep)
+	if i < 0 {
+		return s, "", false
+	}
+	return s[:i], s[i+len(sep):], true
+}
+
 // programWords show that an account is a program's, when it starts or ends with
 // one: svc-nightly-report, deploy-bot. Its other words name what it does.
 var programWords = readWords("svc service services serviceaccount sa bot robot daemon automation runner ci cron system noreply app apps api")
@@ -163,9 +196,26 @@ func isProgram(account, domain string) bool {
 	return len(toks) > 1 && (programWords[toks[0].fold] || programWords[toks[len(toks)-1].fold])
 }
 
-// howSpelled says how freely a name of these words may be written.
-func (r *Replacer) howSpelled(words []string) spelling {
-	name := false
+// teamWords are in the names of shared mailboxes and rooms: West Sales, Release
+// Notes. A person's name in ordinary words has none of them.
+var teamWords = readWords(`
+	access account accounts admin admins agent agents alert alerts all analytics api app apps assistant audit automation billing board booking bot
+	build business care careers center centre ci client cloud code community compliance conference contact contracts council crm customer customers
+	data demo department dept design desk dev development devops digital education engineering engineers events facilities feedback finance form
+	forms group groups guest hands helpdesk helper hiring hotline hr incident info information infrastructure innovation integration internal
+	invoices it kitchen learning legal list lists lobby logistics machine mail mailbox maintenance management marketing meeting monitoring network
+	news newsletter notes notifications office onboarding operations ops orders partner partners payable payments payroll people platform portal
+	press printer privacy procurement product products program programs project projects purchasing quality reception recruiting recruitment release
+	releases reply reporting reports research resources response review risk room sales scanner schedule security server service services shared shop
+	software staff store strategy student students studio success suggestions supply support system systems talent team teams tech technology test
+	testing tests tickets tools training travel treasury update updates user users vendor vendors warehouse workflow workshop`)
+
+// howSpelled says how freely a name of these words may be written. sure says that
+// a source gave it as a person's own name: then two ordinary words are one, as in
+// April Banks, unless one of them is a team's. In an account each word has to be
+// somebody's name too: early.access@ is no person.
+func (r *Replacer) howSpelled(words []string, sure bool) spelling {
+	name, other, team := false, 0, false
 	for _, w := range words {
 		switch {
 		case len(w) < 2 || isNumber(w):
@@ -173,9 +223,12 @@ func (r *Replacer) howSpelled(words []string) spelling {
 			return anyWay
 		case wordNames[w]:
 			name = true
+		default:
+			other++
+			team = team || teamWords[w]
 		}
 	}
-	if name {
+	if name && other == 0 || sure && !team && (name || other > 1) {
 		return closely
 	}
 	return exactly
@@ -185,12 +238,11 @@ func isNumber(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }
 
 // add keeps the name of these words, written as text where it was learned. A
 // machine's name comes with the machine.
-func (r *Replacer) add(words []string, text, machine string) {
+func (r *Replacer) add(words []string, text, machine string, how spelling) {
 	key := strings.Join(words, "")
 	if len(key) < 2 || isNumber(key) && !strings.ContainsFunc(key, unicode.IsLetter) {
 		return
 	}
-	how := r.howSpelled(words)
 	if how == exactly || r.ordinary(key) {
 		// One ordinary word is no name to look for, and two are one only as
 		// they were written.
@@ -237,9 +289,32 @@ func wordsOf(n string) []string {
 	return out
 }
 
-// addPerson keeps a person's name: whole, word by word, and in the short forms
-// that make a user name of it.
-func (r *Replacer) addPerson(n string) {
+// addPerson keeps a person's name in every way to spell it. sure says that a
+// source gave it as a person's own name.
+func (r *Replacer) addPerson(n string, sure bool) {
+	spellings := []string{n}
+	if last, first, ok := strings.Cut(n, ", "); ok && !strings.Contains(first, ",") {
+		spellings = append(spellings, first+" "+last) // Smith, Dana
+	}
+	for _, s := range slices.Clone(spellings) {
+		spellings = append(spellings, withoutUmlauts.Replace(s), withUmlauts.Replace(s))
+	}
+	slices.Sort(spellings)
+	for _, s := range slices.Compact(spellings) {
+		r.addName(s, sure)
+	}
+}
+
+// Jörg is written Joerg in an address, and often Jorg.
+var (
+	withoutUmlauts = strings.NewReplacer("ae", "a", "oe", "o", "ue", "u")
+	withUmlauts    = strings.NewReplacer("ä", "ae", "ö", "oe", "ø", "oe", "ü", "ue", "å", "aa",
+		"a\u0308", "ae", "o\u0308", "oe", "u\u0308", "ue", "a\u030a", "aa")
+)
+
+// addName keeps a name whole, word by word, and in the short forms that make a
+// user name of it.
+func (r *Replacer) addName(n string, sure bool) {
 	toks := split(n)
 	if len(toks) == 0 {
 		return
@@ -252,10 +327,7 @@ func (r *Replacer) addPerson(n string) {
 	if len(words) == 1 && r.company[words[0]] {
 		return // a shared account called after the company
 	}
-	r.add(words, n, "")
-	if plain := wordsOf(withoutUmlauts(n)); !slices.Equal(plain, words) {
-		r.add(plain, withoutUmlauts(n), "")
-	}
+	r.add(words, n, "", r.howSpelled(words, sure))
 	var parts []string
 	for i, t := range toks {
 		switch {
@@ -266,39 +338,119 @@ func (r *Replacer) addPerson(n string) {
 			parts = append(parts, t.fold)
 		}
 	}
-	for _, w := range parts {
-		if len(w) >= 2 && !r.company[w] {
-			r.add([]string{w}, "", "")
-			if plain := withoutUmlauts(w); plain != w {
-				r.add([]string{plain}, "", "")
-			}
-		}
-	}
 	if len(parts) == 0 {
 		return
 	}
+	for _, w := range parts {
+		if len(w) >= 2 && !r.company[w] {
+			r.add([]string{w}, "", "", r.howSpelled([]string{w}, sure))
+		}
+	}
+	how := r.howSpelled(parts, sure)
 	first, last := parts[0], parts[len(parts)-1]
-	if wordNames[first] || r.products[first] {
+	// Where a first and a last name stand apart, an ordinary word is one too.
+	apart := how != exactly && len(parts) > 1 && (sure || strings.Contains(n, "."))
+	if wordNames[first] || r.products[first] || apart {
 		r.names.given[first] = true
 	}
-	if len(parts) < 2 || r.howSpelled(parts) == exactly {
-		return
+	if apart {
+		r.names.family[last] = true
 	}
-	forms := [][]string{{first, last}, {last, first}, {first[:1], last}, {last, first[:1]}}
-	if last[0] != 's' { // danas is Dana's
-		forms = append(forms, []string{first, last[:1]})
-	}
-	for _, form := range forms {
-		if utf8.ValidString(strings.Join(form, "")) && len(form[0])+len(form[1]) >= 4 {
-			r.add(form, "", "")
+	switch {
+	case len(parts) == 1:
+		for _, w := range partsOfDense(first) {
+			r.add([]string{w}, "", "", anyWay)
+		}
+	case how != exactly && len(parts) <= maxNameWords:
+		for _, f := range shortForms(parts) {
+			if len(strings.Join(f.words, "")) >= 4 {
+				r.add(f.words, "", "", r.howSpelled(f.names, sure))
+			}
 		}
 	}
 }
 
-// umlauts are written with an e in an address and often without in a name.
-var umlauts = strings.NewReplacer("ae", "a", "oe", "o", "ue", "u")
+// partsOfDense are the family name and the given name that a name in a script
+// without spaces can be cut into: 王小明 is also called 小明, and 田中太郎 is 田中.
+func partsOfDense(name string) []string {
+	c := []rune(name)
+	if !dense(c[0]) {
+		return nil
+	}
+	switch len(c) {
+	case 3:
+		return []string{string(c[:2]), string(c[1:])}
+	case 4:
+		return []string{string(c[:2]), string(c[2:])}
+	}
+	return nil
+}
 
-func withoutUmlauts(w string) string { return umlauts.Replace(w) }
+// maxNameWords is how many words a person's name has at most. What has more is
+// the name of something else.
+const maxNameWords = 6
+
+// form is a short form of a name: its pieces, and the ones that are a whole word
+// of the name.
+type form struct{ words, names []string }
+
+// shortForms are the ways to make a user name of a name of several words. For
+// Anne-Marie van der Berg they are annemarie, vanderberg, avanderberg,
+// amvanderberg, aberg, vanderberga and some more.
+func shortForms(parts []string) []form {
+	first, last := parts[0], parts[len(parts)-1]
+	var out []form
+	whole := func(words ...string) { out = append(out, form{words, words}) }
+	// short is a form with an initial at one end.
+	short := func(start string, names []string, end string) {
+		words := names
+		if start != "" {
+			words = slices.Concat([]string{start}, names)
+		} else {
+			words = slices.Concat(names, []string{end})
+		}
+		out = append(out, form{words, names})
+	}
+	whole(first, last)
+	whole(last, first)
+	initials := ""
+	for i := 1; i < len(parts); i++ {
+		given, family := parts[:i], parts[i:]
+		initials += initial(parts[i-1])
+		short(initials, family, "")
+		short(initial(first), family, "")
+		short(initial(parts[i-1]), parts[len(parts)-1:], "")
+		short("", family, initial(first))
+		short(initial(family[0]), given, "") // where the family name comes first
+		for _, w := range family {
+			if w[0] != 's' { // danas is Dana's
+				short("", given, initial(w))
+			}
+			if !particles[w] {
+				short(initial(first), []string{w}, "") // mgarcia for María García López
+				break
+			}
+		}
+		if len(given) > 1 {
+			whole(given...)
+			whole(slices.Concat(given, []string{last})...)
+			whole(slices.Concat([]string{last}, given)...)
+		}
+		if len(family) > 1 {
+			whole(family...)
+			whole(slices.Concat(family, []string{first})...)
+		}
+	}
+	return out
+}
+
+// particles stand in front of a family name and are none.
+var particles = readWords("van von der den de del della di da dos das du la las le los el al bin ibn ben abu zu zum zur ter ten af av san santa st mac mc")
+
+func initial(w string) string {
+	_, size := utf8.DecodeRuneInString(w)
+	return w[:size]
+}
 
 // ownMachine is a machine's name that says whose it is. macOS makes one from the
 // owner's first name: sams-macbook-pro.
@@ -319,10 +471,11 @@ func (r *Replacer) addMachines() {
 	for m := range r.machines {
 		label := strings.TrimSuffix(m, localSuffix.FindString(m))
 		if host, _, ok := strings.Cut(label, "."); ok {
-			r.addWhole2(label)
+			r.addHost(label)
 			label = host
 		}
-		r.add(wordsOf(label), label, label)
+		words := wordsOf(label)
+		r.add(words, label, label, r.howSpelled(words, true))
 		if n := ownMachine.FindStringSubmatch(m); n != nil {
 			r.addOwner(n[1])
 			r.addOwner(n[1] + "s")
@@ -335,14 +488,15 @@ func (r *Replacer) addMachines() {
 
 func (r *Replacer) addOwner(w string) {
 	if !r.company[w] && !r.places[w] {
-		r.add([]string{w}, "", "")
+		r.add([]string{w}, "", "", r.howSpelled([]string{w}, false))
 	}
 }
 
-// addWhole2 keeps a machine's name with its domain.
-func (r *Replacer) addWhole2(m string) {
-	words := wordsOf(m)
-	r.names.fixed[words[0]] = append(r.names.fixed[words[0]], fixed{text: m, machine: true})
+// addHost keeps a machine's name with its domain.
+func (r *Replacer) addHost(m string) {
+	if words := wordsOf(m); len(words) > 0 {
+		r.names.fixed[words[0]] = append(r.names.fixed[words[0]], fixed{text: m, machine: true})
+	}
 }
 
 // person reports whether a squeezed name is a person's.

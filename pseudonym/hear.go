@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
+	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/trustabl/shadow-ai/schema"
 )
@@ -15,14 +18,16 @@ import (
 // Their names are kept, and nothing else of the answer.
 func (r *Replacer) Hear(body []byte) {
 	var h heard
-	if bytes.IndexByte(body, '@') >= 0 || bytes.Contains(body, []byte("%40")) {
-		for _, a := range anyAddress.FindAll(body, -1) {
-			h.addresses = append(h.addresses, strings.Replace(string(a), "%40", "@", 1))
-		}
-	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
-	for h.value(dec, "", 0) == nil { // one value, or one on each line
+	var err error
+	for err == nil { // one value, or one on each line
+		err = h.value(dec, "", 0)
+	}
+	if err != io.EOF { // it is no JSON, or only a part of it
+		for _, a := range anyAddress.FindAll(body, -1) {
+			h.addresses = append(h.addresses, string(a))
+		}
 	}
 	if h.empty() {
 		return
@@ -41,8 +46,8 @@ func (r *Replacer) Hear(body []byte) {
 	for _, m := range h.machines {
 		r.learnMachine(m)
 	}
-	for _, id := range h.serials {
-		r.learnID(id)
+	for _, serial := range h.serials {
+		r.learnSerial(serial)
 	}
 	r.stale = true
 }
@@ -75,6 +80,20 @@ func (h *heard) empty() bool {
 	return len(h.addresses)+len(h.accounts)+len(h.people)+len(h.machines)+len(h.serials) == 0
 }
 
+// namedAddress is an address with whose it is in front: Dana Smith <dana@corp.test>.
+var namedAddress = regexp.MustCompile(`^\s*["']?([^<>@"]{2,100}?)["']?\s*<[^<>\s]+@[^<>\s]+>\s*$`)
+
+// text takes the addresses out of a text of an answer.
+func (h *heard) text(s string) {
+	if !strings.Contains(s, "@") && !strings.Contains(s, "%40") {
+		return
+	}
+	h.addresses = append(h.addresses, anyAddress.FindAllString(s, -1)...)
+	if m := namedAddress.FindStringSubmatch(s); m != nil {
+		h.people = append(h.people, m[1])
+	}
+}
+
 // maxDepth is how deep an answer is read. None is as deep as that.
 const maxDepth = 100
 
@@ -94,6 +113,10 @@ func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) e
 	if depth > maxDepth {
 		return errTooDeep
 	}
+	if s, ok := tok.(string); ok {
+		h.text(s)
+		return nil
+	}
 	switch tok {
 	case json.Delim('['):
 		for dec.More() {
@@ -111,6 +134,7 @@ func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) e
 				return err
 			}
 			field, _ := name.(string)
+			h.text(field) // some answers are a table by address
 			field = plainKey.Replace(strings.ToLower(field))
 			v, err := dec.Token()
 			if err != nil {
@@ -118,6 +142,7 @@ func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) e
 			}
 			switch v := v.(type) {
 			case string:
+				h.text(v)
 				o.field(field, strings.TrimSpace(v))
 			case bool:
 				o.program = o.program || v && field == "isbot"
@@ -140,79 +165,99 @@ var plainKey = strings.NewReplacer("_", "", "-", "")
 // record is what one JSON object says of who or what it is about.
 type record struct {
 	key string // the name of the field that holds it
-	// address is its own mail address, and login the name of its account.
-	address, login string
-	// first and last are the two parts of a person's name, person is the whole
-	// of it and name what may be one: an app has a name too.
-	first, last, person, name string
-	// serial shows a machine, and hosts are the names it has.
-	serial string
-	hosts  []string
-	// program is a bot, an app or an organization.
-	program bool
+	// address is its own mail address, and logins are the names of its account.
+	address string
+	logins  []string
+	// first and last are the two parts of a person's name, people the whole of
+	// it and name what may be one: an app has a name too.
+	first, last, name string
+	people            []string
+	// hosts are the names of a machine, and names what may be one more. serial
+	// shows a machine, and so does system, the operating system it has.
+	serial, system string
+	hosts, names   []string
+	// program is a bot, an app or an organization, and human a person.
+	program, human bool
 }
+
+// ofPerson are the fields that hold a person when what is in them has a name.
+var ofPerson = readWords("user person owner creator createdby author committer modifiedby lastmodifiedby updatedby assignee requester manager employee member")
 
 func (o *record) field(key, v string) {
 	if v == "" || len(v) > 200 {
 		return
 	}
 	switch key {
-	case "mail", "email", "primaryemail", "useremail", "emailaddress", "userprincipalname", "upn", "alternateid", "idpusername":
-		if wholeAddress.MatchString(v) {
-			o.address = v
+	case "mail", "email", "primaryemail", "useremail", "emailaddress", "userprincipalname", "upn", "alternateid", "idpusername", "uniquename":
+		if a := addressIn(v); wholeAddress.MatchString(a) {
+			o.address = a
+		} else if key == "uniquename" || key == "idpusername" {
+			o.logins = append(o.logins, v)
 		}
-	case "login", "username", "samaccountname", "loginname", "accountname":
+	case "login", "username", "samaccountname", "onpremisessamaccountname", "loginname", "accountname", "mailnickname", "nickname":
 		if wholeAddress.MatchString(v) {
 			o.address = v
 		} else {
-			o.login = v
+			o.logins = append(o.logins, v)
 		}
 	case "firstname", "givenname":
 		o.first = v
 	case "lastname", "familyname", "surname":
 		o.last = v
-	case "fullname", "realname", "userdisplayname", "idpfullname":
-		o.person = v
-	case "displayname", "name":
+	case "fullname", "realname", "realnamenormalized", "userdisplayname", "idpfullname", "annotateduser", "useralias":
+		o.people = append(o.people, v)
+	case "displayname", "displaynamenormalized", "name":
 		if o.name == "" || key == "displayname" {
 			o.name = v
 		}
-		o.hosts = append(o.hosts, v)
-	case "hostname", "computername", "machinename", "devicename":
+		o.names = append(o.names, v)
+	case "hostname":
+		o.names = append(o.names, v)
+	case "computername", "machinename", "devicename":
 		o.hosts = append(o.hosts, v)
 	case "hardwareserial", "serialnumber", "serial", "deviceserialnumber":
 		o.serial = v
+	case "operatingsystem", "osversion", "ostype", "osplatformversion":
+		o.system = v
+	case "createdby", "modifiedby", "lastmodifiedby", "updatedby", "assignee", "requester":
+		switch {
+		case strings.Contains(v, " "):
+			o.people = append(o.people, v)
+		case !guid.MatchString(v) && strings.ContainsFunc(v, unicode.IsLetter):
+			o.logins = append(o.logins, v)
+		}
 	case "botid", "apiappid":
 		o.program = true
-	case "type", "kind":
-		switch strings.ToLower(v) {
-		case "bot", "app", "application", "organization", "serviceprincipal", "serviceaccount":
+	case "type", "kind", "object", "@odata.type":
+		switch strings.TrimPrefix(strings.ToLower(v), "#microsoft.graph.") {
+		case "bot", "app", "application", "organization", "group", "team", "serviceprincipal", "serviceaccount":
 			o.program = true
+		case "user", "person", "human", "member", "employee", "organization.user":
+			o.human = true
 		}
 	}
 }
 
 // tell gives what the record says to h.
 func (o *record) tell(h *heard) {
-	if o.serial != "" {
-		h.serials = append(h.serials, o.serial)
-		h.machines = append(h.machines, o.hosts...)
-		return
+	h.machines = append(h.machines, o.hosts...)
+	if o.serial != "" || o.system != "" {
+		h.machines = append(h.machines, o.names...)
+		o.name = "" // the machine's
+		if o.serial != "" {
+			h.serials = append(h.serials, o.serial)
+		}
 	}
 	_, domain, _ := strings.Cut(o.address, "@")
 	if o.program || strings.HasSuffix(domain, "gserviceaccount.com") {
 		return
 	}
-	if o.login != "" {
-		h.accounts = append(h.accounts, o.login)
+	h.accounts = append(h.accounts, o.logins...)
+	h.people = append(h.people, o.people...)
+	if o.first+o.last != "" {
+		h.people = append(h.people, strings.TrimSpace(o.first+" "+o.last))
 	}
-	if o.first != "" && o.last != "" {
-		h.people = append(h.people, o.first+" "+o.last)
-	}
-	if o.person != "" {
-		h.people = append(h.people, o.person)
-	}
-	if o.name != "" && (o.address != "" || o.person != "" || o.key == "user" || o.key == "person") {
+	if o.name != "" && (o.human || o.address != "" || len(o.logins)+len(o.people) > 0 || ofPerson[o.key]) {
 		h.people = append(h.people, o.name)
 	}
 }

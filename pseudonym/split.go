@@ -16,8 +16,15 @@ type token struct {
 	taken    bool   // it is inside something already decided
 }
 
+// dense reports whether a letter is of a script that is written with no space
+// between words. A name in it is mostly a part of something longer.
+func dense(r rune) bool {
+	return r >= 0x1100 && (unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul) || r == 'ー')
+}
+
 // split finds the tokens of s. A new one starts where letters turn into digits
-// or back, and at a capital letter as camelCase writes a word.
+// or back, where the script changes to or from a dense one, and at a capital
+// letter as camelCase writes a word.
 func split(s string) []token {
 	var out []token
 	type char struct {
@@ -74,6 +81,9 @@ func split(s string) []token {
 			}
 		case unicode.IsLetter(r):
 			endDigits(i)
+			if len(run) > 0 && dense(run[len(run)-1].r) != dense(r) {
+				end(i)
+			}
 			run = append(run, char{i, r, unicode.IsUpper(r)})
 		case unicode.IsMark(r) && len(run) > 0:
 			// An accent written as a character of its own belongs to its letter.
