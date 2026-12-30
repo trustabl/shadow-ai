@@ -90,7 +90,7 @@ Stores list thousands of browser extensions and editor plugins with AI in the na
 - It hands the signed-in browser or the editor to another agent.
 - It answers from the company's own apps, files or code.
 
-One that only writes, translates, sums up or explains what it is given stays out.
+One that only writes, translates, sums up or explains what it is given stays out. So does the general extension of a service that has an agent as one of its features: that it is installed does not say that anyone uses the agent.
 
 Its id is confirmed on the store's own page or in the maker's docs, and that page is its source. An id that cannot be confirmed stays out.
 

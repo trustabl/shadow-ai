@@ -1976,15 +1976,6 @@
     {
       "row": {
         "kind": "extension",
-        "name": "gitlab.gitlab-workflow",
-        "version": "7.14.3"
-      },
-      "want": "gitlab-duo",
-      "version": "7.14.3"
-    },
-    {
-      "row": {
-        "kind": "extension",
         "name": "alibaba-cloud.tongyi-lingma",
         "version": "2.6.11"
       },
@@ -2283,6 +2274,10 @@
     {
       "kind": "extension",
       "name": "sweepai.sweep-nes"
+    },
+    {
+      "kind": "extension",
+      "name": "gitlab.gitlab-workflow"
     },
     {
       "kind": "msix",
