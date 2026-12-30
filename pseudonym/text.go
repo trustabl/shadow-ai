@@ -350,10 +350,33 @@ func (r *Replacer) nameAt(s string, toks []token, i int, d reading, e *edits) in
 		e.put(t.from, t.to, r.key.name(t.fold))
 		return i + 1
 	}
+	if len(t.fold) > maxWord {
+		if r.holdsName(t.fold) {
+			e.put(t.from, t.to, r.key.name(t.fold))
+		}
+		return i + 1
+	}
 	r.within(t.fold, 0, func(from, to int) {
 		e.put(offset(s, t, from), offset(s, t, to), r.key.name(t.fold[from:to]))
 	})
 	return i + 1
+}
+
+// maxWord is the longest word that is cut at the names in it. Nobody writes a
+// longer one, and to cut it takes a time that grows much faster than the word.
+const maxWord = 1000
+
+// holdsName reports whether one of the names that are looked for anywhere inside
+// a word is in w.
+func (r *Replacer) holdsName(w string) bool {
+	for _, size := range r.names.sizes {
+		for n := 0; n+size <= len(w); n++ {
+			if name := w[n : n+size]; r.names.person(name) && r.names.by[name].how != onItsOwn && anywhere(name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // within gives found every name inside a word. A script without spaces writes
@@ -480,6 +503,13 @@ func (r *Replacer) inside(w string) (from, to int) {
 		for _, at := range afterDense.FindAllStringIndex(w, -1) {
 			if at[0] > 0 && r.names.person(w[:at[0]]) {
 				return 0, at[0]
+			}
+		}
+		for _, at := range addressed.FindAllStringIndex(w, -1) {
+			for from := range w[:at[0]] { // 给建设老师发邮件
+				if r.names.person(w[from:at[0]]) {
+					return from, at[0]
+				}
 			}
 		}
 	}

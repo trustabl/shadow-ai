@@ -18,8 +18,7 @@ const (
 	// closely: joined up or with capitals, as in will.page, willPage or Will
 	// Page. "The next pass will page" is not a name.
 	closely
-	// onItsOwn: a piece of a name in a script without spaces. 建设 is the given
-	// name of 刘建设, and a part of the word 基础建设.
+	// onItsOwn: one of denseNames, alone or before what shows that it is a name.
 	onItsOwn
 	// exactly: only as it was learned. HR owner is not a way to write hr.owner.
 	exactly
@@ -204,16 +203,22 @@ func isProgram(account, domain string) bool {
 	return len(toks) > 1 && (programWords[toks[0].fold] || programWords[toks[len(toks)-1].fold])
 }
 
+// groupWords are in the names of teams and companies, and in no account of a
+// person.
+var groupWords = readWords(`
+	team teams group groups department dept squad guild tribe council community office labs inc llc ltd gmbh corp corporation company foundation
+	technologies solutions consulting university institute`)
+
 // teamWords are in the names of shared mailboxes and rooms: West Sales, Release
 // Notes. A person's name in ordinary words has none of them.
 var teamWords = readWords(`
 	access account accounts admin admins agent agents alert alerts all analytics api app apps assistant audit automation billing board booking bot
 	build business care careers center centre ci client cloud code community compliance conference contact contracts council crm customer customers
 	data demo department dept design desk dev development devops digital education engineering engineers events facilities feedback finance form
-	forms group groups guest hands helpdesk helper hiring hotline hr incident info information infrastructure innovation integration internal
+	forms group groups helpdesk helper hiring hotline hr incident info information infrastructure innovation integration internal
 	invoices it kitchen learning legal list lists lobby logistics machine mail mailbox maintenance management marketing meeting monitoring network
 	news newsletter notes notifications office onboarding operations ops orders partner partners payable payments payroll people platform portal
-	press printer privacy procurement product products program programs project projects purchasing quality reception recruiting recruitment release
+	printer privacy procurement product products program programs project projects purchasing quality reception recruiting recruitment release
 	releases reply reporting reports research resources response review risk room sales scanner schedule security server service services shared shop
 	software staff store strategy student students studio success suggestions supply support system systems talent team teams tech technology test
 	testing tests tickets tools training travel treasury update updates user users vendor vendors warehouse workflow workshop`)
@@ -244,11 +249,39 @@ func (r *Replacer) howSpelled(words []string, sure bool) spelling {
 }
 
 // ofSomeTeam reports whether an owner of these words is a team or a company: one
-// of them is a team's or the company's, or none could be a name.
+// of them is a team's or the company's, or none could be a name. Two words that
+// nobody knows are a first and a last name, whatever comes with them:
+// dana-quill-dev, dana-quill_acme.
 func (r *Replacer) ofSomeTeam(words []string) bool {
-	return r.places[strings.Join(words, "")] ||
-		slices.ContainsFunc(words, func(w string) bool { return teamWords[w] || r.company[w] || r.places[w] }) ||
-		!slices.ContainsFunc(words, func(w string) bool { return wordNames[w] || !r.ordinary(w) && !isNumber(w) })
+	team, name, unknown := false, false, 0
+	for _, w := range words {
+		switch {
+		case groupWords[w]:
+			return true
+		case teamWords[w] || r.company[w] || r.places[w]:
+			team = true
+		case wordNames[w]:
+			name = true
+		case !r.ordinary(w) && !isNumber(w):
+			unknown++
+		}
+	}
+	return r.places[strings.Join(words, "")] || team && unknown < 2 || !name && unknown == 0
+}
+
+// ofSomeSystem reports whether what made or changed a thing is a program: its
+// name is in ordinary words, and none of them is a person's or one is a team's:
+// cert-manager, Power Virtual Agents.
+func ofSomeSystem(name string) bool {
+	person, team := false, false
+	for _, w := range wordsOf(name) {
+		if !ordinaryWords[w] && !isNumber(w) {
+			return false
+		}
+		person = person || wordNames[w]
+		team = team || teamWords[w] || groupWords[w] || programWords[w]
+	}
+	return team || !person
 }
 
 func isNumber(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }
@@ -270,6 +303,9 @@ func (r *Replacer) add(words []string, text, machine string, how spelling) {
 			}
 		}
 		return
+	}
+	if how == anyWay && (denseNames[key] || twoKana.MatchString(key)) {
+		how = onItsOwn
 	}
 	n := known{how: how, words: len(words)}
 	if machine != "" {
@@ -400,7 +436,7 @@ func (r *Replacer) addName(n string, sure bool) {
 	switch {
 	case len(parts) == 1:
 		for _, w := range partsOfDense(first) {
-			r.add([]string{w}, "", "", onItsOwn)
+			r.add([]string{w}, "", "", anyWay)
 		}
 	case how != exactly && len(parts) <= maxNameWords:
 		for _, f := range shortForms(parts) {
@@ -416,21 +452,26 @@ func (r *Replacer) addName(n string, sure bool) {
 	}
 }
 
+// twoKana is a name such as まい, which many words have in them: まいにち.
+var twoKana = regexp.MustCompile(`^[ぁ-ゖァ-ヺー]{2}$`)
+
 // partsOfDense are the family name and the given name that a name in a script
-// without spaces can be cut into: 王小明 is also called 小明, and 田中太郎 is 田中. A
-// name in Katakana comes from another language and is whole: マリア.
+// without spaces can be cut into: 王小明 is also called 小明, 田中太郎 is 田中, and
+// 김민준 is 민준. A name in Katakana comes from another language and is whole: マリア.
 func partsOfDense(name string) []string {
 	c := []rune(name)
 	from, to := 0, 0 // where the family name can end and the given name start
 	switch i := slices.IndexFunc(c, func(r rune) bool { return !unicode.In(r, unicode.Han, unicode.Hangul) }); {
 	case i > 0 && dense(c[0]):
 		from, to = i, i // 高橋みなみ
-	case i < 0 && len(c) == 3:
-		from, to = 2, 1
-	case i < 0 && len(c) == 4:
-		from, to = 2, 2
-	default:
+	case i >= 0 || len(c) < 3 || len(c) > 4:
 		return nil
+	case len(c) == 4 && !unicode.Is(unicode.Hangul, c[0]) || koreanFamilies[string(c[:2])]:
+		from, to = 2, 2
+	case unicode.Is(unicode.Hangul, c[0]):
+		to = 1
+	default:
+		from, to = 2, 1 // 田中実 and 王小明
 	}
 	return slices.DeleteFunc([]string{string(c[:from]), string(c[to:])}, func(w string) bool { return !anywhere(w) })
 }

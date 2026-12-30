@@ -23,8 +23,11 @@ type author struct {
 	Email string `json:"email"`
 }
 
+// owner is an address or an account in CODEOWNERS. As a login the account is
+// never taken for a team's, whatever is in it: @dana-smith_acme.
 type owner struct {
-	Owner string `json:"owner"`
+	Email string `json:"email,omitempty"`
+	Login string `json:"login,omitempty"`
 }
 
 // tell gives the people the repo names to heard, as Options.Heard says.
@@ -76,7 +79,11 @@ func namedOwners(data []byte) []owner {
 				continue
 			}
 			seen[account] = true
-			list = append(list, owner{account})
+			if isAccount {
+				list = append(list, owner{Login: account})
+			} else {
+				list = append(list, owner{Email: account})
+			}
 		}
 	}
 	return list

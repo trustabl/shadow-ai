@@ -49,9 +49,24 @@ func TestHear(t *testing.T) {
 		{"an agent with its maker", `{"data":[{"name":"Zendrift triage","created_by":"kokafor"},{"name":"Vextro","createdBy":"zoe.quill@corp.test","owner":"mira-vance"},` +
 			`{"type":"bot","name":"Quillbert","creator":"tarquin.oduya"}]}`,
 			[]string{"kokafor", "zquill", "mira's bot", "toduya"}, []string{"Zendrift triage", "zendrift", "Vextro", "Quillbert"}},
+		{"an owner with a team's or the company's word", `{"owners":[{"login":"dana-quill-dev"},{"login":"mira-vance_acme"}],` +
+			`"tags":[{"key":"owner","value":"zoe-wren-data"},{"key":"Owner","value":"Tarquin Press"},{"key":"Owner","value":"Kim Okafor kim@corp.test"}]}`,
+			[]string{"dana-quill-dev helper", "Quill bot", "mvance", "zwren", "tpress", "Tarquin Press bot", "Okafor's bot"}, []string{"dev bot", "acme bot", "data bot", "press kit"}},
+		{"several owners in one tag", `{"tags":[{"key":"Owner","value":"Zoe Quill / Data Team"},{"key":"Owner","value":"Mira Vance - Finance; Kim Okafor & Bo Trent"},` +
+			`{"key":"Owner","value":"dana.moreau,tarquin.oduya"},{"key":"Owner","value":"Whitlock, Sam"}]}`,
+			[]string{"Zoe Quill bot", "zquill", "mvance", "kokafor", "btrent", "dmoreau", "toduya", "swhitlock"}, []string{"data team bot", "Finance helper"}},
+		{"an owner written as a path", `{"metadata":{"labels":{"app.kubernetes.io/name":"zendrift","corp.test/owner":"mira-vance","hub.corp.test/username":"kokafor"},` +
+			`"annotations":{"backstage.io/owner":"user:default/tarquin.oduya"}},"Tags":[{"Key":"corp:owner","Value":"arn:aws:iam::123456789012:user/ops/zoe.quill"},` +
+			`{"Key":"aws:createdBy","Value":"IAMUser:AIDACKCEVSQ6C2EXAMPLE:swhitlock"},{"Key":"CreatedBy","Value":"arn:aws:sts::123456789012:assumed-role/Admin/dmoreau"}]}`,
+			[]string{"mvance", "kokafor", "toduya", "zquill", "swhitlock", "dmoreau"},
+			[]string{"zendrift", "default bot", "ops bot", "iamuser", "arn:aws:iam::123456789012:role/Admin"}},
+		{"what is no person in a person's place", `{"tags":[{"key":"contact","value":"#zendrift-oncall"},{"key":"Owner","value":"Zendrift Labs"},{"key":"owner","value":"@acme/ledger-crew"},` +
+			`{"key":"owner","value":"group:default/vextro"},{"key":"owner","value":"https://stockly.example.test/people"}],"labels":{"maintainer":"Bitnami","created-by":"cert-manager"},` +
+			`"systemData":{"createdBy":"System Administrator","lastModifiedBy":"Power Virtual Agents"}}`,
+			nil, []string{"Zendrift oncall agent", "zendrift/agents", "ledger", "vextro", "stockly", "bitnami/redis", "cert-manager", "Power Virtual Agents bot"}},
 		{"what traces hold", `{"attributes":[{"key":"user.name","value":{"stringValue":"tarquin.oduya"}},{"key":"service.name","value":{"stringValue":"stockly"}},` +
-			`{"key":"enduser.id","value":{"stringValue":"kokafor"}}]}`,
-			[]string{"tarquin's bot", "toduya", "kokafor-notes"}, []string{"stockly"}},
+			`{"key":"enduser.id","value":{"stringValue":"kokafor"}}],"metadata":{"user.name":"mira.vance","user.full_name":"Zoe Quill","service.name":"zendrift"}}`,
+			[]string{"tarquin's bot", "toduya", "kokafor-notes", "mvance", "zquill"}, []string{"stockly", "zendrift"}},
 		{"a company's own account", `{"authors":[{"name":"Ledgerly","email":"eng@ledgerly.test"},{"name":"Open Grid Support","email":"help@mail.opengrid.test"},` +
 			`{"name":"Mira Vance","email":"mira@vance.test"}],"from":"Stockly Billing <noreply@stockly.test>"}`,
 			[]string{"mira's bot", "mvance", "Vance"}, []string{"ledgerly", "Open Grid", "opengrid", "Stockly", "github.com/ledgerly/notes"}},

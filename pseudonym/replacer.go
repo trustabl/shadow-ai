@@ -176,17 +176,26 @@ func (r *Replacer) learnPerson(n string) {
 	}
 }
 
-// learnOwner learns who has something or made it, as a word in a tag or a field
-// says. rebuild leaves out the teams and the companies.
+// learnOwner learns who has something, as a word in a tag or a field says. There
+// can be several. rebuild leaves out the teams and the companies.
 func (r *Replacer) learnOwner(o string) {
-	o = strings.ToLower(strings.TrimSpace(inBrackets.ReplaceAllString(o, "")))
-	switch {
-	case wholeAddress.MatchString(o):
-		r.learnAddress(o)
-	case o != "" && !guid.MatchString(o) && !standIn.MatchString(o) && len(wordsOf(o)) <= maxNameWords:
-		r.owners[o] = true
+	o = strings.ToLower(anyAddress.ReplaceAllString(inBrackets.ReplaceAllString(o, ""), "")) // Hear has the address
+	for _, part := range ownerEnds.Split(o, -1) {
+		one := []string{part}
+		if strings.Contains(part, ",") { // two owners, or Smith, Dana
+			one = append(one, strings.Split(part, ",")...)
+		}
+		for _, o := range one {
+			if o = strings.TrimSpace(o); o != "" && !guid.MatchString(o) && !standIn.MatchString(o) && len(wordsOf(o)) <= maxNameWords {
+				r.owners[o] = true
+			}
+		}
 	}
 }
+
+// ownerEnds is what stands between a person and their team, and between two
+// owners: Dana Smith / Data Team.
+var ownerEnds = regexp.MustCompile(nameEnds.String() + `|\s*;\s*|\s+(?:&|and)\s+`)
 
 // serialNumber is one that is found in a text. Some makers write "None" or "To
 // be filled by O.E.M." there. In a machine's name, inName is one: 4F7K2L1 and

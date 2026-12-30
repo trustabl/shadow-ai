@@ -52,10 +52,12 @@ func TestText_PeopleOfADirectory(t *testing.T) {
 		{"Åsa Sandström", []string{"asa", "aasa", "åsa", "sandstr"}, []string{"aasa.sandstroem", "asandstroem", "asandstrom", "Aasa's bot", "Åsa"}},
 		{"Søren Nørgaard", []string{"soren", "soeren", "søren", "norgaard", "noergaard"}, []string{"soeren", "snoergaard", "snorgaard", "Søren's bot"}},
 		// Scripts that write no space between words.
-		{"王小明", []string{"王", "小明"}, []string{"王小明的助手", "给王小明写邮件的助手", "小明的助手", "AI王小明bot", "王小明"}},
+		{"王小明", []string{"王", "小明"}, []string{"王小明的助手", "给王小明写邮件的助手", "小明的助手", "AI王小明bot", "王小明", "给小明发邮件的助手", "小明周报助手"}},
+		{"王建设", []string{"建设"}, []string{"王建设", "建设的助手", "给建设老师发邮件"}}, // the word for construction
 		{"王伟", []string{"王伟"}, []string{"王伟的发票助手", "helper王伟", "助手王伟和王伟"}},
-		{"田中太郎", []string{"田中", "太郎"}, []string{"田中太郎さんのエージェント", "田中さんの経費", "太郎bot"}},
-		{"김민준", []string{"김민", "민준"}, []string{"김민준의 비서", "민준이의 비서"}},
+		{"田中太郎", []string{"田中", "太郎"}, []string{"田中太郎さんのエージェント", "田中さんの経費", "太郎bot", "毎朝太郎に通知", "経費を田中に送る"}},
+		{"김민준", []string{"김민", "민준"}, []string{"김민준의 비서", "민준이의 비서", "민준전용비서"}},
+		{"남궁민수", []string{"남궁", "민수"}, []string{"남궁민수 비서", "남궁님 일정", "주간민수보고"}},
 		{"高橋みなみ", []string{"高橋", "みなみ"}, []string{"高橋みなみのボット", "高橋さん", "みなみ", "高橋ボット"}},
 		{"Wei Zhang (张伟)", []string{"zhang", "张伟"}, []string{"张伟的助手", "Zhang's helper", "wzhang"}},
 		// What a company adds to a name.
@@ -91,20 +93,38 @@ func TestText_PeopleOfADirectory(t *testing.T) {
 // names of teams and products, and words that a name is only a part of.
 func TestText_OrdinaryWordsStay(t *testing.T) {
 	r := directory(t, "April Lim", "Will Page", "April Banks", "West Sales", "Release Notes", "Support Desk", "Blue Room", "An To", "Anne van der Berg",
-		"Sue Poe", "Joel Noe", "王建设", "陈文化", "マリア", "マイケル", "GitHub Actions", "Claude Code")
+		"Sue Poe", "Joel Noe", "王建设", "陈文化", "周一鸣", "マリア", "マイケル", "高橋マイ", "이상준", "김지원", "GitHub Actions", "Claude Code")
 	r.Keep("GitHub", "Claude Code")
 	r.Learn(nil, []string{"claude-code"}, []string{"gpu-oauth2proxy", "runner-ec2metadata", "ci-ubuntu2204lts", "mail-server", "nyc-web01prod02"})
 	r.Hear([]byte(`{"picture":"https://cdn.corp.test/vantiq-logo@2x.png","devices":[{"hostname":"nas","serial":"Unspecified"}]}`))
 	for _, s := range []string{
 		"The April numbers", "an agent that will page you to the bank", "how to page the van der desk", "Release notes agent", "Support desk helper",
 		"West sales forecast", "Notes for an email", "the van and the bank", "a blue room", "Agent to answer",
-		"su wrapper", "Run su - root", "PO approvals", "jo agent", "no agent", "基础建设报告", "企业文化助手", "クリア処理", "マイページの案内", "GitHub Actions reviewer",
+		"su wrapper", "Run su - root", "PO approvals", "jo agent", "no agent", "基础建设报告", "企业文化助手", "周一例会助手", "クリア処理", "マイページの案内", "이상탐지 비서", "업무지원 봇", "GitHub Actions reviewer",
 		"Claude Code", "claude-code", "oauth2proxy", "ec2metadata", "image ubuntu2204lts", "Mail Server agent", "web01prod02 image", "Vantiq triage",
 		"logo@2x.png", "Unspecified error",
 	} {
 		if got := r.Text(s); got != s {
 			t.Errorf("Text(%q) = %q", s, got)
 		}
+	}
+}
+
+// A word of any size takes a time that grows with it. The first two would keep a
+// run busy for hours if they were cut at every name.
+func TestText_LongWord(t *testing.T) {
+	r := directory(t, "王小明", "Dana Moreau")
+	for _, s := range []string{strings.Repeat("王小明", 50000), strings.Repeat("danamoreau", 20000), strings.Repeat("山さん", 50000)} {
+		got := r.Text(s)
+		if strings.Contains(got, "小明") || strings.Contains(got, "moreau") {
+			t.Errorf("a name stays in a word of %d bytes", len(s))
+		}
+		if strings.Contains(s, "山") && got != s {
+			t.Error("a word with no name in it changes")
+		}
+	}
+	if got := r.Text("ask " + strings.Repeat("x", 990) + "danamoreau now"); strings.Contains(got, "moreau") || !strings.HasPrefix(got, "ask ") || !strings.HasSuffix(got, " now") {
+		t.Errorf("the words around a long one change: %.60q", got)
 	}
 }
 

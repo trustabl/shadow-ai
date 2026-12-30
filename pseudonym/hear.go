@@ -188,10 +188,17 @@ func (h *heard) rest(dec *json.Decoder, tok json.Token, key string, depth int) e
 	return nil
 }
 
-// plain writes user_name, user-name and userName as one.
-func plain(field string) string { return plainKey.Replace(strings.ToLower(field)) }
+// plain writes user_name, userName, user.name, corp.test/user-name and
+// corp:UserName as one. What app.kubernetes.io/name holds is an app's name.
+func plain(field string) string {
+	field = plainKey.Replace(strings.ToLower(field))
+	if i := strings.LastIndexAny(field, "/:"); field[i+1:] != "name" {
+		field = field[i+1:]
+	}
+	return field
+}
 
-var plainKey = strings.NewReplacer("_", "", "-", "")
+var plainKey = strings.NewReplacer("_", "", "-", "", ".", "")
 
 // record is what one JSON object says of who or what it is about.
 type record struct {
@@ -220,6 +227,15 @@ type record struct {
 // ofPerson are the fields that hold a person when what is in them has a name.
 var ofPerson = readWords("user person owner creator createdby author committer modifiedby lastmodifiedby updatedby assignee requester manager employee member")
 
+// userPath is a person written as a path: user:default/dana,
+// arn:aws:iam::123456789012:user/dana, a role that dana took, or
+// IAMUser:AIDAEXAMPLE:dana.
+var userPath = regexp.MustCompile(`(?i)(?:^|:)(?:user[:/](?:.*/)?|assumed-role/[^/]+/|(?:iamuser|assumedrole|federateduser):[^:]+:)([^/]+)$`)
+
+// noOwner is a channel, a page or a team on GitHub, where an owner can be:
+// #platform-help, https://wiki.corp.test/platform, @acme/platform.
+var noOwner = regexp.MustCompile(`^#|://|^@[^/\s]+/`)
+
 func (o *record) field(key, v string) {
 	if v == "" || len(v) > 200 {
 		return
@@ -241,7 +257,7 @@ func (o *record) field(key, v string) {
 		o.first = v
 	case "lastname", "familyname", "surname":
 		o.last = v
-	case "fullname", "realname", "realnamenormalized", "userdisplayname", "idpfullname", "annotateduser", "useralias":
+	case "fullname", "realname", "realnamenormalized", "userfullname", "userdisplayname", "idpfullname", "annotateduser", "useralias":
 		o.people = append(o.people, v)
 	case "displayname", "displaynamenormalized", "name":
 		if o.name == "" || key == "displayname" {
@@ -257,9 +273,16 @@ func (o *record) field(key, v string) {
 	case "operatingsystem", "osversion", "ostype", "osplatformversion":
 		o.system = v
 	case "createdby", "creator", "modifiedby", "lastmodifiedby", "updatedby", "assignee", "requester", "enduserid":
+		if m := userPath.FindStringSubmatch(v); m != nil {
+			v = m[1]
+		}
 		o.makers = append(o.makers, v)
 	case "owner", "maintainer", "contact":
-		o.owners = append(o.owners, v)
+		if m := userPath.FindStringSubmatch(v); m != nil {
+			o.makers = append(o.makers, m[1])
+		} else if !noOwner.MatchString(v) {
+			o.owners = append(o.owners, v)
+		}
 	case "key", "tagkey":
 		o.tag = v
 	case "value", "tagvalue":
@@ -268,7 +291,7 @@ func (o *record) field(key, v string) {
 		o.tag, o.value = o.key, v
 	case "botid", "apiappid":
 		o.program = true
-	case "type", "kind", "object", "@odata.type":
+	case "type", "kind", "object", "@odatatype":
 		switch strings.TrimPrefix(strings.ToLower(v), "#microsoft.graph.") {
 		case "bot", "app", "application", "organization", "group", "team", "serviceprincipal", "serviceaccount":
 			o.program = true
@@ -282,14 +305,16 @@ func (o *record) field(key, v string) {
 func (o *record) tell(h *heard) {
 	if tag := cmp.Or(o.tag, o.name); tag != "" && o.value != "" {
 		var t record
-		t.field(strings.ReplaceAll(plain(tag[strings.LastIndex(tag, "/")+1:]), ".", ""), o.value)
+		t.field(plain(tag), o.value)
 		t.tell(h)
 	}
 	h.owners = append(h.owners, o.owners...)
 	for _, m := range o.makers {
-		if strings.Contains(m, " ") {
+		switch {
+		case guid.MatchString(m) || !strings.ContainsFunc(m, unicode.IsLetter) || ofSomeSystem(m):
+		case strings.Contains(m, " "):
 			h.people = append(h.people, m)
-		} else if !guid.MatchString(m) && strings.ContainsFunc(m, unicode.IsLetter) {
+		default:
 			h.accounts = append(h.accounts, m)
 		}
 	}

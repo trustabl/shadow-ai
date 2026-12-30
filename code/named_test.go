@@ -31,7 +31,7 @@ func TestScan_Heard(t *testing.T) {
 		t.Fatal("the repo is no candidate, so this test shows nothing")
 	}
 	const want = `{"authors":[{"name":"Test","email":"dana@corp.test"},{"name":"Test","email":"sam@corp.test"}],` +
-		`"owners":[{"owner":"dana@corp.test"},{"owner":"zoe@corp.test"},{"owner":"mira-vance"},{"owner":"tobias-wren"},{"owner":"ravi"}]}`
+		`"owners":[{"email":"dana@corp.test"},{"email":"zoe@corp.test"},{"login":"mira-vance"},{"login":"tobias-wren"},{"login":"ravi"}]}`
 	if len(heard) != 1 || heard[0] != want {
 		t.Errorf("heard %q\nwant  %q", heard, want)
 	}
