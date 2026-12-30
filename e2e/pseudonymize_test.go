@@ -164,6 +164,22 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 	t.Run("every output says so", func(t *testing.T) { saysPseudonymized(t, first) })
 	t.Run("the key is in no output", func(t *testing.T) { noKey(t, o, outs) })
 
+	t.Run("what a coding agent is told", func(t *testing.T) {
+		calls := []string{mcpCall("get_report_summary", `{}`), mcpCall("list_report_sources", `{}`), mcpCall("list_report_agents", `{"limit":50}`)}
+		for _, a := range first.report.Agents {
+			calls = append(calls, mcpCall("get_report_agent", `{"id":"`+a.ID+`"}`))
+		}
+		answers := make([]any, len(calls))
+		for i := range answers {
+			answers[i] = new(json.RawMessage)
+		}
+		askMCP(t, o, calls, answers...)
+		var outs []output
+		for i, a := range answers {
+			outs = append(outs, output{fmt.Sprintf("mcp: answer %d.json", i+1), *a.(*json.RawMessage)})
+		}
+		check(t, names, outs)
+	})
 	t.Run("the same stand-ins in the next run", func(t *testing.T) {
 		next, outs := runOver(t, o, "--pseudonymize")
 		check(t, names, outs)
