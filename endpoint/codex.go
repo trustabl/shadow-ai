@@ -43,58 +43,53 @@ func (s *scanner) readCodexFile(fp, class, managed, evidence string) (codexSrc, 
 }
 
 // codexMachine reads the managed Codex sources in layout order.
-func (s *scanner) codexMachine(p *signatures.Product) (srcs []codexSrc, ok bool) {
-	ok = true
-	s.fs.Account("", "")
+func (s *scanner) codexMachine(p *signatures.Product) []codexSrc {
+	var srcs []codexSrc
 	for _, l := range s.layouts(p, "settings", "managed") {
 		switch {
 		case l.Kind == "file":
 			fp := s.machinePath(l.Path)
-			src, st := s.readCodexFile(fp, classManaged, l.ManagedSource, reportPath(fp, nil))
-			src.below = l.Defaults
-			switch st {
-			case readOK:
+			if src, st := s.readCodexFile(fp, classManaged, l.ManagedSource, reportPath(fp, nil)); st == readOK {
+				src.below = l.Defaults
 				srcs = append(srcs, src)
-			case readFailed:
-				ok = false
 			}
 		case l.Kind == "plist" && l.Domain != "":
 			fp := managedPrefs + l.Domain + ".plist"
 			doc, st := s.plistDoc(fp, classManaged)
-			switch st {
-			case readOK:
-				cfg, req, err := parts.ReadCodexPlist(doc)
-				if err != nil {
-					s.fs.Count(GapUnparsed, 1)
-					ok = false
-					continue
-				}
-				srcs = append(srcs, codexSrc{cfg: cfg, req: req, hasCfg: true, hasReq: true,
-					managed: l.ManagedSource, evidence: fp})
-			case readFailed:
-				ok = false
+			if st != readOK {
+				continue
 			}
+			cfg, req, err := parts.ReadCodexPlist(doc)
+			if err != nil {
+				s.fs.Count(GapUnparsed, 1)
+				continue
+			}
+			srcs = append(srcs, codexSrc{cfg: cfg, req: req, hasCfg: true, hasReq: true,
+				managed: l.ManagedSource, evidence: fp})
 		}
 	}
-	return srcs, ok
+	return srcs
 }
 
 func (s *scanner) codexParts(p *signatures.Product, out *agentOut) {
-	machine, machineOK := s.codexMachine(p)
-	eff := parts.ResolveCodex(codexLists(nil, machine))
+	s.fs.Account("", "")
 	form := parts.CodexHooks(s.env.OS == "windows")
+	var machine []codexSrc
+	var eff parts.CodexEffective
 	var managed []sourceHooks
 	policy := false
-	for _, m := range machine {
-		at := machineWide(p, m.managed)
-		at.evidence = m.evidence
-		s.codexSourceParts(at, m, out)
-		hooks := append(m.cfg.Hooks(form, s.programFunc()), m.req.Hooks(form, s.programFunc())...)
-		s.hookParts(at, hooks, eff.HooksOff, out)
-		managed = append(managed, sourceHooks{hooks: hooks, evidence: m.evidence})
-		policy = policy || m.cfg.HasPolicy || m.req.HasPolicy
-	}
-	hooksOK := s.complete(func() {
+	machineOK, held := s.managed(func() {
+		machine = s.codexMachine(p)
+		eff = parts.ResolveCodex(codexLists(nil, machine))
+		for _, m := range machine {
+			at := machineWide(p, m.managed)
+			at.evidence = m.evidence
+			s.codexSourceParts(at, m, out)
+			hooks := append(m.cfg.Hooks(form, s.programFunc()), m.req.Hooks(form, s.programFunc())...)
+			s.hookParts(at, hooks, eff.HooksOff, out)
+			managed = append(managed, sourceHooks{hooks: hooks, evidence: m.evidence})
+			policy = policy || m.cfg.HasPolicy || m.req.HasPolicy
+		}
 		for _, l := range s.layouts(p, "hooks", "managed") {
 			fp := s.machinePath(l.Path)
 			at := machineWide(p, l.ManagedSource).at(fp)
@@ -104,8 +99,7 @@ func (s *scanner) codexParts(p *signatures.Product, out *agentOut) {
 		}
 	})
 	// A person can switch every hook off, unless a requirement pins them on.
-	machineOK = machineOK && hooksOK
-	if machineOK && eff.HooksPinned {
+	if machineOK && held && eff.HooksPinned {
 		s.hooksControl(p, managed, out)
 	}
 	for _, m := range managed {
@@ -128,14 +122,16 @@ func (s *scanner) codexHome(p *signatures.Product, h *Home, machine []codexSrc, 
 	s.fs.Account(h.Account, h.Path)
 	w := ofPerson(p, h)
 	var user []codexSrc
-	for _, l := range s.layouts(p, "settings", "user") {
-		fp := s.homePath(*h, l.Path)
-		if src, st := s.readCodexFile(fp, classConfig, "", reportPath(fp, h)); st == readOK {
-			user = append(user, src)
+	userOK := s.complete(func() {
+		for _, l := range s.layouts(p, "settings", "user") {
+			fp := s.homePath(*h, l.Path)
+			if src, st := s.readCodexFile(fp, classConfig, "", reportPath(fp, h)); st == readOK {
+				user = append(user, src)
+			}
 		}
-	}
+	})
 	eff := parts.ResolveCodex(codexLists(user, machine))
-	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Codex: &eff, ManagedRead: machineOK})
+	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Codex: &eff, ManagedRead: machineOK, Unseen: !userOK})
 
 	// The person's config says which hooks and skills the person switched off.
 	var own parts.CodexConfig

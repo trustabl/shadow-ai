@@ -1,7 +1,8 @@
-// Package parts holds pure readers that turn Claude Code and Codex
-// configuration (skills, subagents, settings, hooks, plugins, Codex flags and
-// MCP servers) into names and declared settings. A reader takes bytes or an
-// already decoded document and never touches a file.
+// Package parts holds pure readers that turn the configuration of Claude Code,
+// Codex, Cursor, Gemini CLI and GitHub Copilot (settings, policies, hooks,
+// skills, subagents, plugins and MCP servers) into names and declared
+// settings. A reader takes bytes or an already decoded document and never
+// touches a file.
 //
 // What a reader returns is limited to names, tool lists, declared flags, hook
 // events and the id of a known program. It never keeps a skill or subagent

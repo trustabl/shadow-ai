@@ -18,6 +18,7 @@ func LocalEnv() (Env, error) {
 	e.Elevated = os.Geteuid() == 0
 	e.Processes = darwinProcesses
 	e.Firmware = darwinFirmware
+	e.AdminOnly = adminOnly
 	return e, nil
 }
 

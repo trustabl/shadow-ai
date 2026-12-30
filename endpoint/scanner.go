@@ -18,6 +18,7 @@ type scanner struct {
 	homes  []Home
 	limits partLimits
 	found  map[string]bool // the products the scan found so far
+	loose  int             // managed files read so far that a person can change
 }
 
 // homePath joins a "~/x" template to a home's path.

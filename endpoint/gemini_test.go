@@ -1,8 +1,12 @@
 package endpoint
 
 import (
+	"path"
+	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 const geminiShellRule = "[[rule]]\ntoolName = \"run_shell_command\"\npriority = 100\ndecision = "
@@ -81,7 +85,7 @@ func TestParts_Gemini(t *testing.T) {
 		Evidence: "/etc/gemini-cli/policies/shell.toml", Strength: 2}}; !reflect.DeepEqual(controls, want) {
 		t.Errorf("controls %+v", controls)
 	}
-	if d := setupFor(setups, "gemini-cli", "dana"); d == nil || len(d.Flags) != 0 || !d.ManagedRead || d.AppHeld {
+	if d := setupFor(setups, "gemini-cli", "dana"); d == nil || len(d.Flags) != 0 || !d.ManagedRead || d.Unseen {
 		t.Errorf("dana %+v", d)
 	}
 	if m := setupFor(setups, "gemini-cli", ""); m == nil || m.NoLocalPolicy || !m.ManagedRead || len(m.Flags) != 0 {
@@ -125,6 +129,90 @@ func TestParts_GeminiFlags(t *testing.T) {
 	}
 	if m := setupFor(partsOfNothing(t), "gemini-cli", ""); m == nil || !m.NoLocalPolicy || !m.ManagedRead {
 		t.Errorf("a plain machine %+v", m)
+	}
+}
+
+// TestParts_GeminiPolicyNotInForce leaves out the policies of a folder that a
+// person can write to, as Gemini CLI does. They are listed as switched off, and
+// what the person's own settings switch off is not hidden by them.
+func TestParts_GeminiPolicyNotInForce(t *testing.T) {
+	for _, loose := range []bool{false, true} {
+		s := partScanner(t, "windows", map[string]string{
+			"C/ProgramData/gemini-cli/policies/shell.toml": "[[rule]]\ntoolName = \"run_shell_command\"\ndecision = \"deny\"\npriority = 100\n",
+			"C/Users/dana/.gemini/settings.json":           `{"tools": {"allowed": ["run_shell_command"]}}`,
+		})
+		s.env.AdminOnly = func(p string) (bool, error) { return !loose || path.Base(filepath.ToSlash(p)) != "policies", nil }
+		ps, controls, setups, _ := s.agentParts()
+		checkSchema(t, ps)
+		off, flags := "", []string(nil)
+		if loose {
+			off, flags = " enabled=false", []string{"shell_any"}
+		}
+		wantLines(t, partLines(ps, "gemini-cli"),
+			`settings managed "policy shell"`+off+` managed_source=file rules=0/0/1 | C:/ProgramData/gemini-cli/policies/shell.toml`,
+			`settings user "user settings" flags=[shell_any] rules=1/0/0 | ~/.gemini/settings.json`)
+		if (len(controls) == 1) == loose {
+			t.Errorf("loose %v: controls %+v", loose, controls)
+		}
+		if d := setupFor(setups, "gemini-cli", "dana"); d == nil || !d.ManagedRead || d.Unseen || !reflect.DeepEqual(d.Flags, flags) {
+			t.Errorf("loose %v: dana %+v", loose, d)
+		}
+		if m := setupFor(setups, "gemini-cli", ""); m == nil || m.NoLocalPolicy != loose {
+			t.Errorf("loose %v: machine %+v", loose, m)
+		}
+	}
+}
+
+// TestParts_GeminiPolicyElsewhere counts the policy files that settings name in
+// other places. What they say is not known, so neither is what holds the agent.
+func TestParts_GeminiPolicyElsewhere(t *testing.T) {
+	const (
+		system = "etc/gemini-cli/settings.json"
+		own    = "home/dana/.gemini/settings.json"
+		policy = "[[rule]]\ntoolName = \"web_fetch\"\ndecision = \"deny\"\npriority = 100\n"
+	)
+	for _, c := range []struct {
+		name            string
+		files           map[string]string
+		outside         int
+		managed, unseen bool
+		wantControls    int
+	}{
+		{"a person's", map[string]string{own: `{"policyPaths": ["/opt/a.toml", "/opt/b.toml"]}`}, 2, true, true, 0},
+		{"an administrator's", map[string]string{system: `{"adminPolicyPaths": ["/opt/a.toml"]}`}, 1, false, false, 0},
+		{"an administrator's, beside the machine's own folder, which is then the only one", map[string]string{
+			system: `{"adminPolicyPaths": ["/opt/a.toml"]}`, "etc/gemini-cli/policies/a.toml": policy}, 0, true, false, 1},
+	} {
+		s := partScanner(t, "linux", c.files)
+		_, controls, setups, _ := s.agentParts()
+		if got := s.fs.Gaps()[GapOutside]; got != c.outside {
+			t.Errorf("%s: %d counted", c.name, got)
+		}
+		if d := setupFor(setups, "gemini-cli", "dana"); d == nil || d.ManagedRead != c.managed || d.Unseen != c.unseen {
+			t.Errorf("%s: dana %+v", c.name, d)
+		}
+		if len(controls) != c.wantControls {
+			t.Errorf("%s: controls %+v", c.name, controls)
+		}
+	}
+}
+
+// TestParts_GeminiRulesCap keeps no more rules than the limit of all the policy
+// files of a place, and then says nothing about what holds the agent.
+func TestParts_GeminiRulesCap(t *testing.T) {
+	const two = "[[rule]]\ntoolName = [\"web_fetch\", \"edit\"]\ndecision = \"deny\"\npriority = 100\n"
+	s := partScanner(t, "linux", map[string]string{
+		"etc/gemini-cli/policies/a.toml": two, "etc/gemini-cli/policies/b.toml": two,
+	})
+	s.limits.rules = 3
+	ps, controls, setups, _ := s.agentParts()
+	wantLines(t, partLines(ps, "gemini-cli"),
+		`settings managed "policy a" managed_source=file rules=0/0/1 | /etc/gemini-cli/policies/a.toml`)
+	if got := s.fs.Gaps()[schema.GapSkippedCap]; got != 1 {
+		t.Errorf("skipped %d", got)
+	}
+	if m := setupFor(setups, "gemini-cli", ""); m == nil || m.ManagedRead || len(controls) != 0 {
+		t.Errorf("machine %+v, controls %+v", m, controls)
 	}
 }
 

@@ -249,6 +249,13 @@ func TestToolkitControls_BesideOthers(t *testing.T) {
 			t.Errorf("the hook that runs %s: %+v, want the mark %v", program, h, want)
 		}
 	}
+	// None of them counts when a person can change the file.
+	s = newTestScanner(t, env)
+	s.homes = []Home{env.Current}
+	s.env.AdminOnly = func(string) (bool, error) { return false, nil }
+	if _, controls, _, _ := s.agentParts(); len(controls) != 0 {
+		t.Errorf("a file a person can change: controls %+v", controls)
+	}
 }
 
 // The person's own plugin is listed for what it is, and is no control.

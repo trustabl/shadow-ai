@@ -106,7 +106,7 @@ Flags on a part say what that file switches off. The score looks at all the file
 | `sandbox_off` | Commands run with no sandbox. Codex: `sandbox_mode` is `danger-full-access`. Cursor: `sandbox.json` has the type `insecure_none`. |
 | `auto_approve` | A whole kind of tool runs without asking. Cursor and Gemini CLI: every tool of every MCP server is allowed. VS Code: `chat.tools.global.autoApprove` is on. |
 
-Cursor and GitHub Copilot keep some approvals where the scan does not look. So with no flag, their privileged access says "not checked", not "none found".
+With no flag, an agent's privileged access says "none found" only when the scan saw every place that could set one. Otherwise it says "not checked". That is always so for Cursor and GitHub Copilot, which keep some approvals where the scan does not look. For the others it is so when a settings file in a home could not be read, and for Gemini CLI also when its settings name policy files in other places.
 
 What this does not see:
 
@@ -124,9 +124,16 @@ Only what a person cannot change counts as a control: what an organization manag
 A managed hook counts when it runs a program the bundle knows, at an event that can stop an action, the agent waits for its answer, and no person can switch it off. That means:
 
 - A managed hook of Codex counts only when a requirements file turns hooks on, because a person can switch them off otherwise.
-- A hook of Gemini CLI never counts, because a person can switch any hook off by its name. A managed policy file that refuses a whole tool does count.
+- A hook of Gemini CLI never counts, because a person can switch any hook off by its name. A managed policy file does count when it refuses a whole tool in every mode, and no rule with a higher rank lets that tool run or asks first.
 - A hook of GitHub Copilot never counts. The report has one record for Copilot in every editor, and a policy reaches only some of them. When the machine has a policy for Copilot, its stage says "not checked".
 - A hook that runs a policy toolkit counts as that toolkit, and only in Claude Code, where the scan reads the toolkit's policy.
+
+The managed file must be out of a person's reach too:
+
+- On Linux and macOS, root owns the file and every folder above it, and neither the group nor others may write to them. The access lists of macOS are not read.
+- On Windows, an administrator owns the file and every folder above it, and nobody else may change the file or take one of the folders over. Everybody may add files to `C:\ProgramData`, so a file there can be a person's own. The administrators are `SYSTEM`, `TrustedInstaller`, the Administrators group, the built-in Administrator, and the Domain Admins and Enterprise Admins of a domain.
+
+A managed file that a person can change is still listed as a part of the agent, and is no control. When the scan cannot tell who may change it, the same goes, and the report names `read_denied.managed`. Gemini CLI itself takes no policy from a machine folder that others can write to, so the policies in one are listed as not in force.
 
 ### Controls on Claude Code
 
@@ -191,8 +198,8 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_link` | A link was not followed. Links are skipped at the last part of every path, and at every part below a home. The home folder itself may be a link, and so may the folder that holds the homes (`/home` or `/Users`): that one is followed, and each home path is taken from where it ends. |
 | `skipped_special_file` | A pipe, socket or device was not read. |
 | `skipped_placeholder` | A file that is only a cloud placeholder (not on disk) was not read. |
-| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. So has an rpm database (64 MiB read from it) and the registry (20,000 keys in one list, and 1 MiB for one value). A file with the settings, hooks or plugins of Codex, Cursor, Gemini CLI or GitHub Copilot may be 1 MiB, a folder of their skills, subagents or instructions is searched five folders deep, and one scan keeps 20,000 parts. |
-| `skipped_outside` | Something is kept in a folder the scan does not go to: an installed plugin outside the home it belongs to, a Gemini CLI extension that is linked from another folder, a folder of skills that GitHub Copilot's settings name, or an instruction file named with a path. |
+| `skipped_cap` | A file or folder went past a limit: 16 MiB for a file, 200,000 entries, 16 folders deep, 256 MiB read per account, or 2 seconds for one file. A call that gets no answer in that time (a hung network share, say) is counted once, and the rest of that account's home is then skipped. A skill or subagent whose front matter opens but does not close in the first 64 KiB is counted here too, and its part is still reported. An editor plugin has limits of its own: 64 jars, 400 MiB for one jar, 16 MiB read from it, and 1 MiB for its `plugin.xml`. So has an rpm database (64 MiB read from it) and the registry (20,000 keys in one list, and 1 MiB for one value). A file with the settings, hooks or plugins of Codex, Cursor, Gemini CLI or GitHub Copilot may be 1 MiB, a list in one may name 100 files or folders, and a folder of their skills, subagents or instructions is searched five folders deep. The Gemini CLI policy files of one place may hold 20,000 rules. One scan keeps 1,000 parts of each agent in each home, and 20,000 of all homes. |
+| `skipped_outside` | Something is kept in a folder the scan does not go to: an installed plugin outside the home it belongs to, a Gemini CLI extension that is linked from another folder, a folder of skills that GitHub Copilot's settings name, a policy file that Gemini CLI's settings name, or an instruction file named with a path. |
 | `skipped_unparsed` | A file could not be understood as the format it should have. An editor plugin whose `plugin.xml` could not be read or found is counted here once, and so is an rpm database that is damaged, or an SQLite one that an install is changing. What could be read before the damage is still reported. |
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. |
 | `skipped_invalid` | An observation could not be made valid and was dropped. |

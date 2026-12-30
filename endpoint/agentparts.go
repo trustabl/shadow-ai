@@ -43,9 +43,10 @@ type Setup struct {
 	// read, and what they hold back is known.
 	ManagedRead bool
 
-	// AppHeld is true for a client that keeps some approvals where the scan
-	// does not look, so no flag does not say that nothing is switched off.
-	AppHeld bool
+	// Unseen is true when a person can switch approvals off where the scan did
+	// not look, or in a file of this home it could not read. With no flag, it is
+	// then not known that nothing is switched off.
+	Unseen bool
 	// NoLocalPolicy is true when no managed source on the machine holds a
 	// policy. One that only a server holds may still be in force.
 	NoLocalPolicy bool
@@ -57,6 +58,8 @@ type agentOut struct {
 	controls []Control
 	setups   []Setup
 	uses     []MCPUse
+
+	partTally, useTally tally
 }
 
 // agentParts reads the parts of every product the bundle gives a layout.
@@ -134,6 +137,7 @@ func (s *scanner) readBytes(p, class string) ([]byte, readState) {
 		}
 		return nil, readFailed
 	}
+	s.noteManaged(p, class)
 	return data, readOK
 }
 

@@ -36,7 +36,8 @@ const (
 
 const (
 	geminiShell      = "run_shell_command"
-	geminiAnyMCPTool = "mcp_*"
+	geminiMCPTool    = "mcp_"
+	geminiAnyMCPTool = geminiMCPTool + "*"
 )
 
 // geminiNotPlanning are the modes a rule from an allow list holds in.
@@ -50,6 +51,16 @@ type geminiRule struct {
 	decision string   // allow, deny or ask_user
 	rank     int      // the highest wins
 	modes    []string // the modes it holds in, empty for all
+	attended bool     // it holds only in a session with somebody there
+}
+
+// name is the full name of the tools a rule is for. Gemini CLI names the tool
+// of an MCP server mcp_<server>_<tool>.
+func (r geminiRule) name() string {
+	if r.server == "" {
+		return r.tool
+	}
+	return geminiMCPTool + r.server + "_" + r.tool
 }
 
 // GeminiSettings is what one settings.json of Gemini CLI says, or several of
@@ -59,11 +70,15 @@ type GeminiSettings struct {
 	Mode         string
 	Rules        Rules
 	ContextFiles []string // the names of the instruction files, nil for the default
+	// How many policy files or folders it names in other places. Gemini CLI
+	// takes those for administrators only when the machine's own folder of
+	// policies has no file.
+	PolicyPaths, AdminPolicyPaths int
 
 	hooksOn, skillsOn, agentsOn                              *bool
 	allowed, core, confirm, exclude, mcpAllowed, mcpExcluded []string        // nil when not set
 	servers                                                  map[string]bool // MCP server: trusted
-	hooksOff, skillsOff                                      map[string]bool
+	hooksOff, skillsOff                                      map[string]bool // the names of skills are in lower case
 	agentsOff                                                map[string]bool // subagent: switched off
 	hooks                                                    any
 }
@@ -77,13 +92,6 @@ func ReadGeminiSettings(doc map[string]any) GeminiSettings {
 		}
 		return append([]string{}, stringList(v)...)
 	}
-	set := func(section, key string) map[string]bool {
-		out := map[string]bool{}
-		for _, name := range list(section, key) {
-			out[name] = true
-		}
-		return out
-	}
 	g := GeminiSettings{
 		Mode:        strings.TrimSpace(str(asMap(doc["general"])["defaultApprovalMode"])),
 		hooksOn:     boolPtr(asMap(doc["hooksConfig"])["enabled"]),
@@ -96,10 +104,19 @@ func ReadGeminiSettings(doc map[string]any) GeminiSettings {
 		mcpAllowed:  list("mcp", "allowed"),
 		mcpExcluded: list("mcp", "excluded"),
 		servers:     map[string]bool{},
-		hooksOff:    set("hooksConfig", "disabled"),
-		skillsOff:   set("skills", "disabled"),
+		hooksOff:    map[string]bool{},
+		skillsOff:   map[string]bool{},
 		agentsOff:   map[string]bool{},
 		hooks:       doc["hooks"],
+
+		PolicyPaths:      len(stringList(doc["policyPaths"])),
+		AdminPolicyPaths: len(stringList(doc["adminPolicyPaths"])),
+	}
+	for _, name := range list("hooksConfig", "disabled") {
+		g.hooksOff[name] = true
+	}
+	for _, name := range list("skills", "disabled") {
+		g.skillsOff[strings.ToLower(name)] = true
 	}
 	trusted := 0
 	for name, v := range asMap(doc["mcpServers"]) {
@@ -291,15 +308,7 @@ func (g GeminiSettings) HooksOff() bool { return g.hooksOn != nil && !*g.hooksOn
 
 // SkillOff reports whether a skill is switched off. Case does not matter.
 func (g GeminiSettings) SkillOff(name string) bool {
-	if g.skillsOn != nil && !*g.skillsOn {
-		return true
-	}
-	for off := range g.skillsOff {
-		if strings.EqualFold(off, name) {
-			return true
-		}
-	}
-	return false
+	return g.skillsOn != nil && !*g.skillsOn || g.skillsOff[strings.ToLower(name)]
 }
 
 // AgentOff reports whether a subagent is switched off.
@@ -313,12 +322,19 @@ type GeminiPolicy struct {
 	rules []geminiRule
 }
 
+// Size is how many rules are kept of a file, one for each tool a rule names.
+func (p GeminiPolicy) Size() int { return len(p.rules) }
+
 var errGeminiRule = errors.New("a rule is not valid")
 
-// ReadGeminiPolicy reads one policy file. Gemini CLI takes nothing from a file
-// with a rule that is not valid, so that is an error here too. admin is true
-// for a file in the machine's folder, whose rules beat a person's.
-func ReadGeminiPolicy(data []byte, admin bool) (GeminiPolicy, error) {
+// ErrTooMany is the error for a file with more in it than the caller takes.
+var ErrTooMany = errors.New("more entries than the limit")
+
+// ReadGeminiPolicy reads one policy file and keeps up to max rules of it.
+// Gemini CLI takes nothing from a file with a rule that is not valid, so that
+// is an error here too. admin is true for a file in the machine's folder, whose
+// rules beat a person's.
+func ReadGeminiPolicy(data []byte, admin bool, max int) (GeminiPolicy, error) {
 	doc, err := tomlish.Parse(data)
 	if err != nil {
 		return GeminiPolicy{}, err
@@ -356,10 +372,16 @@ func ReadGeminiPolicy(data []byte, admin bool) (GeminiPolicy, error) {
 		if geminiForSomeCalls(r) {
 			continue
 		}
+		if len(tools) > max-len(p.rules) {
+			return GeminiPolicy{}, ErrTooMany
+		}
+		attended, _ := r["interactive"].(bool)
+		rule := geminiRule{server: str(r["mcpName"]), decision: decision, rank: base + priority,
+			modes: stringList(r["modes"]), attended: attended}
 		for _, tool := range tools {
 			if tool != "" {
-				p.rules = append(p.rules, geminiRule{tool: geminiTool(tool), server: str(r["mcpName"]),
-					decision: decision, rank: base + priority, modes: stringList(r["modes"])})
+				rule.tool = geminiTool(tool)
+				p.rules = append(p.rules, rule)
 			}
 		}
 	}
@@ -384,24 +406,40 @@ func geminiForSomeCalls(r map[string]any) bool {
 	return ok && !interactive
 }
 
-// RefusesTool reports whether the machine's policy files refuse a whole tool,
-// and none of their own rules lifts that.
-func RefusesTool(admin []GeminiPolicy) bool {
-	var rules []geminiRule
-	for _, p := range admin {
-		rules = append(rules, p.rules...)
+// Refusal is the index of a policy file that refuses a whole tool, in every
+// mode, or -1. The files are the machine's own. A refusal does not count when a
+// higher rule of these files lets the tool run or asks, in any mode.
+func Refusal(admin []GeminiPolicy) int {
+	type rule struct {
+		geminiRule
+		file int
 	}
-	for _, deny := range rules {
-		if deny.decision != geminiDeny || len(deny.modes) > 0 {
-			continue
-		}
-		if geminiTop(rules, "default", func(r geminiRule) bool {
-			return r.tool == "*" && r.server == "" || r.tool == deny.tool && r.server == deny.server
-		}) == geminiDeny {
-			return true
+	var rules []rule
+	for i, p := range admin {
+		for _, r := range p.rules {
+			rules = append(rules, rule{r, i})
 		}
 	}
-	return false
+	// From the highest rule down. Of two rules with one rank the first wins.
+	slices.SortStableFunc(rules, func(a, b rule) int { return b.rank - a.rank })
+	lifted := map[string]bool{}
+	someMCP := false // some MCP tools are let run by a pattern
+	for _, r := range rules {
+		name := r.name()
+		mcp := strings.HasPrefix(name, geminiMCPTool)
+		switch {
+		case r.decision == geminiDeny:
+			if len(r.modes) == 0 && !r.attended && !lifted[name] && !(mcp && someMCP) {
+				return r.file
+			}
+		case name == "*":
+			return -1 // every rule below this one is lifted
+		default:
+			lifted[name] = true
+			someMCP = someMCP || mcp && strings.Contains(name, "*")
+		}
+	}
+	return -1
 }
 
 // GeminiExtension is what the manifest of an extension says.

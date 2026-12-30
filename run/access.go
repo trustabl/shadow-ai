@@ -148,8 +148,9 @@ func machineView(b *signatures.Bundle, m *endpoint.Result, clients []string) vie
 
 // settingsPriv judges privileged access from the settings of the given
 // clients as the client applies them. A plain install is not privileged, but
-// a client whose managed settings were not all read, or that keeps approvals
-// where the scan does not look, is not checked unless its settings show a flag.
+// a client whose managed settings were not all read, or whose approvals a
+// person can set where the scan saw nothing, is not checked unless its settings
+// show a flag.
 func settingsPriv(setups []endpoint.Setup, clients []string) risk.Check {
 	seen, allRead := false, true
 	for _, s := range setups {
@@ -166,7 +167,7 @@ func settingsPriv(setups []endpoint.Setup, clients []string) risk.Check {
 		if len(s.Flags) > 0 {
 			return risk.Found
 		}
-		if !s.ManagedRead || s.AppHeld {
+		if !s.ManagedRead || s.Unseen {
 			allRead = false
 		}
 	}

@@ -64,13 +64,13 @@ func TestParts_Cursor(t *testing.T) {
 		t.Errorf("controls %+v", controls)
 	}
 	d := setupFor(setups, "cursor", "dana")
-	if d == nil || !reflect.DeepEqual(d.Flags, []string{"auto_approve", "sandbox_off"}) || !d.AppHeld || !d.ManagedRead {
+	if d == nil || !reflect.DeepEqual(d.Flags, []string{"auto_approve", "sandbox_off"}) || !d.Unseen || !d.ManagedRead {
 		t.Errorf("dana %+v", d)
 	}
 	if m := setupFor(setups, "cursor", ""); m == nil || m.NoLocalPolicy {
 		t.Errorf("machine %+v", m)
 	}
-	if m := setupFor(partsOfNothing(t), "cursor", ""); m == nil || !m.NoLocalPolicy || !m.AppHeld {
+	if m := setupFor(partsOfNothing(t), "cursor", ""); m == nil || !m.NoLocalPolicy || !m.Unseen {
 		t.Errorf("a plain machine %+v", m)
 	}
 }

@@ -14,6 +14,9 @@ Some readers are newer. This is what was checked by 2026-12-30:
 | Flatpak apps | Made-up folders only. |
 | Browsers | Windows 11, with the Chrome, Edge and Firefox folders of a real account. On Ubuntu, made-up folders only. |
 | JetBrains editors | Made-up folders only. |
+| What Claude Code runs with | Windows 11 and Ubuntu 22.04, with real accounts. |
+| What Codex, Cursor, Gemini CLI and GitHub Copilot run with | Made-up folders only, and the VS Code settings of a real account on Windows 11. |
+| Who can change a managed file | Files of the system itself only, on Windows, Linux and macOS. |
 
 It scans the machine it runs on for AI agents and prints one report. The discovery run does the same scan (see [run.md](../run.md)). It makes no network call unless you send the report with `--push`, and installs nothing. It reads names and settings, never the contents of your files. For detail, see [The endpoint command](../endpoint.md).
 

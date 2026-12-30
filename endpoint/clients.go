@@ -21,10 +21,43 @@ import (
 type partLimits struct {
 	file  int64 // bytes of one settings, hooks, policy or manifest file
 	depth int   // folders a "**" is followed down
-	parts int   // parts kept, far more than a report can hold
+	names int   // files or folders that one list in a file names
+	rules int   // rules kept of the policy files of one place
+	parts int   // parts kept of one client in one home, or machine-wide
+	homes int   // parts kept of all homes together
 }
 
-var defaultPartLimits = partLimits{file: 1 << 20, depth: 5, parts: 20_000}
+// A report holds 1,000 observations, so no client has more parts to show.
+var defaultPartLimits = partLimits{file: 1 << 20, depth: 5, names: 100, rules: 20_000, parts: schema.MaxObservations, homes: 20_000}
+
+// tally counts what is kept of each client in each home, parts or servers.
+// Each has a share of its own, so what one person leaves in a folder cannot
+// push out the parts of another client, or those of the machine.
+type tally struct {
+	each  map[share]int
+	homes int
+}
+
+type share struct {
+	client string
+	home   *Home
+}
+
+// take counts one more for w, when it fits.
+func (t *tally) take(w where, lim partLimits) bool {
+	k := share{w.p.ID, w.h}
+	if t.each[k] >= lim.parts || w.h != nil && t.homes >= lim.homes {
+		return false
+	}
+	if t.each == nil {
+		t.each = map[share]int{}
+	}
+	t.each[k]++
+	if w.h != nil {
+		t.homes++
+	}
+	return true
+}
 
 // where says which agent a part belongs to, and where it was found.
 type where struct {
@@ -68,9 +101,9 @@ type clientRules struct {
 	hooksOff bool // no hook of a person runs
 }
 
-// addPart keeps a part, up to the limit.
+// addPart keeps a part, up to the limits.
 func (s *scanner) addPart(w where, a schema.Attributes, out *agentOut) {
-	if len(out.parts) >= s.limits.parts {
+	if !out.partTally.take(w, s.limits) {
 		s.fs.Count(schema.GapSkippedCap, 1)
 		return
 	}
@@ -94,6 +127,61 @@ func (s *scanner) complete(read func()) bool {
 	return missed() == before && !s.fs.Expired()
 }
 
+// managed runs read, which reads what the machine says about a client. all is
+// true when everything it came to was read, and held when no person can change
+// a file it read. A control needs both.
+func (s *scanner) managed(read func()) (all, held bool) {
+	before := s.loose
+	all = s.complete(read)
+	return all, s.loose == before
+}
+
+// adminOnly reports whether only an administrator can change a file, or what
+// is in a folder. When that cannot be told, it is counted and the answer is no.
+func (s *scanner) adminOnly(fp string) bool {
+	if s.env.AdminOnly == nil {
+		return true
+	}
+	only, err := s.env.AdminOnly(s.fs.Real(fp))
+	if err != nil {
+		s.fs.Count(schema.GapReadDenied(classManaged), 1)
+	}
+	return only && err == nil
+}
+
+// noteManaged counts a managed file that a person can change.
+func (s *scanner) noteManaged(fp, class string) {
+	if class == classManaged && !s.adminOnly(fp) {
+		s.loose++
+	}
+}
+
+// few keeps the first names of a list in a file, each once, up to the limit.
+func (s *scanner) few(names []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, name := range names {
+		if seen[name] {
+			continue
+		}
+		if len(out) >= s.limits.names {
+			s.fs.Count(schema.GapSkippedCap, 1)
+			break
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+// fewPlaces keeps the lists of a plugin's manifest within the limit.
+func (s *scanner) fewPlaces(man parts.PluginManifest) parts.PluginManifest {
+	for _, list := range []*[]string{&man.Skills, &man.Agents, &man.Hooks, &man.MCP} {
+		*list = s.few(*list)
+	}
+	return man
+}
+
 // readSmall reads a whole file that somebody writes by hand. A larger one is
 // counted, not cut.
 func (s *scanner) readSmall(fp, class string) ([]byte, readState) {
@@ -101,12 +189,16 @@ func (s *scanner) readSmall(fp, class string) ([]byte, readState) {
 	switch {
 	case errors.Is(err, safefs.ErrNotExist):
 		return nil, readMissing
+	case errors.Is(err, safefs.ErrSkipped), errors.Is(err, safefs.ErrDenied), errors.Is(err, safefs.ErrDeadline):
+		return nil, readFailed // counted by safefs
 	case err != nil:
+		s.fs.Count(schema.GapReadDenied(class), 1)
 		return nil, readFailed
 	case int64(len(data)) > s.limits.file:
 		s.fs.Count(schema.GapSkippedCap, 1)
 		return nil, readFailed
 	}
+	s.noteManaged(fp, class)
 	return data, readOK
 }
 
@@ -337,7 +429,7 @@ func (s *scanner) allInstructions(p *signatures.Product, out *agentOut) {
 // namedInstructions adds the instruction files a settings file names. A name
 // is one file in dir: one with a folder or a wildcard is left out.
 func (s *scanner) namedInstructions(w where, dir string, names []string, off bool, out *agentOut) {
-	for _, name := range names {
+	for _, name := range s.few(names) {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\*:\x00") {
 			s.fs.Count(GapOutside, 1)
 			continue
@@ -446,7 +538,7 @@ func (s *scanner) pluginManifest(dir, class string, form parts.HookForm, places 
 			s.fs.Count(GapUnparsed, 1)
 			return parts.PluginManifest{}, fp, readFailed
 		}
-		return man, fp, readOK
+		return s.fewPlaces(man), fp, readOK
 	}
 	return parts.PluginManifest{}, "", readMissing
 }
@@ -529,13 +621,15 @@ func (s *scanner) pluginContents(w where, root string, man parts.PluginManifest,
 // pluginServers adds the MCP servers a plugin brings.
 func (s *scanner) pluginServers(w where, servers []parts.MCPServer, out *agentOut) {
 	for _, srv := range servers {
-		if len(out.uses) >= s.limits.parts {
+		u, keep := s.mcpUse(w.p.ID, w.h, w.evidence, srv)
+		if !keep {
+			continue
+		}
+		if !out.useTally.take(w, s.limits) {
 			s.fs.Count(schema.GapSkippedCap, 1)
 			return
 		}
-		if u, keep := s.mcpUse(w.p.ID, w.h, w.evidence, srv); keep {
-			out.uses = append(out.uses, u)
-		}
+		out.uses = append(out.uses, u)
 	}
 }
 

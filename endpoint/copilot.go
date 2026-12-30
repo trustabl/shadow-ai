@@ -46,7 +46,7 @@ func (s *scanner) copilotParts(p *signatures.Product, out *agentOut) {
 	// Copilot keeps the approvals a person saves, and those of an editor other
 	// than VS Code, where the scan does not look.
 	setup := Setup{Client: p.ID, Flags: parts.CopilotView{Managed: managed}.Flags(),
-		ManagedRead: machineOK && !policy, AppHeld: true, NoLocalPolicy: !policy}
+		ManagedRead: machineOK && !policy, Unseen: true, NoLocalPolicy: !policy}
 	out.setups = append(out.setups, setup)
 
 	for i := range s.homes {
@@ -80,7 +80,7 @@ func (s *scanner) copilotParts(p *signatures.Product, out *agentOut) {
 				inline = append(inline, source{w: w.at(fp), hooks: set.Hooks(form, s.programFunc())})
 			}
 		}
-		out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Flags: view.Flags(), ManagedRead: setup.ManagedRead, AppHeld: true})
+		out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Flags: view.Flags(), ManagedRead: setup.ManagedRead, Unseen: true})
 
 		r := clientRules{
 			skill:       parts.SkillForm{NoHooks: true, AnyShell: parts.CopilotAnyShell},

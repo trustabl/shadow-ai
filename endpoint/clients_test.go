@@ -3,7 +3,9 @@ package endpoint
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -149,6 +151,14 @@ func TestReadSmall(t *testing.T) {
 	if gaps := s.fs.Gaps(); gaps[schema.GapSkippedCap] != 1 || len(gaps) != 1 {
 		t.Errorf("gaps %v", gaps)
 	}
+	// An error of another kind than "not there" is counted too: a name that no
+	// file system takes.
+	if _, st := s.readSmall("/r/"+strings.Repeat("a", 300), classConfig); st != readFailed {
+		t.Errorf("a name that is too long: %v", st)
+	}
+	if got := s.fs.Gaps()[schema.GapReadDenied(classConfig)]; got != 1 {
+		t.Errorf("not read: %d", got)
+	}
 }
 
 // TestParts_Cap keeps no more parts than the limit and says that it did not.
@@ -166,6 +176,173 @@ func TestParts_Cap(t *testing.T) {
 	// Two skills and the plugin did not fit, and one server.
 	if got := s.fs.Gaps()[schema.GapSkippedCap]; got != 4 {
 		t.Errorf("skipped %d", got)
+	}
+}
+
+// TestParts_Shares gives each client a share of its own in each home. What one
+// person leaves in a folder pushes out no part of another client, of another
+// person or of the machine.
+func TestParts_Shares(t *testing.T) {
+	tree := map[string]string{
+		"etc/cursor/hooks.json":           `{"hooks": {"beforeShellExecution": [{"command": "cupcake eval"}]}}`,
+		"home/dana/.claude/settings.json": `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x"}, {"type": "command", "command": "x"}, {"type": "command", "command": "x"}]}]}}`,
+		"home/dana/.gemini/GEMINI.md":     "",
+		"home/lee/.cursor/agents/mine.md": "",
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		tree["home/dana/.cursor/agents/"+name+".md"] = ""
+	}
+	for _, c := range []struct {
+		name         string
+		parts, homes int
+		dana, lee    int
+		skipped      int
+	}{
+		// Claude Code has a settings part and three hooks there, Cursor three
+		// subagents, Gemini CLI one file.
+		{"a share each", 2, 100, 5, 1, 3},
+		{"a limit for all homes", 100, 4, 4, 0, 5},
+	} {
+		s := partScanner(t, "linux", tree)
+		s.homes = append(s.homes, Home{Account: "lee", Path: "/home/lee", Person: true})
+		s.limits.parts, s.limits.homes = c.parts, c.homes
+		ps, controls, _, _ := s.agentParts()
+		got := map[string]int{}
+		for _, p := range ps {
+			who := "the machine"
+			if p.Home != nil {
+				who = p.Home.Account
+			}
+			got[who]++
+		}
+		if got["the machine"] != 1 || got["dana"] != c.dana || got["lee"] != c.lee {
+			t.Errorf("%s: %v", c.name, got)
+		}
+		if n := s.fs.Gaps()[schema.GapSkippedCap]; n != c.skipped {
+			t.Errorf("%s: skipped %d", c.name, n)
+		}
+		if len(controls) != 1 {
+			t.Errorf("%s: controls %+v", c.name, controls)
+		}
+	}
+}
+
+// TestParts_LongLists reads no more names from a list in a file than the limit,
+// each once, and says when there were more.
+func TestParts_LongLists(t *testing.T) {
+	const names = `["a", "a", "b", "c", "d"]`
+	skills := func(dir string) map[string]string {
+		tree := map[string]string{}
+		for _, name := range []string{"a", "b", "c", "d"} {
+			tree[dir+name+"/SKILL.md"] = "---\nname: " + name + "\n---\n"
+			tree[dir+name] = name
+		}
+		return tree
+	}
+	for _, c := range []struct {
+		client, part, file, text string
+		instructions             string // the folder of the files, for names of files
+		skills                   string // or the folder of the skills
+	}{
+		{"gemini-cli", "instructions", "home/dana/.gemini/settings.json", `{"context": {"fileName": ` + names + `}}`, "home/dana/.gemini/", ""},
+		{"gemini-cli", "instructions", "home/dana/.gemini/extensions/x/" + geminiManifest, `{"name": "x", "contextFileName": ` + names + `}`, "home/dana/.gemini/extensions/x/", ""},
+		{"cursor", "skill", "home/dana/.cursor/plugins/local/x/.cursor-plugin/plugin.json", `{"name": "x", "skills": ` + names + `}`, "", "home/dana/.cursor/plugins/local/x/"},
+		{"claude", "skill", "home/dana/.claude/plugins/x/.claude-plugin/plugin.json", `{"name": "x", "skills": ` + names + `}`, "", "home/dana/.claude/plugins/x/"},
+	} {
+		tree := map[string]string{
+			"home/dana/.claude/plugins/installed_plugins.json": `{"plugins": {"x@m": {"version": "1", "installPath": "/home/dana/.claude/plugins/x"}}}`,
+			c.file: c.text,
+		}
+		for name, text := range skills(c.instructions + c.skills) {
+			if strings.HasSuffix(name, "SKILL.md") == (c.skills != "") {
+				tree[name] = text
+			}
+		}
+		s := partScanner(t, "linux", tree)
+		s.limits.names = 2
+		ps, _, _, _ := s.agentParts()
+		var got []string
+		for _, p := range ps {
+			if p.Client == c.client && p.Attrs["part_type"] == c.part {
+				got = append(got, fmt.Sprint(p.Attrs["name"]))
+			}
+		}
+		if slices.Sort(got); !reflect.DeepEqual(got, []string{"a", "b"}) {
+			t.Errorf("%s: %q", c.file, got)
+		}
+		if n := s.fs.Gaps()[schema.GapSkippedCap]; n != 1 {
+			t.Errorf("%s: skipped %d", c.file, n)
+		}
+	}
+}
+
+// TestParts_PersonCanChange takes no control from a managed file that a person
+// on the machine can change, or when that cannot be told. Its parts stay,
+// without the mark.
+func TestParts_PersonCanChange(t *testing.T) {
+	const (
+		cursor = "C/ProgramData/Cursor/hooks.json"
+		codex  = "C/ProgramData/OpenAI/Codex/"
+		gemini = "C/ProgramData/gemini-cli/policies"
+		claude = "C/Program Files/ClaudeCode/managed-settings.json"
+	)
+	tree := map[string]string{
+		cursor:                      `{"hooks": {"beforeShellExecution": [{"command": "cupcake eval"}]}}`,
+		codex + "hooks.json":        `{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "ptuf"}]}]}}`,
+		codex + "requirements.toml": "[features]\nhooks = true\n",
+		gemini + "/shell.toml":      "[[rule]]\ntoolName = \"run_shell_command\"\ndecision = \"deny\"\npriority = 100\n",
+		claude:                      `{"permissions": {"deny": ["WebFetch"]}, "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "cupcake eval"}]}]}}`,
+	}
+	all := map[string]int{"cursor": 1, "codex": 1, "gemini-cli": 1, "claude": 2}
+	for _, c := range []struct {
+		file, client string // what a person can change, and whose it is
+	}{
+		{"none", ""},
+		{cursor, "cursor"},
+		{codex + "hooks.json", "codex"},
+		{codex + "requirements.toml", "codex"},
+		{gemini, "gemini-cli"},
+		{gemini + "/shell.toml", "gemini-cli"},
+		{claude, "claude"},
+	} {
+		for _, unknown := range []bool{false, true} {
+			s := partScanner(t, "windows", tree)
+			s.env.AdminOnly = func(p string) (bool, error) {
+				if !strings.HasSuffix(filepath.ToSlash(p), c.file) {
+					return true, nil
+				}
+				if unknown {
+					return false, fs.ErrPermission
+				}
+				return false, nil
+			}
+			ps, controls, setups, _ := s.agentParts()
+			checkSchema(t, ps)
+			got := map[string]int{}
+			for _, ctl := range controls {
+				got[ctl.Client]++
+			}
+			want := maps.Clone(all)
+			delete(want, c.client)
+			if !maps.Equal(got, want) {
+				t.Errorf("%s (unknown: %v): controls %v, want %v", c.file, unknown, got, want)
+			}
+			for client := range all {
+				hk := findPart(ps, "part_type", "hook", "client", client)
+				if client == "gemini-cli" {
+					continue // it has no hook here
+				}
+				if hk == nil || (hk.Attrs["control"] == true) != (client != c.client) {
+					t.Errorf("%s (unknown: %v): the hook of %s: %+v", c.file, unknown, client, hk)
+				}
+				if m := setupFor(setups, client, ""); m.ManagedRead == (unknown && client == c.client) {
+					t.Errorf("%s (unknown: %v): %s read: %v", c.file, unknown, client, m.ManagedRead)
+				}
+			}
+			if n := s.fs.Gaps()[schema.GapReadDenied(classManaged)]; (n > 0) != (unknown && c.client != "") {
+				t.Errorf("%s (unknown: %v): counted %d", c.file, unknown, n)
+			}
+		}
 	}
 }
 
@@ -367,6 +544,12 @@ func TestParts_DamagedOrTooLarge(t *testing.T) {
 			}
 			if m := setupFor(setups, c.client, ""); m.ManagedRead == strings.HasPrefix(c.file, "etc/") {
 				t.Errorf("%s: managed sources read: %v", name, m.ManagedRead)
+			}
+			// What the settings of a home switch off is then not known. Cursor
+			// and Copilot never say it all.
+			own := []string{codex + "config.toml", gemini + "settings.json", gemini + "policies/a.toml"}
+			if d := setupFor(setups, c.client, "dana"); c.client != "cursor" && c.client != "github-copilot" && d.Unseen != slices.Contains(own, c.file) {
+				t.Errorf("%s: unseen: %v", name, d.Unseen)
 			}
 		}
 	}

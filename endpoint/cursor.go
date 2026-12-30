@@ -27,19 +27,19 @@ var cursorHooks = parts.HookForm{Runs: []string{"command", "prompt"}}
 func (s *scanner) cursorParts(p *signatures.Product, out *agentOut) {
 	s.fs.Account("", "")
 	var managed []sourceHooks
-	machineOK := s.complete(func() { managed = s.cursorHookFiles(machineWide(p, ""), out) })
-	if machineOK {
+	machineOK, held := s.managed(func() { managed = s.cursorHookFiles(machineWide(p, ""), out) })
+	if machineOK && held {
 		s.hooksControl(p, managed, out)
 	}
 	// Which commands and tools run without asking is mostly a setting of the
 	// app, so what the files say is never the whole of it.
-	out.setups = append(out.setups, Setup{Client: p.ID, ManagedRead: machineOK, AppHeld: true, NoLocalPolicy: len(managed) == 0})
+	out.setups = append(out.setups, Setup{Client: p.ID, ManagedRead: machineOK, Unseen: true, NoLocalPolicy: len(managed) == 0})
 
 	for i := range s.homes {
 		h := &s.homes[i]
 		s.fs.Account(h.Account, h.Path)
 		w := ofPerson(p, h)
-		st := Setup{Client: p.ID, Home: h, ManagedRead: machineOK, AppHeld: true}
+		st := Setup{Client: p.ID, Home: h, ManagedRead: machineOK, Unseen: true}
 		for _, l := range s.layouts(p, "settings", "user") {
 			fp := s.place(w, l.Path)
 			doc, state := s.readSmallJSON(fp, w.class)

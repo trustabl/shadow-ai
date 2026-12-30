@@ -89,6 +89,18 @@ func TestParts_ClaudeLinuxManaged(t *testing.T) {
 	}
 }
 
+// TestParts_ClaudeUnreadSettings says that a home's settings were not read, so
+// that no flag does not pass for nothing switched off.
+func TestParts_ClaudeUnreadSettings(t *testing.T) {
+	for text, unseen := range map[string]bool{`{"permissions": `: true, `{}`: false} {
+		s := partScanner(t, "linux", map[string]string{"home/dana/.claude/settings.json": text})
+		_, _, setups, _ := s.agentParts()
+		if d := setupFor(setups, "claude", "dana"); d == nil || d.Unseen != unseen || !d.ManagedRead {
+			t.Errorf("%s: %+v", text, d)
+		}
+	}
+}
+
 // A managed hook that runs in the background stops nothing, so it is no
 // control and has no mark.
 func TestParts_ClaudeHookInTheBackground(t *testing.T) {

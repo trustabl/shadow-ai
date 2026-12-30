@@ -1,6 +1,7 @@
 package parts
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -20,7 +21,7 @@ func geminiSettings(t *testing.T, doc string) GeminiSettings {
 
 func geminiPolicy(t *testing.T, admin bool, doc string) GeminiPolicy {
 	t.Helper()
-	p, err := ReadGeminiPolicy([]byte(doc), admin)
+	p, err := ReadGeminiPolicy([]byte(doc), admin, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,28 +201,80 @@ priority = 100
 		"priority over 999":   "[[rule]]\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 1000\n",
 		"an unknown decision": "[[rule]]\ntoolName = \"*\"\ndecision = \"maybe\"\npriority = 1\n",
 	} {
-		if _, err := ReadGeminiPolicy([]byte(doc), true); err == nil {
+		if _, err := ReadGeminiPolicy([]byte(doc), true, 100); err == nil {
 			t.Errorf("%s: want an error", name)
 		}
 	}
 }
 
-func TestRefusesTool(t *testing.T) {
-	const deny = "[[rule]]\ntoolName = \"web_fetch\"\ndecision = \"deny\"\npriority = 100\n"
+// TestReadGeminiPolicy_Cap keeps no part of a file with more rules than the
+// limit. A rule with a list of tools counts once for each of them.
+func TestReadGeminiPolicy_Cap(t *testing.T) {
+	doc := []byte("[[rule]]\ntoolName = [\"a\", \"b\"]\ndecision = \"allow\"\npriority = 1\nmodes = [\"yolo\"]\n\n" +
+		"[[rule]]\ntoolName = \"c\"\ndecision = \"deny\"\npriority = 1\n")
+	if p, err := ReadGeminiPolicy(doc, true, 3); err != nil || p.Size() != 3 {
+		t.Errorf("at the limit: %d rules, %v", p.Size(), err)
+	}
+	if p, err := ReadGeminiPolicy(doc, true, 2); !errors.Is(err, ErrTooMany) || p.Size() != 0 {
+		t.Errorf("over the limit: %d rules, %v", p.Size(), err)
+	}
+}
+
+func TestRefusal(t *testing.T) {
+	rule := func(tool, decision string, priority int, more ...string) string {
+		return fmt.Sprintf("[[rule]]\ntoolName = %q\ndecision = %q\npriority = %d\n%s\n", tool, decision, priority, strings.Join(more, "\n"))
+	}
+	deny := rule("web_fetch", "deny", 100)
 	for _, c := range []struct {
-		name, doc string
-		want      bool
+		name  string
+		files []string
+		want  int
 	}{
-		{"nothing", "", false},
-		{"one whole tool", deny, true},
-		{"only in one mode", deny + "modes = [\"plan\"]\n", false},
-		{"only with some arguments", deny + "argsPattern = \"x\"\n", false},
-		{"lifted by a higher rule", deny + "\n[[rule]]\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 200\n", false},
-		{"not lifted for another tool", deny + "\n[[rule]]\ntoolName = \"edit\"\ndecision = \"allow\"\npriority = 200\n", true},
+		{"nothing", []string{""}, -1},
+		{"one whole tool", []string{deny}, 0},
+		{"every tool", []string{rule("*", "deny", 0)}, 0},
+		{"in the second file", []string{rule("edit", "allow", 1), deny}, 1},
+		{"only in one mode", []string{rule("web_fetch", "deny", 100, `modes = ["plan"]`)}, -1},
+		{"only with some arguments", []string{rule("web_fetch", "deny", 100, `argsPattern = "x"`)}, -1},
+		{"only with somebody there", []string{rule("web_fetch", "deny", 100, `interactive = true`)}, -1},
+		{"lifted for every tool", []string{deny + rule("*", "allow", 200)}, -1},
+		{"lifted by another file", []string{deny, rule("web_fetch", "ask_user", 200)}, -1},
+		{"lifted in one mode", []string{deny + rule("web_fetch", "allow", 200, `modes = ["yolo"]`)}, -1},
+		{"lifted with the same rank, before it", []string{rule("*", "allow", 100) + deny}, -1},
+		{"the same rank, after it", []string{deny + rule("*", "allow", 100)}, 0},
+		{"a lower rule for every tool", []string{deny + rule("*", "allow", 50)}, 0},
+		{"another tool", []string{deny + rule("edit", "allow", 200)}, 0},
+		{"a lifted one, and one that is not", []string{deny + rule("web_fetch", "allow", 200), rule("edit", "deny", 1)}, 1},
+		{"an MCP tool", []string{rule("read", "deny", 100, `mcpName = "notes"`)}, 0},
+		{"an MCP tool, lifted by its full name", []string{rule("read", "deny", 100, `mcpName = "notes"`) + rule("mcp_notes_read", "allow", 200)}, -1},
+		{"an MCP tool, lifted with its server", []string{rule("read", "deny", 100, `mcpName = "notes"`) + rule("*", "allow", 200, `mcpName = "notes"`)}, -1},
+		{"a tool of the program, with a server above", []string{deny + rule("*", "allow", 200, `mcpName = "notes"`)}, 0},
 	} {
-		if got := RefusesTool([]GeminiPolicy{geminiPolicy(t, true, c.doc)}); got != c.want {
-			t.Errorf("%s: %v", c.name, got)
+		var files []GeminiPolicy
+		for _, doc := range c.files {
+			files = append(files, geminiPolicy(t, true, doc))
 		}
+		if got := Refusal(files); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// TestGeminiSkillOff takes a skill's name in any case, as Gemini CLI does.
+func TestGeminiSkillOff(t *testing.T) {
+	g := geminiSettings(t, `{"skills": {"disabled": ["Deploy"]}}`)
+	if g = MergeGemini(g); !g.SkillOff("dePloy") || g.SkillOff("deploy2") {
+		t.Error("a skill that is switched off")
+	}
+	if !geminiSettings(t, `{"skills": {"enabled": false}}`).SkillOff("any") {
+		t.Error("with no skill on")
+	}
+}
+
+func TestReadGeminiSettings_PolicyPaths(t *testing.T) {
+	g := geminiSettings(t, `{"policyPaths": ["~/a.toml", 3, "~/b"], "adminPolicyPaths": ["/opt/x"]}`)
+	if g.PolicyPaths != 2 || g.AdminPolicyPaths != 1 || g.HasPolicy {
+		t.Errorf("%+v", g)
 	}
 }
 
@@ -283,9 +336,12 @@ func FuzzReadGemini(f *testing.F) {
 			g = MergeGemini(ReadGeminiSettings(doc), ReadGeminiSettings(doc))
 			g.Hooks(g.HookForm(), nil)
 		}
-		p, _ := ReadGeminiPolicy(policy, true)
+		p, _ := ReadGeminiPolicy(policy, true, 50)
+		if p.Size() > 50 {
+			t.Fatalf("%d rules", p.Size())
+		}
 		g.Flags(p)
-		RefusesTool([]GeminiPolicy{p})
+		Refusal([]GeminiPolicy{p})
 		ReadGeminiExtension(settings)
 		GeminiExtensionsOff(settings, "/home/dana")
 	})

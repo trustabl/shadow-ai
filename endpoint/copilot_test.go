@@ -78,7 +78,7 @@ func TestParts_Copilot(t *testing.T) {
 	if len(controls) != 0 {
 		t.Errorf("controls %+v", controls)
 	}
-	if d := setupFor(setups, "github-copilot", "dana"); d == nil || !reflect.DeepEqual(d.Flags, []string{"auto_approve"}) || !d.AppHeld || !d.ManagedRead {
+	if d := setupFor(setups, "github-copilot", "dana"); d == nil || !reflect.DeepEqual(d.Flags, []string{"auto_approve"}) || !d.Unseen || !d.ManagedRead {
 		t.Errorf("dana %+v", d)
 	}
 	if m := setupFor(setups, "github-copilot", ""); m == nil || !m.NoLocalPolicy || !m.ManagedRead {

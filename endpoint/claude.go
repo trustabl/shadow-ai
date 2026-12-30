@@ -181,7 +181,10 @@ func (s *scanner) loadedSIDs() map[string]bool {
 }
 
 func (s *scanner) claudeParts(p *signatures.Product, out *agentOut) {
-	machine, machineOK := s.claudeMachine(p)
+	var machine []claudeSrc
+	var machineOK bool
+	all, held := s.managed(func() { machine, machineOK = s.claudeMachine(p) })
+	machineOK = machineOK && all
 	msrcs := make([]parts.Source, len(machine))
 	for i, m := range machine {
 		msrcs[i] = m.src
@@ -191,7 +194,9 @@ func (s *scanner) claudeParts(p *signatures.Product, out *agentOut) {
 		s.claudeSourceParts(p, nil, m, meff, out)
 	}
 	out.setups = append(out.setups, Setup{Client: p.ID, Claude: &meff, ManagedRead: machineOK})
-	if machineOK {
+	// Of the managed sources only the file one can be a person's to change.
+	held = held || meff.ManagedFrom != "file"
+	if machineOK && held {
 		s.claudeControls(p, machine, meff, out)
 	}
 
@@ -200,7 +205,7 @@ func (s *scanner) claudeParts(p *signatures.Product, out *agentOut) {
 	for i := range s.homes {
 		homes[i] = s.claudeHome(p, &s.homes[i], machine, machineOK, loaded, out)
 	}
-	if machineOK {
+	if machineOK && held {
 		s.toolkitControls(p, machine, homes, meff, out)
 	}
 }
@@ -232,6 +237,7 @@ func (s *scanner) claudeControls(p *signatures.Product, machine []claudeSrc, eff
 // claudeSourceParts emits the settings part and the hook parts of one source.
 func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc, eff parts.Effective, out *agentOut) {
 	st := m.src.Settings
+	w := where{p: p, h: h, evidence: m.evidence}
 	scope, msrc, name := m.src.Scope, m.src.ManagedSource, "user settings"
 	if scope == "managed" {
 		name = "managed settings"
@@ -263,7 +269,7 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 				a["allow_managed_hooks_only"] = *st.AllowManagedHooksOnly
 			}
 		}
-		out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: m.evidence, Attrs: a})
+		s.addPart(w, a, out)
 	}
 	off := eff.UserHooksOff
 	if scope == "managed" {
@@ -271,7 +277,7 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 	}
 	for _, hk := range st.Hooks {
 		if a, ok := s.hookPart(p.ID, hk, scope, msrc, "", "", off); ok {
-			out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: m.evidence, Attrs: a})
+			s.addPart(w, a, out)
 		}
 	}
 }
@@ -282,7 +288,7 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc, machineOK bool, loaded map[string]bool, out *agentOut) []claudeSrc {
 	s.fs.Account(h.Account, h.Path)
 	prog := s.programFunc()
-	homeOK := true
+	homeOK, userOK := true, true
 	var local []claudeSrc
 
 	// A user's own policy hive, read only when the profile is loaded. An
@@ -308,12 +314,16 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 	}
 	for _, l := range s.layouts(p, "settings", "user") {
 		fp := s.homePath(*h, l.Path)
-		if doc, st := s.readJSONDoc(fp, classConfig); st == readOK {
+		doc, st := s.readJSONDoc(fp, classConfig)
+		switch st {
+		case readOK:
 			local = append(local, claudeSrc{
 				src:      parts.Source{Scope: "user", Settings: parts.ReadSettings(doc, prog)},
 				evidence: reportPath(fp, h),
 				env:      s.toolkitEnv(p, doc),
 			})
+		case readFailed:
+			userOK = false
 		}
 	}
 
@@ -326,7 +336,7 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 	for _, m := range local {
 		s.claudeSourceParts(p, h, m, eff, out)
 	}
-	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Claude: &eff, ManagedRead: machineOK && homeOK})
+	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Claude: &eff, ManagedRead: machineOK && homeOK, Unseen: !userOK})
 
 	hooksOff := eff.UserHooksOff
 	for _, l := range s.layouts(p, "skill", "user") {
@@ -484,7 +494,7 @@ func (s *scanner) claudePlugins(p *signatures.Product, h *Home, all []claudeSrc,
 		if en != nil {
 			a["enabled"] = *en
 		}
-		out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
+		s.addPart(where{p: p, h: h, evidence: evidence}, a, out)
 		if ip.InstallPath != "" {
 			off := eff.HooksOff || eff.UserHooksOff && !pluginForced(all, eff, key) || (en != nil && !*en)
 			s.pluginComponents(p, h, ip, strings.TrimRight(strings.ReplaceAll(ip.InstallPath, `\`, "/"), "/"), evidence, off, out)
@@ -510,13 +520,14 @@ func uniqueSorted(in []string) []string {
 // subagents, hooks and MCP servers.
 func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.InstalledPlugin, root, evidence string, off bool, out *agentOut) {
 	prog := s.pluginPrograms(p, ip)
+	w := where{p: p, h: h, evidence: evidence}
 	var man parts.PluginManifest
 	if data, st := s.readBytes(root+"/.claude-plugin/plugin.json", classPlugins); st == readOK {
 		m, err := parts.ReadPluginManifest(data, prog)
 		if err != nil {
 			s.fs.Count(GapUnparsed, 1)
 		} else {
-			man = m
+			man = s.fewPlaces(m)
 		}
 	}
 
@@ -567,7 +578,7 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 	}
 	for _, hk := range hooks {
 		if a, ok := s.hookPart(p.ID, hk, "plugin", "", "", ip.Name, off); ok {
-			out.parts = append(out.parts, Part{Client: p.ID, Home: h, Evidence: evidence, Attrs: a})
+			s.addPart(w, a, out)
 		}
 	}
 
@@ -591,17 +602,9 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 				s.fs.Count(GapUnparsed, 1)
 				continue
 			}
-			for _, srv := range parts.MCPServers(doc, c.Key) {
-				if u, keep := s.mcpUse(c.Client, h, evidence, srv); keep {
-					out.uses = append(out.uses, u)
-				}
-			}
+			s.pluginServers(w, parts.MCPServers(doc, c.Key), out)
 		}
-		for _, srv := range man.InlineMCP {
-			if u, keep := s.mcpUse(c.Client, h, evidence, srv); keep {
-				out.uses = append(out.uses, u)
-			}
-		}
+		s.pluginServers(w, man.InlineMCP, out)
 		break
 	}
 }
