@@ -7,55 +7,39 @@
 // network, and nothing is asked of a Collector.
 //
 // Traces of agents hold prompts, answers, and what tools were given and gave
-// back. The attributes in attributes.go are the only ones read, all of them names
-// and ids. The rest is dropped while a line is parsed, and so are span names,
-// events, links and statuses.
-//
-// A span often does not say which agent it belongs to, so the agent is looked for
-// up the trace, across services and files. An agent is its service and its name.
-// It is tied to an agent of another source by a key both have, such as a
-// Kubernetes workload, and never by a service's name.
+// back. Only names and ids are read. What is read of a span, and how its agent is
+// found, is in connectors/internal/traces, which the sources that read a trace
+// store use too.
 package opentelemetry
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
-	"github.com/trustabl/shadow-ai/schema"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces"
 )
 
 // ID is the connector's id.
 const ID = "opentelemetry"
 
-// The gaps this connector names.
+// The gaps this connector names. Those that every source of traces can have are
+// explained in the traces package.
 const (
-	// GapNotInstrumented: an agent that sends no traces is not in them. Always
-	// named.
-	GapNotInstrumented = "agents-not-instrumented"
-	// GapSampledOut: a sampler can drop a trace before it is written, and the
-	// file does not say so. Always named.
-	GapSampledOut = "spans-sampled-out"
-	// GapLogOnlyTools: some coding tools send what they do as log records, which
-	// are not read. Always named.
-	GapLogOnlyTools = "log-only-tools"
-	// GapServersNotNamed: the conventions have no attribute for an MCP server's
-	// name, so one started on the same machine is not known. Always named.
-	GapServersNotNamed = "mcp-servers-not-named"
+	// Always named.
+	GapNotInstrumented = traces.GapNotInstrumented
+	GapSampledOut      = traces.GapSampledOut
+	GapLogOnlyTools    = traces.GapLogOnlyTools
+	GapServersNotNamed = traces.GapServersNotNamed
 
-	// GapNoSpans: there was no span to read, so no agent in the report says
-	// nothing about whether there is one.
-	GapNoSpans = "no-spans"
-	// GapNotRecognized: spans were read, and none is written by an
-	// instrumentation this connector knows.
-	GapNotRecognized = "spans-not-recognized"
-	// GapWithoutAgent: some calls to a model, a tool or a data source belong to
-	// no agent the traces name, or an agent ran that they do not name.
-	GapWithoutAgent = "spans-without-agent"
-	// GapServicesNotNamed: a program sent no name of its own, so its agents
-	// cannot be told from those of the same name in another such program.
-	GapServicesNotNamed = "services-not-named"
+	GapNoSpans          = traces.GapNoSpans
+	GapNotRecognized    = traces.GapNotRecognized
+	GapWithoutAgent     = traces.GapWithoutAgent
+	GapServicesNotNamed = traces.GapServicesNotNamed
+	GapOlderTraces      = traces.GapOlderTraces
+	GapAgentsLeftOut    = traces.GapAgentsLeftOut
+	GapNotJoined        = traces.GapNotJoined
+
 	// GapOtherLines: logs, metrics or profiles were in the files.
 	GapOtherLines = "log-and-metric-lines"
 	// GapFilesCompressed, GapFilesProtobuf, GapFilesNotTraces and
@@ -71,15 +55,6 @@ const (
 	// GapLinesTooLong and GapLinesUnreadable: lines that were passed over.
 	GapLinesTooLong    = "lines-too-long"
 	GapLinesUnreadable = "lines-unreadable"
-	// GapOlderTraces: the files hold more than one run reads, so the oldest
-	// traces were left out.
-	GapOlderTraces = "older-traces-not-read"
-	// GapAgentsLeftOut: there are more agents than one report takes. Those seen
-	// last are in it.
-	GapAgentsLeftOut = "agents-left-out"
-	// GapNotJoined: several agents run in one workload or give one id, so none
-	// of them could be tied to what another source says about it.
-	GapNotJoined = "workloads-not-joined"
 )
 
 // defaultLimits are the limits of a run.
@@ -87,11 +62,11 @@ var defaultLimits = limits{
 	bytes:   4 << 30,
 	block:   16 << 20,
 	line:    64 << 20,
-	values:  2_000_000,
+	values:  traces.MaxValues,
 	entries: 100_000,
-	spans:   1_000_000,
-	sayings: 100_000,
-	agents:  2_000,
+	spans:   traces.DefaultLimits.Spans,
+	sayings: traces.DefaultLimits.Sayings,
+	agents:  traces.DefaultLimits.Agents,
 }
 
 // Connector reads OpenTelemetry trace files.
@@ -137,58 +112,16 @@ func checkPath(path string) string {
 // Sync reads the trace files and gives the agents in them.
 func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
 	out := &connector.Output{}
-	spans := &store{limits: c.limits}
-	files := &reader{limits: c.limits, out: out, take: spans.add}
+	spans := traces.New(traces.Limits{Spans: c.limits.spans, Sayings: c.limits.sayings, Agents: c.limits.agents})
+	files := &reader{limits: c.limits, out: out, take: spans.Add}
 	files.read(ctx, strings.TrimSpace(in.Settings["path"]))
 	out.Notes = files.notes()
-
-	all, count := spans.agents()
-	out.Read += count.read
-	out.Unattributed = count.lost
-	out.Counts = []connector.Count{
-		{What: "spans read", N: count.read},
-		{What: "spans tied to an agent", N: count.tied},
-		{What: "spans that name no agent", N: count.untied},
-		{What: "spans not recognized", N: count.unknown},
-	}
+	spans.Report(out, ID, in.Now)
 	if files.cut > 0 {
 		out.Counts = append(out.Counts, connector.Count{What: "last lines cut off, in files still being written", N: files.cut})
-	}
-	switch {
-	case count.read == 0:
-		out.AddGap(GapNoSpans, connector.CodeNotVisible)
-	case count.unknown == count.read:
-		out.AddGap(GapNotRecognized, connector.CodeNotVisible)
-	}
-	if count.lost > 0 {
-		out.AddGap(GapWithoutAgent, connector.CodePartial)
 	}
 	if files.other > 0 {
 		out.AddGap(GapOtherLines, connector.CodeNotVisible)
 	}
-
-	keys, refused := joins(all)
-	if refused {
-		out.AddGap(GapNotJoined, connector.CodePartial)
-	}
-	all, more := newest(all, c.limits.agents)
-	if more {
-		out.AddGap(GapAgentsLeftOut, connector.CodeLimitReached)
-	}
-	leftOut := 0
-	for _, a := range all {
-		o, left := observe(a, spans.resources.all[a.resource], keys[a], in.Now)
-		leftOut += left
-		out.Observations = append(out.Observations, o)
-		if a.service == "" && a.place == "" {
-			out.AddGap(GapServicesNotNamed, connector.CodeNotVisible)
-		}
-	}
-	if leftOut > 0 {
-		out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
-	}
-	slices.SortFunc(out.Observations, func(a, b schema.Observation) int {
-		return strings.Compare(a.Fingerprint, b.Fingerprint)
-	})
 	return out, nil
 }

@@ -125,6 +125,7 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 		"fleet":         none + "TRUSTABL_FLEET_URL and TRUSTABL_FLEET_TOKEN.",
 		"slack":         none + "TRUSTABL_SLACK_TOKEN.",
 		ecs.ID:          "It reads with the AWS default credential chain: set TRUSTABL_CLOUD_ECS_REGIONS.",
+		"jaeger":        "It reads with the open access of a store with no sign-in: set TRUSTABL_JAEGER_URL.",
 		"github":        nil, // --org sets it up
 		"a2a-cards":     nil, // takes no credential
 		"opentelemetry": nil,

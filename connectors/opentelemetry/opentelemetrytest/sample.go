@@ -14,10 +14,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trustabl/shadow-ai/connectors/internal/traces/tracestest"
 )
 
 // Planted marks the values that no output may show.
-const Planted = "PLANTEDSECRET"
+const Planted = tracestest.Planted
 
 // Workload is the Kubernetes workload the sample's agent runs in: its cluster,
 // namespace, deployment and container.
@@ -26,32 +28,7 @@ var Workload = [4]string{"lab", "agents", "support-agent", "agent"}
 // Content lists attributes that hold what a person, a model or a tool wrote, or
 // that say who a person is or where they are. None may be read, and the sample
 // holds each of them.
-var Content = []string{
-	"gen_ai.input.messages", "gen_ai.output.messages", "gen_ai.system_instructions", "gen_ai.tool.definitions",
-	"gen_ai.tool.call.arguments", "gen_ai.tool.call.result", "gen_ai.tool.call.id", "gen_ai.tool.description",
-	"gen_ai.agent.description", "gen_ai.main_agent.description", "gen_ai.conversation.id",
-	"gen_ai.retrieval.query.text", "gen_ai.retrieval.documents", "gen_ai.memory.records", "gen_ai.memory.query.text",
-	"gen_ai.prompt", "gen_ai.prompt.0.content", "gen_ai.prompt.name", "gen_ai.prompt.variables",
-	"gen_ai.completion", "gen_ai.completion.0.content", "gen_ai.completion.0.tool_calls.0.arguments",
-	"gen_ai.evaluation.explanation", "gen_ai.headers", "gen_ai.user", "gen_ai.openai.api_base",
-	"gen_ai.task.input", "gen_ai.task.output",
-	"gcp.vertex.agent.llm_request", "gcp.vertex.agent.llm_response", "gcp.vertex.agent.tool_call_args",
-	"gcp.vertex.agent.tool_response", "gcp.vertex.agent.data",
-	"mcp.resource.uri", "mcp.session.id", "mcp.request.argument", "mcp.response.value", "mcp.session.init_options",
-	"input.value", "output.value", "llm.input_messages", "llm.input_messages.0.message.content",
-	"llm.output_messages.0.message.content", "llm.prompts", "llm.tools.0.tool.json_schema", "llm.invocation_parameters",
-	"llm.prompt_template.template", "llm.prompt_template.variables", "llm.headers", "llm.user",
-	"tool.description", "tool.parameters", "tool.json_schema", "metadata", "retrieval.documents.0.document.content",
-	"traceloop.entity.input", "traceloop.entity.output", "traceloop.association.properties.user_id",
-	"traceloop.prompt.template", "traceloop.prompt.template_variables",
-	"ai.prompt", "ai.prompt.messages", "ai.prompt.tools", "ai.response.text", "ai.response.toolCalls", "ai.response.object",
-	"ai.toolCall.args", "ai.toolCall.result", "ai.request.headers.authorization", "ai.settings.maxRetries",
-	"ai.telemetry.metadata.userId", "ai.value", "ai.values", "ai.embedding", "ai.schema",
-	"client.address", "client.port", "user.id", "user.email", "enduser.id", "session.id", "source.address",
-	"url.full", "url.query", "http.url", "http.request.header.authorization", "db.statement", "db.query.text",
-	"exception.message", "exception.stacktrace", "process.command_line", "process.command_args", "process.owner",
-	"host.name", "host.ip",
-}
+var Content = tracestest.Content
 
 type object = map[string]any
 

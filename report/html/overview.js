@@ -191,7 +191,7 @@ const OV_GAPS = {
   'host-software': 'Some hosts listed no software, so nothing on them could be matched.',
   // OpenTelemetry traces
   'agents-not-instrumented': 'An agent that sends no traces is not seen.',
-  'spans-sampled-out': 'What a sampler dropped before the file was written is not known.',
+  'spans-sampled-out': 'What a sampler dropped before the traces were kept is not known.',
   'log-only-tools': 'Tools that send only log records, as some coding agents do, are not seen.',
   'mcp-servers-not-named': 'An MCP server on the agent’s own machine often has no name in a trace, so only its tools are shown.',
   'no-spans': 'There was no span to read, so nothing is known about agents here.',
@@ -209,6 +209,12 @@ const OV_GAPS = {
   'lines-unreadable': 'Some lines could not be understood.',
   'older-traces-not-read': 'There were more traces than one run reads, so the oldest were left out.',
   'agents-left-out': 'There are more agents than one run reports, so those seen longest ago were left out.',
+  // The trace stores, Jaeger and Grafana Tempo
+  'traces-before-window': 'It reads only as many days back as its days setting says, so an agent that last ran before that is not seen.',
+  'traces-unreadable': 'Some traces could not be read, or only a part of one.',
+  'services-not-read': 'Some services were not asked about, so agents may be missing.',
+  'traces-without-agent-not-read': 'Only traces that name an agent or mark its run are asked for, so a call to a model outside of one is not seen.',
+  'agents-not-looked-for': 'Some agents were not looked for, so they may be missing.',
   'workloads-not-joined': 'Some workloads run more than one agent, so what another source says of the workload is not tied to any of them.',
   // Any source
   'pass-timeout': 'It reached its time limit before it finished.',
@@ -297,7 +303,7 @@ const OV_MECH = {
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
 // The sources that keep a credential: trustabl-discover connect <id> asks for it.
-const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'onepassword', 'slack'];
+const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'jaeger', 'litellm', 'n8n', 'okta', 'onepassword', 'slack', 'tempo'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
   found: 'it finds agents the run did not see',
@@ -966,7 +972,8 @@ function ovRead(src) {
   const out = [];
   if (n.device) out.push(plural(n.device, 'machine', 'machines'));
   const gate = isGateway(src.id);
-  const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'], opentelemetry: ['agent in the traces', 'agents in the traces'] }[src.id];
+  const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'] }[src.id] ||
+    (readsTraces(src.id) ? ['agent in the traces', 'agents in the traces'] : null);
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
     if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
@@ -1003,7 +1010,8 @@ function ovHint(src) {
   if (src.status === 'skipped' || src.status === 'not_connected') {
     return src.id === 'openai-frontier' ? 'Nothing to connect' : 'Not set up';
   }
-  const origin = f.origin ? (ORIGIN[f.origin] || f.origin) : (src.id === 'endpoint' || src.id === 'code' ? 'Built in' : 'No credential');
+  let origin = f.origin ? (ORIGIN[f.origin] || f.origin) : (src.id === 'endpoint' || src.id === 'code' ? 'Built in' : 'No credential');
+  if (f.origin === 'ambient' && readsTraces(src.id)) origin = 'No sign-in';
   let where = f.where || '';
   if (src.id === 'endpoint') where = PAGE.machine || '';
   if (src.id === 'code') {
@@ -1028,6 +1036,9 @@ function ovSetupText(src) {
   }
   if (src.id === 'opentelemetry') {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the trace files an OpenTelemetry Collector wrote.');
+  }
+  if (readsTraces(src.id)) {
+    return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its address, and the sign-in if it has one, in your keychain.');
   }
   if (c) return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its read-only credential in your keychain.');
   return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, 'trustabl-discover doctor'), ' shows what it needs.');

@@ -24,7 +24,8 @@ type Spec struct {
 	AddressSettings []string
 	// Ambient names the identity the connector finds by itself when it is
 	// given an empty credential, such as a cloud SDK's default credential
-	// chain. It is shown to people. Empty means a credential is needed. With
+	// chain, or what lets it read without one, such as a server with no
+	// sign-in. It is shown to people. Empty means a credential is needed. With
 	// it, a credential is empty or whole: a form marks the fields a whole one
 	// needs as Required.
 	Ambient string

@@ -1,10 +1,10 @@
-package opentelemetry
+package traces
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/trustabl/shadow-ai/connectors/opentelemetry/opentelemetrytest"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces/tracestest"
 )
 
 // Each case is a span as its instrumentation writes it, cut to the attributes
@@ -106,7 +106,7 @@ func TestRead_EachFamily(t *testing.T) {
 // decode gives the spans of a line.
 func decode(t *testing.T, l string) []span {
 	t.Helper()
-	b, ok := parse([]byte(strings.TrimSpace(l)))
+	b, ok := Parse([]byte(strings.TrimSpace(l)))
 	if !ok {
 		t.Fatal("the line does not parse")
 	}
@@ -114,7 +114,7 @@ func decode(t *testing.T, l string) []span {
 }
 
 func TestAllowlist_HoldsNoContent(t *testing.T) {
-	for _, name := range opentelemetrytest.Content {
+	for _, name := range tracestest.Content {
 		if wanted[name] {
 			t.Errorf("%s is read, and it can hold content", name)
 		}
