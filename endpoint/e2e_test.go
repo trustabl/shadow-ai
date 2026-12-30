@@ -241,7 +241,7 @@ func checkApps(t *testing.T, out Output, want ...string) {
 
 // checkClientParts holds that the report has the parts of the clients dana has
 // files of, on every system, and the controls the machine's policy gives.
-func checkClientParts(t *testing.T, res *Result, out Output) {
+func checkClientParts(t *testing.T, osName string, res *Result, out Output) {
 	t.Helper()
 	got := map[string]bool{}
 	marked := map[string]bool{}
@@ -261,8 +261,16 @@ func checkClientParts(t *testing.T, res *Result, out Output) {
 			marked[name] = true
 		}
 	}
-	for _, w := range []string{
-		"codex settings managed requirements", "codex hook managed PreToolUse", "codex hook user PostToolUse",
+	// Nothing holds Codex on the Mac: the runs over that machine need one such
+	// agent.
+	codexHeld := osName != "darwin"
+	for name := range got {
+		if strings.HasPrefix(name, "codex ") && strings.Contains(name, " managed ") && !codexHeld {
+			t.Errorf("%s: no organization manages Codex here", name)
+		}
+	}
+	wantParts := []string{
+		"codex hook user PostToolUse",
 		"codex skill user deploy", "codex subagent user reviewer", "codex instructions user AGENTS.md",
 		"cursor hook managed beforeShellExecution", "cursor hook user afterFileEdit", "cursor settings user permissions",
 		"cursor skill user release", "cursor subagent user tester", "cursor plugin user board", "cursor skill plugin triage-board",
@@ -270,17 +278,23 @@ func checkClientParts(t *testing.T, res *Result, out Output) {
 		"gemini-cli subagent user scout", "gemini-cli instructions user GEMINI.md", "gemini-cli plugin user docs", "gemini-cli skill plugin lookup",
 		"github-copilot settings managed managed settings", "github-copilot settings user user settings", "github-copilot settings user VS Code settings",
 		"github-copilot hook user postToolUse", "github-copilot subagent user planner", "github-copilot instructions user go.instructions.md",
-	} {
+	}
+	// A hook that can hold its agent back has the mark, and no other part has.
+	want := map[string]bool{"claude hook managed PreToolUse": true, "cursor hook managed beforeShellExecution": true}
+	mechanisms := map[string]string{"claude": "hooks", "cursor": "hooks", "gemini-cli": "vendor-policy"}
+	if codexHeld {
+		wantParts = append(wantParts, "codex settings managed requirements", "codex hook managed PreToolUse")
+		want["codex hook managed PreToolUse"] = true
+		mechanisms["codex"] = "hooks"
+	}
+	for _, w := range wantParts {
 		if !got[w] {
 			t.Errorf("no part %q", w)
 		}
 	}
-	// A hook that can hold its agent back has the mark, and no other part has.
-	want := map[string]bool{"claude hook managed PreToolUse": true, "codex hook managed PreToolUse": true, "cursor hook managed beforeShellExecution": true}
 	if !maps.Equal(marked, want) {
 		t.Errorf("marked as controls: %v", marked)
 	}
-	mechanisms := map[string]string{"claude": "hooks", "codex": "hooks", "cursor": "hooks", "gemini-cli": "vendor-policy"}
 	for client, mech := range mechanisms {
 		if !slices.ContainsFunc(res.Controls, func(c Control) bool { return c.Client == client && c.Mechanism == mech }) {
 			t.Errorf("no %s control for %s: %+v", mech, client, res.Controls)
@@ -302,7 +316,7 @@ func TestEndToEnd_Linux(t *testing.T) {
 	env := fixtureEnv(t, "linux", filepath.Join("testdata", "linux"))
 	res, out, canon := scanFixture(t, env, "")
 	checkFixtureReport(t, "linux", res, out, canon)
-	checkClientParts(t, res, out)
+	checkClientParts(t, "linux", res, out)
 	checkApps(t, out, "Cursor cursor 3.36.19", "Claude Code claude-code 2.1.352", // rpm
 		"Gemini CLI gemini-cli 0.73.0", "OpenCode ai.opencode.opencode ") // snap, Flatpak
 	if out.Summary.Gaps[GapLeadNoPerson] == 0 {
@@ -326,14 +340,14 @@ func TestEndToEnd_Darwin(t *testing.T) {
 	env := fixtureEnv(t, "darwin", filepath.Join("testdata", "darwin"))
 	res, out, canon := scanFixture(t, env, "")
 	checkFixtureReport(t, "darwin", res, out, canon)
-	checkClientParts(t, res, out)
+	checkClientParts(t, "darwin", res, out)
 }
 
 func TestEndToEnd_Windows(t *testing.T) {
 	env := fixtureEnv(t, "windows", filepath.Join("testdata", "windows"))
 	res, out, canon := scanFixture(t, env, "")
 	checkFixtureReport(t, "windows", res, out, canon)
-	checkClientParts(t, res, out)
+	checkClientParts(t, "windows", res, out)
 	checkApps(t, out, "Claude desktop app Claude 0.9.1", "ChatGPT desktop app OpenAI.Codex 26.1218.14179.0") // uninstall key, MSIX
 	if nc := *out.Report.NotCovered; !slices.Contains(nc, "wsl.ubuntu") {
 		t.Errorf("not_covered lacks the WSL distribution: %v", nc)

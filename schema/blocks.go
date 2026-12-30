@@ -152,8 +152,8 @@ type Control struct {
 	Strength  int    `json:"strength"`
 }
 
-// Part is one part of a coding agent's setup: a skill, subagent, plugin, hook or
-// settings file.
+// Part is one part of a coding agent's setup: a skill, subagent, plugin, hook,
+// settings file or instruction file.
 type Part struct {
 	Type   string   `json:"type"`
 	Name   string   `json:"name"`
