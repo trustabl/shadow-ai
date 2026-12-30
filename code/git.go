@@ -105,7 +105,7 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 }
 
 // cleanRemote turns a remote address into host/path, dropping any user info
-// and an ssh port first, or false when it is not a repo address.
+// and a port first, or false when it is not a repo address.
 func cleanRemote(raw string) (string, bool) {
 	s := strings.TrimSpace(raw)
 	if strings.Contains(s, "://") {
@@ -114,10 +114,11 @@ func cleanRemote(raw string) (string, bool) {
 			return "", false
 		}
 		u.User = nil
-		if u.Scheme == "ssh" {
-			u.Host = u.Hostname()
-		}
+		u.Host = u.Hostname()
 		s = u.String()
+	} else if host, path, ok := strings.Cut(s, ":"); ok && !strings.Contains(host, "/") {
+		// The short ssh form, user@host:path. The user is not git everywhere.
+		s = "git@" + host[strings.LastIndex(host, "@")+1:] + ":" + strings.TrimPrefix(path, "/")
 	}
 	return schema.RepoName(s)
 }
