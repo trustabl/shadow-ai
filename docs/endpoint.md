@@ -276,7 +276,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 - A signed-in command line tool's address is not read. The owner fields in the bundle hold git only.
 - Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, and what is inside a WSL distribution are not read in this release. Neither are some parts of Codex, Cursor and GitHub Copilot (see "What a coding agent runs with"), nor the parts of any other coding agent.
 - The MCP servers a plugin brings are read for Claude Code, Cursor, Gemini CLI and GitHub Copilot only. Most other coding agents can take servers from their plugins, their skills or another tool's files too. An agent the bundle marks so (`mcp_elsewhere`) says "not checked" when no server was found, not "none found".
-- A coding agent that a script installed has no record with a package manager. It is found while it runs, or by the settings file it writes in the home. Not every one writes a file of its own.
+- A coding agent that a script installed has no record with a package manager. It is found while it runs, or by the settings file it writes in the home. Not every one writes a file of its own: Auggie, Devin CLI and Qoder CLI share theirs with the maker's app or editor plugins, so the file does not count.
 - What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
 
 ## Moving from the V1 endpoint collector

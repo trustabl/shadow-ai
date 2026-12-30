@@ -3173,16 +3173,13 @@
       "process": [
         "auggie"
       ],
-      "configs": [
-        "/.augment/settings.json"
-      ],
       "mcp_elsewhere": true,
       "sources": [
         "https://registry.npmjs.org/@augmentcode/auggie/latest",
         "https://docs.augmentcode.com/cli/settings",
         "https://docs.augmentcode.com/cli/hooks"
       ],
-      "note": "The command line tool of Augment Code. It is a product of its own because the editor plugins keep their MCP servers in the editor."
+      "note": "The command line tool of Augment Code. It is a product of its own because the editor plugins keep their MCP servers in the editor. The plugins read the same settings file, so a file there does not say that this tool is installed."
     },
     {
       "id": "amp",
@@ -3372,9 +3369,6 @@
         }
       ],
       "publisher": "Qoder",
-      "configs": [
-        "/.qoder/settings.json"
-      ],
       "paths": [
         "/scoop/apps/qoder-cli/"
       ],
@@ -3384,9 +3378,10 @@
         "https://docs.qoder.com/cli/hooks",
         "https://docs.qoder.com/cli/mcp-reference",
         "https://github.com/ScoopInstaller/Main/blob/master/bucket/qoder-cli.json",
-        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Alibaba/QoderCLI"
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Alibaba/QoderCLI",
+        "https://docs.qoder.com/extensions/hooks"
       ],
-      "note": "The command line tool of Qoder. It is a product of its own because the Qoder app and its editor plugin do not document where they keep their MCP servers."
+      "note": "The command line tool of Qoder. It is a product of its own because the Qoder app and its editor plugin do not document where they keep their MCP servers. They read the same settings file, so a file there does not say that this tool is installed."
     },
     {
       "id": "deepseek-harness",

@@ -4072,14 +4072,6 @@
     },
     {
       "row": {
-        "kind": "config",
-        "path": "~/.augment/settings.json"
-      },
-      "want": "auggie",
-      "version": ""
-    },
-    {
-      "row": {
         "kind": "npm",
         "name": "@ampcode/cli"
       },
@@ -4375,14 +4367,6 @@
       "row": {
         "kind": "file",
         "path": "~/scoop/apps/qoder-cli/"
-      },
-      "want": "qoder-cli",
-      "version": ""
-    },
-    {
-      "row": {
-        "kind": "config",
-        "path": "~/.qoder/settings.json"
       },
       "want": "qoder-cli",
       "version": ""
@@ -5306,6 +5290,14 @@
     {
       "kind": "process",
       "name": "Goose"
+    },
+    {
+      "kind": "config",
+      "path": "~/.augment/settings.json"
+    },
+    {
+      "kind": "config",
+      "path": "~/.qoder/settings.json"
     },
     {
       "kind": "config",

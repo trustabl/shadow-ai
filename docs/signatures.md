@@ -121,9 +121,11 @@ An app that people sign in to is a `lead`, and needs its entry in `personal_agen
 
 One agent is one product: its app, its command line tool and its editor plugin are in the same entry. A command line tool has an entry of its own when the plugin keeps its MCP servers somewhere else. In one entry, someone who only has the plugin would be reported as having no servers.
 
-A client with no `reader` that also takes MCP servers from its plugins, its skills or another tool's files has `mcp_elsewhere`.
+Set `mcp_elsewhere` on a client with no `reader` that also takes MCP servers from its plugins, its skills or another tool's files.
 
 A process name that other programs have too stays out, or is listed by both products so that the name alone matches neither. Such a program is found by its install path, its package or the settings file it writes.
+
+The same goes for a settings file that two products read. When the command line tool has an entry of its own, a file it shares with the maker's app or editor plugin stays out of `configs`: someone who only has the plugin would be reported as having the tool.
 
 ## Which extensions and plugins go in
 
