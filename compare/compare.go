@@ -31,8 +31,8 @@ const (
 
 // Compare says what changed between what earlier runs saw and this one, and gives
 // the set to keep for the next run. old is nil when nothing is kept. It also gives
-// the ids of the agents that no earlier run saw: only those that are New are called
-// new in what it says. old itself does not change.
+// what is known of each agent that no earlier run saw, by its id: the ones that are
+// New are those that it calls new. old itself does not change.
 func Compare(old *Set, now Run) (*schema.Changes, map[string]Unseen, *Set) {
 	c := newComparer(old, now)
 	agents := make([]*agent, len(now.Agents))

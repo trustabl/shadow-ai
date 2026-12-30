@@ -80,7 +80,7 @@ An access key or a profile is never used, whether a variable or a mounted file g
 
 ## Keep ids between runs
 
-A new container starts with no [state](state.md), so ids and first-seen dates start fresh too. The image keeps its state in `/state`. To keep it, put a volume there, and run as the same user each time:
+A new container starts with no [state](state.md), so ids and first-seen dates start fresh too, and no run can say what changed since the last one. The image keeps its state in `/state`. To keep it, put a volume there, and run as the same user each time:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -v trustabl-discover-state:/state \

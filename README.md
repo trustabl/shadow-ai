@@ -68,6 +68,8 @@ Do one whole run. It scans this machine and, when you are in a git work tree, th
 ./trustabl-discover
 ```
 
+Each later run also says which agents are new, changed or gone since the last one.
+
 Add `--org github:acme` to scan every repo of an organization, `--push URL` to send the report to a Trustabl Console, or `--fail-on high --base origin/main` to use it as a pull request check. [docs/run.md](docs/run.md) has every flag and the exit codes, and [docs/recipes](docs/recipes/README.md) has CI and MDM files to copy.
 
 To scan only this machine and print the report:

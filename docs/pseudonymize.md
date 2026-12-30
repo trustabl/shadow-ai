@@ -76,7 +76,9 @@ Privacy laws can still treat a pseudonymized report as data about people. Ask yo
 
 ## Good to know
 
-- **The real names stay on this machine.** The [state](state.md) folder keeps them, because the next run joins on them. The flag changes nothing there.
+- **The real names stay on this machine.** The [state](state.md) folder keeps them, because the next run joins on them and compares with them. The flag changes nothing there, so you can use it in one run and not in the next.
+- **An agent that is gone loses more of its name.** The people it was called after may be gone as well, so nothing tells the run who they are. Every word of its name that is not a plain word, a product or your company gets a stand-in.
+- **To compare two of these reports yourself,** make both with the same key. Only then does an agent have the same id in both.
 - **The paths a run prints have stand-ins too.** Look for the files in the folder you gave with `--out`, or in `trustabl-discover-report`.
 - **A path in the SARIF file that held a name leads to no file any more.** A tool that shows the code beside a result cannot do so for that one.
 - **Send a Console one kind of report.** It takes a stand-in for a person or a machine like any other. If it also gets reports with the real names, it lists everybody twice.

@@ -43,8 +43,9 @@ func newRootWith(now func() time.Time, d deps) *cobra.Command {
 		Long: "Trustabl Discover finds the AI agents a company runs.\n\n" +
 			"With no command it does one run: it finds the sources this machine can reach, reads them\n" +
 			"and the local repos, scans this machine, joins what it found into agents with owners and\n" +
-			"a risk score, and writes the report files. It makes read-only calls only. With --push it\n" +
-			"then sends the report to a Trustabl Console.\n\n" +
+			"a risk score, says which are new, changed or gone since the last run, and writes the\n" +
+			"report files. It makes read-only calls only. With --push it then sends the report to a\n" +
+			"Trustabl Console.\n\n" +
 			"Exit codes: 0 the report was written and a source was read in full, 2 bad flags or an\n" +
 			"internal error, 4 --fail-on was met, 5 the report was written but no source was read in full\n" +
 			"(or, with --base, the code scan was not read in full), 6 the push failed.",

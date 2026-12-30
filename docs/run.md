@@ -19,8 +19,9 @@ The report is written as files, not printed. The terminal gets a short summary a
 5. **Scans this machine,** as `endpoint` does. `--no-endpoint` or `--skip endpoint` skips it.
 6. **Scans your local repos,** as `code` does, with the Analyzer when it is installed. `--skip code` skips it.
 7. **Joins what it found into agents** with owners, and scores each one from 0 to 100. What could not be checked is marked "not checked", and a score with something unchecked reads "at least".
-8. **Writes the report files and the summary.**
-9. **Sends the report** when `--push` is given, saves the state and exits.
+8. **Compares with the last run** and says which agents are new, changed or gone. See [below](#new-changed-and-gone-agents). `--no-compare` skips it.
+9. **Writes the report files and the summary.**
+10. **Sends the report** when `--push` is given, saves the state and exits.
 
 Every source is listed in the report with a status: used, partial, failed, not connected or skipped. A source that could not be read never makes the report look clean. The report gives the reason as a code, and the run also prints it in words on stderr, such as which role to use. See [report-schema.md](report-schema.md).
 
@@ -82,6 +83,36 @@ Two more fields say how far a record can be trusted:
 
 The hints at the end of the summary name a source for a blank column only when that source can fill it for one of the agents that are blank in it. Code sources are named for agents in code, each only for the repos on its own host, and the machine scan for agents on a machine. Any other source is named only for the agents it found itself, so it shows up under Fix, when it was partly read or failed.
 
+## New, changed and gone agents
+
+The run compares what its sources say with what they said before, in the runs with the same [state folder](state.md). The summary names the agents that are new, changed or gone, and `changes` in the JSON report lists them all. The SARIF file and a push do not have them.
+
+```
+Since the last run (2026-12-14 09:00 UTC): 1 new, 1 changed, 1 gone.
+  New: dsc_646ca6d6931511b6 Expense triage (builder_agent), Medium
+  Changed: dsc_a99d7d04923c78eb Customer support agent (builder_agent): tool removed: Get weather; host removed: api.weather.gov
+  Gone: dsc_577a6d327868b9b6 Invoice matcher (builder_agent), Medium, last seen by n8n on 2026-12-14
+  Not checked: 2 agents that earlier runs saw are not in this report and may still be there: okta was not read this time (2).
+```
+
+Agents are compared by their ids, never by name.
+
+- **New:** no earlier run saw the agent, and one had looked where it is. When none had, as with a source you just connected or another organization, the agent is not called new. The summary counts it as "Not called new".
+- **Changed:** another owner, score band or stage, other sources that list it, or other tools, MCP servers, scopes, cloud resources, hosts or credentials. The report says what each was and is. A new name, a date and the points for the time without governance are not changes. Neither is what a source says the first time it is read.
+- **Gone:** every source that saw the agent before was read in full this time, in the same place, and none lists it any more. In any other case it is "not checked", because it may still be there. The next run that can check it says so.
+
+A place is what a source is pointed at: an account, an organization, a region, a repo or a home folder. So a run over one repo says nothing about the agents of another, and `--only okta` says nothing about those that Slack found. These count as another place too: another subfolder of a repo, another number of `days` for Jaeger or Grafana Tempo, and on Linux a machine scan as root or as another user, because only root can read the machine's hardware id. Another branch of the same repo is the same place.
+
+### What it cannot tell
+
+- **The first run** has nothing to compare with, and says so.
+- **The first run after an update** of Discover or its detection data says nothing is new, changed or gone in what the old version read, because the new one may know agents that the old one missed. An update of the Analyzer does the same for agents in code. The run after it compares as always. It calls an agent gone that the new version no longer finds.
+- **Agents in code are never called gone without the Analyzer,** because the code scan is then read in part. The same goes for every source that a missing license or permission keeps from being read in full.
+- **Some sources never prove that an agent is gone.** Okta, Jaeger, Grafana Tempo and trace files show an agent only while it is used. Slack and 1Password do not say which account was read. An A2A agent card on a host that only another source named can be gone or just not answer.
+- **An agent can be called new that was there before,** when the last run read its source only in part.
+- **Use the same sign-in each time.** When a token sees fewer repos or projects than the one before and the service does not say so, their agents look gone.
+- **Two agents that turn out to be one,** or one that turns out to be two, are not compared in that run.
+
 ## What it reads and calls
 
 - **Connected sources** are called over the network, read-only. One connector's pass may run for up to 10 minutes. The pass that reads every repo of an organization may run for up to 6 hours. See [credentials.md](credentials.md) and [org-scan.md](org-scan.md).
@@ -109,10 +140,12 @@ The only call to anything Trustabl is the push, and only when you ask for it. Se
 | `--pseudonymize` | Put a stand-in in place of the name of each person, account and machine, in everything the run writes, prints and sends. See [pseudonymize.md](pseudonymize.md). |
 | `--fail-on BAND` | Exit 4 when an agent scores at or above `BAND`: `high` or `medium`. The check's score leaves out the time an agent has gone without governance, so it can be lower than the report's. See [the pull request check](#the-pull-request-check). |
 | `--base REF` | With `--fail-on`, count only agents in local repos that are new or changed since `REF`. |
+| `--new-only` | With `--fail-on`, count only agents that no earlier run saw. See [only new agents](#only-new-agents). |
+| `--no-compare` | Do not say what is new, changed or gone. Keep nothing that a later run could compare with, and delete what earlier runs kept for that. |
 | `--signatures FILE` | Use a newer detection bundle. See [signatures.md](signatures.md). |
 | `--state-dir DIR` | Keep state in `DIR`. See [state.md](state.md). |
 
-`--base` without `--fail-on` is a usage error, and so is `--base` when `--only` or `--skip` leaves the code scan out.
+`--base` without `--fail-on` is a usage error, and so is `--base` when `--only` or `--skip` leaves the code scan out. `--new-only` needs `--fail-on` too, and cannot go with `--no-compare`.
 
 ## Files
 
@@ -140,7 +173,7 @@ When more than one applies, the first of 2, 5, 4 and 6 wins. Code 3 belongs to t
 trustabl-discover --fail-on high --base origin/main --no-endpoint --repo .
 ```
 
-Without `--base`, every agent in the report counts. With `--base REF`, only agents the change adds or alters count, so a pull request is not blamed for agents that were already there. It works on the local repos only: connected sources are not compared.
+Without `--base`, every agent in the report counts. With `--base REF`, only agents the change adds or alters count, so a pull request is not blamed for agents that were already there. It compares the code of the local repos with a git ref, and needs no earlier run. Connected sources and this machine have no such ref: for them, see [only new agents](#only-new-agents).
 
 - **What counts.** An agent counts when it is new since `REF`, or when its tools, MCP servers, findings, parts or settings flags changed. An agent the change removed never fails the check.
 - **How `REF` is read.** The tool resolves `REF` in every local repo before it reads anything. It reads the files of that commit with `git` into a temporary folder and scans them the same way as the work tree, then deletes the folder. It never changes your work tree, your index or your branches.
@@ -157,6 +190,28 @@ trustabl-discover --fail-on high --base origin/main --no-endpoint
 
 `REF` must be a branch, a tag or a commit. A value that looks like an option, holds a space, a control character or `@{`, or names nothing is refused with exit 2.
 
+### Only new agents
+
+With `--new-only`, the check counts only agents that no earlier run with the same state folder saw. It fits a run on a schedule over your connected sources:
+
+```
+trustabl-discover --fail-on high --new-only --state-dir ./discover-state
+```
+
+What counts depends on the two flags:
+
+| Flags | Agents in the local repos | All other agents |
+|---|---|---|
+| `--fail-on` alone | All | All |
+| `--base REF` | New or changed since `REF` | None |
+| `--new-only` | Those no earlier run saw | Those no earlier run saw |
+| Both | New or changed since `REF` | Those no earlier run saw |
+
+- **Each agent fails the check once,** in the run that first sees it. An agent that was seen before does not count, also when it scores higher now.
+- **Do one run without `--fail-on` first.** In a first run there is nothing to compare with, so every agent counts.
+- **What may not be new counts too,** because nobody has seen it yet: an agent of a source that was read for the first time, or one first found after an update. The check says how many of those it counted.
+- **In CI, keep the state folder also when the check fails.** The failed run has kept what it saw, so the next one passes. If you keep the folder only after a run that passed, the check fails each time until the agent is dealt with.
+
 ## State
 
-The run keeps a small amount of state between runs, in the folder `--state-dir` names or in your user config folder. It holds when each agent was first seen, when each source was last read in full and where the newest JSON report is, which [`mcp`](mcp-server.md) answers from. It holds no credentials, observations or cursors, so every run reads each source in full. The report writes when a source was last read in full as `last_ok`. The state is saved after sources are found, and again at the end of a run that wrote its report. The record of what each connector sent, which `feedback` reads, is kept there too. See [state.md](state.md). In CI, cache the `--state-dir` folder to keep first-seen dates between runs.
+The run keeps a small amount of state between runs, in the folder `--state-dir` names or in your user config folder. It holds when each agent was first seen, what the sources said of it, when each source was last read in full and where the newest JSON report is, which [`mcp`](mcp-server.md) answers from. It holds no credentials and no cursors, so every run reads each source in full. The report writes when a source was last read in full as `last_ok`. The state is saved after sources are found, and again at the end of a run that wrote its report. The record of what each connector sent, which `feedback` reads, is kept there too. See [state.md](state.md). In CI, cache the `--state-dir` folder to keep first-seen dates and to be told what changed.
