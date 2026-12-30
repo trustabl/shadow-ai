@@ -41,17 +41,16 @@ const (
 	kubernetesID = "cluster-kubernetes"
 )
 
-// scopes is every connector. How far back a source of traces looks is part of what
-// it reads: a longer look back finds agents that were there all along.
+// scopes is every connector but the ones that read AWS. How far back a source of
+// traces looks is part of what it reads: a longer look back finds agents that were
+// there all along.
 var scopes = map[string]scope{
 	cardsID:             {each: "hosts", kind: "host"},
 	agent365ID:          {account: []string{"tenant_id"}, how: []string{"client_id"}},
 	"agentforce":        {account: []string{"my_domain_url"}, how: []string{"client_id", "api_version"}},
 	"azure-devops":      {each: "orgs", kind: "org", how: []string{"max_repos"}},
-	"bedrock-agentcore": {each: "regions", kind: "region", how: []string{"role_arn", "external_id", "profile"}},
 	"bitbucket":         {each: "orgs", kind: "org", how: []string{"max_repos"}},
 	"chrome-enterprise": {account: []string{"admin_email", "customer"}},
-	"cloud-ecs":         {each: "regions", kind: "region", how: []string{"role_arn", "external_id", "profile", "registries"}},
 	kubernetesID:        {account: []string{"name", "api_url", "kubeconfig", "context"}, how: []string{"ca_file", "token_file", "registries"}},
 	"contextforge":      {account: []string{"url"}},
 	studioID:            {account: []string{"tenant_id", "dataverse"}, how: []string{"client_id"}},
@@ -70,6 +69,23 @@ var scopes = map[string]scope{
 	"opentelemetry":     {account: []string{"path"}},
 	"slack":             {},
 	"tempo":             {account: []string{"url", "tenant", "days"}},
+}
+
+// scopeOf is the scope of a connector. The ones that read AWS are known by how they
+// sign in, since they are all pointed at regions in the same way.
+func scopeOf(info connector.Info) (scope, bool) {
+	has := func(setting string) bool {
+		return slices.ContainsFunc(info.Spec.Settings, func(f connector.Field) bool { return f.Name == setting })
+	}
+	if !has("role_arn") {
+		s, ok := scopes[info.ID]
+		return s, ok
+	}
+	s := scope{each: "regions", kind: "region", how: []string{"role_arn", "external_id", "profile"}}
+	if has("registries") {
+		s.how = append(s.how, "registries")
+	}
+	return s, true
 }
 
 // area is what a run read of one source.
@@ -91,7 +107,7 @@ type seenRun struct {
 // connectorArea is what one pass covered. scans is what the code scan found in the
 // repos that were cloned.
 func connectorArea(info connector.Info, settings map[string]string, res connector.Result, seen seenRun, scans []*code.Result) area {
-	s := scopes[info.ID]
+	s, _ := scopeOf(info)
 	var found []schema.Observation
 	if res.Output != nil {
 		found = res.Output.Observations

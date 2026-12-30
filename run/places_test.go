@@ -24,7 +24,7 @@ func TestScopes_EverySetting(t *testing.T) {
 	for _, c := range all.Connectors() {
 		info := c.Info()
 		known[info.ID] = true
-		s, ok := scopes[info.ID]
+		s, ok := scopeOf(info)
 		if !ok {
 			t.Errorf("nothing says what %s covers", info.ID)
 			continue
@@ -53,15 +53,19 @@ func TestScopes_EverySetting(t *testing.T) {
 	}
 }
 
-// covered is what a pass with these settings covers.
-func covered(id string, settings map[string]string, gaps ...connector.Gap) area {
-	info := connector.Info{ID: id, Gaps: []string{"always"}, SideGaps: []string{repos.GapWorkflowFilesNotRead}}
+// sourceInfo is what the connector with this id says of itself.
+func sourceInfo(id string) connector.Info {
 	for _, c := range all.Connectors() {
 		if c.Info().ID == id {
-			info = c.Info()
+			return c.Info()
 		}
 	}
-	return connectorArea(info, settings, connector.Result{ID: id, Gaps: gaps}, seenRun{}, nil)
+	return connector.Info{ID: id}
+}
+
+// covered is what a pass with these settings covers.
+func covered(id string, settings map[string]string, gaps ...connector.Gap) area {
+	return connectorArea(sourceInfo(id), settings, connector.Result{ID: id, Gaps: gaps}, seenRun{}, nil)
 }
 
 func covers(a, b area) bool {
@@ -238,7 +242,7 @@ func TestConnectorArea_Clouds(t *testing.T) {
 	}
 	runtime := schema.Observation{Kind: schema.KindAgent, Source: "platform:bedrock-agentcore", Evidence: schema.Evidence{"kind": "platform_record", "environment": "111122223333:us-east-1"}}
 	aws := func(id, role string, found ...schema.Observation) area {
-		return connectorArea(connector.Info{ID: id}, map[string]string{"regions": "us-east-1,eu-west-1", "role_arn": role},
+		return connectorArea(sourceInfo(id), map[string]string{"regions": "us-east-1,eu-west-1", "role_arn": role},
 			connector.Result{ID: id, Output: &connector.Output{Observations: found}}, seenRun{}, nil)
 	}
 	const role = "arn:aws:iam::111122223333:role/reader"
