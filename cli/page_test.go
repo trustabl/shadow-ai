@@ -13,6 +13,7 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
+	discover "github.com/trustabl/shadow-ai/run"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
@@ -147,5 +148,15 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 		if got := with(info.ID); got != nil {
 			t.Errorf("%s with a keychain: setup %v", info.ID, got)
 		}
+	}
+}
+
+// The page tells what a source can never see from what a run left out.
+func TestPage_StandingGaps(t *testing.T) {
+	info := connector.Info{ID: "x", Name: "X", Gaps: []string{"never-seen"}, SideGaps: []string{"seldom-said"}}
+	src := schema.SourceEntry{ID: "x", Status: connector.StatusPartial, Gaps: []string{"left-out", "never-seen", "seldom-said"}}
+	p := pageFacts{catalog: []connector.Info{info}, res: &discover.Result{Report: &schema.Report{Sources: []schema.SourceEntry{src}}}}.page()
+	if got, want := p.Sources["x"].Standing, []string{"never-seen", "seldom-said"}; !slices.Equal(got, want) {
+		t.Errorf("standing gaps %v, want %v", got, want)
 	}
 }

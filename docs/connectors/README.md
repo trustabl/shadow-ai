@@ -59,7 +59,7 @@ Fills says which parts of an agent's record a source can fill: `found` (the agen
 | [okta](okta.md) | Okta | found, identity, access | live 2026-12-18, free |
 | [onepassword](onepassword.md) | 1Password | found, identity, access | untested |
 | [openai-frontier](openai-frontier.md) | OpenAI Frontier | found | untested |
-| [opentelemetry](opentelemetry.md) | OpenTelemetry traces | found, access | untested |
+| [opentelemetry](opentelemetry.md) | OpenTelemetry | found, access | untested |
 | [slack](slack.md) | Slack | access | untested |
 | [tempo](tempo.md) | Grafana Tempo | found, access | untested |
 

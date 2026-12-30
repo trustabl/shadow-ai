@@ -99,6 +99,9 @@ func TestPseudonymize_NoNameInAnyOutput(t *testing.T) {
 	}
 	names.files(t, machine.Root)
 	names.files(t, repo)
+	for _, dir := range fake.Folders {
+		names.files(t, dir)
+	}
 	names.account(accountOfThisTest(t), "the account that runs this test")
 	// What each of the two scans can know on its own, with no source.
 	local := map[string]*nameList{"endpoint": newNames(), "code": newNames()}
@@ -520,7 +523,11 @@ func (n *nameList) machine(t *testing.T, env *endpoint.Env) {
 	}
 }
 
-// files adds the addresses written in the files under dir.
+// machineIn finds the attributes that name a machine in a Collector's files.
+var machineIn = regexp.MustCompile(`"key":"host\.(name|id)","value":\{"stringValue":"([^"]+)"\}`)
+
+// files adds the addresses written in the files under dir, and the machines in the
+// files of a Collector.
 func (n *nameList) files(t *testing.T, dir string) {
 	t.Helper()
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -534,6 +541,13 @@ func (n *nameList) files(t *testing.T, dir string) {
 		for _, a := range addressIn.FindAll(data, -1) {
 			n.address(string(a), "an address in "+filepath.Base(p))
 		}
+		for _, m := range machineIn.FindAllSubmatch(data, -1) {
+			if from := "the host." + string(m[1]) + " in " + filepath.Base(p); string(m[1]) == "name" {
+				n.machineName(string(m[2]), from)
+			} else {
+				n.secretID(string(m[2]), from)
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -543,7 +557,7 @@ func (n *nameList) files(t *testing.T, dir string) {
 
 // personal are the keys that name a person or a machine, whatever is in them:
 // also a hash or a short number that could be guessed.
-var personal = regexp.MustCompile(`^(email|display-name|device-[a-z]+|oauth|sig):|/(person|user|device)/`)
+var personal = regexp.MustCompile(`^(email|display-name|device-[a-z]+|oauth|sig):|/(person|user|device|machine)/`)
 
 // ids adds what a report without the flag makes from a name: the keys of
 // people and machines, and the ids that are hashes of one.
@@ -554,6 +568,9 @@ func (n *nameList) ids(r *schema.Report) {
 			if personal.MatchString(k) {
 				n.add(name{value: k, from: "a key of a person or machine"})
 			}
+		}
+		if id, _ := o.Evidence["agent_id"].(string); personal.MatchString(id) {
+			n.add(name{value: id, from: "a record's id of an agent of a person or on a machine"})
 		}
 		if raw, err := o.Canonical(); err == nil && n.in(string(raw)) {
 			id := o.ContentSHA256()

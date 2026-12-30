@@ -185,30 +185,33 @@ const OV_GAPS = {
   'wsl': 'The files inside a WSL distribution are not read, because that takes a scan inside it.',
   'signatures_stale': 'The detection data is out of date.',
   // This machine, later releases, and Fleet
-  'agent-parts': 'Fleet cannot see an agent’s parts.',
+  'agent-parts': 'It cannot see an agent’s parts, such as its skills and hooks.',
   'mcp-configs': 'Fleet cannot see its MCP settings.',
   'processes': 'Fleet cannot see running processes.',
   'hosts': 'The Fleet host list could not be read in full.',
   'host-software': 'Some hosts listed no software, so nothing on them could be matched.',
-  // OpenTelemetry traces
-  'agents-not-instrumented': 'An agent that sends no traces is not seen.',
+  // OpenTelemetry traces and log records
+  'agents-not-instrumented': 'An agent that is not set up to send its telemetry is not seen.',
   'spans-sampled-out': 'What a sampler dropped before the traces were kept is not known.',
-  'log-only-tools': 'Tools that send only log records, as some coding agents do, are not seen.',
+  'log-only-tools': 'Tools that send only log records are not seen, except the coding agents whose records the OpenTelemetry source reads.',
   'mcp-servers-not-named': 'An MCP server on the agent’s own machine often has no name in a trace, so only its tools are shown.',
-  'no-spans': 'There was no span to read, so nothing is known about agents here.',
+  'no-spans': 'There was no span to read, so nothing is known about agents that send traces.',
   'spans-not-recognized': 'The spans come from no instrumentation this source knows, so agents may be missing.',
   'spans-without-agent': 'Some calls name no agent, so what they used is not shown.',
   'services-not-named': 'Some programs send no service name, so agents with the same name in two of them are shown as one.',
-  'log-and-metric-lines': 'Some of the data is logs or metrics, which are not read.',
+  'coding-agents-without-machine': 'The log records of a coding agent seldom name a machine that other sources know, so one agent can be listed twice: by its person here, and by its machine there.',
+  'mcp-server-names-off': 'Some coding agents leave out the names of their MCP servers, so those are not listed: the setting that adds them also sends the agent’s commands and tool inputs.',
+  'people-not-named': 'Some log records of coding agents do not say who uses them, so those agents have no owner.',
+  'log-and-metric-lines': 'Some of the data is metrics, profiles or log records of other programs, which are not read.',
   'files-compressed': 'Some compressed files were not read, so set the file exporter to format json with no compression.',
   'files-protobuf': 'Some files in protobuf were not read, so set the file exporter to format json.',
-  'files-not-traces': 'Some files hold no traces and were not read.',
+  'files-not-traces': 'Some files hold no traces or log records and were not read.',
   'files-unreadable': 'Some files could not be opened.',
   'files-over-limit': 'There are more files than one run lists, so some were not read.',
   'links-not-followed': 'Some links were not followed.',
   'lines-too-long': 'Some lines were longer than one run reads.',
   'lines-unreadable': 'Some lines could not be understood.',
-  'older-traces-not-read': 'There were more traces than one run reads, so the oldest were left out.',
+  'older-traces-not-read': 'There was more data than one run reads, so the oldest was left out.',
   'agents-left-out': 'There are more agents than one run reports, so those seen longest ago were left out.',
   // The trace stores, Jaeger and Grafana Tempo
   'traces-before-window': 'It reads only as many days back as its days setting says, so an agent that last ran before that is not seen.',
@@ -276,9 +279,12 @@ function ovNoDot(t) {
   return t.replace(/\.$/, '');
 }
 
-// ovGapPhrase joins a source's gap sentences as one clause, with no final dot.
+// ovGapPhrase says as one clause, with no final dot, what a source that was partly
+// read left out. What it can never see is on the Sources screen, with the rest.
 function ovGapPhrase(src) {
-  return ovGapLines(src).map((t) => ovNoDot(ovLower(t))).join('; ');
+  const never = sourceFacts(src.id).standing || [];
+  const left = (src.gaps || []).filter((g) => never.indexOf(g) < 0);
+  return ovGapLines(left.length ? { gaps: left } : src).map((t) => ovNoDot(ovLower(t))).join('; ');
 }
 
 const OV_ROLES = [['found', 'Found'], ['identity', 'Owner'], ['access', 'Touches'], ['risk', 'Risks'], ['control', 'Stage']];
@@ -985,13 +991,15 @@ function ovRead(src) {
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
     if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
+    else if (readsTraces(src.id) && k === 'coding_agent') out.push(plural(c, 'coding agent in the log records', 'coding agents in the log records'));
     else out.push(noun ? plural(c, noun[0], noun[1]) : c + ' ' + kindWord(k, c !== 1).replace(/^(?!MCP)(.)/, (m) => m.toLowerCase()));
   });
   if (n.lead) {
     out.push(gate ? plural(n.lead, 'person who holds a key', 'people who hold a key')
       : plural(n.lead, 'installed app that may be an agent', 'installed apps that may be agents'));
   }
-  if (n.part) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
+  // How a session of a coding agent ran is no part of its setup.
+  if (n.part && !readsTraces(src.id)) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
   if (n.control) {
     out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit')
       : src.id === 'endpoint' ? plural(n.control, 'managed control', 'managed controls')
@@ -1043,7 +1051,7 @@ function ovSetupText(src) {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the hosts you name.');
   }
   if (src.id === 'opentelemetry') {
-    return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the trace files an OpenTelemetry Collector wrote.');
+    return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the traces and log records an OpenTelemetry Collector wrote to files.');
   }
   if (readsTraces(src.id)) {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its address, and the sign-in if it has one, in your keychain.');

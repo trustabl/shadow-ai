@@ -87,6 +87,8 @@ type Org struct {
 	// it cannot be given the fakes' addresses as a run's passes are, so a
 	// test sends those checks here.
 	Vendors map[string]string
+	// Folders hold what a source reads from files, where no answer brings it.
+	Folders []string
 }
 
 // Start starts every fake and returns the org. The fakes stop when the test ends. now is the run's clock: fakes that check token or record times are given it.
@@ -265,13 +267,19 @@ func Start(t testing.TB, now time.Time) *Org {
 	org.Endpoints["onepassword"] = serve(onepasswordtest.Demo(usageKey, now).Handler()).URL
 	add(onepassword.New(), map[string]string{}, map[string]string{"api_key": usageKey})
 
-	// opentelemetry: a folder with one trace file. Its agent Support runs in the
-	// deployment of the cluster above.
-	traces := t.TempDir()
-	if err := os.WriteFile(filepath.Join(traces, "traces.jsonl"), []byte(opentelemetrytest.File(now)), 0o600); err != nil {
-		t.Fatalf("fakeorg: %v", err)
+	// opentelemetry: a folder with one trace file and the log records of three
+	// coding agents. Its agent Support runs in the deployment of the cluster above,
+	// and sam's Mac is the one Fleet's recording holds.
+	telemetry := t.TempDir()
+	files := opentelemetrytest.Logs(now)
+	files["traces.jsonl"] = opentelemetrytest.File(now)
+	for name, lines := range files {
+		if err := os.WriteFile(filepath.Join(telemetry, name), []byte(lines), 0o600); err != nil {
+			t.Fatalf("fakeorg: %v", err)
+		}
 	}
-	add(opentelemetry.New(), map[string]string{"path": traces}, nil)
+	org.Folders = append(org.Folders, telemetry)
+	add(opentelemetry.New(), map[string]string{"path": telemetry}, nil)
 
 	// slack: the token is built in pieces so no token-shaped string sits in a file.
 	token := "xox" + "p-1234567890-fixture-owner-token-abcdef"

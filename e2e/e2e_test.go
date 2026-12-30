@@ -13,6 +13,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
 	"github.com/trustabl/shadow-ai/e2e/fakeorg"
 	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/report/pushtest"
@@ -61,7 +62,8 @@ func TestRun_FixtureOrg(t *testing.T) {
 	}
 	checkScoreFacts(t, out.report)
 	checkAppUse(t, out.report)
-	if !strings.Contains(out.summary, "Owner is blank for 34 of 63 agents. Fix: agent-365 (partly read).") {
+	checkAgentLogs(t, out.report)
+	if !strings.Contains(out.summary, "Owner is blank for 35 of 69 agents. Fix: agent-365 (partly read).") {
 		t.Errorf("the summary hint does not name the one source that can fill the owner:\n%s", out.summary)
 	}
 	checkJSON(t, out)
@@ -71,14 +73,20 @@ func TestRun_FixtureOrg(t *testing.T) {
 }
 
 // fixturePartly are the sources the fixture org reads in part, each with the
-// one gap it must give. agent-365's sample keeps agents with no Entra
-// identity, so Graph can name no owner for them.
-var fixturePartly = map[string]string{"agent-365": "agents-without-identity"}
+// gaps it must give. agent-365's sample keeps agents with no Entra identity, so
+// Graph can name no owner for them. In opentelemetry's, one coding agent leaves out
+// the names of its MCP servers and one names no person; the other gaps are what
+// traces and log records never say.
+var fixturePartly = map[string][]string{
+	"agent-365": {"agents-without-identity"},
+	"opentelemetry": {opentelemetry.GapAgentParts, opentelemetry.GapNotInstrumented, opentelemetry.GapWithoutMachine, opentelemetry.GapLogOnlyTools,
+		opentelemetry.GapServerNamesOff, opentelemetry.GapServersNotNamed, opentelemetry.GapPeopleNotNamed, opentelemetry.GapSampledOut},
+}
 
 // checkSources: every connector with a fake was read in full, but those in
 // partly, which say why they were not, and the ones with none are listed as
 // skipped, never left out.
-func checkSources(t *testing.T, r *schema.Report, fake *fakeorg.Org, partly map[string]string) {
+func checkSources(t *testing.T, r *schema.Report, fake *fakeorg.Org, partly map[string][]string) {
 	t.Helper()
 	connected := map[string]bool{}
 	for _, j := range fake.Jobs {
@@ -94,11 +102,11 @@ func checkSources(t *testing.T, r *schema.Report, fake *fakeorg.Org, partly map[
 			t.Errorf("%s: no sources entry", info.ID)
 			continue
 		}
-		gap, part := partly[info.ID]
+		gaps, part := partly[info.ID]
 		switch {
 		case part:
-			if s.Status != connector.StatusPartial || len(s.Gaps) != 1 || s.Gaps[0] != gap {
-				t.Errorf("%s: status %q gaps %v, want partial with %s", s.ID, s.Status, s.Gaps, gap)
+			if s.Status != connector.StatusPartial || !slices.Equal(s.Gaps, gaps) {
+				t.Errorf("%s: status %q gaps %v, want partial with %v", s.ID, s.Status, s.Gaps, gaps)
 			}
 		case connected[info.ID], info.ID == "endpoint", info.ID == code.ConnectorID:
 			if s.Status != connector.StatusUsed || s.Observations == 0 || s.LastOK == "" {

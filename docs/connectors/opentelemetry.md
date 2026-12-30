@@ -1,4 +1,4 @@
-# OpenTelemetry traces
+# OpenTelemetry
 
 Source id `opentelemetry`. Fills: found, access. Mode: snapshot.
 
