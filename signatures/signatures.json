@@ -3674,6 +3674,7 @@
       "agent_type": "personal_agent",
       "confidence": 90,
       "capabilities": [
+        "shell",
         "file_write",
         "computer_use"
       ],
@@ -3695,6 +3696,7 @@
       ],
       "sources": [
         "https://lmstudio.ai/docs/bionic",
+        "https://lmstudio.ai/docs/bionic/agent/code-project",
         "https://formulae.brew.sh/cask/lm-studio-bionic",
         "https://github.com/ScoopInstaller/Extras/blob/master/bucket/lmstudio-bionic.json",
         "https://github.com/microsoft/winget-pkgs/tree/master/manifests/e/ElementLabs/Bionic"
