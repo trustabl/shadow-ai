@@ -114,7 +114,7 @@ A run that writes no JSON report, or writes schema version 1, leaves the note as
 
 | Tool | What it answers | What it takes |
 |---|---|---|
-| `get_report_summary` | How many agents there are, by risk band, type, owner, risks and source, the five highest scores, and which columns are blank | Nothing |
+| `get_report_summary` | How many agents there are, by risk band, type, owner, risks and source, the five highest scores, and which columns are blank, or hold an owner that is only suggested | Nothing |
 | `list_report_agents` | The agents, highest score first | `band` (`high`, `medium`, `low` or `not_scored`), `no_owner`, `source`, `type`, `search` (part of a name, key, id, owner or machine), `limit` (up to 50, 20 when left out) and `cursor` |
 | `get_report_agent` | One agent in full, with the records it was built from | `id` |
 | `list_report_sources` | Whether each source was read in full, in part or not at all, why, and what it could not see | `cursor` |

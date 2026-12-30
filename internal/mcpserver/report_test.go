@@ -61,7 +61,7 @@ func sample() schema.Report {
 			{ID: "okta", Roles: []string{"found", "identity"}, Status: "used", Tested: "live", Observations: 1, Gaps: []string{"older-events"}, LastOK: "2026-12-30T09:00:00Z"},
 			{ID: "slack", Roles: []string{"access"}, Status: "skipped", Tested: "untested"},
 		},
-		Recommendations: []schema.Recommendation{{Column: "owner", Agents: 2, Connectors: []string{"entra", "github"}}},
+		Recommendations: []schema.Recommendation{{Column: "owner", Agents: 3, Connectors: []string{"entra", "github"}}},
 		Observations:    []schema.Observation{bot, claude, fleet, hook, chat, job, mystery, lead},
 		Agents: []schema.Agent{
 			{ID: "dsc_00000000000000a3", Name: "ChatGPT", AgentType: "personal_agent", Layer: 4,

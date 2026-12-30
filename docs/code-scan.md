@@ -303,6 +303,11 @@ uses them to score each agent.
   and a tool `mcp__orders__find` of the Claude Agent SDK names the server
   `orders`.
 
+Only names are listed, and a call by the name of what it calls. In Python, an item
+of the list can be another expression, such as `search or browse` or
+`make_search() if deep else None`. It names no tool, so it is left out, and the
+agent does not read "none found".
+
 A tool made by a call, as in `search = StructuredTool.from_function(find)`, is
 listed by its variable. The Analyzer's findings on it are under its own name,
 and they count for the agent too. When several files of a repo have a tool of

@@ -94,7 +94,7 @@ func TestSummary_Counts(t *testing.T) {
 	if got := column(t, v, "highest_scores", "name"); got != "billing-bot,Claude Code,ChatGPT" {
 		t.Errorf("highest_scores = %s", got)
 	}
-	blank := []any{map[string]any{"column": "owner", "blank_for": 2., "connect": []any{"entra"}, "fix": []any{"github"}}}
+	blank := []any{map[string]any{"column": "owner", "blank_for": 2., "only_suggested_for": 1., "connect": []any{"entra"}, "fix": []any{"github"}}}
 	if got := v["blank_columns"]; !reflect.DeepEqual(got, blank) {
 		t.Errorf("blank_columns = %v, want %v", got, blank)
 	}
