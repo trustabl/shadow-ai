@@ -213,9 +213,23 @@ func TestProjectOf(t *testing.T) {
 		"examples/shop/requirements.txt":  "examples/shop",
 		"docs/requirements.txt":           "docs",
 		"app/testsuite/helpers/policy.py": "app",
+		"app/mocks/policy.py":             "app/mocks",
+		"app/web/__mocks__/policy.ts":     "app/web/__mocks__",
 	} {
 		if got := s.projectOf(rel); got != want {
 			t.Errorf("%s: project %q, want %q", rel, got, want)
+		}
+	}
+}
+
+func TestIsTestFile(t *testing.T) {
+	for rel, want := range map[string]bool{
+		"src/test_gov.py": true, "src/gov_test.py": true, "src/gov_tests.py": true, "src/conftest.py": true, "src/tests.py": true, "src/Test.py": true,
+		"src/gov.test.ts": true, "src/gov.spec.tsx": true, "src/gov-test.js": true, "src/test-gov.mjs": true,
+		"src/gov.py": false, "src/latest.py": false, "src/contest.py": false, "src/testing.py": false, "src/tester.ts": false, "src/inspect.ts": false,
+	} {
+		if got := isTestFile(rel); got != want {
+			t.Errorf("%s: %v, want %v", rel, got, want)
 		}
 	}
 }

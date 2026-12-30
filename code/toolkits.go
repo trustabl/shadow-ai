@@ -48,6 +48,7 @@ type toolkitSigns struct {
 // inside one is on its own, so an example never counts for an agent.
 var sideFolders = map[string]bool{
 	"test": true, "tests": true, "__tests__": true, "testdata": true, "fixtures": true, "spec": true, "specs": true, "e2e": true,
+	"mocks": true, "__mocks__": true,
 	"example": true, "examples": true, "sample": true, "samples": true, "demo": true, "demos": true,
 	"doc": true, "docs": true, "tutorial": true, "tutorials": true, "benchmark": true, "benchmarks": true,
 }
@@ -66,7 +67,7 @@ var definition = regexp.MustCompile(`^\s*(?:(?:async|export|default|abstract)\s+
 
 // testFile matches the name of a source file that holds tests, without its
 // extension.
-var testFile = regexp.MustCompile(`(?i)^(?:conftest|tests?|test_.*|.*[._-](?:tests?|spec))$`)
+var testFile = regexp.MustCompile(`(?i)^(?:conftest|tests?|test[_-].*|.*[._-](?:tests?|spec))$`)
 
 // isTestFile reports whether a source file holds tests, by its name.
 func isTestFile(rel string) bool {
