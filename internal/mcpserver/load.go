@@ -227,8 +227,8 @@ func open(path string) (*os.File, os.FileInfo, error) {
 func read(ctx context.Context, f io.ReaderAt, size int64) (*report, error) {
 	r := &report{sightings: map[hash]sighting{}}
 	var (
-		version, madeAt string
-		run             *struct {
+		version, madeAt, machine string
+		run                      *struct {
 			ID            string `json:"id"`
 			Pseudonymized bool   `json:"pseudonymized"`
 		}
@@ -240,6 +240,8 @@ func read(ctx context.Context, f io.ReaderAt, size int64) (*report, error) {
 			return dec.Decode(&version)
 		case "reported_at":
 			return dec.Decode(&madeAt)
+		case "machine": // the one a report speaks for; a whole run names none
+			return dec.Decode(&machine)
 		case "run":
 			return dec.Decode(&run)
 		case "sources":
@@ -275,7 +277,7 @@ func read(ctx context.Context, f io.ReaderAt, size int64) (*report, error) {
 		return nil, faultNewer
 	case version == "" || err != nil || timeErr != nil:
 		return nil, faultDamaged
-	case run == nil:
+	case run == nil || machine != "":
 		return nil, faultMachine
 	case len(r.rows) == 0 && len(r.sources) == 1 && r.sources[0].ID == "code":
 		return nil, faultRepos

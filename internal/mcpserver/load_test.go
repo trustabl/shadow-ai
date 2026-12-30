@@ -181,6 +181,8 @@ func TestReport_ThatCannotBeUsed(t *testing.T) {
 	machine := sample()
 	machine.Run, machine.Agents, machine.Machine = nil, nil, "dana-win11"
 	machine.Sources = machine.Sources[3:4]
+	stoodIn := machine // with pseudonyms it has a run too
+	stoodIn.Run = sample().Run
 	repos := sample()
 	repos.Agents, repos.Sources = nil, repos.Sources[2:3]
 	text := func(r schema.Report) string {
@@ -204,6 +206,7 @@ func TestReport_ThatCannotBeUsed(t *testing.T) {
 		"of another shape":   {`{"agents":{"dsc_1":{"score":{"value":82}}},"reported_at":"2030-01-01T00:00:00Z","schema_version":"3"}`, "newer version"},
 		"schema version 1":   {text(v1), "schema version 1"},
 		"one machine":        {text(machine), "trustabl-discover endpoint"},
+		"one machine, a run": {text(stoodIn), "trustabl-discover endpoint"},
 		"repos alone":        {text(repos), "trustabl-discover code"},
 	} {
 		t.Run(name, func(t *testing.T) {
