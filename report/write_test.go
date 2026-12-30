@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -169,6 +170,37 @@ func TestWrite_ReplacesOldFiles(t *testing.T) {
 		if e.Name() != FileJSON && e.Name() != FileSARIF && e.Name() != FileHTML {
 			t.Errorf("unexpected file left in the folder: %s", e.Name())
 		}
+	}
+}
+
+// The mcp command reads the report while a run may be writing the next one. On
+// Windows a file that another program has open cannot be replaced by path.
+func TestWrite_ReplacesAFileThatIsBeingRead(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, FileJSON), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	reader, err := root.Open(FileJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+
+	r := sampleReport()
+	if _, err := Write(r, Options{Dir: dir, Formats: []Format{FormatJSON}, Now: fixedNow}); err != nil {
+		t.Fatalf("the report could not be replaced while it was read: %v", err)
+	}
+	want, _ := JSON(r)
+	if !bytes.Equal(mustRead(t, filepath.Join(dir, FileJSON)), want) {
+		t.Error("the new report is not in place")
+	}
+	if got, err := io.ReadAll(reader); err != nil || string(got) != "old" {
+		t.Errorf("the reader got %q, %v, want the old report whole", got, err)
 	}
 }
 
