@@ -288,15 +288,22 @@ func (s *scanner) claudeSourceParts(p *signatures.Product, h *Home, m claudeSrc,
 func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc, machineOK bool, loaded map[string]bool, out *agentOut) []claudeSrc {
 	s.fs.Account(h.Account, h.Path)
 	prog := s.programFunc()
-	homeOK, userOK := true, true
+	policyOK, userOK := true, true
 	var local []claudeSrc
 
-	// A user's own policy hive, read only when the profile is loaded. An
-	// unloaded profile is counted by the apps reader, not here.
-	if h.SID != "" && loaded[strings.ToLower(h.SID)] {
+	// A user's own policy hive, which is there to read only when the profile is
+	// loaded. An unloaded profile is counted by the apps reader, not here.
+	if h.SID != "" {
 		for _, l := range s.layouts(p, "settings", "managed") {
 			root, kp := splitKey(l.Key)
 			if l.Kind != "registry" || l.ManagedSource != "user_policy" || root == "" {
+				continue
+			}
+			if !loaded[strings.ToLower(h.SID)] {
+				// That of an account that does not use this client changes nothing.
+				if s.usesClient(p, h) {
+					policyOK = false
+				}
 				continue
 			}
 			doc, st := s.regSettings(winreg.HKU, h.SID+`\`+kp, l.Value)
@@ -308,7 +315,7 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 					env:      s.toolkitEnv(p, doc),
 				})
 			case readFailed:
-				homeOK = false
+				policyOK = false
 			}
 		}
 	}
@@ -336,7 +343,10 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 	for _, m := range local {
 		s.claudeSourceParts(p, h, m, eff, out)
 	}
-	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Claude: &eff, ManagedRead: machineOK && homeOK, Unseen: !userOK})
+	// A policy of the machine wins over the person's own, so what that one says
+	// then makes no difference.
+	managedRead := machineOK && (policyOK || eff.ManagedFrom != "")
+	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Claude: &eff, ManagedRead: managedRead, Unseen: !userOK})
 
 	hooksOff := eff.UserHooksOff
 	for _, l := range s.layouts(p, "skill", "user") {

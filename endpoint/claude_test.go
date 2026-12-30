@@ -184,6 +184,45 @@ func TestParts_DarwinPlistAndWindowsRegistry(t *testing.T) {
 	}
 }
 
+// The policy of an account that is not signed in is in a registry nobody could
+// read. It counts only for an account that uses Claude Code, and only where the
+// machine has no policy: that one wins.
+func TestParts_ThePolicyOfASignedOutAccount(t *testing.T) {
+	const machine = `"HKLM\\SOFTWARE\\Policies\\ClaudeCode": {"Settings": "{\"permissions\":{\"deny\":[\"WebFetch\"]}}"},`
+	for _, c := range []struct {
+		what, policy string
+		lee          bool // whether every policy that counts was read
+	}{
+		{"no policy of the machine", "", false},
+		{"a policy of the machine", machine, true},
+	} {
+		env, root := testEnv(t, "windows")
+		writeTree(t, root, map[string]string{
+			"C/Users/dana/.claude/settings.json": `{"model":"opus"}`,
+			"C/Users/lee/.claude/settings.json":  `{"model":"opus"}`,
+			"C/Users/kim/notes.txt":              "x",
+		})
+		reg, err := winreg.LoadFake([]byte(`{` + c.policy + `"HKU\\S-1-5-21-1\\SOFTWARE": {}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		env.Registry = reg
+		s := newTestScanner(t, env)
+		s.homes = []Home{
+			{Account: "dana", Path: "C:/Users/dana", SID: "S-1-5-21-1", Person: true},
+			{Account: "lee", Path: "C:/Users/lee", SID: "S-1-5-21-9", Person: true},
+			{Account: "kim", Path: "C:/Users/kim", SID: "S-1-5-21-8", Person: true},
+		}
+		_, _, setups, _ := s.agentParts()
+		// Lee and kim are not signed in, and kim does not use Claude Code.
+		for account, want := range map[string]bool{"dana": true, "lee": c.lee, "kim": true} {
+			if st := setupFor(setups, "claude", account); st == nil || st.ManagedRead != want {
+				t.Errorf("%s, %s: %+v, want read %v", c.what, account, st, want)
+			}
+		}
+	}
+}
+
 func TestParts_SkillsSubagentsPlugins(t *testing.T) {
 	env, root := testEnv(t, "linux")
 	inst := "/home/dana/.claude/plugins/cache/acme/lint/1.0.0"
