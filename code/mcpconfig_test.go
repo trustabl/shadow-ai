@@ -63,6 +63,41 @@ func TestMCPServerNames_OtherShapes(t *testing.T) {
 	}
 }
 
+// A name or the head of a table inside a value is not one of the file's own.
+func TestMCPServerNames_TOMLValuesOverLines(t *testing.T) {
+	const name, head = "name = \"PLANTED\"\n", "[mcp_servers.PLANTED]\n"
+	values := map[string]string{
+		"text":                      "\"\"\"\n" + name + head + "\"\"\"",
+		"literal text":              "'''\n" + name + head + "'''",
+		"escaped mark":              "\"\"\" \\\"\"\"\n" + name + head + "\"\"\"",
+		"mark after a quote":        "\"\"\"\n" + name + head + "a\"\"\"\"",
+		"one text after another":    "[\"\"\"\n\"\"\", '''\n" + name + head + "''']",
+		"list of tables":            "[ # ]\n{ " + strings.TrimSpace(name) + " },\n]",
+		"table over lines":          "{\n" + name + "}",
+		"bracket in a text":         "[\"]\",\n" + name + "']']",
+		"marks that open nothing":   "\"a\" # \"\"\" [",
+		"mark in the other marks":   "'\"\"\"'",
+		"text with an escaped mark": "\"a\\\" [\"",
+	}
+	for what, v := range values {
+		list := "prompt = " + v + "\n[[mcp_servers]]\nargs = " + v + "\nname = \"files\"\n"
+		if got, read := mcpServerNames([]byte(list), "toml", "mcp_servers"); !reflect.DeepEqual(got, []string{"files"}) || !read {
+			t.Errorf("%s, list: got %v %v", what, got, read)
+		}
+		named := "prompt = " + v + "\n[mcp_servers.files]\nargs = " + v + "\n"
+		if got, read := mcpServerNames([]byte(named), "toml", "mcp_servers.*"); !reflect.DeepEqual(got, []string{"files"}) || !read {
+			t.Errorf("%s, named: got %v %v", what, got, read)
+		}
+	}
+	for _, v := range []string{"\"\"\"\n" + name, "'''", "[\n" + name, "{", "]"} {
+		for key, start := range map[string]string{"mcp_servers": "[[mcp_servers]]\nname = \"files\"\n", "mcp_servers.*": "[mcp_servers.files]\n"} {
+			if got, read := mcpServerNames([]byte(start+"args = "+v+"\n"), "toml", key); got != nil || read {
+				t.Errorf("no end, %s, %q: got %v %v", key, v, got, read)
+			}
+		}
+	}
+}
+
 func TestMCPServerNames_CapAndLabels(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString(`{"mcpServers":{"bad\nname":{}`)
