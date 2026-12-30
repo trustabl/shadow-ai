@@ -14,7 +14,12 @@ const AD_SDK = {
   autogen: 'AutoGen',
 };
 const AD_LANG = { python: 'Python', typescript: 'TypeScript', javascript: 'JavaScript', go: 'Go', java: 'Java', csharp: 'C#', ruby: 'Ruby' };
-const AD_IDE = { vscode: 'VS Code', jetbrains: 'JetBrains', cursor: 'Cursor' };
+// The editors an extension was found in: by the machine scan, or by osquery through Fleet.
+const AD_IDE = {
+  vscode: 'VS Code', vscode_insiders: 'VS Code Insiders', vscodium: 'VSCodium', vscodium_insiders: 'VSCodium Insiders',
+  code_server: 'code-server', cursor: 'Cursor', windsurf: 'Windsurf', trae: 'TRAE', antigravity: 'Antigravity',
+  kiro: 'Kiro', qoder: 'Qoder', positron: 'Positron', jetbrains: 'JetBrains',
+};
 
 // The browsers and JetBrains editors whose name is not just the words of their
 // id: chrome_beta reads Chrome Beta, and GoLand reads GoLand.
