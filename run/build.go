@@ -38,7 +38,9 @@ import (
 //     touches and reach it lists, which are never all of them, and the limits it
 //     enforces on them as a control;
 //   - OpenTelemetry traces add the tools and MCP servers an agent was seen
-//     using. They say nothing of what it did not use;
+//     using. They say nothing of what it did not use. The log records of a coding
+//     agent add its MCP servers, and privileged access when it ran without asking
+//     or outside of its sandbox;
 //   - 1Password adds the MCP servers set up in the apps it lists. It says nothing
 //     of what else an app touches.
 //
@@ -276,12 +278,15 @@ func factsOf(rec correlate.Record, g Gathered, read map[string][]string, gateway
 	// 1Password lists what people use on their machines, also when it cannot say
 	// on which one, and its checks can hold a machine back over an app.
 	used := slices.Contains(rec.Sources, usageSource)
+	// A coding agent's log records seldom say which machine it ran on. It is the
+	// program of whoever started it all the same, and is controlled there.
+	onTheirs := used || slices.Contains(rec.Sources, logSource) || len(rec.Devices) > 0
 	f := risk.Facts{
 		Owner:             ownerTier(rec.Owner),
 		FirstSeen:         rec.FirstSeen,
 		Confidence:        rec.Confidence,
 		AgentType:         rec.AgentType,
-		OnPersonsMachine:  rec.AgentType == "coding_agent" && (used || len(rec.Devices) > 0),
+		OnPersonsMachine:  rec.AgentType == "coding_agent" && onTheirs,
 		InBrowser:         inBrowser(g.Bundle, rec, observations),
 		RuntimeKnown:      len(rec.Devices) > 0 || rec.Layer == 3 || workload,
 		Repo:              rec.Repo,
