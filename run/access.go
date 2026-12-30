@@ -370,8 +370,8 @@ func platformView(source string, evidence schema.Evidence, full bool) view {
 	return v
 }
 
-// traceSource is the source whose records say what an agent was seen using.
-const traceSource = "opentelemetry"
+// traceSources are the sources whose records say what an agent was seen using.
+var traceSources = []string{"jaeger", "opentelemetry", "tempo"}
 
 // addTraces adds what an agent's traces show to v, what the other sources say of
 // it: each tool and MCP server it was seen using. Traces hold only what ran while
@@ -381,7 +381,7 @@ const traceSource = "opentelemetry"
 // platforms.
 func addTraces(v view, members []int, observations []schema.Observation, from []Source) view {
 	for _, m := range members {
-		if from[m].ID != traceSource {
+		if !slices.Contains(traceSources, from[m].ID) {
 			continue
 		}
 		add := func(kind, name string) {

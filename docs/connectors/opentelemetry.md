@@ -4,7 +4,7 @@ Source id `opentelemetry`. Fills: found, access. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never read a file that a running OpenTelemetry Collector wrote. Its tests run against made-up traces in each format below. It was also checked on this project's own machine with spans of real libraries, written through the Collector's own JSON code: the OpenAI Agents SDK and LangGraph with OpenInference, LiteLLM, and the Vercel AI SDK, versions 6 and 7. If you run it, please [send feedback](#feedback).
 
-It reads the trace files an OpenTelemetry Collector writes, and reports each instrumented agent in them: the tools, MCP servers, models and data sources it was seen using, and when it last ran. It reads files only. It opens no port, receives nothing over the network and asks nothing of the Collector.
+It reads the trace files an OpenTelemetry Collector writes, and reports each instrumented agent in them: the tools, MCP servers, models and data sources it was seen using, and when it last ran. It reads files only. It opens no port, receives nothing over the network and asks nothing of the Collector. Traces that you keep in [Jaeger](jaeger.md) or [Grafana Tempo](tempo.md) are read there, by a source for each.
 
 An agent is a service and an agent's name in it, as `platform:opentelemetry:<service>/<agent>`, with the service's namespace first when it has one. When the traces also say which workload the agent runs in, the id carries a mark for it, because the same agent can run in two. In the report, an agent that only its traces show is listed with the cloud workloads.
 
