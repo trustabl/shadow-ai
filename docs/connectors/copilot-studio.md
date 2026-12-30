@@ -1,6 +1,6 @@
 # Microsoft Copilot Studio
 
-Source id `copilot-studio`. Fills: found, identity, access. Mode: snapshot.
+Source id `copilot-studio`. Fills: found, access. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real Microsoft Copilot Studio account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 
@@ -17,6 +17,8 @@ Dataverse, once per environment you list (needs a client secret):
 - `GET /api/data/v9.2/bots`: active agents. It keeps `botid`, `name` and `schemaname`.
 - `GET /api/data/v9.2/botcomponents`: the parts of each agent. The answer carries each part's content, but the connector keeps only a tool's name, the connector it uses, and a knowledge source's kind and site host (never the site's path). It keeps none of the content. Topics come in the same answer, and the connector drops them.
 - `GET /api/data/v9.2/connectionreferences`: which connector each reference points to.
+
+The run counts tools and connectors as what the agent touches, and every connector as sensitive reach, even one used only for knowledge or whose operations are all switched off, because the agent is still connected to it. Other knowledge sources are listed on the agent's page but are not touches. Topics are not read, and a topic can call a connector, so an agent with no tool and no connector found reads "not checked", never "none found". See [what the score reads](../run.md#agents-on-builder-platforms).
 
 Token requests go to `POST /{id}/oauth2/v2.0/token`. The inventory's API takes only a person's delegated token, once the agent is published and up to 20 minutes late. It lists V2 agents only. Dataverse also holds drafts and classic chatbots.
 
@@ -68,6 +70,8 @@ Each run requests tokens from Microsoft Entra ID, then queries the inventory and
 - `dataverse-unreadable`: an environment you listed could not be read this run, for instance because its application user is missing. Its agents are left out of this run.
 - `components-unreadable`: a part of an agent could not be read, so a tool or knowledge source may be missing.
 - `inventory-unread`: the inventory could not be read, and Dataverse was read in its place, so agents Dataverse does not hold are missing.
+
+The connector does not read who owns an agent, so an agent only this source saw lists `owner` under not checked, never as having no owner.
 
 A value the report format refuses is left out, and the report says so (`values-left-out`).
 

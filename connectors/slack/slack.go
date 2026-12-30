@@ -344,7 +344,7 @@ func (p *pass) observeAudit(ctx context.Context, st state, sink *idkit.Sink) (st
 	if complete {
 		next.AuditOldest = p.in.Now.Add(-auditLatency).Unix()
 	} else {
-		idkit.Gap(p.out, p.in.Log, GapBacklog, connector.CodeLimitReached, "Slack's audit log holds more app installs than one pass reads; the next pass reads them again from the same start.")
+		idkit.Gap(p.out, p.in.Log, GapBacklog, connector.CodeLimitReached, "Slack's audit log holds more app installs than one pass reads, so the rest are not seen.")
 	}
 	seen := map[string]bool{}
 	var out []schema.Observation

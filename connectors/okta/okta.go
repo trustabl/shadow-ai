@@ -42,6 +42,12 @@ const (
 	maxAppPages = 100
 	// logFilter is the events read: consents and app sign-ins.
 	logFilter = `eventType eq "app.oauth2.as.consent.grant" or eventType eq "app.oauth2.consent.grant" or eventType eq "user.authentication.sso"`
+	// logTime is how the System Log's since and until are written.
+	logTime = "2006-01-02T15:04:05.000Z"
+	// logLatency is how far before the end of a read the next pass polls
+	// from, for an event that reaches the log late or a clock a little ahead
+	// of Okta's. What is read twice is stored once.
+	logLatency = 15 * time.Minute
 )
 
 // Connector reads an Okta org.
@@ -75,6 +81,7 @@ func (*Connector) Info() connector.Info {
 		Category: connector.CategoryIdentity,
 		Free:     true,
 		Mode:     connector.ModeIncremental,
+		Tested:   connector.Tested{Date: "2026-12-18", Tenant: connector.TenantFree},
 		Spec: connector.Spec{
 			Settings: []connector.Field{
 				{Name: "domain", Required: true, Check: func(v string) string {
@@ -154,6 +161,34 @@ type logEntity struct {
 	Type        string `json:"type"`
 	AlternateID string `json:"alternateId"`
 	DisplayName string `json:"displayName"`
+	// DetailEntry is kept as it came: Okta puts a different object here for each
+	// kind of target, and one that is not an object must not fail a page.
+	DetailEntry json.RawMessage `json:"detailEntry"`
+}
+
+// grantTarget is the type of the target of a consent event: the grant itself,
+// named for its scope. Its detail entry names the app, as publicclientapp.
+const grantTarget = "ConsentGrant"
+
+// detail is the text under key in the entity's detail entry, whatever the case
+// of the key, or "" when there is none.
+func (t logEntity) detail(key string) string {
+	var entry map[string]any
+	if json.Unmarshal(t.DetailEntry, &entry) != nil {
+		return ""
+	}
+	for k, v := range entry {
+		if s, ok := v.(string); ok && strings.EqualFold(k, key) {
+			return s
+		}
+	}
+	return ""
+}
+
+// isScope reports whether a target of a consent names a scope: a scope itself,
+// or the grant, which Okta names for its scope.
+func isScope(t logEntity) bool {
+	return strings.Contains(strings.ToLower(t.Type), "scope") || strings.EqualFold(t.Type, grantTarget)
 }
 
 // Sync does one pass.
@@ -198,7 +233,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 
 	var cur cursor
 	_ = json.Unmarshal([]byte(in.Cursor), &cur)
-	events, next, more, err := readLog(ctx, in, base, cur, auth)
+	events, next, more, polled, err := readLog(ctx, in, base, cur, auth)
 	if len(events) > 0 || err == nil {
 		out.Read += 1 + len(events)
 	}
@@ -206,8 +241,12 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	case err == nil:
 		out.Cursor = mustJSON(cursor{LogNext: next})
 		if more {
+			left := "the oldest are not seen"
+			if polled {
+				left = "the rest are not seen"
+			}
 			idkit.Gap(out, in.Log, GapBacklog, connector.CodeLimitReached,
-				"The Okta System Log holds more events than one pass reads, so the rest are not seen.")
+				"The Okta System Log holds more events than one pass reads, so "+left+".")
 		}
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
@@ -255,6 +294,12 @@ func authorize(ctx context.Context, in connector.Input, base string, out *connec
 		return nil, connector.Problemf(connector.CodeNotConnected, "the private key could not be read")
 	}
 	tok, err := fetchToken(ctx, in, base, clientID, key, "okta.logs.read okta.apps.read")
+	if connector.CodeOf(err) == "consent_required" {
+		// Okta leaves out a scope the app was not granted, and refuses the request
+		// only when it was granted neither.
+		return nil, connector.Problemf(connector.CodeMissingPermission,
+			"the Okta app is not granted okta.logs.read or okta.apps.read, so nothing can be read. Grant both on the app's Okta API Scopes tab")
+	}
 	if connector.CodeOf(err) == "invalid_scope" {
 		// The app was not granted okta.apps.read. Read the log, and say what is missing.
 		tok, err = fetchToken(ctx, in, base, clientID, key, "okta.logs.read")
@@ -382,7 +427,7 @@ func fetchToken(ctx context.Context, in connector.Input, base, clientID string, 
 				nonce = resp.Header.Get("DPoP-Nonce")
 			}
 		default:
-			if connector.IsStatus(err, http.StatusBadRequest, http.StatusUnauthorized) && code != "invalid_scope" {
+			if connector.IsStatus(err, http.StatusBadRequest, http.StatusUnauthorized) && code != "invalid_scope" && code != "consent_required" {
 				return nil, connector.Problemf(connector.CodeCredentialRefused, "Okta refused the app's credentials (%s)", orUnknown(code))
 			}
 			return nil, err
@@ -419,28 +464,75 @@ func listApps(ctx context.Context, client *connector.Client, base string, sign s
 	return all, next != "", nil
 }
 
-// readLog polls the System Log from where the last pass stopped, or from 90
-// days ago, until a page comes back empty or the budget is spent. It returns
-// the events, the link to resume from, and whether there is more to read.
-func readLog(ctx context.Context, in connector.Input, base string, cur cursor, sign signer) ([]logEvent, string, bool, error) {
-	fresh := sinceURL(base, in.Now.Add(-lookback).UTC().Format("2006-01-02T15:04:05.000Z"))
-	u := cur.LogNext
-	resumed := u != "" && connector.SameOrigin(base, u)
-	if !resumed {
-		u = fresh
+// resumes reports whether the cursor is a link this pass polls on from.
+func resumes(base string, cur cursor) bool {
+	return cur.LogNext != "" && connector.SameOrigin(base, cur.LogNext)
+}
+
+// readLog reads the System Log. Given a cursor, it polls on from it, oldest
+// first, as the pass that left the cursor read up to it. Without one, or when
+// Okta refuses it, it reads the last 90 days newest first (see latest). It
+// returns the events, the link the next pass polls from, whether there is more
+// to read, and whether it polled on from the cursor.
+func readLog(ctx context.Context, in connector.Input, base string, cur cursor, sign signer) ([]logEvent, string, bool, bool, error) {
+	if resumes(base, cur) {
+		events, next, more, err := poll(ctx, in, base, cur.LogNext, sign)
+		if err == nil || len(events) > 0 || !connector.IsStatus(err, http.StatusBadRequest) {
+			return events, next, more, true, err
+		}
+		// Okta no longer takes the cursor, one past its 90 days, say. Read the
+		// 90 days afresh: what is read twice is stored once.
 	}
+	events, next, more, err := latest(ctx, in, base, sign)
+	return events, next, more, false, err
+}
+
+// latest reads the last 90 days of the System Log newest first, as a bounded
+// request, until a page has no next link or the budget is spent. A pass that
+// stops at the budget leaves out the oldest events, never the newest. The link
+// it returns polls on from a little before the end of the time it read.
+func latest(ctx context.Context, in connector.Input, base string, sign signer) ([]logEvent, string, bool, error) {
+	from := sinceURL(base, in.Now.Add(-logLatency).UTC().Format(logTime))
+	q := url.Values{
+		"since":     {in.Now.Add(-lookback).UTC().Format(logTime)},
+		"until":     {in.Now.UTC().Format(logTime)},
+		"sortOrder": {"DESCENDING"},
+		"limit":     {"1000"},
+		"filter":    {logFilter},
+	}
+	u := base + "/api/v1/logs?" + q.Encode()
+	var all []logEvent
+	for page := 0; page < pagesPerPass; page++ {
+		var events []logEvent
+		resp, err := get(ctx, in.Client, u, "/api/v1/logs", sign, &events)
+		if err != nil {
+			// Keep the pages read. The next pass reads the 90 days again.
+			return all, "", false, err
+		}
+		next := connector.NextLink(resp.Header)
+		all = append(all, events...)
+		if next != "" && !connector.SameOrigin(base, next) {
+			return all, "", false, connector.Problemf(connector.CodeProviderError, "Okta's next page pointed at another host, which was not followed")
+		}
+		if len(events) == 0 || next == "" {
+			// A bounded read ends at a page with no next link, which may be
+			// an empty one.
+			return all, from, false, nil
+		}
+		u = next
+	}
+	return all, from, true, nil
+}
+
+// poll polls the System Log from u, oldest first, until a page comes back
+// empty or the budget is spent. It returns the events, the link to resume
+// from, and whether there is more to read.
+func poll(ctx context.Context, in connector.Input, base, u string, sign signer) ([]logEvent, string, bool, error) {
 	var all []logEvent
 	for page := 0; page < pagesPerPass; page++ {
 		var events []logEvent
 		at := u
 		resp, err := get(ctx, in.Client, at, "/api/v1/logs", sign, &events)
-		if err != nil && page == 0 && resumed && connector.IsStatus(err, http.StatusBadRequest) {
-			// Okta no longer takes the stored cursor, one past its 90 days, say.
-			// Start over from 90 days back: what is read twice is stored once.
-			resumed, u = false, fresh
-			at = u
-			resp, err = get(ctx, in.Client, at, "/api/v1/logs", sign, &events)
-		}
 		if err != nil {
 			// Keep the pages read, and leave the cursor at the page that failed.
 			return all, at, false, err
@@ -539,7 +631,7 @@ func observe(bundle *signatures.Bundle, domain string, apps []app, events []logE
 		}
 		if consent {
 			for _, t := range e.Target {
-				if strings.Contains(strings.ToLower(t.Type), "scope") {
+				if isScope(t) {
 					scope := t.AlternateID
 					if scope == "" {
 						scope = t.DisplayName
@@ -589,10 +681,11 @@ func observe(bundle *signatures.Bundle, domain string, apps []app, events []logE
 
 // clientOf finds the client or app an event is about, and the name an admin
 // sees for it. A sign-in names its app as the AppInstance target. A consent
-// names its client in client.id, and the app in an AppInstance target where
-// Okta adds one. The fingerprint uses the OAuth client id where the app has
-// one, so a consent and a sign-in of the same app are one agent, and the app's
-// id where it has none (SAML).
+// names its app in the detail entry of its grant target, which is how Okta logs
+// one (client.id is then null, the client being the person's browser), or in
+// client.id, or in an AppInstance target where Okta adds one. The fingerprint
+// uses the OAuth client id where the app has one, so a consent and a sign-in of
+// the same app are one agent, and the app's id where it has none (SAML).
 func clientOf(e logEvent, consent bool, byID, byClient map[string]app) (string, string) {
 	for _, t := range e.Target {
 		if t.Type != "AppInstance" || t.ID == "" {
@@ -608,14 +701,36 @@ func clientOf(e logEvent, consent bool, byID, byClient map[string]app) (string, 
 		}
 		return t.ID, name
 	}
-	if consent && e.Client.ID != "" {
-		a := byClient[e.Client.ID]
-		if a.ID == "" {
-			a = byID[e.Client.ID]
-		}
-		return e.Client.ID, a.Label
+	if !consent {
+		return "", ""
 	}
-	return "", ""
+	client := grantedClient(e)
+	if client == "" {
+		client = e.Client.ID
+	}
+	if client == "" {
+		return "", ""
+	}
+	a := byClient[client]
+	if a.ID == "" {
+		a = byID[client]
+	}
+	if cid := a.Credentials.OAuthClient.ClientID; cid != "" {
+		client = cid
+	}
+	return client, a.Label
+}
+
+// grantedClient is the app the grant target of a consent names, or "".
+func grantedClient(e logEvent) string {
+	for _, t := range e.Target {
+		if strings.EqualFold(t.Type, grantTarget) {
+			if id := t.detail("publicclientapp"); id != "" {
+				return id
+			}
+		}
+	}
+	return ""
 }
 
 func mustJSON(v any) string {

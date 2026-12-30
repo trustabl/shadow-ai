@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/trustabl/shadow-ai/report"
 )
 
 const hexA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -209,5 +211,44 @@ func TestFind_ARNsDoNotPushImageKeysOut(t *testing.T) {
 	}
 	if images != 1 || arns != 30 || !reflect.DeepEqual(f.Gaps, []string{"skipped_cap"}) || !sort.StringsAreSorted(f.LinkKeys) {
 		t.Fatalf("images=%d arns=%d gaps=%v", images, arns, f.Gaps)
+	}
+}
+
+// A run that keeps its report inside the repo must not read it on the next
+// run: the report names images other sources saw, and the repo's agents would
+// be linked to all of them. Its default folder is never entered, so a large
+// report there adds no gap either, and a Discover report kept under any other
+// folder gives no keys. A deploy file beside them still does.
+func TestFind_ReadsNoDiscoverReport(t *testing.T) {
+	const hexC = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	const hexD = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+	report := `{"agents":[],"observations":[{"evidence":{"image":"ghcr.io/acme/bot@sha256:` + hexB + `"}}],` +
+		`"schema_version":"2","tool":{"name":"trustabl-discover","version":"1.0.0"}}`
+	root := writeRepo(t, map[string]string{
+		"deploy/k8s.yaml":                       "image: ghcr.io/acme/agents@sha256:" + hexA + "\n",
+		"ecs/task.json":                         `{"image":"ghcr.io/acme/worker@sha256:` + hexC + `","tool":{"name":"other"}}`,
+		"trustabl-discover-report/report.json":  report + strings.Repeat(" ", 1<<20),
+		"reports/2026-12-17/report.json":        report,
+		"reports/2026-12-17/report.sarif":       report,
+		"tools/trustabl-discover-settings.json": `{"note":"trustabl-discover","image":"x@sha256:` + hexD + `"}`,
+	})
+	f, err := find(context.Background(), root, embeddedBundle(t), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"image:sha256:" + hexA, "image:sha256:" + hexC, "image:sha256:" + hexD}
+	if !reflect.DeepEqual(f.LinkKeys, want) {
+		t.Errorf("keys %v, want %v", f.LinkKeys, want)
+	}
+	if len(f.Gaps) != 0 {
+		t.Errorf("gaps %v, want none", f.Gaps)
+	}
+}
+
+// The walker's skip list holds the report package's default folder, so the
+// two names cannot drift apart.
+func TestSkipDirs_HoldTheDefaultReportFolder(t *testing.T) {
+	if !skipDirs[report.DefaultDir] {
+		t.Fatalf("skipDirs does not hold %q", report.DefaultDir)
 	}
 }

@@ -1,6 +1,7 @@
 package workloads
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,8 @@ func TestSigns(t *testing.T) {
 func sighting(repo string) Sighting {
 	ref, _ := ociimage.ParseRef("ghcr.io/acme/agent@sha256:" + strings.Repeat("ab", 32))
 	return Sighting{Source: "cluster:prod", Cluster: "prod", Namespace: "support", Workload: "deployment/triage", Name: "triage",
-		Image: ref, SourceRepo: repo, AgentType: "workload", Confidence: 90}
+		Resource: Resource("kubernetes", "prod", "support", "deployment/triage", "agent"),
+		Image:    ref, SourceRepo: repo, AgentType: "workload", Confidence: 90}
 }
 
 func TestObservation_KeysAndRole(t *testing.T) {
@@ -74,8 +76,8 @@ func TestObservation_KeysAndRole(t *testing.T) {
 	if o.Fingerprint != "image:"+digest {
 		t.Errorf("fingerprint = %q", o.Fingerprint)
 	}
-	want := []string{"image:" + digest, "repo:github.com/acme/agents"}
-	if len(o.Keys) != 2 || o.Keys[0] != want[0] || o.Keys[1] != want[1] {
+	want := []string{"image:" + digest, "repo:github.com/acme/agents", "resource:kubernetes:prod/support/deployment/triage/agent"}
+	if !slices.Equal(o.Keys, want) {
 		t.Errorf("keys = %v, want %v", o.Keys, want)
 	}
 	for _, k := range o.Keys {
@@ -92,14 +94,43 @@ func TestObservation_KeysAndRole(t *testing.T) {
 	info := connector.Info{ID: "cluster-kubernetes", Name: "K", Roles: []connector.Role{connector.RoleFound}, Category: connector.CategoryCloud, Mode: connector.ModeSnapshot}
 	connectortest.Check(t, info, &connector.Output{Observations: []schema.Observation{o}, Read: 1})
 
-	// No repo label: one key, no source evidence.
+	// No repo label: no repo key, no source evidence.
 	o = sighting("").Observation(connectortest.Now)
-	if len(o.Keys) != 1 || o.Evidence["source"] != nil {
+	if len(o.Keys) != 2 || o.Evidence["source"] != nil {
 		t.Errorf("no repo: keys = %v, evidence = %v", o.Keys, o.Evidence)
 	}
 	// A repo the schema takes no key for is left out and counted.
 	keys, left := sighting("not a repo").Keys()
-	if len(keys) != 1 || left != 1 {
+	if len(keys) != 2 || left != 1 {
 		t.Errorf("Keys = %v, %d", keys, left)
+	}
+}
+
+// The resource key is what names a workload agent: the image is a link, and
+// the repo a candidate. One the schema does not take is left out and counted,
+// so the agent is listed as unnamed rather than named by a bad key.
+func TestKeys_ResourceNamesTheAgent(t *testing.T) {
+	keys, _ := sighting("").Keys()
+	named := false
+	for _, k := range keys {
+		form, ok := schema.ParseKey(k)
+		if !ok {
+			t.Errorf("key %q does not parse", k)
+		}
+		named = named || form == schema.KeyResource
+	}
+	if !named {
+		t.Errorf("keys = %v, want a resource key", keys)
+	}
+
+	s := sighting("")
+	s.Resource = Resource("kubernetes", "prod", "a namespace with spaces", "pod/x", "agent")
+	keys, left := s.Keys()
+	if len(keys) != 1 || keys[0] != "image:sha256:"+strings.Repeat("ab", 32) || left != 1 {
+		t.Errorf("a resource the schema refuses: Keys = %v, %d", keys, left)
+	}
+	s.Resource = ""
+	if keys, left := s.Keys(); len(keys) != 1 || left != 0 {
+		t.Errorf("no resource: Keys = %v, %d", keys, left)
 	}
 }

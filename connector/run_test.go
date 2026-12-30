@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -535,6 +536,34 @@ func TestRun_AStoppedRunClearsCredentials(t *testing.T) {
 	}
 }
 
+// A side gap is listed with its reason, and only when the pass names it. It does
+// not make the pass partial. Any other gap beside it still does.
+func TestRun_SideGaps(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		own    []string
+		status string
+		want   []Gap
+	}{
+		{"none", nil, StatusUsed, []Gap{{"known", CodeNotVisible}}},
+		{"side", []string{"beside"}, StatusUsed, []Gap{{"beside", CodeMissingPermission}, {"known", CodeNotVisible}}},
+		{"side and own", []string{"beside", "own"}, StatusPartial,
+			[]Gap{{"beside", CodeMissingPermission}, {"known", CodeNotVisible}, {"own", CodeMissingPermission}}},
+	} {
+		job := jobOf("acme", func(context.Context, Input) (*Output, error) {
+			out := &Output{Read: 1}
+			for _, g := range tc.own {
+				out.AddGap(g, CodeMissingPermission)
+			}
+			return out, nil
+		}, func(i *Info) { i.Gaps, i.SideGaps = []string{"known"}, []string{"beside"} })
+		r := runOne(t, &Runner{}, job)[0]
+		if r.Status != tc.status || !slices.Equal(r.Gaps, tc.want) {
+			t.Errorf("%s: status %s, gaps %v, want %s, %v", tc.name, r.Status, r.Gaps, tc.status, tc.want)
+		}
+	}
+}
+
 func TestRun_OwnGapsAreCleaned(t *testing.T) {
 	leaky := "s" + "k-" + strings.Repeat("a", 20)
 	res := runOne(t, &Runner{}, jobOf("acme", func(context.Context, Input) (*Output, error) {
@@ -554,6 +583,37 @@ func TestRun_OwnGapsAreCleaned(t *testing.T) {
 		if strings.Contains(g.Name, leaky) {
 			t.Error("a credential-like gap name was kept")
 		}
+	}
+}
+
+// A note may hold a file's name, which on Unix can hold any byte but a slash,
+// and it is printed as it is.
+func TestRun_CountsAndNotesAreCleaned(t *testing.T) {
+	long := strings.Repeat("n", 500)
+	res := runOne(t, &Runner{}, jobOf("a", func(context.Context, Input) (*Output, error) {
+		out := &Output{Read: 1,
+			Counts: []Count{{What: "spans read", N: 1200}, {What: "Key: hunter2", N: 1}, {What: "", N: 1}, {What: "spans of an agent", N: -1}},
+			Notes:  []string{"red\x1b[31m\nfile\u202e.json is compressed", "", long}}
+		for range 40 {
+			out.Notes = append(out.Notes, "one more")
+		}
+		return out, nil
+	}))[0]
+	if want := []Count{{What: "spans read", N: 1200}}; !slices.Equal(res.Output.Counts, want) {
+		t.Errorf("counts %v, want %v", res.Output.Counts, want)
+	}
+	notes := res.Output.Notes
+	if len(notes) != 20 {
+		t.Fatalf("%d notes, want 20", len(notes))
+	}
+	if want := "red?[31m?file?.json is compressed"; notes[0] != want {
+		t.Errorf("note %q, want %q", notes[0], want)
+	}
+	if n := len([]rune(notes[1])); n != 300 {
+		t.Errorf("a long note keeps %d characters, want 300", n)
+	}
+	if res.Status != StatusUsed {
+		t.Errorf("status %q: a note or a count alone does not make a pass partial", res.Status)
 	}
 }
 

@@ -1,15 +1,22 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.png">
-  <img alt="Trustabl Discover. Find the AI agents your company runs." src="docs/assets/banner-light.png">
+  <img alt="Trustabl Discover finds the shadow AI agents your company runs." src="docs/assets/banner-light.png">
 </picture>
 
-Trustabl Discover is an open-source command-line tool that finds the AI agents a company runs, on its machines and in its code. Its command is `trustabl-discover`. With no subcommand it does one whole run: it reads the sources you can reach, scans this machine and your repos, joins what it found into agents, scores them and writes the report files.
+# Trustabl Discover: open-source shadow AI agent discovery
 
-## What it finds
+Trustabl Discover is an open-source command-line tool that discovers the shadow AI agents a company runs, on its machines, in its code and in connected services, scores their risk and builds an agent inventory. Its command is `trustabl-discover`. With no subcommand it does one whole run: it reads the sources you can reach, scans this machine and your repos, joins what it found into agents, scores them and writes the report files.
 
-- **On a machine:** AI agents and assistants that are installed as apps, packages or editor extensions, or running. Also the MCP servers they are set up to use, Claude Code's settings, hooks, skills, subagents and plugins, and Codex settings.
-- **In code:** agent frameworks in manifests and imports, MCP client configs, coding-agent setup files and A2A agent cards in local repositories. With the Trustabl Analyzer installed, each repo where something was seen gets a list of its agents.
+Shadow AI agents are AI agents, assistants and MCP servers that run without IT or security approval.
+
+Learn more at [trustabl.ai/shadow-ai-agents](https://www.trustabl.ai/shadow-ai-agents/).
+
+## Shadow AI agents it finds
+
+- **On a machine:** AI agents and assistants that are running, or installed as apps (AI browsers too), packages, browser extensions, or editor extensions and plugins. Also the MCP servers they are set up to use, Claude Code's settings, hooks, skills, subagents and plugins, and Codex settings.
+- **In code:** agent frameworks in manifests and imports, MCP client configs, coding-agent setup files and A2A agent cards in local repositories, and the agents that a GitHub Actions workflow starts, such as Claude Code or Codex on a pull request. With the Trustabl Analyzer installed, each repo where something was seen gets a list of its agents.
+- **On a GitHub organization:** the AI apps installed on it, with what they may read and write, and agents whose repo holds a leaked key of an AI provider.
 
 What to look for comes from a dated detection bundle built into the program: products, agent frameworks and MCP SDKs, the MCP config locations of nine clients (Claude Code, Claude Desktop, Cline, Codex, Continue, Cursor, Gemini CLI, GitHub Copilot and Roo Code) and programs that enforce policy on agents. Each scan warns when the bundle is more than 120 days old, and `--signatures FILE` runs with a newer one. See [docs/signatures.md](docs/signatures.md).
 
@@ -19,19 +26,23 @@ The run reads all of the sources below. The machine and the local repos also hav
 
 | Source | Command | What it reads |
 |---|---|---|
-| This machine | `endpoint` | Apps, packages and editor extensions, whether config files exist, process names and paths, MCP server lists, Claude Code and Codex settings, and the git email of each account |
-| Local repositories | `code` | Manifests, imports, MCP client configs, coding-agent setup files, A2A agent cards, deploy files for image digests and ARNs, CODEOWNERS, and the address with the most commits in the last 90 days to each file where it found something |
+| This machine | `endpoint` | Apps, packages, editor extensions and plugins, browser extensions, whether config files exist, process names and paths, MCP server lists, Claude Code and Codex settings, and the git email of each account |
+| Local repositories | `code` | Manifests, imports, MCP client configs, coding-agent setup files, A2A agent cards, GitHub workflow files, deploy files for image digests and ARNs, CODEOWNERS, and the address with the most commits in the last 90 days to each file where it found something |
 
-The run reads the services below with their connectors. None has been run against a real account, so each one is marked Untested. `sources` lists every source with what it fills, its test status and its setup page in [docs/connectors](docs/connectors/README.md).
+Both scans have had a live check, on the project's own machines and repos: the code scan over real repos (live 2026-12-17, own) and the machine scan on Windows 11 and on Ubuntu 22.04 under WSL2 (live 2026-12-16, own). The machine scan has not run on a real Mac, so on macOS it is marked Untested.
 
-- **Repositories across an organization:** GitHub, GitLab, Azure DevOps and Bitbucket Cloud (Untested)
-- **Device management:** Fleet (Untested)
-- **Identity and SaaS:** Okta, Microsoft Entra ID, Microsoft 365, Google Workspace and Slack (Untested)
-- **Agent platforms and cloud:** Microsoft Agent 365, Microsoft Copilot Studio, Salesforce Agentforce, OpenAI Frontier, Amazon Bedrock AgentCore, Amazon ECS, Kubernetes, n8n and A2A agent cards (Untested)
+The run reads the services below with their connectors. Fleet, Kubernetes, n8n and A2A agent cards have had a live check against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. The others have not run against a real account yet, so each one is marked Untested. `sources` lists every source with what it fills, its test status and its setup page in [docs/connectors](docs/connectors/README.md).
+
+- **Repositories across an organization:** GitHub, GitLab and Bitbucket Cloud (live 2026-12-17, free); Azure DevOps (Untested)
+- **Device management:** Fleet (live 2026-12-17, self-hosted); Chrome Enterprise and 1Password Device Trust (Untested)
+- **Identity and SaaS:** Okta (live 2026-12-18, free); Microsoft Entra ID, Microsoft 365, Google Workspace and Slack (Untested)
+- **Agent platforms and cloud:** Microsoft Agent 365, Microsoft Copilot Studio, OpenAI Frontier, Amazon Bedrock AgentCore and Amazon ECS (Untested), Salesforce Agentforce (live 2026-12-17, developer), Kubernetes and A2A agent cards (live 2026-12-17, self-hosted), and n8n (live 2026-12-18, self-hosted)
+- **AI and MCP gateways:** LiteLLM and IBM ContextForge (Untested)
+- **What agents did:** the trace files of an OpenTelemetry Collector (Untested), which show the tools, MCP servers, models and data sources each instrumented agent used. Prompts, answers and what a tool was given or gave back are never kept
 
 ## Quick start
 
-There is no release yet, so build from source. You need Go 1.26 or newer.
+The newest build is an alpha, `v1.0.0-alpha.2`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [docs/verifying-releases.md](docs/verifying-releases.md) shows, and put `trustabl-discover` on your PATH. Homebrew and Scoop get builds from 1.0.0 on. Or build from source, with Go 1.26 or newer:
 
 ```sh
 git clone https://github.com/trustabl/shadow-ai.git
@@ -39,7 +50,18 @@ cd shadow-ai
 go build ./cmd/trustabl-discover
 ```
 
-Do one whole run. It scans this machine and, when you are in a git work tree, that repo, and it writes `report.json` and `report.sarif` into `trustabl-discover-report`:
+Or run the Docker image, with nothing to install. In the repo you want to scan:
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
+```
+
+[docs/docker.md](docs/docker.md) has the command for Windows, and how to connect sources to it.
+
+The examples below run the binary you built, `./trustabl-discover`. A downloaded binary on your PATH runs as `trustabl-discover`.
+
+Do one whole run. It scans this machine and, when you are in a git work tree, that repo, and it writes `report.json`, `report.sarif` and `report.html` into `trustabl-discover-report`:
 
 ```sh
 ./trustabl-discover
@@ -75,7 +97,7 @@ On Windows, the program is `trustabl-discover.exe`.
 
 ## Outputs
 
-The run writes `report.json` and `report.sarif` to the `--out` folder and prints a short summary. `endpoint` and `code` each print one JSON report on stdout, and notes for you on stderr. Every report follows version 2 of the schema in [docs/report-schema.md](docs/report-schema.md). `--schema 1` writes the older form.
+The run writes `report.json`, `report.sarif` and `report.html` to the `--out` folder and prints a short summary. `report.html` is the Agent Exposure Report: one page that opens in a browser and makes no network request. See [docs/html-report.md](docs/html-report.md). Together the reports are an agent inventory: each agent with what it is, where it was found, who owns it, its risk score and the next step. `endpoint` and `code` each print one JSON report on stdout, and notes for you on stderr. Every report follows version 2 of the schema in [docs/report-schema.md](docs/report-schema.md). `--schema 1` writes the older form.
 
 With `--push URL`, the run, `endpoint` and `code` also send the report to a Trustabl Console, and `push FILE --to URL` sends a report file. The token comes from `TRUSTABL_COLLECTOR_TOKEN`. See [docs/push.md](docs/push.md).
 
@@ -99,12 +121,12 @@ For security teams, [docs/security-model.md](docs/security-model.md) says what e
 
 ## Status
 
-Early development, with no release yet. Build from source as above.
+Alpha. The newest build, `v1.0.0-alpha.2`, is on the [releases page](https://github.com/trustabl/shadow-ai/releases). Commands, flags and the report format can still change before 1.0.0.
 
-- The run is built: `trustabl-discover` with no subcommand reads every source it can reach, scans this machine and your repos, groups what it found into agents, scores each agent from 0 to 100, writes JSON and SARIF files, and can send the report to a Trustabl Console. The pull request check (`--fail-on`, `--base`) is built too. The HTML report is not.
+- The run is built: `trustabl-discover` with no subcommand reads every source it can reach, scans this machine and your repos, groups what it found into agents, scores each agent from 0 to 100, writes the report as JSON, SARIF and an HTML page, and can send the report to a Trustabl Console. The pull request check (`--fail-on`, `--base`) is built too.
 - The `endpoint` and `code` commands can also be run on their own, and `push` sends a report file to a Trustabl Console.
 - `doctor` shows the age of the detection data, whether the OS keychain can be used, and, for each source, which credential it would use and whether it was tested. `connect` stores a source's credential in the OS keychain and `disconnect` removes it. `sources` lists every source, and `feedback` writes a source's call log to a local file, with a link to tell us how it went. The run keeps what each connector sent, and `feedback` writes it out.
-- No connector has run against a real account yet, so each is marked Untested.
+- Fleet, Kubernetes, n8n and A2A agent cards have had a live check against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. Every other connector is marked Untested until it has had one.
 
 ## Contributing
 

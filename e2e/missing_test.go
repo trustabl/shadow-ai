@@ -297,8 +297,8 @@ func TestMissing_ExitCodes(t *testing.T) {
 			if out.exit != tc.exit {
 				t.Errorf("exit %d, want %d\n%s", out.exit, tc.exit, out.summary)
 			}
-			if len(out.written.Paths) != 2 {
-				t.Errorf("written %v, want the JSON and the SARIF file", out.written.Paths)
+			if len(out.written.Paths) != 3 {
+				t.Errorf("written %v, want the JSON, SARIF and HTML files", out.written.Paths)
 			}
 			accepted := strings.Contains(out.stdout, "The Console accepted the report")
 			asked := console.Requests()

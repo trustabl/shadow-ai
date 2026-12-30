@@ -35,8 +35,9 @@ const sizeVariable = "DISCOVER_RUN_SIZE"
 const agentsPerUnit = 4
 
 // TestRunSize measures one large synthetic run: steps 4 to 6 of a run
-// (correlation, the score and the report) and the writing of JSON and SARIF,
-// then a push of the result to a stand-in Console. It prints one line of
+// (correlation, the score and the report) and the writing of the JSON, SARIF
+// and HTML reports, then a push of the result to a stand-in Console and the
+// HTML report written again to say how the push went. It prints one line of
 // numbers. Run it once per size, each in its own process, as
 // docs/run-size.md says: the peak memory the system reports is the peak of
 // the whole process.
@@ -65,6 +66,8 @@ func TestRunSize(t *testing.T) {
 	}
 	final := built.Report
 	dir := filepath.Join(t.TempDir(), report.DefaultDir)
+	// One write of every format, as the command does: it builds every file
+	// before it writes any, so the files are in memory together.
 	written, err := report.Write(final, report.Options{Dir: dir, Formats: report.DefaultFormats(), Schema: 2, Now: at})
 	if err != nil {
 		t.Fatal(err)
@@ -122,15 +125,23 @@ func TestRunSize(t *testing.T) {
 	if len(pushed.Refused) > 0 {
 		t.Fatalf("the Console refused %d observations", len(pushed.Refused))
 	}
+	// After a push the command writes the HTML report again, alone, so the
+	// page says how the push went. That write is the HTML report's own time.
+	page := report.Page{Push: &report.PagePush{To: console.URL, Outcome: report.PushSent}}
+	htmlStart := time.Now()
+	if _, err := report.Write(final, report.Options{Dir: dir, Formats: []report.Format{report.FormatHTML}, Now: at, Page: page}); err != nil {
+		t.Fatalf("HTML again: %v", err)
+	}
+	htmlTime := time.Since(htmlStart)
 
 	fmt.Printf("run-size agents=%d observations=%d total=%s correlate=%s score=%s finish=%s write=%s "+
-		"json_bytes=%d sarif_bytes=%d sarif_gzip_bytes=%d sarif_results=%d heap_peak=%d go_held_peak=%d system_peak=%d "+
-		"push=%s push_parts=%d push_accepted=%d os=%s arch=%s cpus=%d go=%s\n",
+		"json_bytes=%d sarif_bytes=%d sarif_gzip_bytes=%d sarif_results=%d html_bytes=%d heap_peak=%d go_held_peak=%d system_peak=%d "+
+		"push=%s push_parts=%d push_accepted=%d html_again=%s os=%s arch=%s cpus=%d go=%s\n",
 		len(final.Agents), len(final.Observations), total.Round(time.Millisecond),
 		laps["correlate"].Round(time.Millisecond), laps["score"].Round(time.Millisecond),
 		laps["finish"].Round(time.Millisecond), laps["write"].Round(time.Millisecond),
-		sizes[".json"], sizes[".sarif"], zipped.Len(), len(log.Runs[0].Results), heap, held, system,
-		pushTime.Round(time.Millisecond), pushed.Parts, pushed.Accepted,
+		sizes[".json"], sizes[".sarif"], zipped.Len(), len(log.Runs[0].Results), sizes[".html"], heap, held, system,
+		pushTime.Round(time.Millisecond), pushed.Parts, pushed.Accepted, htmlTime.Round(time.Millisecond),
 		runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.Version())
 }
 

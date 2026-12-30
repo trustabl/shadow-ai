@@ -4,11 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/repos"
@@ -33,6 +35,29 @@ func writeRepo(t *testing.T) string {
 		}
 	}
 	return dir
+}
+
+// The repo connectors list the code scan's standing limits under names of their
+// own, since repos does not import code. Each connector must list every limit
+// the code scan holds, under the same word, or its pass is partial for it.
+func TestReposAdapter_ConnectorsListEveryStandingLimit(t *testing.T) {
+	limits := code.StandingLimits()
+	if len(limits) == 0 {
+		t.Fatal("the code scan holds no standing limit")
+	}
+	for _, c := range repos.All(nil) {
+		info := c.Info()
+		for _, name := range limits {
+			if !slices.Contains(info.Gaps, name) {
+				t.Errorf("%s does not list the standing limit %q: gaps %v", info.ID, name, info.Gaps)
+			}
+		}
+		for _, name := range code.SideGaps() {
+			if !slices.Contains(info.SideGaps, name) {
+				t.Errorf("%s does not list the side gap %q: side gaps %v", info.ID, name, info.SideGaps)
+			}
+		}
+	}
 }
 
 func TestReposAdapter_RecordsWhatTheRunNeeds(t *testing.T) {

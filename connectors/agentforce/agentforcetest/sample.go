@@ -26,10 +26,20 @@ const (
 	orderTopic, hrTopic                         = "17y5g000000TOPORDR", "17y5g000000TOPHRAA"
 )
 
+// shipmentOperation is the record id an action made in the Agentforce Builder holds
+// as the target of an external service action: an operation, which has no name.
+const shipmentOperation = "1XO5g000000SHIPOP1"
+
 // Sample is a small org: two agents, one Einstein bot, topics, actions of most kinds,
 // an action in the library and no agent's, and an external service with its named
 // credential.
 func Sample() Fixture {
+	// The shipping action is as the Builder makes it: the target is a record id, and
+	// the name of the registration and the operation is in the Metadata.
+	trackShipment := fn("1795g000000ACT03AA", "Track_Shipment", "Track shipment", "externalService", shipmentOperation, "", orderTopic)
+	trackShipment["Metadata"] = map[string]any{
+		"invocationTarget": "ShippingCarrierAPI.trackShipment", "invocationTargetType": "externalService", "masterLabel": "Track shipment",
+	}
 	return Fixture{
 		OrgID: SampleOrgID, UserID: SampleUserID, ClientID: SampleClientID, ClientSecret: SampleClientSecret,
 		SessionToken: SampleSessionToken,
@@ -64,7 +74,7 @@ func Sample() Fixture {
 				// The first version's action, gone from the second.
 				fn("1795g000000ACT01AA", "Issue_Refund", "Issue refund", "flow", "Issue_Refund_Flow", servicePlannerV1, ""),
 				fn("1795g000000ACT02AA", "Look_Up_Order_Status", "Look up order status", "flow", "Get_Order_Status", servicePlannerV2, ""),
-				fn("1795g000000ACT03AA", "Track_Shipment", "Track shipment", "externalService", "ShippingCarrierAPI.trackShipment", "", orderTopic),
+				trackShipment,
 				fn("1795g000000ACT04AA", "Create_Support_Case", "Create support case", "mcpTool", "zendesk_mcp.create_ticket", "", orderTopic),
 				fn("1795g000000ACT05AA", "Answer_From_Knowledge", "Answer from knowledge", "retriever", "Knowledge_Retriever", "", orderTopic),
 				fn("1795g000000ACT06AA", "Reset_Password", "Reset a password", "apex", "PasswordResetAction", "", hrTopic),
@@ -73,11 +83,14 @@ func Sample() Fixture {
 				// In the library, no agent's yet.
 				fn("1795g000000ACT09AA", "Draft_Email", "Draft an email", "generatePromptResponse", "Draft_Email_Template", "", ""),
 			},
+			// The shipping registration is tied to its named credential by lookup, as
+			// an org with new-style named credentials ties it, with the old text
+			// column empty; the weather one still has the text.
 			"ExternalServiceRegistration": {
 				{"Id": "0Pr5g000000SHIPAAA", "DeveloperName": "ShippingCarrierAPI", "MasterLabel": "Shipping carrier API", "Status": "Complete",
-					"RegistrationProviderType": "Custom", "NamedCredential": "Shipping_Carrier"},
+					"RegistrationProviderType": "Custom", "NamedCredential": nil, "NamedCredentialReferenceId": "0XA5g000000SHIPAAA"},
 				{"Id": "0Pr5g000000WTHRAAA", "DeveloperName": "WeatherService", "MasterLabel": "Weather service", "Status": "Complete",
-					"RegistrationProviderType": "Custom", "NamedCredential": "Weather_API"},
+					"RegistrationProviderType": "Custom", "NamedCredential": "Weather_API", "NamedCredentialReferenceId": nil},
 			},
 			"NamedCredential": {
 				{"Id": "0XA5g000000SHIPAAA", "DeveloperName": "Shipping_Carrier", "MasterLabel": "Shipping carrier", "NamedCredentialType": "SecuredEndpoint"},

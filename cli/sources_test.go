@@ -63,8 +63,33 @@ func TestSources_ListsEveryCatalogEntry(t *testing.T) {
 			t.Errorf("output lacks %q", want)
 		}
 	}
+	for row, want := range map[int]string{2: "live 2026-12-17, own", 3: "live 2026-12-16, own"} {
+		if !strings.Contains(lines[row], want) {
+			t.Errorf("row %d is %q, want %q in it", row, lines[row], want)
+		}
+	}
 	if strings.Count(out, untestedFootnote) != 1 {
 		t.Errorf("the untested line is not printed exactly once:\n%s", out)
+	}
+}
+
+// The untested line closes the list only when a listed source is untested. On
+// Linux both scans are live, so a list of live sources has none. On a Mac, where
+// the endpoint scan has not run, it has one.
+func TestSources_UntestedLineFollowsTheStatus(t *testing.T) {
+	zeta := fakeSource("zeta")
+	zeta.Meta.Tested = connector.Tested{Date: "2026-12-20", Tenant: connector.TenantDeveloper}
+	for goos, want := range map[string]int{"linux": 0, "darwin": 1} {
+		t.Run(goos, func(t *testing.T) {
+			useOS(t, goos)
+			code, out, errOut := runDeps(listOnlyDeps(t, registryOf(t, zeta)), "sources")
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, errOut)
+			}
+			if got := strings.Count(out, untestedFootnote); got != want {
+				t.Errorf("the untested line is printed %d times, want %d:\n%s", got, want, out)
+			}
+		})
 	}
 }
 

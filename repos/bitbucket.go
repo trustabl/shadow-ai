@@ -2,6 +2,8 @@ package repos
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -45,6 +47,7 @@ func bitbucketProvider() provider {
 		},
 		probes: []connector.Probe{{Kind: connector.ProbeEnv, Name: "BITBUCKET_WORKSPACE"}},
 		gaps:   []string{GapDefaultBranchOnly, GapReposPrefiltered, GapCommittersNotRead},
+		tested: connector.Tested{Date: "2026-12-17", Tenant: connector.TenantFree},
 		open:   bitbucketOpen,
 		detect: bitbucketDetect,
 	}
@@ -190,6 +193,12 @@ func (h *bitbucketHostImpl) paths(ctx context.Context, r orgRepo) ([]string, boo
 		}
 	})
 	if err != nil {
+		var ae *connector.APIError
+		if len(paths) == 0 && r.Bytes == 0 && errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+			// Bitbucket names a main branch for a repo with no commits and reports
+			// its size as 0. It answers 404 for the tree of that branch.
+			return nil, true, nil
+		}
 		return nil, false, err
 	}
 	return paths, whole, nil

@@ -1,0 +1,3 @@
+This image reads AWS with an IAM role only. While this file is here, the
+cloud-ecs and bedrock-agentcore sources take no access key and no AWS profile.
+See docs/docker.md in https://github.com/trustabl/shadow-ai.

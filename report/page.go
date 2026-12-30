@@ -1,0 +1,204 @@
+package report
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/schema"
+)
+
+// PageVersion is the version of the page data report.html embeds beside the
+// report (docs/html-report.md). It changes when a field goes away or changes
+// meaning; a new optional field keeps it.
+const PageVersion = "1"
+
+// The outcomes of a push, as the page shows them.
+const (
+	// PushSending: the report was written before the push ended.
+	PushSending = "sending"
+	// PushSent: the Console took the report.
+	PushSent = "sent"
+	// PushFailed: the push failed.
+	PushFailed = "failed"
+)
+
+// Origins of a source's credential, as the page shows them. The detection
+// origins (env, keychain, prompt, found, ambient) are used as they are.
+const (
+	// OriginBuiltIn is a scan the tool does itself: this machine, the code.
+	OriginBuiltIn = "built_in"
+)
+
+// Page is what the command that ran knows of the run and the report does not
+// hold: report.html shows it in its header, footer and sources. It holds no
+// credential and no value read from a credential.
+type Page struct {
+	// Took is how long the run took. Zero when it was not timed.
+	Took time.Duration
+	// RunBy is who ran the command: the address the machine scan found for
+	// the home that ran it, or else that home's account. Empty when the
+	// machine was not scanned.
+	RunBy string
+	// Push is where the run sends the report, nil when it does not.
+	Push *PagePush
+	// Sources are the facts of each source, by id.
+	Sources map[string]PageSource
+	// Names are the display names of the signature ids the report holds,
+	// such as a setup's coding agent or a hook's program.
+	Names map[string]string
+	// DeviceAliases are the other names of an agent's machines, by agent id:
+	// the report has one name for a machine.
+	DeviceAliases map[string][]string
+}
+
+// PageSource is what the page shows of one source beside the report's entry.
+type PageSource struct {
+	// Name is the source's display name.
+	Name string
+	// Origin says where its credential came from: a detection origin, or
+	// OriginBuiltIn. Empty when it has none.
+	Origin string
+	// Where is the values of its address settings, such as a domain, a
+	// tenant or a region, as given. Never a credential.
+	Where string
+	// Took is how long its pass took, when Timed.
+	Took  time.Duration
+	Timed bool
+	// Counts says how much of what the pass read it could use, for a source
+	// that counts it.
+	Counts []connector.Count
+	// Setup is a sentence that says what a source that was not read needs,
+	// for one that the connect command cannot set up here. It may name
+	// variables and files, and holds no value. Empty for any other source.
+	Setup string
+}
+
+// PagePush says where the run sends the report and how it went.
+type PagePush struct {
+	// To is the Console's host, with no path and no credential.
+	To string
+	// Outcome is PushSending, PushSent or PushFailed.
+	Outcome string
+}
+
+// pageData is the page data as report.html embeds it, beside the report.
+type pageData struct {
+	Version string                `json:"version"`
+	Ms      *int64                `json:"ms,omitempty"`
+	Machine string                `json:"machine,omitempty"`
+	RunBy   string                `json:"run_by,omitempty"`
+	Org     string                `json:"org,omitempty"`
+	Push    *pushData             `json:"push,omitempty"`
+	Sources map[string]pageSource `json:"sources,omitempty"`
+	Names   map[string]string     `json:"names,omitempty"`
+	Aliases map[string][]string   `json:"device_aliases,omitempty"`
+	// Members are, for each agent entry in order, the indexes of its
+	// observations in the report's observations.
+	Members [][]int `json:"members"`
+	// Unlisted are the indexes of the agent observations no entry names.
+	Unlisted []int `json:"unlisted"`
+}
+
+type pushData struct {
+	To      string `json:"to"`
+	Outcome string `json:"outcome"`
+}
+
+type pageSource struct {
+	Name   string            `json:"name"`
+	Origin string            `json:"origin,omitempty"`
+	Where  string            `json:"where,omitempty"`
+	Ms     *int64            `json:"ms,omitempty"`
+	Counts []connector.Count `json:"counts,omitempty"`
+	Setup  string            `json:"setup,omitempty"`
+}
+
+// dataOf builds the page data of the sorted report s.
+func dataOf(s *schema.Report, p Page) pageData {
+	d := pageData{
+		Version:  PageVersion,
+		Machine:  machineOf(s),
+		RunBy:    p.RunBy,
+		Org:      orgOf(p.RunBy),
+		Names:    p.Names,
+		Aliases:  p.DeviceAliases,
+		Members:  membersOf(s),
+		Unlisted: Unlisted(s),
+	}
+	if d.Unlisted == nil {
+		d.Unlisted = []int{}
+	}
+	if p.Took > 0 {
+		d.Ms = millis(p.Took)
+	}
+	if p.Push != nil {
+		d.Push = &pushData{To: p.Push.To, Outcome: p.Push.Outcome}
+	}
+	if len(p.Sources) > 0 {
+		d.Sources = make(map[string]pageSource, len(p.Sources))
+		for id, src := range p.Sources {
+			ps := pageSource{Name: src.Name, Origin: src.Origin, Where: src.Where, Counts: src.Counts, Setup: src.Setup}
+			if src.Timed {
+				ps.Ms = millis(src.Took)
+			}
+			d.Sources[id] = ps
+		}
+	}
+	return d
+}
+
+func millis(d time.Duration) *int64 {
+	ms := d.Milliseconds()
+	return &ms
+}
+
+// machineOf is the name of the machine the run scanned, as its device
+// observation gives it, or "" when the machine was not scanned.
+func machineOf(s *schema.Report) string {
+	for _, o := range s.Observations {
+		if o.Kind != schema.KindDevice || o.Connector != "endpoint" {
+			continue
+		}
+		if name, ok := o.Attributes["device"].(string); ok && name != "" {
+			return name
+		}
+		if name, ok := strings.CutPrefix(o.Source, "device:"); ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// orgOf is the domain of an address, or "" when runBy is no address.
+func orgOf(runBy string) string {
+	if !schema.ValidPerson(runBy) {
+		return ""
+	}
+	_, domain, _ := strings.Cut(runBy, "@")
+	return domain
+}
+
+// membersOf lists, for each agent entry, the indexes of its observations.
+func membersOf(s *schema.Report) [][]int {
+	at := map[string]int{}
+	for i, id := range contentIDs(s) {
+		if id != "" {
+			if _, seen := at[id]; !seen {
+				at[id] = i
+			}
+		}
+	}
+	out := make([][]int, len(s.Agents))
+	for i, a := range s.Agents {
+		out[i] = []int{}
+		for _, id := range a.Observations {
+			if j, ok := at[id]; ok {
+				out[i] = append(out[i], j)
+			}
+		}
+		slices.Sort(out[i])
+	}
+	return out
+}

@@ -128,6 +128,92 @@ func TestDerivedOwners(t *testing.T) {
 	}
 }
 
+// A platform record that says what its person is to the agent gives an owner:
+// one of its owners, or one of its sponsors when no observation of the agent
+// names an owner. A person with no role is not an owner.
+func TestPlatformPeopleOwnTheAgent(t *testing.T) {
+	person := func(address string, roles ...string) Input {
+		return edit(agentOn("agent-365", "x", "platform:entra-agent-id:agt-1"), func(o *schema.Observation) {
+			o.Source, o.Layer, o.Person = "platform:agent-365", 4, address
+			o.Evidence = schema.Evidence{"kind": "platform_record", "platform": "entra-agent-id", "agent_id": "agt-1"}
+			if len(roles) > 0 {
+				o.Evidence["person_roles"] = roles
+			}
+		})
+	}
+	decoded := person("lee@corp.test")
+	decoded.Observation.Evidence["person_roles"] = []any{"owner"}
+	cases := map[string]struct {
+		inputs []Input
+		want   string
+	}{
+		"roles read back from JSON": {[]Input{person("dana@corp.test", "sponsor"), decoded}, "lee@corp.test"},
+		"an owner before a sponsor": {[]Input{person("dana@corp.test", "sponsor"), person("lee@corp.test", "owner")}, "lee@corp.test"},
+		"the first of two owners":   {[]Input{person("lee@corp.test", "owner"), person("kim@corp.test", "owner", "sponsor")}, "kim@corp.test"},
+		"a sponsor alone":           {[]Input{person("dana@corp.test", "sponsor")}, "dana@corp.test"},
+		"another role":              {[]Input{person("dana@corp.test", "manager")}, ""},
+		"no role":                   {[]Input{person("dana@corp.test")}, ""},
+	}
+	for name, c := range cases {
+		res := run(t, c.inputs)
+		if len(res.Agents) != 1 {
+			t.Errorf("%s: %+v", name, res)
+			continue
+		}
+		if c.want == "" {
+			if res.Agents[0].Owner != nil {
+				t.Errorf("%s: owner %+v, want none", name, res.Agents[0].Owner)
+			}
+			continue
+		}
+		wantOwner(t, res.Agents[0], schema.Owner{Person: c.want, Via: "registry", Strength: "strong"})
+	}
+}
+
+// The person who holds an agent's API key owns it, before the owner a registry
+// names: a key is in use, a registry's owner is only written down.
+func TestKeyHolderOwnsTheAgent(t *testing.T) {
+	record := func(connector, address, role string) Input {
+		return edit(agentOn(connector, "x", "platform:litellm:llm.corp.test/agt-1"), func(o *schema.Observation) {
+			o.Source, o.Layer, o.Person = "platform:"+connector, 2, address
+			o.Evidence = schema.Evidence{"kind": "platform_record", "platform": connector, "agent_id": "agt-1", "person_roles": []string{role}}
+		})
+	}
+	for name, inputs := range map[string][]Input{
+		"alone":               {record("litellm", "dana@corp.test", "key-holder")},
+		"before a registry's": {record("agent-365", "lee@corp.test", "owner"), record("litellm", "dana@corp.test", "key-holder")},
+	} {
+		res := run(t, inputs)
+		if len(res.Agents) != 1 {
+			t.Errorf("%s: %+v", name, res)
+			continue
+		}
+		wantOwner(t, res.Agents[0], schema.Owner{Person: "dana@corp.test", Via: "key_creator", Strength: "strong"})
+	}
+}
+
+// The person whose machine an agent is on owns it, also when the source cannot
+// name the machine.
+func TestDeviceOwnerRoleOwnsTheAgent(t *testing.T) {
+	use := func(id, source string, keys ...string) Input {
+		return edit(agentOn("onepassword", "x", keys...), func(o *schema.Observation) {
+			o.Source, o.Person, o.Fingerprint = source, "dana@corp.test", "platform:onepassword:"+id
+			o.Evidence = schema.Evidence{"kind": "platform_record", "platform": "onepassword", "agent_id": id, "person_roles": []string{"device-owner"}}
+		})
+	}
+	for name, in := range map[string]Input{
+		"no machine": use("app/chatgpt/person/32", "saas:onepassword"),
+		"a machine":  use("tool/claude/device/502", "device:dev-0142", serialKey("C02ABC123XYZ")),
+	} {
+		res := run(t, []Input{in})
+		if len(res.Agents) != 1 {
+			t.Errorf("%s: %+v", name, res)
+			continue
+		}
+		wantOwner(t, res.Agents[0], schema.Owner{Person: "dana@corp.test", Via: "device_owner", Strength: "strong"})
+	}
+}
+
 func TestExplicitClaimReplacesDerived(t *testing.T) {
 	in := withClaim(codeRow("lee@corp.test"), Claim{Via: "committer", Person: "dana@corp.test"})
 	res := run(t, []Input{in})

@@ -3,6 +3,7 @@ package agentforce_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -134,6 +135,17 @@ func TestSync_ListsEachAgentWithItsActionsAndSystems(t *testing.T) {
 	}
 }
 
+// A planner names its version through the REST API alone: the Tooling API's planner
+// has no LinkedBotVersionId and refuses the column, which fails the whole pass, so
+// the listing goes through SOQL.
+func TestSync_ReadsEachPlannersVersionThroughSOQL(t *testing.T) {
+	_, s := collect(t, aft.Sample())
+	const q = "SELECT Id, LinkedBotVersionId FROM GenAiPlannerDefinition"
+	if !slices.Contains(s.Queries, q) || slices.Contains(s.Queries, "tooling "+q) {
+		t.Errorf("queries %v", s.Queries)
+	}
+}
+
 // With no active version, the newest counts; an active older version wins over a
 // newer draft.
 func TestSync_TheVersionThatRunsCounts(t *testing.T) {
@@ -241,6 +253,122 @@ func TestSync_TheLongestRegistrationNameWins(t *testing.T) {
 	got := list(byFingerprint(out)[fingerprint(aft.SampleServiceAgent)].Evidence["connectors"])
 	if !slices.Contains(got, "named-credential:Shipping_Carrier") || slices.Contains(got, "named-credential:Shipping_Short") {
 		t.Errorf("connectors %v", got)
+	}
+}
+
+// A registration names its named credential by the old text column or, in an org
+// with new-style named credentials, by lookup; with neither, the registration is
+// the system the action reaches.
+func TestSync_NamesTheNamedCredentialByTextOrByLookup(t *testing.T) {
+	const shipping = "0XA5g000000SHIPAAA"
+	cases := []struct {
+		name      string
+		text, ref any
+		want      string
+	}{
+		{"lookup", nil, shipping, "named-credential:Shipping_Carrier"},
+		{"text", "Shipping_Text", nil, "named-credential:Shipping_Text"},
+		{"both", "Shipping_Text", shipping, "named-credential:Shipping_Text"},
+		{"neither", nil, nil, "external-service:ShippingCarrierAPI"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := aft.Sample()
+			reg := f.Objects["ExternalServiceRegistration"][0]
+			reg["NamedCredential"], reg["NamedCredentialReferenceId"] = c.text, c.ref
+			out, _ := collect(t, f)
+			got := list(byFingerprint(out)[fingerprint(aft.SampleServiceAgent)].Evidence["connectors"])
+			if !slices.Contains(got, c.want) {
+				t.Errorf("connectors %v, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// An external service action made in the Agentforce Builder holds a record id as its
+// target, which names no system: the connector asks for the action's Metadata, one
+// row to a query, and names the registration and its named credential from that. A
+// record id is never shown as a connector.
+func TestSync_NamesAnExternalServiceActionWhoseTargetIsAnId(t *testing.T) {
+	out, s := collect(t, aft.Sample())
+	got := list(byFingerprint(out)[fingerprint(aft.SampleServiceAgent)].Evidence["connectors"])
+	if !slices.Contains(got, "named-credential:Shipping_Carrier") {
+		t.Errorf("connectors %v", got)
+	}
+	for _, c := range got {
+		if strings.Contains(c, "1XO") {
+			t.Errorf("connector %q is a record id", c)
+		}
+	}
+	if !slices.Contains(s.Queries, "tooling SELECT Id, Metadata FROM GenAiFunctionDefinition WHERE Id = '1795g000000ACT03AA'") {
+		t.Errorf("queries %v", s.Queries)
+	}
+	if r := gapReason(out, agentforce.GapConnectedSystems); r != "" {
+		t.Errorf("connected-systems gap %q although every target was named", r)
+	}
+}
+
+// An action whose name cannot be read (the run-as user may not read its Metadata, or
+// the org gives it none) is left out of the connectors, never shown as its record
+// id, and the gap says why. The agent keeps the action.
+func TestSync_AnActionWhoseTargetCannotBeNamedIsLeftOut(t *testing.T) {
+	refused := aft.Sample()
+	refused.RefuseMetadata = "INSUFFICIENT_ACCESS"
+	nameless := aft.Sample()
+	delete(nameless.Objects["GenAiFunctionDefinition"][2], "Metadata")
+	for name, c := range map[string]struct {
+		f      aft.Fixture
+		reason string
+	}{
+		"refused":  {refused, connector.CodeMissingPermission},
+		"nameless": {nameless, connector.CodeNotVisible},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, _ := collect(t, c.f)
+			service := byFingerprint(out)[fingerprint(aft.SampleServiceAgent)]
+			equal(t, "connectors", list(service.Evidence["connectors"]), []string{"mcp:zendesk_mcp.create_ticket"})
+			if !slices.Contains(list(service.Evidence["tools"]), "Track shipment") {
+				t.Errorf("tools %v lack the action", list(service.Evidence["tools"]))
+			}
+			if r := gapReason(out, agentforce.GapConnectedSystems); r != c.reason {
+				t.Errorf("connected-systems reason %q, want %q", r, c.reason)
+			}
+		})
+	}
+}
+
+// Each action named through its Metadata is a request, so only the first fifty are:
+// the rest are left out and the gap says the limit was reached.
+func TestSync_OnlyFiftyActionsAreNamedThroughTheirMetadata(t *testing.T) {
+	f := aft.Sample()
+	f.PageSize = 100
+	for i := range 52 {
+		id := fmt.Sprintf("1795g000000EXTRA%02d", i)
+		row := map[string]any{
+			"Id": id, "DeveloperName": fmt.Sprintf("Extra_%d", i), "MasterLabel": fmt.Sprintf("Extra action %d", i),
+			"InvocationTargetType": "externalService", "InvocationTarget": fmt.Sprintf("1XO5g0000EXTRAOP%02d", i),
+			"PlannerId": nil, "PluginId": "17y5g000000TOPORDR",
+			"Metadata": map[string]any{"invocationTarget": fmt.Sprintf("ShippingCarrierAPI.extra%d", i)},
+		}
+		f.Objects["GenAiFunctionDefinition"] = append(f.Objects["GenAiFunctionDefinition"], row)
+	}
+	out, s := collect(t, f)
+	lookups := 0
+	for _, q := range s.Queries {
+		if strings.HasPrefix(q, "tooling SELECT Id, Metadata FROM GenAiFunctionDefinition WHERE Id = ") {
+			lookups++
+		}
+	}
+	if lookups != 50 {
+		t.Errorf("%d Metadata lookups, want 50", lookups)
+	}
+	if r := gapReason(out, agentforce.GapConnectedSystems); r != connector.CodeLimitReached {
+		t.Errorf("connected-systems reason %q", r)
+	}
+	for _, c := range list(byFingerprint(out)[fingerprint(aft.SampleServiceAgent)].Evidence["connectors"]) {
+		if strings.Contains(c, "1XO") {
+			t.Errorf("connector %q is a record id", c)
+		}
 	}
 }
 

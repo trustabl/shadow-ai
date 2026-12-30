@@ -55,17 +55,23 @@ func combine(views []view) view {
 	if out.priv != risk.Found && privNone {
 		out.priv = risk.NoneFound
 	}
-	slices.SortFunc(out.touches, func(a, b schema.Touch) int {
+	out.touches = touchSet(out.touches)
+	return out
+}
+
+// touchSet is touches as a sorted set, cut to what one agent keeps.
+func touchSet(touches []schema.Touch) []schema.Touch {
+	slices.SortFunc(touches, func(a, b schema.Touch) int {
 		if c := strings.Compare(a.Kind, b.Kind); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Value, b.Value)
 	})
-	out.touches = slices.Compact(out.touches)
-	if len(out.touches) > maxTouches {
-		out.touches = out.touches[:maxTouches]
+	touches = slices.Compact(touches)
+	if len(touches) > maxTouches {
+		touches = touches[:maxTouches]
 	}
-	return out
+	return touches
 }
 
 // clientsOf is the signature ids in the sig: keys of an agent, as a sorted
@@ -92,6 +98,18 @@ func tokenTouches(kind string, values []string) []schema.Touch {
 	for _, v := range sortedSet(values) {
 		if kept, _ := schema.KeepEvidenceValues("platform_record", "connectors", []string{v}); len(kept) == 1 {
 			out = append(out, schema.Touch{Kind: kind, Value: kept[0]})
+		}
+	}
+	return out
+}
+
+// scopeTouches is one touch per distinct permission. Each is checked alone, so
+// the touches are never cut to the number of scopes one grant may hold.
+func scopeTouches(scopes []string) []schema.Touch {
+	var out []schema.Touch
+	for _, s := range sortedSet(scopes) {
+		if kept, _ := schema.ValidScopes([]string{s}); len(kept) == 1 {
+			out = append(out, schema.Touch{Kind: "oauth_scope", Value: kept[0]})
 		}
 	}
 	return out
@@ -155,11 +173,13 @@ func settingsPriv(setups []endpoint.Setup, clients []string) risk.Check {
 	return risk.NotChecked
 }
 
-// codeView is what the Analyzer says about agents in code. An agent whose
-// tools it could not see is not judged.
+// codeView is what the Analyzer or a workflow file says about agents in code. An
+// agent whose tools could not be seen is not judged, and an agent a workflow
+// starts is one: the write permissions of its job are touches and privileged
+// access, but a file that gives none does not say the agent has none.
 func codeView(agents []code.Agent) view {
 	v := view{judged: true, priv: risk.NoneFound}
-	var tools, servers []string
+	var tools, servers, writes []string
 	found := false
 	for _, a := range agents {
 		tools = append(tools, a.Tools...)
@@ -167,6 +187,9 @@ func codeView(agents []code.Agent) view {
 		servers = append(servers, a.MCPServers...)
 		if len(a.MCPServers) > 0 {
 			found = true
+		}
+		if a.Workflow != nil {
+			writes = append(writes, a.Workflow.Writes...)
 		}
 		if a.Opaque {
 			v.judged = false
@@ -178,7 +201,7 @@ func codeView(agents []code.Agent) view {
 			v.priv = risk.NotChecked
 		}
 	}
-	v.touches = append(tokenTouches("tool", tools), tokenTouches("mcp_server", servers)...)
+	v.touches = slices.Concat(tokenTouches("tool", tools), tokenTouches("mcp_server", servers), scopeTouches(writes))
 	switch {
 	case found:
 		v.reach = risk.Found
@@ -200,17 +223,7 @@ func grantView(members []int, observations []schema.Observation, judged bool) (v
 			continue
 		}
 		grant = true
-		var own []string
-		switch s := ev["scopes"].(type) {
-		case []string:
-			own = s
-		case []any:
-			for _, x := range s {
-				if str, ok := x.(string); ok {
-					own = append(own, str)
-				}
-			}
-		}
+		own := stringsOf(ev["scopes"])
 		if len(own) == 0 {
 			empty = true
 		}
@@ -224,13 +237,7 @@ func grantView(members []int, observations []schema.Observation, judged bool) (v
 	v := view{judged: judged, reach: risk.NoneFound}
 	if grant {
 		v.reach = risk.Found
-		// Each scope is checked alone, so the touches are never cut to the
-		// number of scopes one grant may hold.
-		for _, s := range sortedSet(scopes) {
-			if kept, _ := schema.ValidScopes([]string{s}); len(kept) == 1 {
-				v.touches = append(v.touches, schema.Touch{Kind: "oauth_scope", Value: kept[0]})
-			}
-		}
+		v.touches = scopeTouches(scopes)
 	}
 	// Any write or admin scope is found, read in full or not. None found needs
 	// a source that read the agent in full, a scope list on every grant, and
@@ -251,14 +258,212 @@ func grantView(members []int, observations []schema.Observation, judged bool) (v
 	return v, true
 }
 
+// stringsOf reads an evidence list, which is []string as a source writes it
+// and []any once it is read back.
+func stringsOf(v any) []string {
+	switch l := v.(type) {
+	case []string:
+		return l
+	case []any:
+		var out []string
+		for _, x := range l {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// platformSources are the builder platforms whose records say what an agent is
+// built to use. Other sources write platform records that list no tools, except
+// for an AgentCore gateway, which isGateway tells.
+var platformSources = []string{"agentforce", "copilot-studio", "n8n"}
+
+// isGateway reports whether a platform record is an AgentCore gateway: its key
+// holds the ARN of one. An AgentCore runtime's record is not enough, since what
+// its code calls is not in the control plane.
+func isGateway(source, fingerprint string) bool {
+	arn, ok := strings.CutPrefix(fingerprint, "platform:"+source+":")
+	return ok && strings.Contains(arn, ":"+source+":") && strings.Contains(arn, ":gateway/")
+}
+
+// platformViews is one view for each platform record among an agent's
+// observations.
+func platformViews(members []int, observations []schema.Observation, from []Source, read map[string][]string) []view {
+	var views []view
+	for _, m := range members {
+		obs, source := observations[m], from[m].ID
+		if obs.Evidence["kind"] != "platform_record" || !slices.Contains(platformSources, source) && !isGateway(source, obs.Fingerprint) {
+			continue
+		}
+		views = append(views, platformView(source, obs.Evidence, slices.Contains(read[source], schema.RoleAccess)))
+	}
+	return views
+}
+
+// gatewayViews is one view for each record a gateway gave of an agent. What a
+// gateway lists is found, and nothing is judged: an agent can hold another key
+// or reach a server without the gateway, so what it does not list is not known.
+func gatewayViews(members []int, observations []schema.Observation, from []Source, gateways map[string]bool) []view {
+	var views []view
+	for _, m := range members {
+		if gatewayRecord(observations[m], from[m], gateways) {
+			views = append(views, platformView(from[m].ID, observations[m].Evidence, false))
+		}
+	}
+	return views
+}
+
+// gatewayRecord reports whether an observation is a gateway's record of an agent.
+func gatewayRecord(obs schema.Observation, from Source, gateways map[string]bool) bool {
+	return gateways[from.ID] && obs.Kind == schema.KindAgent && obs.Evidence["kind"] == "platform_record"
+}
+
+// callsThrough reports whether a gateway's record shows that the agent's own calls
+// go through the gateway: it is an MCP server the gateway offers, or there is
+// something it may use there. A gateway also lists agents that it only calls, and it
+// holds nothing that those do.
+func callsThrough(obs schema.Observation) bool {
+	return obs.AgentType == "mcp_server" || len(stringsOf(obs.Evidence["connectors"])) > 0 || len(stringsOf(obs.Evidence["tools"])) > 0
+}
+
+// platformView is what one platform record says. What it lists is found, read
+// in full or not. Touches are judged when the source was read in full and the
+// record hides nothing: no entry that no touch can name, and no part of the
+// agent that the source leaves out. Reach reads none found only when, on top of
+// that, the record lists nothing but models: a platform names a tool, not
+// everything the tool calls. Privileged access is never judged, since the kind
+// of a credential does not say what it may do.
+func platformView(source string, evidence schema.Evidence, full bool) view {
+	tools, connections := stringsOf(evidence["tools"]), stringsOf(evidence["connectors"])
+	// Copilot Studio's topics, which can call connectors, are not read.
+	named := source != "copilot-studio" && len(stringsOf(evidence["knowledge"])) == 0
+	onlyModels := len(tools) == 0
+	var v view
+	add := func(t schema.Touch) {
+		if !schema.KeepTouch(t.Kind, t.Value) {
+			named = false
+			return
+		}
+		v.touches = append(v.touches, t)
+	}
+	for _, name := range tools {
+		add(schema.Touch{Kind: "tool", Value: name})
+	}
+	for _, c := range connections {
+		if strings.HasPrefix(c, "model:") {
+			continue
+		}
+		onlyModels = false
+		t := connectionTouch(source, c)
+		if t.Kind == "mcp_server" || t.Kind == "cloud_resource" {
+			v.reach = risk.Found
+		}
+		add(t)
+	}
+	v.judged = full && named
+	if v.judged && onlyModels {
+		v.reach = risk.NoneFound
+	}
+	return v
+}
+
+// traceSource is the source whose records say what an agent was seen using.
+const traceSource = "opentelemetry"
+
+// addTraces adds what an agent's traces show to v, what the other sources say of
+// it: each tool and MCP server it was seen using. Traces hold only what ran while
+// they were recorded, so they judge nothing. What another source read in full, or
+// did not find, stays as it says, except that a server that was seen is reach.
+// The models and data sources in a trace's record are not touches, as for the
+// platforms.
+func addTraces(v view, members []int, observations []schema.Observation, from []Source) view {
+	for _, m := range members {
+		if from[m].ID != traceSource {
+			continue
+		}
+		add := func(kind, name string) {
+			if schema.KeepTouch(kind, name) {
+				v.touches = append(v.touches, schema.Touch{Kind: kind, Value: name})
+			}
+		}
+		for _, name := range stringsOf(observations[m].Evidence["tools"]) {
+			add("tool", name)
+		}
+		for _, c := range stringsOf(observations[m].Evidence["connectors"]) {
+			if server, ok := strings.CutPrefix(c, "mcp:"); ok {
+				v.reach = risk.Found
+				add("mcp_server", server)
+			}
+		}
+	}
+	v.touches = touchSet(v.touches)
+	return v
+}
+
+// usageSource is the source that lists the AI apps people use, and the MCP
+// servers set up in each.
+const usageSource = "onepassword"
+
+// addServers adds the MCP servers 1Password found set up in an agent to v, what
+// the other sources say of it. 1Password reads neither an agent's tools nor what a
+// person granted it, so it judges nothing. What another source read in full, or
+// did not find, stays as it says, except that a server that was found is reach.
+func addServers(v view, members []int, observations []schema.Observation, from []Source) view {
+	for _, m := range members {
+		if from[m].ID != usageSource {
+			continue
+		}
+		for _, c := range stringsOf(observations[m].Evidence["connectors"]) {
+			if server, ok := strings.CutPrefix(c, "mcp:"); ok && schema.KeepTouch("mcp_server", server) {
+				v.reach = risk.Found
+				v.touches = append(v.touches, schema.Touch{Kind: "mcp_server", Value: server})
+			}
+		}
+	}
+	v.touches = touchSet(v.touches)
+	return v
+}
+
+// connectionTouch is the touch of one connection of a platform record. Its kind
+// is empty when the entry names no kind of touch: another agent, a registration
+// or only the kind of a target. Its value is empty when the entry has no name.
+//
+// A Copilot Studio connector is a cloud service the agent acts on through a
+// stored connection, so it is a cloud resource. A cloud resource keeps its whole
+// entry, whose prefix says which kind it is.
+func connectionTouch(source, connection string) schema.Touch {
+	if source == "copilot-studio" {
+		return schema.Touch{Kind: "cloud_resource", Value: connection}
+	}
+	prefix, name, _ := strings.Cut(connection, ":")
+	switch prefix {
+	case "mcp":
+		if source == "agentforce" {
+			// An action names a server and its tool: zendesk_mcp.create_ticket.
+			name, _, _ = strings.Cut(name, ".")
+		}
+		return schema.Touch{Kind: "mcp_server", Value: name}
+	case "http":
+		return schema.Touch{Kind: "host", Value: name}
+	case "credential", "named-credential":
+		return schema.Touch{Kind: "credential", Value: name}
+	case "lambda", "agentcore-runtime", "api-gateway":
+		return schema.Touch{Kind: "cloud_resource", Value: connection}
+	}
+	return schema.Touch{}
+}
+
 // grantSourceRead reports whether a source that lists grants read this
-// personal agent in full: one of its members came from a source that is
-// neither the machine scan nor the code scan, and that source's sources entry
-// claims the access role.
+// personal agent in full: one of its members came from a source whose sources
+// entry claims the access role. The machine scan, the code scan and 1Password
+// claim it for what an agent is set up with, and read no grants.
 func grantSourceRead(rec correlate.Record, from []Source, read map[string][]string) bool {
 	for _, m := range rec.Members {
 		id := from[m].ID
-		if id == "endpoint" || id == code.ConnectorID {
+		if id == "endpoint" || id == code.ConnectorID || id == usageSource {
 			continue
 		}
 		if slices.Contains(read[id], schema.RoleAccess) {

@@ -1,8 +1,11 @@
 package all_test
 
 import (
+	"os"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -13,9 +16,10 @@ import (
 // v1 is every connector the first version ships, in id order.
 var v1 = []string{
 	"a2a-cards", "agent-365", "agentforce", "azure-devops", "bedrock-agentcore",
-	"bitbucket", "cloud-ecs", "cluster-kubernetes", "copilot-studio", "entra",
-	"fleet", "github", "gitlab", "google-workspace", "m365", "n8n", "okta",
-	"openai-frontier", "slack",
+	"bitbucket", "chrome-enterprise", "cloud-ecs", "cluster-kubernetes",
+	"contextforge", "copilot-studio", "entra", "fleet", "github", "gitlab",
+	"google-workspace", "litellm", "m365", "n8n", "okta", "onepassword",
+	"openai-frontier", "opentelemetry", "slack",
 }
 
 func TestRegistry_Builds(t *testing.T) {
@@ -29,12 +33,67 @@ func TestRegistry_Builds(t *testing.T) {
 }
 
 func TestRegistry_VarNamesAreUnique(t *testing.T) {
+	for name, registry := range map[string]func() (*connector.Registry, error){"Registry": all.Registry, "RolesOnlyRegistry": all.RolesOnlyRegistry} {
+		reg, err := registry()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := detect.CheckVarNames(reg); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// plain is an Info without its check functions, which cannot be compared.
+func plain(info connector.Info) connector.Info {
+	info.Spec.Settings = slices.Clone(info.Spec.Settings)
+	for i := range info.Spec.Settings {
+		info.Spec.Settings[i].Check = nil
+	}
+	info.Spec.Credentials = slices.Clone(info.Spec.Credentials)
+	for i, form := range info.Spec.Credentials {
+		fields := slices.Clone(form.Fields)
+		for j := range fields {
+			fields[j].Check = nil
+		}
+		info.Spec.Credentials[i].Fields = fields
+	}
+	return info
+}
+
+// The image's registry has the same sources in the same words, but for each
+// that would read with the AWS default credential chain. That one takes no
+// key there. A source that is added with the chain has to be in both.
+func TestRolesOnlyRegistry(t *testing.T) {
 	reg, err := all.Registry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := detect.CheckVarNames(reg); err != nil {
-		t.Error(err)
+	roles, err := all.RolesOnlyRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(roles.IDs(), reg.IDs()) {
+		t.Fatalf("sources %v, want %v", roles.IDs(), reg.IDs())
+	}
+	var aws []string
+	for _, c := range reg.All() {
+		before := c.Info()
+		other, _ := roles.Get(before.ID)
+		after := other.Info()
+		if before.Spec.Ambient == "" {
+			if !reflect.DeepEqual(plain(before), plain(after)) {
+				t.Errorf("%s differs: %+v", before.ID, after)
+			}
+			continue
+		}
+		aws = append(aws, before.ID)
+		if len(after.Spec.Credentials) != 0 || len(after.Spec.Refuses.Fields) == 0 || after.Spec.Ambient == before.Spec.Ambient {
+			t.Errorf("%s still takes a key: %+v", before.ID, after.Spec)
+		}
+	}
+	if !slices.Equal(aws, []string{"bedrock-agentcore", "cloud-ecs"}) {
+		t.Errorf("sources that read AWS: %v", aws)
 	}
 }
 
@@ -48,12 +107,48 @@ func TestConnectors_EveryV1Source(t *testing.T) {
 	}
 }
 
-func TestConnectors_AllUntested(t *testing.T) {
-	// No connector has run against a real account yet. A live status needs
-	// that run first, with its day and the kind of account.
+// liveChecks are the connectors that have run against a real account, with the
+// day and the kind of account. A live status needs that run first, so a
+// connector joins this list only with its live check.
+var liveChecks = map[string]connector.Tested{
+	"a2a-cards":          {Date: "2026-12-17", Tenant: connector.TenantSelfHosted},
+	"agentforce":         {Date: "2026-12-17", Tenant: connector.TenantDeveloper},
+	"bitbucket":          {Date: "2026-12-17", Tenant: connector.TenantFree},
+	"cluster-kubernetes": {Date: "2026-12-17", Tenant: connector.TenantSelfHosted},
+	"fleet":              {Date: "2026-12-17", Tenant: connector.TenantSelfHosted},
+	"github":             {Date: "2026-12-17", Tenant: connector.TenantFree},
+	"gitlab":             {Date: "2026-12-17", Tenant: connector.TenantFree},
+	"n8n":                {Date: "2026-12-18", Tenant: connector.TenantSelfHosted},
+	"okta":               {Date: "2026-12-18", Tenant: connector.TenantFree},
+}
+
+func TestConnectors_LiveOnlyAfterALiveCheck(t *testing.T) {
 	for _, c := range all.Connectors() {
-		if info := c.Info(); info.Tested.Live() {
-			t.Errorf("%s says it was tested live on %s", info.ID, info.Tested.Date)
+		info := c.Info()
+		want, checked := liveChecks[info.ID]
+		if info.Tested != want {
+			t.Errorf("%s: Tested = %+v, want %+v", info.ID, info.Tested, want)
+		}
+		if checked && !info.Tested.Live() {
+			t.Errorf("%s had its live check but is not live", info.ID)
+		}
+	}
+}
+
+// The report page has its own list of the gateways, whose agents it words as the
+// gateway's.
+func TestConnectors_ThePageKnowsEveryGateway(t *testing.T) {
+	js, err := os.ReadFile("../../report/html/core.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := regexp.MustCompile(`const GATEWAYS = \[(.*)\]`).FindSubmatch(js)
+	if named == nil {
+		t.Fatal("core.js has no GATEWAYS")
+	}
+	for _, c := range all.Connectors() {
+		if info := c.Info(); info.Category == connector.CategoryGateway && !strings.Contains(string(named[1]), "'"+info.ID+"'") {
+			t.Errorf("GATEWAYS in core.js has no %s", info.ID)
 		}
 	}
 }

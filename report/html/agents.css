@@ -1,0 +1,70 @@
+/* agents.css: the agent table and its filters. */
+.ag-screen{display:flex;flex-direction:column;gap:20px;min-width:0}
+.ag-head-block{display:flex;flex-direction:column;gap:4px}
+.ag-head-block h1{margin:0;font-size:30px;line-height:38px;font-weight:600}
+.ag-intro{margin:0;color:var(--color-text-secondary)}
+.ag-filters{display:flex;flex-direction:column;gap:12px}
+.ag-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.ag-searchbox{position:relative;flex:1 1 280px;min-width:0;max-width:400px}
+.ag-search-ic{position:absolute;left:12px;top:13px;width:16px;height:16px;color:var(--color-text-tertiary);pointer-events:none}
+.ag-search{padding-left:36px}
+.ag-lab{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--color-text-secondary)}
+.ag-sel{width:auto;min-width:160px}
+.ag-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ag-filters .btn[aria-pressed="true"]{border-color:var(--color-accent-default);background:var(--color-accent-subtle)}
+.ag-filters .btn .count{margin-left:2px}
+.ag-scroll{overflow-x:auto;position:relative}
+.ag-table{min-width:1218px}
+.ag-head{background:var(--color-bg-surface);border-bottom:1px solid var(--color-border-muted)}
+.ag-head .ag-on{color:var(--color-text-primary)}
+.ag-row{min-height:60px;border-bottom:1px solid var(--color-border-muted)}
+.ag-child{background:var(--color-bg-surface)}
+.ag-child .ac:first-child{padding-left:52px}
+.ag-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+/* A name from code or an address may have no place to break. */
+.ag-name,.ag-owner{overflow-wrap:anywhere}
+/* A risk that does not fit its column takes a second line. */
+@media screen{.agrid .fills .badge{white-space:normal}}
+.ag-link{font-weight:500}
+.ag-child .ag-name a{font-weight:400}
+.ag-strong{font-weight:600}
+.ag-strong2{font-weight:500}
+.ag-iso{display:inline-flex;align-items:center;gap:8px}
+.ag-iso-n{font-size:12px;min-width:16px}
+.ag-segs{display:inline-flex;gap:2px}
+.seg-on{background:var(--color-accent-default)}
+.seg-off{background:var(--color-border-focus)}
+.ag-open{transform:rotate(90deg)}
+.agrid .score{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.agrid .score .at-least{font-size:12px;color:var(--color-text-secondary)}
+.agrid .score .score-n{font-weight:600}
+.ag-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:48px 24px;text-align:center}
+.ag-empty[hidden],.ag-table[hidden],.ag-pager[hidden],.ag-filters [hidden]{display:none}
+.ag-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 24px;border-top:1px solid var(--color-border-muted)}
+.ag-range,.ag-page{font-size:12px;color:var(--color-text-secondary)}
+.ag-pager{display:flex;align-items:center;gap:8px}
+.ag-page{margin-right:4px}
+.ag-pg[aria-disabled="true"]{color:var(--color-text-tertiary);opacity:.6;cursor:default}
+.ag-pg[aria-disabled="true"]:hover{background:transparent;border-color:var(--color-border-muted)}
+.ag-noid-note{border-bottom:1px solid var(--color-border-muted)}
+.ag-work{font-size:13px;color:var(--color-text-secondary)}
+.ag-screen .tbl td{height:auto}
+/* Paper is narrower than the table on screen. A real table gives each column
+   room for its longest word, and repeats its head on every page. */
+@media print{
+.ag-scroll{overflow:visible}
+.ag-table{display:table;width:100%;min-width:0;border-collapse:collapse}
+.ag-table>div{display:table-row-group}
+.ag-table>div:first-child{display:table-header-group;break-inside:avoid}
+.agrid{display:table-row}
+.agrid>div{display:table-cell;padding:6px 5px;vertical-align:middle;font-size:11px;line-height:15px}
+.agrid>div:first-child{width:22%;padding-left:12px}
+.agrid>div:nth-child(3){width:17%}
+.agrid>div:last-child{padding-right:12px}
+.ag-child .ac:first-child{padding-left:24px}
+.agrid>.ah,.agrid .hint,.agrid .badge,.agrid .score .at-least,.ag-iso-n{font-size:9px;line-height:12px}
+.agrid .badge{padding:1px 5px}
+.agrid .clip{white-space:normal;overflow-wrap:anywhere}
+.ag-row{break-inside:avoid}
+}
+.agrid a:hover,.ag-screen .tbl a:hover{color:var(--color-text-primary);text-decoration-thickness:2px}

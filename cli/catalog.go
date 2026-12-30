@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"runtime"
 	"sort"
 
 	"github.com/trustabl/shadow-ai/code"
@@ -10,7 +11,8 @@ import (
 )
 
 // codeScanInfo describes the code scan, which runs in this program rather
-// than as a connector. Its Tested value is the one its report entry uses.
+// than as a connector. Its Tested value is the one its report entry uses. The
+// scan has run over real repos, so it reads live on every system.
 func codeScanInfo() connector.Info {
 	return connector.Info{
 		ID:       code.ConnectorID,
@@ -19,11 +21,28 @@ func codeScanInfo() connector.Info {
 		Category: connector.CategoryCode,
 		Free:     true,
 		Mode:     connector.ModeSnapshot,
+		Tested:   connector.Tested{Date: "2026-12-17", Tenant: connector.TenantOwn},
 	}
 }
 
+// hostOS is the system this program runs on, as runtime.GOOS names it. The
+// endpoint scan's test status depends on it, so tests replace it.
+var hostOS = runtime.GOOS
+
+// endpointTested is the live check of the endpoint scan on goos, a runtime.GOOS
+// value. The scan has run on real Windows and Linux machines and never on a
+// Mac, so it reads untested on any other system.
+func endpointTested(goos string) connector.Tested {
+	switch goos {
+	case "windows", "linux":
+		return connector.Tested{Date: "2026-12-16", Tenant: connector.TenantOwn}
+	}
+	return connector.Tested{}
+}
+
 // endpointScanInfo describes the scan of this machine. Its Tested value is
-// the one its report entry uses.
+// the one its report entry uses, and it follows the system this program runs
+// on.
 func endpointScanInfo() connector.Info {
 	return connector.Info{
 		ID:       endpointID,
@@ -32,6 +51,7 @@ func endpointScanInfo() connector.Info {
 		Category: connector.CategoryEndpoint,
 		Free:     true,
 		Mode:     connector.ModeSnapshot,
+		Tested:   endpointTested(hostOS),
 	}
 }
 

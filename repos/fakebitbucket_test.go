@@ -185,8 +185,13 @@ func (f *fakeBitbucket) serveRepos(w http.ResponseWriter, r *http.Request, ws st
 		if full == "" {
 			full = ws + "/" + repo.Name
 		}
-		rec := map[string]any{"full_name": full, "size": max(repo.Size, 1024)}
-		if !repo.Empty {
+		size := max(repo.Size, 1024)
+		if repo.Empty || repo.SizeZero {
+			// An empty repo still names a main branch, with a size of 0.
+			size = 0
+		}
+		rec := map[string]any{"full_name": full, "size": size}
+		if !repo.NoMain {
 			rec["mainbranch"] = map[string]any{"name": fakeBitbucketBranch(repo)}
 		}
 		values = append(values, rec)
@@ -205,6 +210,13 @@ func (f *fakeBitbucket) serveTree(w http.ResponseWriter, r *http.Request, ws, na
 	repo, ok := f.find(ws + "/" + name)
 	if !ok || branch != fakeBitbucketBranch(repo) {
 		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if repo.Empty {
+		// The main branch has no commit yet.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"message":"Commit not found"}}`))
 		return
 	}
 	seen := map[string]bool{}

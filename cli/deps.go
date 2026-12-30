@@ -6,10 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"os"
+	"runtime"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
-	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/report"
@@ -42,7 +43,9 @@ type deps struct {
 // defaultDeps is the real machine, keychain, terminal and state folder.
 func defaultDeps() deps {
 	return deps{
-		registry:   all.Registry,
+		registry: func() (*connector.Registry, error) {
+			return builtIn(awsRolesOnly(runtime.GOOS, os.Lstat))
+		},
 		machine:    detect.OS,
 		keyring:    osKeyring,
 		terminal:   detect.OSTerminal,

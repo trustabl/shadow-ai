@@ -60,6 +60,7 @@ func TestCheckOutput_FindsEachProblem(t *testing.T) {
 		{"bad info", func(i *connector.Info, o *connector.Output) { i.Name = "" }, "info"},
 		{"gap name", func(i *connector.Info, o *connector.Output) { o.Gaps[0].Name = "Not Valid" }, "gap 0"},
 		{"gap reason", func(i *connector.Info, o *connector.Output) { o.Gaps[0].Reason = "A sentence." }, "gap 0"},
+		{"count words", func(i *connector.Info, o *connector.Output) { o.Counts = []connector.Count{{What: "Key: 1", N: 1}} }, "count 0"},
 		{"gap twice", func(i *connector.Info, o *connector.Output) {
 			o.Gaps = append(o.Gaps, connector.Gap{Name: "audit-log", Reason: connector.CodePartial})
 		}, "gap 1"},

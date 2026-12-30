@@ -180,6 +180,18 @@ func TestPrepare_BadInputIsNotStored(t *testing.T) {
 	}
 }
 
+func TestPrepare_PlainHTTPAddressIsNotStored(t *testing.T) {
+	o := opts(t, registry(t, oktaFake()), oktaMachine(nil))
+	term := detecttest.NewTerminal(t).Secret(planted()).Line("http://okta.corp.test")
+	prep(t, o, term)
+	if !strings.HasSuffix(term.Transcript(), "Not stored: settings.domain must start with https://, because a credential is never sent over plain http.\n") {
+		t.Fatalf("transcript:\n%s", term.Transcript())
+	}
+	if _, err := o.Keyring.Get("okta"); !errors.Is(err, detect.ErrNotStored) {
+		t.Errorf("something was stored: %v", err)
+	}
+}
+
 func TestPrepare_NotInteractiveNeverAsks(t *testing.T) {
 	cases := map[string]func(*detect.Options, *detecttest.Terminal){
 		"off":      func(_ *detect.Options, term *detecttest.Terminal) { term.Off = true },
@@ -219,7 +231,7 @@ func TestPrepare_NoKeychainUsesForThisRun(t *testing.T) {
 	tok := planted()
 	term := detecttest.NewTerminal(t).Secret(tok).Line("acme.okta.com")
 	p := prep(t, o, term)
-	line := "There is no OS keychain here, so it is used for this run only. Set TRUSTABL_OKTA_TOKEN to keep it.\n"
+	line := "There is no OS keychain here, so it is used for this run only. Set TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN to keep it.\n"
 	if !strings.HasSuffix(term.Transcript(), line) {
 		t.Fatalf("transcript:\n%s", term.Transcript())
 	}

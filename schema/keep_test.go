@@ -123,3 +123,30 @@ func TestNameOr(t *testing.T) {
 		t.Errorf("a name past the limit was kept")
 	}
 }
+
+// A tool touch takes the name the evidence takes, spaces and all. The other
+// kinds stay as strict as they were, and no kind takes a secret.
+func TestKeepTouch(t *testing.T) {
+	for _, tc := range []struct {
+		kind, value string
+		want        bool
+	}{
+		{"tool", "Send an email (V2)", true},
+		{"tool", "lookup_order", true},
+		{"tool", "rm -rf / ; echo $HOME", false},
+		{"tool", "ghp_" + strings.Repeat("a", 36), false},
+		{"tool", "", false},
+		{"mcp_server", "two words", false},
+		{"credential", "openAiApi", true},
+		{"credential", "ghp_" + strings.Repeat("a", 36), false},
+		{"host", "orders.corp.test", true},
+		{"host", "orders.corp.test/path", false},
+		{"cloud_resource", "lambda:orders-lookup", true},
+		{"oauth_scope", "files:read", true},
+		{"door", "x", false},
+	} {
+		if got := KeepTouch(tc.kind, tc.value); got != tc.want {
+			t.Errorf("KeepTouch(%q, %q) = %v, want %v", tc.kind, tc.value, got, tc.want)
+		}
+	}
+}

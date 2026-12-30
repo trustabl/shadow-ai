@@ -13,7 +13,7 @@
 //     with a gap.
 //   - The Reports API: GET /admin/reports/v1/activity/users/all/applications/token
 //     lists the authorize events, that is who granted which client which
-//     scopes, and when. It is read a week at a time, oldest first, back to 180
+//     scopes, and when. It is read a week at a time, newest first, back to 180
 //     days, which is as far as Google answers. An event is history: whether its
 //     grant is still in place is for the tokens read to say.
 //

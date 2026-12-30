@@ -14,9 +14,11 @@ Rules on scanning staff machines differ by country and by employer. Check yours 
 | The operating system and its version | The device observation | Always. |
 | A hashed serial number and hardware id | The `device-serial:` and `device-uuid:` keys | On Linux and Windows, when the system gives them. Each is a SHA-256 hash. The serial number and the id themselves are never in the report. |
 | A person's address | `person` on agents and leads | When one is known (see "Who is named"). |
-| The AI tools found | Agents, leads, parts and controls | Always: product names and versions, where they were found, process and extension names, skill, subagent, plugin and MCP server names, hook events, permission rule counts and settings flags. Paths in a home are written with `~/` for the home folder. |
+| The AI tools found | Agents, leads, parts and controls | Always: product names and versions, where they were found, process and extension names, which browser or editor an AI extension or plugin is in, skill, subagent, plugin and MCP server names, hook events, permission rule counts and settings flags. Paths in a home are written with `~/` for the home folder. |
 
 A report never holds the content of a file, the text of a skill or subagent, a hook's command line, a process's command line or environment, an MCP server's environment values, or API keys and tokens. [endpoint.md](endpoint.md) lists what each reader looks at.
+
+In a browser, the scan looks only for AI extensions it knows. It never opens history, bookmarks, cookies, saved passwords or sign-in data, and an extension it does not know is not in the report.
 
 The last line on stderr is a summary of counts and codes, such as `endpoint: 18 observations, 2 homes read; not covered: ...`. It names no person and no account.
 
@@ -48,14 +50,17 @@ Subject: AI tools on company machines
 
 From [date], [company] will run Trustabl Discover on company machines
 [once a day]. It lists the AI tools that are installed or running on each
-machine: apps, coding assistants and editor extensions, with their versions.
+machine: apps, coding assistants, and AI extensions in editors and browsers,
+with their versions.
 For coding assistants it also lists how they are set up, such as the names
 of their plugins and skills, and whether approval prompts are turned off.
 
 Each report holds the machine's name, its operating system, and [the work
 email address of the person who uses it]. Discover reads names and settings
 only. It does not read the contents of your files, and it does not keep
-command lines, passwords, API keys or tokens.
+command lines, passwords, API keys or tokens. In your browser it looks only
+for known AI extensions. It does not open your history, bookmarks, cookies or
+saved passwords.
 
 We use the reports to [keep a list of the AI tools in use at the company and
 who owns each one]. They go to [team or system], and we keep them for

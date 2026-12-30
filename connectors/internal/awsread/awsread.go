@@ -1,7 +1,8 @@
 // Package awsread is how the connectors that read AWS sign their requests:
 // Signature Version 4 through the shared client, as a read-only identity of
 // the customer's. The identity is an access key, or the default credential
-// chain of the AWS SDK, and may assume a role on top of either.
+// chain of the AWS SDK, and may assume a role on top of either. In the Docker
+// image it is an IAM role and nothing else (RolesOnly).
 package awsread
 
 import (

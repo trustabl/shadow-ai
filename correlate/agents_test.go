@@ -154,6 +154,31 @@ func TestTwoPeoplesGrantsNeverMerge(t *testing.T) {
 	}
 }
 
+// A source that lists only the machine can name it differently too. The record
+// has one name for each machine and keeps the others apart.
+func TestRecordKeepsOtherMachineNames(t *testing.T) {
+	one, two, shared := serialKey("S1"), serialKey("S2"), "platform:acme:agent-1"
+	r := run(t, []Input{
+		installOn("endpoint", "sams-mbp.local", "claude-code", one),
+		deviceObs("fleet", "sam-s-macbook-pro", "", one),
+	}).Agents[0]
+	if !slices.Equal(r.Devices, []string{"sams-mbp.local"}) || !slices.Equal(r.DeviceAliases, []string{"sam-s-macbook-pro"}) {
+		t.Errorf("machines %v, other names %v", r.Devices, r.DeviceAliases)
+	}
+	// One machine's other name is the name shown for the agent's second one.
+	res := run(t, []Input{
+		agentOn("endpoint", "macbook-pro", one, shared),
+		agentOn("fleet", "b-host", two, shared),
+		deviceObs("onepassword", "macbook-pro", "", two),
+	})
+	if len(res.Agents) != 1 {
+		t.Fatalf("%d agents, want one on two machines", len(res.Agents))
+	}
+	if r = res.Agents[0]; !slices.Equal(r.Devices, []string{"b-host", "macbook-pro"}) || len(r.DeviceAliases) != 0 {
+		t.Errorf("machines %v, other names %v", r.Devices, r.DeviceAliases)
+	}
+}
+
 func TestSigConflictRefused(t *testing.T) {
 	serial := serialKey("C02ABC123XYZ")
 	shared := "resource:acme:wf-1"

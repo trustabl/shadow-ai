@@ -119,8 +119,8 @@ func TestGate_PullRequest(t *testing.T) {
 		if !strings.Contains(gate, "triage_agent") || strings.Contains(gate, "support_agent") {
 			t.Errorf("the gate should name the new triage agent and not the unchanged support agent:\n%s", gate)
 		}
-		if len(out.written.Paths) != 2 {
-			t.Errorf("written %v, want the JSON and the SARIF file", out.written.Paths)
+		if len(out.written.Paths) != 3 {
+			t.Errorf("written %v, want the JSON, SARIF and HTML files", out.written.Paths)
 		}
 	})
 	t.Run("a removed agent never fails the run", func(t *testing.T) {

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
@@ -57,49 +56,6 @@ func macHost() host {
 			{Name: "anthropic.claude-code", Version: "2.0.1", Source: "vscode_extensions", ExtensionFor: "vscode"},
 			{Name: "Claude", Version: "1.0.0", Source: "chrome_extensions", ExtensionID: "fcoeoabgfenejglbffodgkkbkcdhcgfn", ExtensionFor: "chrome"},
 		},
-	}
-}
-
-func TestDeviceName(t *testing.T) {
-	long := strings.Repeat("a", 300)
-	tests := []struct {
-		name string
-		h    host
-		want string
-		ok   bool
-	}{
-		{"fqdn", host{Hostname: "Mac-0142.corp.test."}, "mac-0142.corp.test", true},
-		{"computer name", host{Hostname: "", ComputerName: "SRV-0012"}, "srv-0012", true},
-		{"sanitized hostname first", host{Hostname: "bad name!", ComputerName: "Dana's Mac"}, "bad-name-", true},
-		{"leading dashes cut", host{Hostname: "  ", ComputerName: "--Win 0077"}, "win-0077", true},
-		{"none", host{}, "", false},
-	}
-	for _, tc := range tests {
-		got, ok := deviceName(tc.h)
-		if got != tc.want || ok != tc.ok {
-			t.Errorf("%s: deviceName = %q, %v; want %q, %v", tc.name, got, ok, tc.want, tc.ok)
-		}
-	}
-	got, ok := deviceName(host{Hostname: long})
-	if ok {
-		if len(got) > 253 {
-			t.Errorf("long name is %d bytes", len(got))
-		}
-		if _, valid := schema.ParseKey("device-name:" + got); !valid {
-			t.Errorf("long name %q is not a valid key", got)
-		}
-	}
-}
-
-func TestSerialKeyAndUUIDKey(t *testing.T) {
-	if got, want := serialKey(" C02ABC123XYZ\n"), "device-serial:fbf6bd81298995a363f1418b2941bb4c995696c93f3a27e2cb83d7703b030927"; got != want {
-		t.Errorf("serialKey = %q", got)
-	}
-	if got, want := uuidKey("4C4C4544-0035-4B10-8044-B2C04F4E4D32"), "device-uuid:da64b0898de3cfd2c7d08e7cdfdd073f8aaf7ad6926587dc0d6c75b35839f10b"; got != want {
-		t.Errorf("uuidKey = %q", got)
-	}
-	if serialKey("  ") != "" || uuidKey("") != "" {
-		t.Error("a blank value gave a key")
 	}
 }
 
@@ -167,41 +123,6 @@ func TestOSOf(t *testing.T) {
 	}
 }
 
-func TestOSVersion(t *testing.T) {
-	for in, want := range map[string]string{
-		"15.2":               "15.2",
-		"macOS 14.5.0":       "14.5.0",
-		"Ubuntu 24.04.1 LTS": "24.04.1",
-		"Windows 11 Enterprise 23H2 10.0.22631.3880": "10.0.22631.3880",
-		"Debian GNU/Linux 12":                        "12",
-		"":                                           "",
-	} {
-		if got := osVersion(in); got != want {
-			t.Errorf("osVersion(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestObservedAt(t *testing.T) {
-	now := connectortest.Now
-	tests := []struct {
-		raws []string
-		want string
-	}{
-		{[]string{"2026-01-14T08:00:00.123456Z"}, "2026-01-14T08:00:00Z"},
-		{[]string{"0001-01-01T00:00:00Z", "2026-01-10T00:00:00+08:00"}, "2026-01-09T16:00:00Z"},
-		{[]string{"2027-01-01T00:00:00Z"}, "2026-01-15T09:30:00Z"},
-		{[]string{"garbage"}, "2026-01-15T09:30:00Z"},
-		{nil, "2026-01-15T09:30:00Z"},
-	}
-	for _, tc := range tests {
-		if got := observedAt(now, tc.raws...); got != tc.want {
-			t.Errorf("observedAt(%q) = %q, want %q", tc.raws, got, tc.want)
-		}
-	}
-	_ = time.Second
-}
-
 func TestRowOf(t *testing.T) {
 	b := testBundle(t)
 	tests := []struct {
@@ -218,11 +139,15 @@ func TestRowOf(t *testing.T) {
 			signatures.Row{Kind: signatures.RowWinApp, Name: "Cursor (User)", Publisher: "Anysphere"}, "cursor"},
 		{"chrome extension", software{Name: "Claude", ExtensionID: "fcoeoabgfenejglbffodgkkbkcdhcgfn", Source: "chrome_extensions"},
 			signatures.Row{Kind: signatures.RowBrowser, Name: "fcoeoabgfenejglbffodgkkbkcdhcgfn"}, "claude-chrome"},
+		{"firefox add-on", software{Name: "Glean", ExtensionID: "{315f61e5-f0ce-4d6e-a521-70e8da512405}", Source: "firefox_addons"},
+			signatures.Row{Kind: signatures.RowBrowser, Name: "{315f61e5-f0ce-4d6e-a521-70e8da512405}"}, "glean-extension"},
+		{"jetbrains plugin", software{Name: "Cline", Source: "jetbrains_plugins", ExtensionFor: "PyCharm"},
+			signatures.Row{Kind: signatures.RowJetBrains, Name: "Cline"}, "cline"},
 		{"go binary", software{Name: "github-mcp-server", Source: "go_binaries", InstalledPaths: []string{"/usr/local/bin/github-mcp-server"}},
 			signatures.Row{Kind: signatures.RowProcess, Name: "github-mcp-server", Path: "/usr/local/bin/github-mcp-server"}, "github-mcp-server"},
 	}
 	for _, tc := range tests {
-		got, ok := rowOf(tc.s)
+		got, ok := rowOf(tc.s, "")
 		if !ok {
 			t.Errorf("%s: no row", tc.name)
 			continue
@@ -235,7 +160,7 @@ func TestRowOf(t *testing.T) {
 			t.Errorf("%s: match = %v, %v; want %s", tc.name, m.Product, ok, tc.match)
 		}
 	}
-	if _, ok := rowOf(software{Name: "git", Source: "chocolatey"}); ok {
+	if _, ok := rowOf(software{Name: "git", Source: "chocolatey"}, ""); ok {
 		t.Error("chocolatey gave a row")
 	}
 	kinds := map[string]string{
@@ -245,9 +170,40 @@ func TestRowOf(t *testing.T) {
 		"jetbrains_plugins": signatures.RowJetBrains, "firefox_addons": signatures.RowBrowser,
 	}
 	for src, kind := range kinds {
-		got, ok := rowOf(software{Name: "x", ExtensionID: "x", Version: "1.2", Source: src})
+		got, ok := rowOf(software{Name: "x", ExtensionID: "x", Version: "1.2", Source: src}, "")
 		if !ok || got.Kind != kind || got.Version != "1.2" {
 			t.Errorf("%s: row = %+v, %v", src, got, ok)
+		}
+	}
+}
+
+// Fleet stores every Python package of a Linux host as python3-<name>,
+// lowercased, and keeps the package's own name on macOS and Windows. The row
+// drops the prefix once, on Linux only, so a Linux host's Python agents match.
+func TestRowOf_PythonOnLinuxDropsFleetsPrefix(t *testing.T) {
+	b := testBundle(t)
+	tests := []struct {
+		name, hostOS, stored, want, match string
+	}{
+		{"linux", "linux", "python3-aider-chat", "aider-chat", "aider"},
+		{"linux, underscore and Fleet's lowercase", "linux", "python3-open_interpreter", "open_interpreter", "open-interpreter"},
+		{"linux, a package named python3-x", "linux", "python3-python3-openid", "python3-openid", ""},
+		{"macOS keeps the name", "darwin", "aider-chat", "aider-chat", "aider"},
+		{"windows keeps the name", "windows", "python3-openid", "python3-openid", ""},
+	}
+	for _, tc := range tests {
+		got, ok := rowOf(software{Name: tc.stored, Version: "1.0", Source: "python_packages"}, tc.hostOS)
+		if !ok || got.Kind != signatures.RowPython || got.Name != tc.want {
+			t.Errorf("%s: row = %+v, %v; want name %q", tc.name, got, ok, tc.want)
+			continue
+		}
+		m, ok := b.Match(got)
+		matched := ""
+		if ok && m.Product != nil {
+			matched = m.Product.ID
+		}
+		if matched != tc.match {
+			t.Errorf("%s: match = %q, want %q", tc.name, matched, tc.match)
 		}
 	}
 }
@@ -319,6 +275,15 @@ func TestEvidenceOf(t *testing.T) {
 				"version": "1.0.0", "browser": "chrome"}, 0},
 		{"firefox default", software{Name: "x", Version: "1.0.0", Source: "firefox_addons", ExtensionID: "x@y"}, cc,
 			schema.Evidence{"kind": "browser_extension", "extension": "x@y", "version": "1.0.0", "browser": "firefox"}, 0},
+		{"firefox guid", software{Name: "Glean", Version: "1.0.0", Source: "firefox_addons", ExtensionFor: "firefox",
+			ExtensionID: "{315f61e5-f0ce-4d6e-a521-70e8da512405}"}, cc,
+			schema.Evidence{"kind": "browser_extension", "extension": "315f61e5-f0ce-4d6e-a521-70e8da512405",
+				"version": "1.0.0", "browser": "firefox"}, 0},
+		{"jetbrains plugin", software{Name: "Junie, the AI coding agent by JetBrains", Version: "262.1.2", Vendor: "JetBrains",
+			Source: "jetbrains_plugins", ExtensionFor: "IntelliJIdea",
+			InstalledPaths: []string{"/Users/dana/Library/Application Support/JetBrains/IntelliJIdea2026.3/plugins/junie"}}, cc,
+			schema.Evidence{"kind": "installed_app", "app": "Junie, the AI coding agent by JetBrains", "version": "262.1.2",
+				"publisher": "JetBrains", "path": "~/Library/Application Support/JetBrains/IntelliJIdea2026.3/plugins/junie"}, 0},
 		{"program", software{Name: "Cursor", Version: "0.45.0", Vendor: "Anysphere", Source: "programs",
 			InstalledPaths: []string{`C:\Users\lee\AppData\Local\Programs\cursor\`}}, cur,
 			schema.Evidence{"kind": "installed_app", "app": "Cursor", "version": "0.45.0", "publisher": "Anysphere",

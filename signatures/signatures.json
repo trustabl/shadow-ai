@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2026-12-15",
+  "version": "2026-12-30",
   "products": [
     {
       "id": "claude",
@@ -32,7 +32,8 @@
       ],
       "jetbrains": [
         "claude code",
-        "claude code [beta]"
+        "claude code [beta]",
+        "com.anthropic.code.plugin"
       ],
       "process": [
         "claude"
@@ -298,7 +299,8 @@
       "sources": [
         "https://code.claude.com/docs/en/overview",
         "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
-        "https://code.claude.com/docs/en/hooks"
+        "https://code.claude.com/docs/en/hooks",
+        "https://plugins.jetbrains.com/plugin/27310-claude-code-beta-"
       ],
       "note": "The JetBrains name 'claude code' is kept from real installs; the marketplace lists the plugin as 'Claude Code [Beta]'."
     },
@@ -717,7 +719,9 @@
         "github.copilot-chat"
       ],
       "jetbrains": [
-        "github copilot"
+        "github copilot",
+        "com.github.copilot",
+        "github copilot - your ai pair programmer"
       ],
       "paths": [
         "/node_modules/@github/copilot/",
@@ -750,12 +754,17 @@
       "extensions": [
         "saoudrizwan.claude-dev"
       ],
+      "jetbrains": [
+        "bot.cline",
+        "cline"
+      ],
       "process": [
         "cline"
       ],
       "sources": [
         "https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev",
-        "https://github.com/cline/cline"
+        "https://github.com/cline/cline",
+        "https://plugins.jetbrains.com/plugin/28247-cline"
       ]
     },
     {
@@ -801,13 +810,18 @@
       "extensions": [
         "continue.continue"
       ],
+      "jetbrains": [
+        "com.github.continuedev.continueintellijextension",
+        "continue"
+      ],
       "process": [
         "continue"
       ],
       "sources": [
         "https://marketplace.visualstudio.com/items?itemName=Continue.continue",
         "https://github.com/continuedev/continue",
-        "https://docs.continue.dev/customize/deep-dives/mcp"
+        "https://docs.continue.dev/customize/deep-dives/mcp",
+        "https://plugins.jetbrains.com/plugin/22707-continue"
       ],
       "note": "The repository is read-only and no longer actively maintained."
     },
@@ -866,6 +880,356 @@
       "note": "The PyPI package is the original Python project (0.4.3). The vendor repository now describes a different rewrite, so the package may not match the current official product."
     },
     {
+      "id": "jetbrains-ai-assistant",
+      "name": "JetBrains AI Assistant",
+      "vendor": "JetBrains",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.intellij.ml.llm",
+        "jetbrains ai assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/22282-jetbrains-ai-assistant"
+      ]
+    },
+    {
+      "id": "junie",
+      "name": "Junie",
+      "vendor": "JetBrains",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "org.jetbrains.junie",
+        "junie, the ai coding agent by jetbrains"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/26104-junie-the-ai-coding-agent-by-jetbrains"
+      ],
+      "note": "The marketplace also lists a different plugin whose name is only 'Junie', so that short name is not here."
+    },
+    {
+      "id": "jetbrains-air",
+      "name": "JetBrains Air",
+      "vendor": "JetBrains",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.intellij.air",
+        "air"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/33314-air"
+      ],
+      "note": "The marketplace lists this plugin as 'Air'."
+    },
+    {
+      "id": "augment",
+      "name": "Augment Code",
+      "vendor": "Augment Computing",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.augmentcode",
+        "augment: coding agent built for large, complex codebases"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24072-augment-coding-agent-built-for-large-complex-codebases"
+      ]
+    },
+    {
+      "id": "amazon-q",
+      "name": "Amazon Q",
+      "vendor": "Amazon Web Services",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "amazon.q",
+        "amazon q"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24267-amazon-q"
+      ]
+    },
+    {
+      "id": "gemini-code-assist",
+      "name": "Gemini Code Assist",
+      "vendor": "Google",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.google.tools.ij.aiplugin",
+        "gemini code assist"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24198-gemini-code-assist"
+      ]
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "vendor": "Windsurf",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.codeium.intellij",
+        "windsurf plugin for python, js, java, go..."
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/20540-windsurf-plugin-for-python-js-java-go--"
+      ],
+      "note": "The plugin was called Codeium before, and its id still says so."
+    },
+    {
+      "id": "tabnine",
+      "name": "Tabnine",
+      "vendor": "Tabnine",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.tabnine.tabnine",
+        "(legacy) tabnine",
+        "com.tabnine.tabnine-enterprise",
+        "tabnine for enterprise"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/12798--legacy-tabnine",
+        "https://plugins.jetbrains.com/plugin/21531-tabnine-for-enterprise"
+      ]
+    },
+    {
+      "id": "cody",
+      "name": "Cody",
+      "vendor": "Sourcegraph",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.sourcegraph.jetbrains",
+        "cody: ai code assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/9682-cody-ai-code-assistant"
+      ]
+    },
+    {
+      "id": "kilo-code",
+      "name": "Kilo Code",
+      "vendor": "Kilo Code",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "ai.kilocode.jetbrains",
+        "kilo code"
+      ],
+      "browser": [
+        "fpihhpdjnlhjpefblefklcegfmnmbmib",
+        "browser-agent@kilo.ai"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/28350-kilo-code",
+        "https://chromewebstore.google.com/detail/fpihhpdjnlhjpefblefklcegfmnmbmib",
+        "https://addons.mozilla.org/en-US/firefox/addon/kilo-code/"
+      ]
+    },
+    {
+      "id": "proxyai",
+      "name": "ProxyAI",
+      "vendor": "Proxy",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "ee.carlrobert.chatgpt",
+        "proxyai"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/21056-proxyai"
+      ]
+    },
+    {
+      "id": "zencoder",
+      "name": "Zencoder",
+      "vendor": "For Good AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "ai.zencoder.plugin",
+        "zencoder: your mindful ai coding agent"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24782-zencoder-your-mindful-ai-coding-agent"
+      ]
+    },
+    {
+      "id": "qodo",
+      "name": "Qodo",
+      "vendor": "Qodo",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "codiumai.codiumai",
+        "qodo"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/21206-qodo"
+      ],
+      "note": "The vendor retired this plugin on October 30, 2026. An installed copy may still be there."
+    },
+    {
+      "id": "gitlab-duo",
+      "name": "GitLab Duo",
+      "vendor": "GitLab",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.gitlab.plugin",
+        "gitlab duo"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/22325-gitlab-duo"
+      ]
+    },
+    {
+      "id": "sweep",
+      "name": "Sweep",
+      "vendor": "Sweep AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "dev.sweep.assistant.cloud",
+        "sweep: ai autocomplete & coding agent"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/26860-sweep-ai-autocomplete--coding-agent"
+      ]
+    },
+    {
+      "id": "qoder",
+      "name": "Qoder",
+      "vendor": "Qoder",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.qoder",
+        "qoder - agentic ai coding platform"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/28926-qoder--agentic-ai-coding-platform"
+      ]
+    },
+    {
+      "id": "qoder-cn",
+      "name": "Qoder CN",
+      "vendor": "Alibaba Cloud",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.alibabacloud.intellij.cosy",
+        "qoder cn (formerly lingma) - alibaba cloud ai coding assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/17809-qoder-cn-formerly-lingma--alibaba-cloud-ai-coding-assistant"
+      ],
+      "note": "Called Lingma before."
+    },
+    {
+      "id": "trae",
+      "name": "TRAE",
+      "vendor": "MarsCode",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.marscode",
+        "trae ai: coding assistant"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24326-trae-ai-coding-assistant"
+      ]
+    },
+    {
+      "id": "firebender",
+      "name": "Firebender",
+      "vendor": "Firebender",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.github.firebender.androidstudiocopilot",
+        "firebender"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/25224-firebender"
+      ]
+    },
+    {
+      "id": "refact",
+      "name": "Refact",
+      "vendor": "Small Magellanic Cloud AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.smallcloud.codify",
+        "refact - open-source ai agent, code generator & chat"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/20647-refact--open-source-ai-agent-code-generator--chat"
+      ]
+    },
+    {
+      "id": "devoxxgenie",
+      "name": "DevoxxGenie",
+      "vendor": "Devoxx",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "coding_agent",
+      "confidence": 90,
+      "jetbrains": [
+        "com.devoxx.genie",
+        "devoxxgenie"
+      ],
+      "sources": [
+        "https://plugins.jetbrains.com/plugin/24169-devoxxgenie"
+      ]
+    },
+    {
       "id": "openclaw",
       "name": "OpenClaw",
       "vendor": "OpenClaw",
@@ -903,6 +1267,400 @@
         "https://registry.npmjs.org/nemoclaw"
       ],
       "note": "The npm package nemoclaw is an empty placeholder version 0.1.0, not published by NVIDIA, whose docs install NemoClaw from its GitHub repository. Treat an npm match as unverified."
+    },
+    {
+      "id": "chatgpt-extension",
+      "name": "ChatGPT browser extension",
+      "vendor": "OpenAI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "hehggadaopoacecdllhhajmbjkdcmajg"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/hehggadaopoacecdllhhajmbjkdcmajg"
+      ],
+      "note": "The Chrome Web Store lists this extension as 'ChatGPT'."
+    },
+    {
+      "id": "perplexity-extension",
+      "name": "Perplexity browser extension",
+      "vendor": "Perplexity",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "pninphncmkphpjgfffammoenglghcjii"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/pninphncmkphpjgfffammoenglghcjii"
+      ],
+      "note": "The Chrome Web Store lists this extension as 'Perplexity'."
+    },
+    {
+      "id": "nanobrowser",
+      "name": "Nanobrowser",
+      "vendor": "Nanobrowser",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "imbddededgmcgfhfpcjmijokokekbkal"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/imbddededgmcgfhfpcjmijokokekbkal"
+      ]
+    },
+    {
+      "id": "harpa-ai",
+      "name": "HARPA AI",
+      "vendor": "HARPA AI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "eanggfilgoajaocelnaflolkadkeghjp"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/eanggfilgoajaocelnaflolkadkeghjp"
+      ]
+    },
+    {
+      "id": "sider",
+      "name": "Sider",
+      "vendor": "Vidline",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "difoiogjjojoaoomphldepapgpbgkhkb",
+        "dhoenijjpgpeimemopealfcbiecgceod"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/difoiogjjojoaoomphldepapgpbgkhkb",
+        "https://microsoftedge.microsoft.com/addons/detail/dhoenijjpgpeimemopealfcbiecgceod"
+      ]
+    },
+    {
+      "id": "manus-browser-operator",
+      "name": "Manus Browser Operator",
+      "vendor": "Butterfly Effect",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "cecngibhkljoiafhjfmcgbmikfogdiko"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/cecngibhkljoiafhjfmcgbmikfogdiko"
+      ]
+    },
+    {
+      "id": "monica",
+      "name": "Monica",
+      "vendor": "Butterfly Effect",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "ofpnmcalabcbjgholdjcjblkibolbppb",
+        "fhimbbbmdjiifimnepkibjfjbppnjble"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/ofpnmcalabcbjgholdjcjblkibolbppb",
+        "https://microsoftedge.microsoft.com/addons/detail/fhimbbbmdjiifimnepkibjfjbppnjble"
+      ]
+    },
+    {
+      "id": "merlin-ai",
+      "name": "Merlin AI",
+      "vendor": "Foyer Tech",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "camppjleccjaphfdbohjdohecfnoikec"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/camppjleccjaphfdbohjdohecfnoikec"
+      ]
+    },
+    {
+      "id": "bardeen",
+      "name": "Bardeen",
+      "vendor": "Bardeen",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "ihhkmalpkhkoedlmcnilbbhhbhnicjga"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/ihhkmalpkhkoedlmcnilbbhhbhnicjga"
+      ]
+    },
+    {
+      "id": "retriever-ai",
+      "name": "Retriever AI",
+      "vendor": "rtrvr.ai",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "jldogdgepmcedfdhgnmclgemehfhpomg"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/jldogdgepmcedfdhgnmclgemehfhpomg"
+      ]
+    },
+    {
+      "id": "do-browser",
+      "name": "Do Browser",
+      "vendor": "Do Browser",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "hjcibkpfgnljonndnnanhkholafmgmip"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/hjcibkpfgnljonndnnanhkholafmgmip"
+      ]
+    },
+    {
+      "id": "genspark-extension",
+      "name": "Genspark browser extension",
+      "vendor": "Genspark",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "hmdkfngkncmbgiehonfebecighedjiak"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/hmdkfngkncmbgiehonfebecighedjiak"
+      ]
+    },
+    {
+      "id": "glean-extension",
+      "name": "Glean browser extension",
+      "vendor": "Glean",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "cfpdompphcacgpjfbonkdokgjhgabpij",
+        "{315f61e5-f0ce-4d6e-a521-70e8da512405}"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/cfpdompphcacgpjfbonkdokgjhgabpij",
+        "https://addons.mozilla.org/en-US/firefox/addon/glean/"
+      ],
+      "note": "It answers from the company's own apps."
+    },
+    {
+      "id": "microsoft-browser-operator",
+      "name": "Microsoft Browser Operator",
+      "vendor": "Microsoft",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "browser": [
+        "bpnckjdaldkgpjlcccdebnhpefccockl"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/bpnckjdaldkgpjlcccdebnhpefccockl"
+      ]
+    },
+    {
+      "id": "comet-browser",
+      "name": "Comet",
+      "vendor": "Perplexity",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "comet"
+      ],
+      "mac_apps": [
+        "Comet.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^comet$",
+          "publisher": "the comet authors"
+        }
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/comet",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/p/Perplexity/Comet",
+        "https://www.perplexity.ai/comet"
+      ]
+    },
+    {
+      "id": "chatgpt-atlas",
+      "name": "ChatGPT Atlas",
+      "vendor": "OpenAI",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "chatgpt-atlas"
+      ],
+      "mac_apps": [
+        "ChatGPT Atlas.app"
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/chatgpt-atlas",
+        "https://help.openai.com/articles/20001371"
+      ],
+      "note": "OpenAI has retired this browser. An installed copy gets no more updates."
+    },
+    {
+      "id": "dia-browser",
+      "name": "Dia",
+      "vendor": "The Browser Company",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 60,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "thebrowsercompany-dia"
+      ],
+      "mac_apps": [
+        "Dia.app"
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/thebrowsercompany-dia",
+        "https://www.diabrowser.com/"
+      ],
+      "note": "It answers from the company's own apps. A diagram editor is called Dia too, so a match by app name alone is less sure."
+    },
+    {
+      "id": "browseros",
+      "name": "BrowserOS",
+      "vendor": "BrowserOS",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "browseros"
+      ],
+      "packages": [
+        "browseros",
+        "browserclaw"
+      ],
+      "mac_apps": [
+        "BrowserOS.app",
+        "BrowserOS neo.app"
+      ],
+      "win_apps": [
+        {
+          "name": "^browseros( neo)?$",
+          "publisher": "browseros"
+        }
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/browseros",
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/b/BrowserOS/BrowserOS",
+        "https://github.com/browseros-ai/BrowserOS/blob/main/tools/build/bos_build/core/products.py",
+        "https://github.com/browseros-ai/BrowserOS/blob/main/tools/build/bos_build/products/browserclaw/product.py"
+      ],
+      "note": "BrowserOS neo is its newer edition. Its Linux package is browserclaw."
+    },
+    {
+      "id": "aside-browser",
+      "name": "Aside",
+      "vendor": "Aside",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "personal_agent",
+      "confidence": 80,
+      "capabilities": [
+        "browser"
+      ],
+      "brew": [
+        "aside"
+      ],
+      "mac_apps": [
+        "Aside.app"
+      ],
+      "sources": [
+        "https://formulae.brew.sh/cask/aside",
+        "https://aside.com/"
+      ]
     },
     {
       "id": "claude-desktop",
@@ -1059,6 +1817,29 @@
         "https://registry.npmjs.org/@modelcontextprotocol/server-brave-search/latest"
       ],
       "note": "Deprecated on npm: the package is no longer supported."
+    },
+    {
+      "id": "browser-mcp-server",
+      "name": "Browser MCP server",
+      "vendor": "Browser MCP",
+      "kind": "agent",
+      "layer": 2,
+      "agent_type": "mcp_server",
+      "confidence": 85,
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "npm": [
+        "@browsermcp/mcp"
+      ],
+      "browser": [
+        "bjfgambnhccakkhmkepdoekmckoijdlc"
+      ],
+      "sources": [
+        "https://chromewebstore.google.com/detail/bjfgambnhccakkhmkepdoekmckoijdlc",
+        "https://registry.npmjs.org/@browsermcp/mcp/latest"
+      ],
+      "note": "The extension hands the person's own browser to any agent that connects to the server."
     },
     {
       "id": "chrome-devtools-mcp",
@@ -1263,11 +2044,15 @@
       "npm": [
         "@playwright/mcp"
       ],
+      "browser": [
+        "mmlmfjhmonkocbjadbfplnigmagldckm"
+      ],
       "process": [
         "playwright-mcp-server"
       ],
       "sources": [
-        "https://registry.npmjs.org/@playwright/mcp/latest"
+        "https://registry.npmjs.org/@playwright/mcp/latest",
+        "https://chromewebstore.google.com/detail/mmlmfjhmonkocbjadbfplnigmagldckm"
       ]
     },
     {
@@ -1394,6 +2179,9 @@
         ],
         "slack": [
           "A08SF47R6P4"
+        ],
+        "github": [
+          "1236702"
         ]
       },
       "names": [
@@ -1411,7 +2199,9 @@
       ],
       "sources": [
         "https://support.claude.com/en/articles/12542951-enable-and-use-the-microsoft-365-connector",
-        "https://slack.com/help/articles/53532192117267-Use-Claude-in-Slack"
+        "https://slack.com/help/articles/53532192117267-Use-Claude-in-Slack",
+        "https://github.com/apps/claude",
+        "https://api.github.com/apps/claude"
       ]
     },
     {
@@ -1421,6 +2211,11 @@
       "lead_signatures": [
         "chatgpt-desktop"
       ],
+      "client_ids": {
+        "github": [
+          "1144995"
+        ]
+      },
       "names": [
         "ChatGPT",
         "OpenAI"
@@ -1434,7 +2229,9 @@
       ],
       "sources": [
         "https://help.openai.com/en/articles/10468051-sso-overview",
-        "https://help.openai.com/en/articles/12462158-chatgpt-app-in-slack"
+        "https://help.openai.com/en/articles/12462158-chatgpt-app-in-slack",
+        "https://github.com/apps/chatgpt-codex-connector",
+        "https://api.github.com/apps/chatgpt-codex-connector"
       ],
       "note": "ChatGPT's connected apps and its desktop app show up under this one agent: as its grants, and as the chatgpt-desktop product."
     },
@@ -1494,6 +2291,423 @@
       ],
       "sources": [
         "https://www.perplexity.ai/help-center/en/articles/12844186-setting-up-sso-with-okta"
+      ]
+    },
+    {
+      "id": "github-copilot",
+      "name": "GitHub Copilot",
+      "vendor": "GitHub",
+      "client_ids": {
+        "github": [
+          "1143301"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/copilot-swe-agent",
+        "https://api.github.com/apps/copilot-swe-agent",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "vendor": "Anysphere",
+      "client_ids": {
+        "github": [
+          "1210556"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/cursor",
+        "https://api.github.com/apps/cursor",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "devin",
+      "name": "Devin",
+      "vendor": "Cognition",
+      "client_ids": {
+        "github": [
+          "811515"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/devin-ai-integration",
+        "https://api.github.com/apps/devin-ai-integration",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "coderabbit",
+      "name": "CodeRabbit",
+      "vendor": "CodeRabbit",
+      "client_ids": {
+        "github": [
+          "347564"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/coderabbitai",
+        "https://api.github.com/apps/coderabbitai",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "amazon-q-developer",
+      "name": "Amazon Q Developer",
+      "vendor": "Amazon Web Services",
+      "client_ids": {
+        "github": [
+          "1220912"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/amazon-q-developer",
+        "https://api.github.com/apps/amazon-q-developer",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro",
+      "vendor": "Amazon Web Services",
+      "client_ids": {
+        "github": [
+          "2331586"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/kiro-agent",
+        "https://api.github.com/apps/kiro-agent",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "gemini-code-assist",
+      "name": "Gemini Code Assist",
+      "vendor": "Google",
+      "client_ids": {
+        "github": [
+          "956858"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/gemini-code-assist",
+        "https://api.github.com/apps/gemini-code-assist",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "jules",
+      "name": "Jules",
+      "vendor": "Google",
+      "client_ids": {
+        "github": [
+          "842251"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/google-labs-jules",
+        "https://api.github.com/apps/google-labs-jules",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "augment-code",
+      "name": "Augment Code",
+      "vendor": "Augment Code",
+      "client_ids": {
+        "github": [
+          "1027498"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/augmentcode",
+        "https://api.github.com/apps/augmentcode",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "factory-droid",
+      "name": "Factory Droid",
+      "vendor": "Factory",
+      "client_ids": {
+        "github": [
+          "358017"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/factory-droid",
+        "https://api.github.com/apps/factory-droid",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "greptile",
+      "name": "Greptile",
+      "vendor": "Greptile",
+      "client_ids": {
+        "github": [
+          "867647"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/greptile-apps",
+        "https://api.github.com/apps/greptile-apps",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "kilo-code",
+      "name": "Kilo Code",
+      "vendor": "Kilo Code",
+      "client_ids": {
+        "github": [
+          "2193792"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/kilo-code-bot",
+        "https://api.github.com/apps/kilo-code-bot",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "vendor": "OpenCode (Anomaly)",
+      "client_ids": {
+        "github": [
+          "1549082"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/opencode-agent",
+        "https://api.github.com/apps/opencode-agent",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "vendor": "OpenHands",
+      "client_ids": {
+        "github": [
+          "1062359"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/openhands-ai",
+        "https://api.github.com/apps/openhands-ai",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "qodo",
+      "name": "Qodo",
+      "vendor": "Qodo",
+      "client_ids": {
+        "github": [
+          "484649"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/qodo-code-review",
+        "https://api.github.com/apps/qodo-code-review",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "roomote",
+      "name": "Roomote",
+      "vendor": "Roo Code",
+      "client_ids": {
+        "github": [
+          "2924042"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/roomote",
+        "https://api.github.com/apps/roomote",
+        "https://roomote.dev/",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "sourcery",
+      "name": "Sourcery",
+      "vendor": "Sourcery",
+      "client_ids": {
+        "github": [
+          "48477"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/sourcery-ai",
+        "https://api.github.com/apps/sourcery-ai",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "vendor": "Cognition",
+      "client_ids": {
+        "github": [
+          "1066231"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/windsurf-bot",
+        "https://api.github.com/apps/windsurf-bot",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "cubic",
+      "name": "cubic",
+      "vendor": "cubic",
+      "client_ids": {
+        "github": [
+          "1082092"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/cubic-dev-ai",
+        "https://api.github.com/apps/cubic-dev-ai",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "ellipsis",
+      "name": "Ellipsis",
+      "vendor": "Ellipsis",
+      "client_ids": {
+        "github": [
+          "64358"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/ellipsis-dev",
+        "https://api.github.com/apps/ellipsis-dev",
+        "https://www.ellipsis.dev/",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "bito",
+      "name": "Bito",
+      "vendor": "Bito",
+      "client_ids": {
+        "github": [
+          "1061978"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/bito-code-review",
+        "https://api.github.com/apps/bito-code-review",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "charlie",
+      "name": "Charlie",
+      "vendor": "Charlie Labs",
+      "client_ids": {
+        "github": [
+          "1140780"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/charliecreates",
+        "https://api.github.com/apps/charliecreates",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
+      ]
+    },
+    {
+      "id": "lovable",
+      "name": "Lovable",
+      "vendor": "Lovable",
+      "client_ids": {
+        "github": [
+          "818760"
+        ]
+      },
+      "enforcement": [
+        "identity"
+      ],
+      "sources": [
+        "https://github.com/apps/lovable-dev",
+        "https://api.github.com/apps/lovable-dev",
+        "https://docs.lovable.dev/integrations/github",
+        "https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps"
       ]
     }
   ],
@@ -1821,6 +3035,58 @@
       "note": "Python, .NET and Go packages."
     },
     {
+      "id": "copilot-sdk",
+      "name": "Copilot SDK",
+      "vendor": "Microsoft",
+      "kind": "agent_framework",
+      "packages": {
+        "npm": [
+          "@microsoft/copilot-sdk",
+          "@github/copilot-sdk"
+        ],
+        "pypi": [
+          "microsoft-copilot-sdk",
+          "github-copilot-sdk"
+        ],
+        "go": [
+          "github.com/microsoft/copilot-sdk/go/v2",
+          "github.com/github/copilot-sdk/go"
+        ],
+        "maven": [
+          "com.microsoft:copilot-sdk",
+          "com.github:copilot-sdk-java"
+        ],
+        "nuget": [
+          "Microsoft.Copilot.SDK",
+          "GitHub.Copilot.SDK"
+        ]
+      },
+      "imports": {
+        "python": [
+          "^\\s*from\\s+copilot(?:\\.(?:session|tools|rpc))?\\s+import\\s+[^#]*\\b(?:CopilotClient|CopilotSession|RuntimeConnection|define_tool|Permission(?:Handler|Invocation|Decision\\w*)|Elicitation(?:Context|Result)|ToolInvocation)\\b",
+          "^\\s*from\\s+copilot\\.(?:session_events|generated\\.(?:rpc|session_events))\\s+import\\b"
+        ],
+        "javascript": [
+          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:@(?:microsoft|github)/copilot-sdk)(?:/[^'\"]*)?['\"]"
+        ],
+        "go": [
+          "\"(?:github\\.com/(?:microsoft|github)/copilot-sdk/go)(?:/[^\"]*)?\""
+        ],
+        "java": [
+          "^\\s*import\\s+(?:static\\s+)?com\\.(?:microsoft|github)\\.copilot\\.(?:(?:sdk|rpc|tool|generated)\\.|\\*|(?:CopilotClient|CopilotSession)\\b)"
+        ],
+        "csharp": [
+          "^\\s*(?:global\\s+)?using\\s+(?:static\\s+)?(?:Microsoft|GitHub)\\.Copilot(?:\\.(?:SDK|Rpc))*\\s*;"
+        ]
+      },
+      "sources": [
+        "https://github.com/microsoft/copilot-sdk",
+        "https://github.com/microsoft/copilot-sdk/blob/main/docs/v2-breaking-changes.md",
+        "https://docs.github.com/en/copilot/how-tos/copilot-sdk/getting-started"
+      ],
+      "note": "Version 2 moved it from GitHub to Microsoft and renamed every package; both sets of names are listed. The Copilot CLI's own package, @github/copilot, is a product and not listed here. The Python module is named copilot, a common word, so its patterns ask for names only the SDK has."
+    },
+    {
       "id": "semantic-kernel",
       "name": "Semantic Kernel",
       "vendor": "Microsoft",
@@ -2006,17 +3272,21 @@
         "npm": [
           "ai",
           "@ai-sdk/openai",
-          "@ai-sdk/gateway"
+          "@ai-sdk/gateway",
+          "@ai-sdk/workflow",
+          "@workflow/ai"
         ]
       },
       "imports": {
         "javascript": [
-          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:ai|@ai-sdk/[\\w.-]+)(?:/[^'\"]*)?['\"]"
+          "(?:from\\s+|require\\(\\s*|import\\s*\\(\\s*|^\\s*import\\s+)['\"](?:ai|@ai-sdk/[\\w.-]+|@workflow/ai)(?:/[^'\"]*)?['\"]"
         ]
       },
       "sources": [
-        "https://ai-sdk.dev/docs/getting-started/nodejs"
-      ]
+        "https://ai-sdk.dev/docs/getting-started/nodejs",
+        "https://vercel.com/kb/guide/durableagent-to-workflowagent"
+      ],
+      "note": "Workflow agents are part of it: @ai-sdk/workflow, and the deprecated @workflow/ai before it. The plain workflow package runs durable functions and is not listed."
     },
     {
       "id": "bedrock-agentcore",
@@ -2485,6 +3755,244 @@
         "https://github.com/cloudflare/agents"
       ],
       "note": "The npm name agents is generic."
+    }
+  ],
+  "workflow_actions": [
+    {
+      "id": "claude-code-action",
+      "name": "Claude Code Action",
+      "vendor": "Anthropic",
+      "actions": [
+        "anthropics/claude-code-action",
+        "anthropics/claude-code-action/base-action",
+        "anthropics/claude-code-base-action"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "sources": [
+        "https://code.claude.com/docs/en/github-actions",
+        "https://github.com/anthropics/claude-code-action",
+        "https://github.com/anthropics/claude-code-base-action"
+      ],
+      "note": "The agent-approval-check action in the same repo runs no agent, so it is not listed."
+    },
+    {
+      "id": "claude-code-security-review",
+      "name": "Claude Code Security Review",
+      "vendor": "Anthropic",
+      "actions": [
+        "anthropics/claude-code-security-review"
+      ],
+      "sources": [
+        "https://github.com/anthropics/claude-code-security-review"
+      ]
+    },
+    {
+      "id": "codex-action",
+      "name": "Codex GitHub Action",
+      "vendor": "OpenAI",
+      "actions": [
+        "openai/codex-action"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "sources": [
+        "https://developers.openai.com/codex/github-action",
+        "https://github.com/openai/codex-action"
+      ]
+    },
+    {
+      "id": "run-gemini-cli",
+      "name": "Run Gemini CLI",
+      "vendor": "Google",
+      "actions": [
+        "google-github-actions/run-gemini-cli",
+        "google-gemini/gemini-cli-action"
+      ],
+      "enforcement": [
+        "hooks",
+        "mcp_gateway"
+      ],
+      "sources": [
+        "https://github.com/google-github-actions/run-gemini-cli",
+        "https://github.com/google-gemini/gemini-cli-action"
+      ],
+      "note": "google-gemini/gemini-cli-action is the earlier home of the same action, now archived."
+    },
+    {
+      "id": "opencode-action",
+      "name": "OpenCode GitHub Action",
+      "vendor": "OpenCode (Anomaly)",
+      "actions": [
+        "anomalyco/opencode/github",
+        "sst/opencode/github"
+      ],
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "sources": [
+        "https://opencode.ai/docs/github/",
+        "https://github.com/anomalyco/opencode"
+      ],
+      "note": "sst/opencode is the earlier name of the repo."
+    },
+    {
+      "id": "github-agentic-workflows",
+      "name": "GitHub Agentic Workflows",
+      "vendor": "GitHub",
+      "actions": [
+        "github/gh-aw-actions/setup",
+        "github/gh-aw/actions/setup"
+      ],
+      "job": "agent",
+      "enforcement": [
+        "mcp_gateway"
+      ],
+      "sources": [
+        "https://github.github.com/gh-aw/",
+        "https://github.com/github/gh-aw-actions",
+        "https://github.github.com/gh-aw/reference/mcp-gateway/"
+      ],
+      "note": "The compiler writes one workflow file with several jobs that use this action. Only the job named agent runs the agent, and a generated maintenance workflow has no such job."
+    },
+    {
+      "id": "droid-action",
+      "name": "Droid Action",
+      "vendor": "Factory",
+      "actions": [
+        "Factory-AI/droid-action",
+        "Factory-AI/droid-action/base-action",
+        "Factory-AI/droid-action/review",
+        "Factory-AI/droid-action/security",
+        "Factory-AI/droid-action/autoapprove",
+        "Factory-AI/droid-action/review-guidelines"
+      ],
+      "sources": [
+        "https://github.com/Factory-AI/droid-action"
+      ],
+      "note": "The prepare and review-guidelines/publish actions in the same repo run no agent, so they are not listed."
+    },
+    {
+      "id": "augment-agent",
+      "name": "Augment Agent",
+      "vendor": "Augment Code",
+      "actions": [
+        "augmentcode/augment-agent",
+        "augmentcode/review-pr",
+        "augmentcode/describe-pr"
+      ],
+      "sources": [
+        "https://github.com/augmentcode/augment-agent",
+        "https://github.com/augmentcode/review-pr",
+        "https://github.com/augmentcode/describe-pr"
+      ]
+    },
+    {
+      "id": "oz-agent-action",
+      "name": "Oz Agent Action",
+      "vendor": "Warp",
+      "actions": [
+        "warpdotdev/oz-agent-action",
+        "warpdotdev/warp-agent-action"
+      ],
+      "sources": [
+        "https://docs.warp.dev/platform/integrations/github-actions/",
+        "https://github.com/warpdotdev/oz-agent-action",
+        "https://github.com/warpdotdev/warp-agent-action"
+      ],
+      "note": "warpdotdev/warp-agent-action is its earlier name, now archived."
+    },
+    {
+      "id": "kilo-github-action",
+      "name": "Kilo GitHub Action",
+      "vendor": "Kilo Code",
+      "actions": [
+        "Kilo-Org/kilocode/github"
+      ],
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode/tree/main/github"
+      ]
+    },
+    {
+      "id": "pr-agent",
+      "name": "PR-Agent",
+      "vendor": "PR-Agent",
+      "actions": [
+        "The-PR-Agent/pr-agent",
+        "qodo-ai/pr-agent",
+        "Codium-ai/pr-agent"
+      ],
+      "sources": [
+        "https://docs.pr-agent.ai/installation/github/",
+        "https://github.com/The-PR-Agent/pr-agent"
+      ],
+      "note": "Codium-ai/pr-agent and qodo-ai/pr-agent are earlier names of the repo."
+    },
+    {
+      "id": "openhands-action",
+      "name": "OpenHands GitHub Action",
+      "vendor": "OpenHands",
+      "actions": [
+        "OpenHands/extensions/plugins/pr-review",
+        "OpenHands/extensions/plugins/qa-changes",
+        "OpenHands/extensions/plugins/vulnerability-remediation",
+        "OpenHands/extensions/plugins/release-notes",
+        "OpenHands/extensions/plugins/issue-duplicate-checker"
+      ],
+      "sources": [
+        "https://docs.openhands.dev/sdk/guides/github-workflows/pr-review",
+        "https://github.com/OpenHands/extensions/tree/main/plugins"
+      ]
+    },
+    {
+      "id": "continue-pr-review",
+      "name": "Continue PR Review",
+      "vendor": "Continue",
+      "actions": [
+        "continuedev/continue/actions/general-review"
+      ],
+      "sources": [
+        "https://github.com/continuedev/continue/tree/main/actions"
+      ]
+    },
+    {
+      "id": "qwen-code-action",
+      "name": "Qwen Code Action",
+      "vendor": "Alibaba Cloud",
+      "actions": [
+        "QwenLM/qwen-code-action"
+      ],
+      "sources": [
+        "https://qwenlm.github.io/qwen-code-docs/en/users/integration-github-action/",
+        "https://github.com/QwenLM/qwen-code-action"
+      ]
+    },
+    {
+      "id": "mistral-vibe",
+      "name": "Mistral Vibe",
+      "vendor": "Mistral AI",
+      "actions": [
+        "mistralai/mistral-vibe"
+      ],
+      "sources": [
+        "https://github.com/mistralai/mistral-vibe"
+      ]
+    },
+    {
+      "id": "warden",
+      "name": "Warden",
+      "vendor": "Sentry",
+      "actions": [
+        "getsentry/warden"
+      ],
+      "sources": [
+        "https://warden.sentry.dev/",
+        "https://github.com/getsentry/warden"
+      ]
     }
   ],
   "mcp_configs": [
@@ -3147,6 +4655,169 @@
       "provider": "alibaba-model-studio",
       "sources": [
         "https://www.alibabacloud.com/help/en/model-studio/first-api-call-to-qwen"
+      ]
+    }
+  ],
+  "secret_types": [
+    {
+      "type": "anthropic_admin_api_key",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "anthropic_api_key",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "anthropic_oauth_access_token",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "anthropic_oauth_client_secret",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "anthropic_oauth_refresh_token",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "anthropic_service_api_key",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "anthropic_session_id",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "anthropic_user_api_key",
+      "provider": "anthropic",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "azure_openai_key",
+      "provider": "azure-openai",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "cohere_api_key",
+      "provider": "cohere",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "deepseek_api_key",
+      "provider": "deepseek",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "google_gemini_api_key",
+      "provider": "google-gemini",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "groq_api_key",
+      "provider": "groq",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "hf_org_api_key",
+      "provider": "hugging-face",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "hf_user_access_token",
+      "provider": "hugging-face",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "langchain_api_personal_key",
+      "provider": "langchain",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "langchain_api_server_key",
+      "provider": "langchain",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "mistral_ai_api_key",
+      "provider": "mistral",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "openai_api_key",
+      "provider": "openai",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "openrouter_api_key",
+      "provider": "openrouter",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "perplexity_api_key",
+      "provider": "perplexity",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "replicate_api_token",
+      "provider": "replicate",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
+      ]
+    },
+    {
+      "type": "xai_api_key",
+      "provider": "xai",
+      "sources": [
+        "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns"
       ]
     }
   ],

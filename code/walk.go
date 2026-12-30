@@ -43,6 +43,10 @@ var skipDirs = map[string]bool{
 	".next": true, ".nuxt": true, "dist": true, "build": true, "target": true,
 	".gradle": true, ".idea": true, ".mypy_cache": true, ".pytest_cache": true,
 	".cache": true,
+	// This tool's own report folder (report.DefaultDir), kept inside the repo
+	// when a run's report goes to the default place. Its last report names
+	// images and ARNs that other sources saw, not ones the repo deploys.
+	"trustabl-discover-report": true,
 }
 
 // walkStats counts what a walk saw.

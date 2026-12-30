@@ -37,6 +37,7 @@ type Link struct {
 type Record struct {
 	ID, PrimaryKey, Name, AgentType, Repo                       string
 	Aliases, Keys, Fingerprints, Devices, Sources, Observations []string
+	DeviceAliases                                               []string // other names of its machines, sorted; Devices has one for each
 	Layer, Confidence                                           int
 	Owner                                                       *schema.Owner
 	OwnerChecked                                                bool

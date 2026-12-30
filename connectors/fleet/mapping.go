@@ -1,9 +1,6 @@
 package fleet
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"path"
 	"regexp"
 	"slices"
@@ -12,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trustabl/shadow-ai/connectors/internal/devicekit"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
 )
@@ -56,14 +54,8 @@ type mapped struct {
 	Read int
 }
 
-const (
-	maxDeviceName = 253
-	// confidenceDevice is how sure a Fleet host record makes the device.
-	confidenceDevice = 90
-	// earliestYear is the oldest year the mapping believes. Fleet reports a zero
-	// time for a host that never reported.
-	earliestYear = 2020
-)
+// confidenceDevice is how sure a Fleet host record makes the device.
+const confidenceDevice = 90
 
 // mapHost turns one host into a device observation and an agent observation
 // for each product its software matches.
@@ -75,7 +67,7 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 	} else {
 		m.NoSoftware = true
 	}
-	name, ok := deviceName(h)
+	name, ok := devicekit.Name(h.Hostname, h.ComputerName)
 	if !ok {
 		m.Unattributed++
 		return m
@@ -87,7 +79,7 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 	if os := osOf(h.Platform); os != "" {
 		attrs["os"] = os
 	}
-	if v := osVersion(h.OSVersion); v != "" {
+	if v := devicekit.OSVersion(h.OSVersion); v != "" {
 		attrs["os_version"] = v
 	}
 	attrs["managed_by"] = "fleet"
@@ -98,7 +90,7 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 	m.Observations = append(m.Observations, schema.Observation{
 		Kind:       schema.KindDevice,
 		Source:     source,
-		ObservedAt: observedAt(now, h.SeenTime),
+		ObservedAt: devicekit.ObservedAt(now, h.SeenTime),
 		Confidence: confidenceDevice,
 		Evidence:   record,
 		Role:       schema.RoleFound,
@@ -106,10 +98,10 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 		Attributes: attrs,
 	})
 
-	seenAt := observedAt(now, h.SoftwareUpdatedAt, h.SeenTime)
+	seenAt := devicekit.ObservedAt(now, h.SoftwareUpdatedAt, h.SeenTime)
 	var agents []schema.Observation
 	for _, s := range h.Software {
-		row, ok := rowOf(s)
+		row, ok := rowOf(s, osOf(h.Platform))
 		if !ok {
 			continue
 		}
@@ -137,137 +129,18 @@ func mapHost(h host, b *signatures.Bundle, now time.Time) mapped {
 			Keys:        slices.Clone(keys),
 		})
 	}
-	m.Observations = append(m.Observations, dedupeAgents(agents)...)
+	m.Observations = append(m.Observations, devicekit.Dedupe(agents)...)
 	return m
-}
-
-// dedupeAgents keeps one of each identical observation and sorts them by
-// fingerprint, then by evidence.
-func dedupeAgents(in []schema.Observation) []schema.Observation {
-	type entry struct {
-		obs      schema.Observation
-		evidence string
-	}
-	seen := map[string]bool{}
-	var entries []entry
-	for _, o := range in {
-		raw, err := json.Marshal(o)
-		if err != nil || seen[string(raw)] {
-			continue
-		}
-		seen[string(raw)] = true
-		ev, _ := json.Marshal(o.Evidence)
-		entries = append(entries, entry{o, string(ev)})
-	}
-	sort.SliceStable(entries, func(i, j int) bool {
-		if entries[i].obs.Fingerprint != entries[j].obs.Fingerprint {
-			return entries[i].obs.Fingerprint < entries[j].obs.Fingerprint
-		}
-		return entries[i].evidence < entries[j].evidence
-	})
-	out := make([]schema.Observation, len(entries))
-	for i, e := range entries {
-		out[i] = e.obs
-	}
-	return out
-}
-
-// deviceName is the name of the host: the first of its hostname and computer
-// name that the report takes as written (lower case, one trailing dot cut),
-// then the same two cleaned up.
-func deviceName(h host) (string, bool) {
-	var plain, clean []string
-	for _, raw := range []string{h.Hostname, h.ComputerName} {
-		n := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
-		plain = append(plain, n)
-		clean = append(clean, sanitizeName(n))
-	}
-	for _, n := range append(plain, clean...) {
-		if n == "" {
-			continue
-		}
-		if _, ok := schema.ParseKey("device-name:" + n); ok {
-			return n, true
-		}
-	}
-	return "", false
-}
-
-// sanitizeName turns each rune outside a-z, 0-9, dot, underscore and hyphen
-// into a hyphen, cuts leading characters that are not a letter or digit and
-// keeps at most maxDeviceName bytes.
-func sanitizeName(n string) string {
-	var sb strings.Builder
-	for _, r := range n {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
-			sb.WriteRune(r)
-		default:
-			sb.WriteByte('-')
-		}
-	}
-	s := strings.TrimLeft(sb.String(), "._-")
-	if len(s) > maxDeviceName {
-		s = s[:maxDeviceName]
-	}
-	return s
 }
 
 // deviceKeys are the keys of a host, sorted. A serial or UUID that is blank or
 // a placeholder is left out.
 func deviceKeys(h host, name string, b *signatures.Bundle) []string {
-	keys := []string{"device-name:" + name}
-	if !b.IsJunkDeviceValue(h.HardwareSerial) {
-		if k := serialKey(h.HardwareSerial); k != "" {
-			keys = append(keys, k)
-		}
-	}
-	if !b.IsJunkDeviceValue(h.UUID) && !allF(h.UUID) {
-		if k := uuidKey(h.UUID); k != "" {
-			keys = append(keys, k)
-		}
-	}
+	mdm := ""
 	if h.ID != 0 {
-		keys = append(keys, "device-mdm:fleet:"+strconv.FormatUint(h.ID, 10))
+		mdm = "device-mdm:fleet:" + strconv.FormatUint(h.ID, 10)
 	}
-	sort.Strings(keys)
-	return slices.Compact(keys)
-}
-
-// allF reports whether a UUID is only Fs and dashes, the placeholder some
-// firmware writes.
-func allF(v string) bool {
-	v = strings.ToLower(strings.TrimSpace(v))
-	if strings.Trim(v, "f-") != "" {
-		return false
-	}
-	return strings.Contains(v, "f")
-}
-
-// serialKey is the key of a hardware serial: its hash, upper-cased and
-// trimmed first, so every source writes the same key. It is empty for a blank
-// serial.
-func serialKey(raw string) string {
-	v := strings.ToUpper(strings.TrimSpace(raw))
-	if v == "" {
-		return ""
-	}
-	return "device-serial:" + hashHex(v)
-}
-
-// uuidKey is the key of a hardware UUID: its hash, lower-cased and trimmed
-// first. It is empty for a blank UUID.
-func uuidKey(raw string) string {
-	v := strings.ToLower(strings.TrimSpace(raw))
-	if v == "" {
-		return ""
-	}
-	return "device-uuid:" + hashHex(v)
-}
-
-func hashHex(v string) string {
-	sum := sha256.Sum256([]byte(v))
-	return hex.EncodeToString(sum[:])
+	return devicekit.Keys("device-name:"+name, devicekit.SerialKey(b, h.HardwareSerial), devicekit.UUIDKey(b, h.UUID), mdm)
 }
 
 // linuxPlatforms are the platforms Fleet reports for Linux hosts.
@@ -291,46 +164,16 @@ func osOf(platform string) string {
 	return ""
 }
 
-var (
-	dottedNumber = regexp.MustCompile(`\d+(?:\.\d+)+`)
-	anyNumber    = regexp.MustCompile(`\d+`)
-)
+// linuxPython is the prefix Fleet puts on every Python package of a Linux
+// host, after lowercasing the name: aider-chat is stored as
+// python3-aider-chat, and a package named python3-openid as
+// python3-python3-openid. macOS and Windows hosts keep the package's own name.
+// Seen on Fleet 5.0.0.
+const linuxPython = "python3-"
 
-// osVersion is the version the report takes from an OS version string: the
-// string itself, else its first dotted number, else its first number.
-func osVersion(v string) string {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return ""
-	}
-	for _, c := range []string{v, dottedNumber.FindString(v), anyNumber.FindString(v)} {
-		if c != "" && schema.KeepEvidenceValue("installed_app", "version", c) {
-			return c
-		}
-	}
-	return ""
-}
-
-// observedAt is the first of raws that is a real time, as UTC to the second.
-// A time that does not parse or is before 2020 is passed over, and one after
-// now becomes now. With none left it is now.
-func observedAt(now time.Time, raws ...string) string {
-	const layout = "2006-01-02T15:04:05Z"
-	for _, raw := range raws {
-		t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(raw))
-		if err != nil || t.Year() < earliestYear {
-			continue
-		}
-		if t.After(now) {
-			t = now
-		}
-		return t.UTC().Format(layout)
-	}
-	return now.UTC().Format(layout)
-}
-
-// rowOf is the signatures row for a software row, by Fleet's source.
-func rowOf(s software) (signatures.Row, bool) {
+// rowOf is the signatures row for a software row, by Fleet's source. hostOS is
+// the host's operating system, as osOf names it.
+func rowOf(s software, hostOS string) (signatures.Row, bool) {
 	row := signatures.Row{Name: s.Name, Version: s.Version}
 	switch s.Source {
 	case "apps":
@@ -347,6 +190,9 @@ func rowOf(s software) (signatures.Row, bool) {
 		row.Kind = signatures.RowNPM
 	case "python_packages":
 		row.Kind = signatures.RowPython
+		if hostOS == "linux" {
+			row.Name = strings.TrimPrefix(s.Name, linuxPython)
+		}
 	case "vscode_extensions":
 		row.Kind = signatures.RowExtension
 	case "jetbrains_plugins":
@@ -420,7 +266,9 @@ func evidenceOf(s software, m signatures.Match) (schema.Evidence, int) {
 	case "vscode_extensions":
 		kind, field, subject = "ide_extension", "extension", s.Name
 	case "chrome_extensions", "firefox_addons":
-		kind, field, subject = "browser_extension", "extension", s.ExtensionID
+		// Some Firefox ids are a GUID in braces. The report writes it without
+		// them, as the machine scan does.
+		kind, field, subject = "browser_extension", "extension", strings.Trim(s.ExtensionID, "{}")
 	default:
 		kind, field, subject = "installed_app", "app", s.Name
 	}

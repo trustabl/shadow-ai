@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/feedback"
@@ -31,6 +33,9 @@ type jsonReport struct {
 		Collector string `json:"collector"`
 		Kind      string `json:"kind"`
 	} `json:"observations"`
+	Run struct {
+		Interactive bool `json:"interactive"`
+	} `json:"run"`
 }
 
 func readJSONReport(t *testing.T, dir string) jsonReport {
@@ -69,16 +74,40 @@ func exists(path string) bool {
 
 func TestDiscover_FormatHTML(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "r")
-	code, _, stderr := runDeps(emptyDeps(t), "--format", "json,html", "--out", out)
-	if code != 2 {
-		t.Fatalf("exit %d, want 2", code)
+	code, stdout, stderr := runDeps(emptyDeps(t), "--format", "json,html", "--no-endpoint", "--out", out)
+	if code != 5 {
+		t.Fatalf("exit %d, want 5 (nothing read in full), stderr %q", code, stderr)
 	}
-	if want := "trustabl-discover: HTML is not in this build yet; use --format json,sarif\n"; stderr != want {
-		t.Fatalf("stderr = %q, want %q", stderr, want)
+	if !exists(filepath.Join(out, report.FileHTML)) || !exists(filepath.Join(out, report.FileJSON)) {
+		t.Fatal("report.json and report.html were not both written")
 	}
-	if exists(out) {
-		t.Fatal("the report folder was made")
+	if exists(filepath.Join(out, report.FileSARIF)) {
+		t.Fatal("report.sarif was written though it was not asked for")
 	}
+	if !strings.Contains(stdout, "Report: "+filepath.Join(out, report.FileHTML)) {
+		t.Errorf("the summary does not name the HTML report:\n%s", stdout)
+	}
+}
+
+// pageData reads the page data out of a written report.html.
+func pageData(t *testing.T, dir string) map[string]any {
+	t.Helper()
+	page, err := os.ReadFile(filepath.Join(dir, report.FileHTML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(page), `<script type="application/json" id="report-data">`)
+	data, _, ok2 := strings.Cut(rest, "</script>")
+	if !ok || !ok2 {
+		t.Fatal("report.html holds no data block")
+	}
+	var v struct {
+		Page map[string]any `json:"page"`
+	}
+	if err := json.Unmarshal([]byte(data), &v); err != nil {
+		t.Fatal(err)
+	}
+	return v.Page
 }
 
 func TestDiscover_BadFlags(t *testing.T) {
@@ -260,6 +289,40 @@ func TestDiscover_NoCIDetectedLineOutsideCI(t *testing.T) {
 	}
 }
 
+// TestDiscover_Interactive: the report says a person could be asked only for a
+// run at a terminal, without --yes and outside CI.
+func TestDiscover_Interactive(t *testing.T) {
+	cases := map[string]struct {
+		off  bool
+		vars map[string]string
+		args []string
+		want bool
+	}{
+		"at a terminal": {want: true},
+		"yes":           {args: []string{"--yes"}},
+		"CI":            {vars: map[string]string{"CI": "true"}},
+		"no terminal":   {off: true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			reg, m, _ := oneSource(t)
+			maps.Copy(m.Vars, c.vars)
+			d := testDeps(t, reg, m)
+			term := detecttest.NewTerminal(t)
+			term.Off = c.off
+			d.terminal = func(io.Writer) detect.Terminal { return term }
+			out := filepath.Join(t.TempDir(), "r")
+			code, _, stderr := runDeps(d, append([]string{"--no-endpoint", "--out", out}, c.args...)...)
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+			if got := readJSONReport(t, out).Run.Interactive; got != c.want {
+				t.Errorf("run.interactive = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // TestDiscover_YesHelpStatesTheCIRule: the run's --yes help and its CI line
 // give one rule, so neither can name --org without the other.
 func TestDiscover_YesHelpStatesTheCIRule(t *testing.T) {
@@ -394,7 +457,7 @@ func TestDiscover_DetectionStatuses(t *testing.T) {
 	for _, s := range []string{
 		detect.StatusReady, detect.StatusMissing, detect.StatusIncomplete, detect.StatusRefused,
 		detect.StatusFailed, detect.StatusNotDetected, detect.StatusLeftOut, detect.StatusNotNamed,
-		detect.StatusNoHosts,
+		detect.StatusNoHosts, detect.StatusNotAllowed,
 	} {
 		p.Sources = append(p.Sources, detect.Source{ID: strings.ReplaceAll(s, " ", "-"), Status: s})
 	}
@@ -408,6 +471,7 @@ func TestDiscover_DetectionStatuses(t *testing.T) {
 		"left-out":         {"skipped", ""},
 		"not-named":        {"skipped", ""},
 		"no-hosts":         {"skipped", ""},
+		"not-allowed":      {connector.StatusNotConnected, connector.CodeNotConnected},
 	}
 	skips := planSkips(&p)
 	if len(skips) != len(wants) {
@@ -440,6 +504,11 @@ func TestDiscover_PushFailedExits6(t *testing.T) {
 	}
 	if !exists(filepath.Join(out, report.FileJSON)) {
 		t.Fatal("the report was not kept")
+	}
+	// The HTML report says the push failed, never that nothing left.
+	push, _ := pageData(t, out)["push"].(map[string]any)
+	if push["to"] != "127.0.0.1:1" || push["outcome"] != report.PushFailed {
+		t.Errorf("the page's push is %v, want 127.0.0.1:1 and failed", push)
 	}
 }
 
@@ -611,5 +680,83 @@ func TestGate_NoBaseNoteWhenCodeNotRead(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "note: the code scan was not read in full, so the gate did not judge agents in code") {
 		t.Fatalf("stderr = %q", stderr)
+	}
+}
+
+// A source with something to count and something to say: the counts go with the
+// summary and into the page, and what it says goes to the terminal only, because it
+// can name a file.
+func TestDiscover_CountsAndNotesOfASource(t *testing.T) {
+	f := connectortest.NewFake("files")
+	f.Meta.Spec = connector.Spec{Settings: []connector.Field{{Name: "path", Required: true}}}
+	f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
+		return &connector.Output{Read: 3,
+			Counts: []connector.Count{{What: "spans read", N: 3}, {What: "spans not recognized", N: 1}},
+			Notes:  []string{"payroll-2026.zst: not read because compressed."},
+		}, nil
+	}
+	m := machine()
+	m.Vars = map[string]string{"TRUSTABL_FILES_PATH": "/var/traces"}
+	out := filepath.Join(t.TempDir(), "r")
+	code, stdout, stderr := runDeps(testDeps(t, registryOf(t, f), m), "--no-endpoint", "--out", out)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, stdout, stderr)
+	}
+	if want := "\nRead by files: spans read 3, spans not recognized 1\n"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout %q", stdout)
+	}
+	if want := "note: files: payroll-2026.zst: not read because compressed.\n"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr %q", stderr)
+	}
+	for _, name := range []string{"report.json", "report.sarif", "report.html"} {
+		raw, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "payroll") {
+			t.Errorf("%s holds the note", name)
+		}
+		if counted := strings.Contains(string(raw), `"counts":[{"what":"spans read","n":3},{"what":"spans not recognized","n":1}]`); counted != (name == "report.html") {
+			t.Errorf("%s holds the counts: %v", name, counted)
+		}
+	}
+}
+
+// A source that was tried and could not be read says why in its own words, since
+// the summary and the report hold only a code. One with no host to read was not
+// tried, and says nothing.
+func TestDiscover_SaysWhyASourceWasNotRead(t *testing.T) {
+	for _, c := range []struct {
+		name, ambient, code string
+		needs               []string
+		summary, note       string
+	}{
+		{"no identity", "acme identity chain", connector.CodeNotConnected, nil, "Sources not connected: acme", "note: acme is not connected: use a viewer role\n"},
+		{"a setting it cannot use", "", connector.CodeNotConnected, nil, "Sources not connected: acme", "note: acme is not connected: use a viewer role\n"},
+		{"a credential it refuses", "", connector.CodeCredentialRefused, nil, "Sources failed: acme (credential_refused)", "note: acme failed: use a viewer role\n"},
+		{"no host to read", "", connector.CodeNotConnected, []string{connector.NeedHosts}, "Sources skipped: ", ""},
+	} {
+		f := connectortest.NewFake("acme")
+		f.Meta.Needs = c.needs
+		f.Meta.Spec = connector.Spec{
+			Settings:    []connector.Field{{Name: "regions", Required: true}},
+			Credentials: []connector.CredentialForm{{Name: "key", Fields: []connector.Field{{Name: "key"}}}},
+			Ambient:     c.ambient,
+		}
+		f.SyncFunc = func(context.Context, connector.Input) (*connector.Output, error) {
+			return nil, connector.Problemf(c.code, "use a viewer role")
+		}
+		m := machine()
+		m.Vars = map[string]string{"TRUSTABL_ACME_REGIONS": "here"}
+		if c.ambient == "" {
+			m.Vars["TRUSTABL_ACME_KEY"] = planted()
+		}
+		code, stdout, stderr := runDeps(testDeps(t, registryOf(t, f), m), "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))
+		if !strings.Contains(stdout, c.summary) {
+			t.Fatalf("%s: exit %d\n%s%s", c.name, code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, c.note) || strings.Contains(stderr, "note: acme") != (c.note != "") {
+			t.Errorf("%s: stderr %q", c.name, stderr)
+		}
 	}
 }

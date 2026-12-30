@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/trustabl/shadow-ai/code"
@@ -49,6 +51,7 @@ type Options struct {
 	Log             *slog.Logger
 	Lap             func(step string)
 	ForGate         bool // score every agent for the pull request gate
+	Interactive     bool // a person could be asked for what the run needs
 }
 
 // Result is what one run found. Nothing is written or pushed.
@@ -60,6 +63,14 @@ type Result struct {
 	// for the gate, and the shapes of what the local code scan found.
 	Gate       []GateAgent
 	HeadShapes map[string]string
+	// Machine is the scan of this machine, nil when none ran or it failed.
+	Machine *endpoint.Result
+	// Took is how long the machine scan and the code scan took, by source
+	// id, on the real clock. The connectors' times are in Passes.
+	Took map[string]time.Duration
+	// DeviceAliases are the other names of an agent's machines, by agent id:
+	// the report has one name for a machine.
+	DeviceAliases map[string][]string
 }
 
 // Discover does steps 4 to 8 of a run, in order: the connectors (both phases),
@@ -112,6 +123,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			return nil, err
 		}
 	}
+	leakedKeys := map[string]string{}
 	isRepo := map[string]bool{}
 	for _, c := range repos.All(nil) {
 		isRepo[c.Info().ID] = true
@@ -133,11 +145,16 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		if res.Output == nil {
 			continue
 		}
+		maps.Copy(leakedKeys, res.Output.LeakedKeys)
 		looked := used && hasRole(info.Roles, connector.RoleIdentity)
 		for _, obs := range res.Output.Observations {
 			// A connector leaves the collector blank: the run names it.
 			obs.Collector = o.Collector
-			src := Source{ID: res.ID, Looked: looked}
+			// The keys tie an agent's grant to it: a grant has no fingerprint.
+			notRead := slices.ContainsFunc(obs.Keys, func(k string) bool {
+				return slices.Contains(res.Output.OwnerNotRead, k)
+			})
+			src := Source{ID: res.ID, Looked: looked && !notRead}
 			if c, ok := claims[obs.Fingerprint]; ok && isRepo[res.ID] {
 				src.Claim = correlate.Claim{Via: c.Via, Person: c.Person, Account: c.Account}
 				src.Looked = used && c.OwnerLooked
@@ -162,6 +179,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 
 	// 2. This machine.
 	var machine *endpoint.Result
+	took := map[string]time.Duration{}
 	endpointInfo := infoOf(o.Catalog, "endpoint")
 	failedMachine := func(reason, why string) {
 		sources = append(sources, report.SourceEntry(endpointInfo, connector.Result{
@@ -176,6 +194,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 	default:
 		// The time limit runs on a clock that moves (MachineClock in tests).
 		// On the run's start, which does not, it could never pass.
+		began := time.Now()
 		res, err := endpoint.Scan(ctx, endpoint.Options{
 			Bundle: o.Bundle, Env: *o.Machine, Deadline: o.MachineDeadline, Now: o.MachineClock,
 		})
@@ -198,6 +217,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 				return nil, fmt.Errorf("endpoint report: %w", err)
 			}
 			machine = res
+			took["endpoint"] = time.Since(began)
 			entry := out.Report.Sources[0]
 			entry.LastOK = lastOK("endpoint", entry.Status == connector.StatusUsed)
 			sources = append(sources, entry)
@@ -223,12 +243,14 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 	if len(o.Repos) == 0 {
 		sources = append(sources, report.SkippedEntry(codeInfo, lastOK(code.ConnectorID, false)))
 	} else {
+		began := time.Now()
 		res, err := code.Scan(ctx, code.Options{
 			Repos: o.Repos, Bundle: o.Bundle, NoAnalyze: o.NoAnalyze, AnalyzerPath: o.AnalyzerPath, Now: at,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("code scan: %w", err)
 		}
+		took[code.ConnectorID] = time.Since(began)
 		meta := code.ReportMeta{
 			Collector: o.Collector, ToolVersion: o.ToolVersion, Signatures: o.Bundle.Version,
 			RunID: o.RunID, Now: at, Tested: codeInfo.Tested.Status(),
@@ -293,13 +315,16 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		At: at, RunID: o.RunID, Collector: o.Collector, ToolVersion: o.ToolVersion,
 		Bundle: o.Bundle, State: st, Catalog: o.Catalog,
 		Observations: observations, From: from, Sources: sources,
-		NotCovered: notCovered, Setups: setups, Machine: machine, InCode: agentsInCode,
-		ForGate: o.ForGate,
+		NotCovered: notCovered, Setups: setups, Machine: machine, InCode: agentsInCode, LeakedKeys: leakedKeys,
+		ForGate: o.ForGate, Interactive: o.Interactive,
 	}, o.Lap)
 	if err != nil {
 		return nil, err
 	}
-	return &Result{Report: built.Report, Passes: results, Code: codeRes, Gate: built.Gate, HeadShapes: headShapes}, nil
+	return &Result{
+		Report: built.Report, Passes: results, Code: codeRes, Gate: built.Gate, HeadShapes: headShapes,
+		Machine: machine, Took: took, DeviceAliases: built.DeviceAliases,
+	}, nil
 }
 
 // newRunner builds the connector runner of a run. Its pass limit is

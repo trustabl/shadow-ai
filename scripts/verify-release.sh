@@ -62,8 +62,14 @@ if [ -z "$extract" ]; then
 else
   mkdir -p "$extract"
 fi
-if [ "$os" = windows ]; then
+if [ "$os" = windows ] && command -v unzip >/dev/null 2>&1; then
   unzip -q -o "$dir/$archive" -d "$extract" || fail "cannot unpack $archive"
+elif [ "$os" = windows ]; then
+  # Git for Windows has no unzip. The tar that Windows ships reads zip files.
+  wintar="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
+  [ -x "$wintar" ] || fail "cannot unpack $archive: no unzip, and no $wintar"
+  "$wintar" -xf "$(cygpath -w "$dir/$archive")" -C "$(cygpath -w "$extract")" ||
+    fail "cannot unpack $archive"
 else
   tar -xzf "$dir/$archive" -C "$extract" || fail "cannot unpack $archive"
 fi

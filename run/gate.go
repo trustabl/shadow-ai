@@ -48,7 +48,8 @@ func ObservationAnchor(o schema.Observation) (string, bool) {
 }
 
 // agentShape is what makes an agent in code count as changed. It holds no path
-// or line, so an agent that only moved down a file is the same agent.
+// or line, so an agent that only moved down a file is the same agent, and no
+// version of a workflow's action, so updating the action is not a change.
 type agentShape struct {
 	Tools       []string        `json:"tools,omitempty"`
 	HostedTools []string        `json:"hosted_tools,omitempty"`
@@ -57,13 +58,19 @@ type agentShape struct {
 	Rules       []string        `json:"rules,omitempty"`
 	Privileged  bool            `json:"privileged"`
 	Opaque      bool            `json:"opaque"`
+	Events      []string        `json:"events,omitempty"`
+	Writes      []string        `json:"writes,omitempty"`
 }
 
 func shapeOfAgent(a code.Agent) string {
-	b, _ := json.Marshal(agentShape{
+	s := agentShape{
 		Tools: sortedSet(a.Tools), HostedTools: sortedSet(a.HostedTools), MCPServers: sortedSet(a.MCPServers),
 		Findings: a.Findings, Rules: sortedSet(a.Rules), Privileged: a.Privileged, Opaque: a.Opaque,
-	})
+	}
+	if w := a.Workflow; w != nil {
+		s.Events, s.Writes = w.Events, w.Writes
+	}
+	b, _ := json.Marshal(s)
 	return string(b)
 }
 

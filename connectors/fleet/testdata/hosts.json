@@ -163,6 +163,17 @@
                 "installed_paths": [
                   "/usr/local/bin/github-mcp-server"
                 ]
+              },
+              {
+                "id": 12,
+                "name": "python3-open_interpreter",
+                "version": "0.4.3",
+                "source": "python_packages",
+                "generated_cpe": "",
+                "vulnerabilities": [],
+                "installed_paths": [
+                  "/home/ops/.local/lib/python3.12/site-packages"
+                ]
               }
             ]
           }

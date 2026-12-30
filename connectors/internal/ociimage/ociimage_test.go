@@ -126,6 +126,66 @@ func TestParseRef(t *testing.T) {
 
 // The repo comes from the amd64 image's config, behind an index and a bearer
 // challenge, and a digest read once is never read again.
+// An image loaded onto the node has a bare digest for its id. The first name
+// that reads as an image names it; without one the ref is the digest alone.
+func TestLocalRef(t *testing.T) {
+	id := "sha256:" + strings.Repeat("1f", 32)
+	tests := []struct {
+		name, id string
+		names    []string
+		want     string
+		ok       bool
+	}{
+		{"containerd id, runtime's name", id, []string{"lab.local/support-bot:1", ""}, "lab.local/support-bot@" + id, true},
+		{"cri-dockerd id", "docker://" + id, []string{"busybox:1.37.0"}, "docker.io/library/busybox@" + id, true},
+		{"runtime calls it by id, the pod names it", id, []string{id, "ghcr.io/acme/agent@sha256:" + strings.Repeat("2e", 32)}, "ghcr.io/acme/agent@" + id, true},
+		{"no name", id, []string{id, ""}, id, true},
+		{"a name that does not read", id, []string{"Not An Image"}, id, true},
+		{"a pulled image's id is not local", "ghcr.io/acme/agent@" + id, nil, "", false},
+		{"not a digest", "sha256:abc", nil, "", false},
+		{"empty", "", nil, "", false},
+	}
+	for _, tc := range tests {
+		ref, ok := LocalRef(tc.id, tc.names...)
+		if ok != tc.ok {
+			t.Errorf("%s: ok = %v", tc.name, ok)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if !ref.Local || ref.Digest != id || ref.String() != tc.want {
+			t.Errorf("%s: ref = %+v (%s), want %s", tc.name, ref, ref.String(), tc.want)
+		}
+	}
+}
+
+// A local image's digest is the node's id for it: the reader never asks a
+// registry for it, even one the pass named.
+func TestSourceRepo_NeverReadsALocalImage(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	r, err := NewReader(connectortest.Client(), []string{srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := LocalRef("sha256:"+strings.Repeat("1f", 32), host+"/acme/agent:1")
+	if r.Allowed(ref) {
+		t.Error("a local image is allowed")
+	}
+	if _, err := r.SourceRepo(context.Background(), ref); !errors.Is(err, ErrNotAllowed) {
+		t.Errorf("err = %v, want ErrNotAllowed", err)
+	}
+	if hits.Load() != 0 {
+		t.Errorf("registry asked %d times", hits.Load())
+	}
+}
+
 func TestSourceRepo_ReadsTheLabelBehindAnIndex(t *testing.T) {
 	r := newRegistry(t, map[string]string{"org.opencontainers.image.source": "https://github.com/Acme-Agents/Support-Agent.git"})
 	rd, ref := reader(t, r)

@@ -51,7 +51,7 @@ jobs:
           WINDOWS_SIGN_STORETYPE: ${{ vars.WINDOWS_SIGN_STORETYPE }}
           WINDOWS_SIGN_KEYSTORE: ${{ vars.WINDOWS_SIGN_KEYSTORE }}
           WINDOWS_SIGN_ALIAS: ${{ vars.WINDOWS_SIGN_ALIAS }}
-        run: bash scripts/release-preflight.sh "$RUNNER_TEMP/release-footer.md"
+        run: bash scripts/release-preflight.sh "$RUNNER_TEMP/release-notes.md"
       - name: Test
         run: go test ./...
       - name: govulncheck
@@ -70,7 +70,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.16.0
-          args: release --clean --release-footer=${{ runner.temp }}/release-footer.md
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.TAP_PAT }}
@@ -140,3 +140,15 @@ jobs:
               throw "windows $arch binary signature is $($sig.Status)"
             }
           }
+
+  # The Docker image, from the files the verify job has just checked.
+  image:
+    needs: verify
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/image.yml
+    with:
+      tag: ${{ github.ref_name }}

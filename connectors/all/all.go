@@ -9,16 +9,21 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agent365"
 	"github.com/trustabl/shadow-ai/connectors/agentcore"
 	"github.com/trustabl/shadow-ai/connectors/agentforce"
+	"github.com/trustabl/shadow-ai/connectors/chromeenterprise"
+	"github.com/trustabl/shadow-ai/connectors/contextforge"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/connectors/entra"
 	"github.com/trustabl/shadow-ai/connectors/fleet"
 	"github.com/trustabl/shadow-ai/connectors/google"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
+	"github.com/trustabl/shadow-ai/connectors/litellm"
 	"github.com/trustabl/shadow-ai/connectors/m365"
 	"github.com/trustabl/shadow-ai/connectors/n8n"
 	"github.com/trustabl/shadow-ai/connectors/okta"
+	"github.com/trustabl/shadow-ai/connectors/onepassword"
 	"github.com/trustabl/shadow-ai/connectors/openaifrontier"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
 	"github.com/trustabl/shadow-ai/connectors/slack"
 	"github.com/trustabl/shadow-ai/repos"
 )
@@ -33,29 +38,49 @@ import (
 func Connectors() []connector.Connector {
 	r := repos.All(nil) // azure-devops, bitbucket, github, gitlab
 	return []connector.Connector{
-		a2acards.New(),       // a2a-cards
-		agent365.New(),       // agent-365
-		agentforce.New(),     // agentforce
-		r[0],                 // azure-devops
-		agentcore.New(),      // bedrock-agentcore
-		r[1],                 // bitbucket
-		ecs.New(),            // cloud-ecs
-		kubernetes.New(),     // cluster-kubernetes
-		copilotstudio.New(),  // copilot-studio
-		entra.New(),          // entra
-		fleet.New(),          // fleet
-		r[2],                 // github
-		r[3],                 // gitlab
-		google.New(),         // google-workspace
-		m365.New(),           // m365
-		n8n.New(),            // n8n
-		okta.New(),           // okta
-		openaifrontier.New(), // openai-frontier
-		slack.New(),          // slack
+		a2acards.New(),         // a2a-cards
+		agent365.New(),         // agent-365
+		agentforce.New(),       // agentforce
+		r[0],                   // azure-devops
+		agentcore.New(),        // bedrock-agentcore
+		r[1],                   // bitbucket
+		chromeenterprise.New(), // chrome-enterprise
+		ecs.New(),              // cloud-ecs
+		kubernetes.New(),       // cluster-kubernetes
+		contextforge.New(),     // contextforge
+		copilotstudio.New(),    // copilot-studio
+		entra.New(),            // entra
+		fleet.New(),            // fleet
+		r[2],                   // github
+		r[3],                   // gitlab
+		google.New(),           // google-workspace
+		litellm.New(),          // litellm
+		m365.New(),             // m365
+		n8n.New(),              // n8n
+		okta.New(),             // okta
+		onepassword.New(),      // onepassword
+		openaifrontier.New(),   // openai-frontier
+		opentelemetry.New(),    // opentelemetry
+		slack.New(),            // slack
 	}
 }
 
 // Registry builds the registry of every built-in connector.
 func Registry() (*connector.Registry, error) {
 	return connector.NewRegistry(Connectors()...)
+}
+
+// RolesOnlyRegistry is Registry for the Docker image. The sources that read
+// AWS do it there with an IAM role only, and take no key.
+func RolesOnlyRegistry() (*connector.Registry, error) {
+	list := Connectors()
+	for i, c := range list {
+		switch c.(type) {
+		case *agentcore.Connector:
+			list[i] = agentcore.NewRolesOnly()
+		case *ecs.Connector:
+			list[i] = ecs.NewRolesOnly()
+		}
+	}
+	return connector.NewRegistry(list...)
 }

@@ -7,8 +7,11 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"math/big"
 	"testing"
+
+	"github.com/trustabl/shadow-ai/connectors/a2acards/jcs"
 )
 
 // RS256 and EdDSA keys read from their JWKs and check their own signatures only; a
@@ -59,5 +62,57 @@ func TestVerifySignature_RS256AndEdDSA(t *testing.T) {
 	must(err)
 	if _, err = (jwk{Kty: "RSA", N: b64(small.N.Bytes()), E: b64(big.NewInt(int64(small.E)).Bytes())}).public(); err == nil {
 		t.Error("an RSA key under 2048 bits was accepted")
+	}
+}
+
+// A card signed in an algorithm the connector does not check reads as unverifiable,
+// never failed: A2A's reference SDK signs with PS256 as readily as with ES256, and a
+// card its own host signed that way is not a changed card. Its key set is not fetched.
+func TestSync_AnAlgorithmItDoesNotCheckIsUnverifiable(t *testing.T) {
+	h := newHost(t)
+	h.card = sampleCard(h.URL)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(h.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := jcs.CardPayload(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.RawURLEncoding.EncodeToString
+	header, err := json.Marshal(map[string]string{"alg": "PS256", "typ": "JOSE", "kid": "key-1",
+		"jku": h.URL + "/.well-known/jwks.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected := b64(header)
+	sum := sha256.Sum256([]byte(protected + "." + b64(payload)))
+	sig, err := rsa.SignPSS(rand.Reader, key, crypto.SHA256, sum[:], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.card["signatures"] = []any{map[string]any{"protected": protected, "signature": b64(sig)}}
+	if h.keys, err = json.Marshal(map[string]any{"keys": []any{map[string]any{"kty": "RSA", "kid": "key-1",
+		"alg": "PS256", "n": b64(key.N.Bytes()), "e": b64(big.NewInt(int64(key.E)).Bytes())}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	out := syncWith(t, []string{h.URL}, nil)
+	if len(out.Observations) != 1 {
+		t.Fatalf("%d observations", len(out.Observations))
+	}
+	if got := out.Observations[0].Evidence["signature"]; got != SignatureUnverifiable {
+		t.Errorf("signature %v, want %s", got, SignatureUnverifiable)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, asked := range h.asked {
+		if asked == "GET /.well-known/jwks.json" {
+			t.Error("the key set was fetched for a signature it does not check")
+		}
 	}
 }

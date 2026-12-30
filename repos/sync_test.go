@@ -298,13 +298,15 @@ func syncOK(rec *syncRecorder) ScanFunc { return rec.scan() }
 func TestSync_EmptyOrgReadsAsUsed(t *testing.T) {
 	r := syncNewRig(t, GitHubID)
 	r.k.github.Orgs["acme"] = []fakeRepo{}
+	r.k.github.Installed, r.k.github.Alerts = map[string][]string{"acme": {}}, map[string][]fakeAlert{"acme": {}}
 	rec := &syncRecorder{}
 	c := r.connector(rec.scan())
 	out, err := c.Sync(context.Background(), r.input(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Read != 1 || len(out.Gaps) != 0 || len(out.Observations) != 0 {
+	// The lists of repos, of installed apps and of alerts, all empty.
+	if out.Read != 3 || len(out.Gaps) != 0 || len(out.Observations) != 0 {
 		t.Fatalf("output = %+v", out)
 	}
 	if problems := connectortest.CheckOutput(c.Info(), out); len(problems) > 0 {
@@ -646,6 +648,44 @@ func TestSync_GitHubEmptyRepoIsNotCloned(t *testing.T) {
 	r.requireWorkEmpty()
 }
 
+func TestSync_BitbucketEmptyRepoIsNotCloned(t *testing.T) {
+	r := syncNewRig(t, BitbucketID)
+	r.add("acme", fakeRepo{Name: "blank", Empty: true})
+	rec := &syncRecorder{}
+	out, err := r.sync(rec.scan(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.names()) != 0 || len(r.git.requests()) != 0 {
+		t.Fatalf("scanned %v, git requests %d", rec.names(), len(r.git.requests()))
+	}
+	for _, name := range []string{GapReposNotScanned, GapReposNotListed} {
+		if reason, ok := syncGap(out, name); ok {
+			t.Errorf("gap %s: %s", name, reason)
+		}
+	}
+	r.requireWorkEmpty()
+}
+
+// A size of 0 alone does not drop a repo: its tree is not a 404, so it is read
+// and scanned.
+func TestSync_BitbucketSizeZeroRepoIsScanned(t *testing.T) {
+	r := syncNewRig(t, BitbucketID)
+	r.add("acme", fakeRepo{Name: "fresh", SizeZero: true, Files: syncAgentFiles})
+	rec := &syncRecorder{}
+	out, err := r.sync(rec.scan(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.names(); !slices.Equal(got, []string{"bitbucket.org/acme/fresh"}) {
+		t.Fatalf("scanned %v", got)
+	}
+	if reason, ok := syncGap(out, GapReposNotScanned); ok {
+		t.Errorf("gap %s: %s", GapReposNotScanned, reason)
+	}
+	r.requireWorkEmpty()
+}
+
 func TestSync_RefusedCredentialFailsThePass(t *testing.T) {
 	r := syncNewRig(t, GitHubID)
 	r.k.cred = map[string]string{"token": "gh" + "p_" + strings.Repeat("Q7w8", 9)}
@@ -689,6 +729,55 @@ func TestSync_ScanGapsPassThrough(t *testing.T) {
 	}
 }
 
+// A pass lists setup_parts_not_read on every run, since the code scan always
+// reads only Claude Code's setup parts, and a scan that names it does not make
+// the pass partial. A gap that says a read failed still does.
+func TestSync_SetupPartsGapIsAStandingLimit(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		gaps   []string
+		status string
+	}{
+		{"no scan gap", nil, connector.StatusUsed},
+		{"the limit alone", []string{GapSetupPartsNotRead}, connector.StatusUsed},
+		{"a workflow file not read", []string{GapWorkflowFilesNotRead}, connector.StatusUsed},
+		{"a failed read alone", []string{"analyzer_not_installed"}, connector.StatusPartial},
+		{"a failed read beside it", []string{GapSetupPartsNotRead, "analyzer_not_installed"}, connector.StatusPartial},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := syncNewRig(t, GitHubID)
+			r.add("acme", fakeRepo{Name: "bot", Files: syncAgentFiles})
+			b, err := signatures.Embedded()
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts := connectortest.Options()
+			opts.Transport = routedTransport(t, r.k.handler)
+			rn := &connector.Runner{Client: opts, Signatures: b, Endpoints: r.endpoints(), Timeout: time.Minute}
+			res, err := rn.Run(context.Background(), []connector.Job{{
+				Connector: r.connector(func(_ context.Context, tg Target) (*Found, error) {
+					return &Found{Observations: []schema.Observation{syncObs(tg)}, Gaps: tt.gaps}, nil
+				}),
+				Settings:   map[string]string{"orgs": "acme"},
+				Credential: map[string]string{"token": githubToken()},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res[0].Status != tt.status || res[0].Problem != nil {
+				t.Errorf("status = %s, problem = %v, gaps = %+v, want %s", res[0].Status, res[0].Problem, res[0].Gaps, tt.status)
+			}
+			listed := false
+			for _, g := range res[0].Gaps {
+				listed = listed || g.Name == GapSetupPartsNotRead
+			}
+			if !listed {
+				t.Errorf("%s is not listed: %+v", GapSetupPartsNotRead, res[0].Gaps)
+			}
+		})
+	}
+}
+
 // syncBuffer is a log sink that is safe to write from many goroutines.
 type syncBuffer struct {
 	mu  sync.Mutex
@@ -725,6 +814,10 @@ func TestPrivacy_NothingLeaks(t *testing.T) {
 	r.add("acme", fakeRepo{Name: "bad-bot", Files: syncAgentFiles})
 	r.add("acme", fakeRepo{Name: "boom-bot", Files: syncAgentFiles})
 	r.k.put("acme", fakeRepo{Name: "gone-bot", Files: syncAgentFiles}) // listed, but git has no copy
+	f.Holds = map[string]string{permApps: "read", permAlerts: "read"}
+	f.Installed = map[string][]string{"acme": {installRecord(claudeApp, "claude", "all", `{"contents": "write"}`, "null"),
+		installRecord(434343, "payroll-export", "all", `{}`, "null")}}
+	f.Alerts = map[string][]fakeAlert{"acme": {{"good-bot", "open", "openai_api_key", "active"}}}
 
 	scan := func(_ context.Context, tg Target) (*Found, error) {
 		switch {
@@ -763,7 +856,7 @@ func TestPrivacy_NothingLeaks(t *testing.T) {
 		base64.StdEncoding.EncodeToString([]byte(token)),
 		base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token)),
 		base64.RawURLEncoding.EncodeToString([]byte(token)),
-		"PRIVATE KEY",
+		"PRIVATE KEY", fakeLeakedSecret, "payroll",
 	}
 	forbidden = append(forbidden, keyLines...)
 	jwt := regexp.MustCompile(`eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.`)

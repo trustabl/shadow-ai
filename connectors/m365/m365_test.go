@@ -91,7 +91,7 @@ func TestInfo(t *testing.T) {
 	if info.ID != "m365" || info.Category != connector.CategorySaaS || info.Mode != connector.ModeSnapshot || !info.Free || info.Tested.Live() {
 		t.Errorf("info %+v", info)
 	}
-	want := []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}
+	want := []connector.Role{connector.RoleFound, connector.RoleAccess}
 	if !slices.Equal(info.Roles, want) {
 		t.Errorf("roles %v", info.Roles)
 	}

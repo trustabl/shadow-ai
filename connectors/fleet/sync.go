@@ -35,7 +35,7 @@ func (fleetConnector) Sync(ctx context.Context, in connector.Input) (*connector.
 	}
 	base, err := in.Client.BaseURL(in.Settings["url"])
 	if err != nil {
-		return nil, connector.Problemf(connector.CodeUnreachable, "the Fleet URL %v", err)
+		return nil, connector.Problemf(connector.CodeUnreachable, "the url setting is not usable: %v", err)
 	}
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+in.Credential["token"])

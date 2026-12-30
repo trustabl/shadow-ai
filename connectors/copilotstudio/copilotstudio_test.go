@@ -110,8 +110,13 @@ func runner(s *cst.Server, log *bytes.Buffer) *connector.Runner {
 }
 
 func TestInfo_IsValid(t *testing.T) {
-	if err := connector.CheckInfo(copilotstudio.New().Info()); err != nil {
+	info := copilotstudio.New().Info()
+	if err := connector.CheckInfo(info); err != nil {
 		t.Fatal(err)
+	}
+	// It reads no owner, so it does not claim one.
+	if !slices.Equal(info.Roles, []connector.Role{connector.RoleFound, connector.RoleAccess}) {
+		t.Errorf("roles %v", info.Roles)
 	}
 }
 

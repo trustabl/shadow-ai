@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
-	"github.com/trustabl/shadow-ai/connectors/internal/yamlite"
+	"github.com/trustabl/shadow-ai/internal/yamlite"
 )
 
 // maxFile is the most a settings file may hold: a kubeconfig, a token, a

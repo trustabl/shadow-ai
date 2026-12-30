@@ -107,20 +107,30 @@ func TestRecommend_NoChange(t *testing.T) {
 	}
 }
 
-// Each kind of agent, alone in a report, against a catalog of endpoint, github,
-// fleet, okta and agentforce.
+// Each kind of agent, alone in a report, against a catalog with a source or two of
+// each kind.
 func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 	cat := []connector.Info{
 		{ID: "endpoint", Category: connector.CategoryEndpoint, Free: true,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleControl}},
 		{ID: "github", Category: connector.CategoryCode, Free: true,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk}},
+		{ID: "gitlab", Category: connector.CategoryCode, Free: true,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk}},
 		{ID: "fleet", Category: connector.CategoryDevice, Free: true,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleControl}},
 		{ID: "okta", Category: connector.CategoryIdentity,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}},
+		{ID: "onepassword", Category: connector.CategoryDevice,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}},
 		{ID: "agentforce", Category: connector.CategoryBuilder,
 			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}},
+		{ID: "bedrock-agentcore", Category: connector.CategoryCloud,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess}},
+		{ID: "litellm", Category: connector.CategoryGateway, Free: true,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleAccess, connector.RoleControl}},
+		{ID: "contextforge", Category: connector.CategoryGateway, Free: true,
+			Roles: []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}},
 	}
 	cases := []struct {
 		name  string
@@ -140,13 +150,39 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 			Keys:       []string{"repo:github.com/acme/agents:src/a.py#agt_1a2b3c4d"},
 			NotChecked: []string{"owner", "touches", "risks"}},
 			[]schema.Recommendation{
-				{Column: "owner", Agents: 1, Connectors: []string{"github"}},
-				{Column: "touches", Agents: 1, Connectors: []string{"github"}},
-				{Column: "risks", Agents: 1, Connectors: []string{"github"}},
+				{Column: "owner", Agents: 1, Connectors: []string{"github", "gitlab"}},
+				{Column: "touches", Agents: 1, Connectors: []string{"github", "gitlab"}},
+				{Column: "risks", Agents: 1, Connectors: []string{"github", "gitlab"}},
 			}},
+		{"agent in a workflow file", schema.Agent{
+			ID: "dsc_00000000000000b3", AgentType: "code_agent", Sources: []string{"code"},
+			Keys:       []string{"repo:github.com/acme/agents:.github/workflows/claude.yml#agt_1a2b3c4d"},
+			NotChecked: []string{"touches", "risks"}},
+			[]schema.Recommendation{{Column: "risks", Agents: 1, Connectors: []string{"github"}}}},
 		{"builder agent", schema.Agent{
 			ID: "dsc_00000000000000c3", AgentType: "builder_agent", Sources: []string{"agentforce"},
-			NotChecked: []string{"owner", "touches", "risks"}}, nil},
+			NotChecked: []string{"owner", "touches", "risks"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"agentforce"}}}},
+		{"AgentCore gateway", schema.Agent{
+			ID: "dsc_00000000000000c4", AgentType: "mcp_server", Sources: []string{"bedrock-agentcore"},
+			Keys:       []string{"arn:aws:bedrock-agentcore:us-east-1:111122223333:gateway/support-a1b2c3d4e5"},
+			NotChecked: []string{"touches"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"bedrock-agentcore"}}}},
+		{"AgentCore runtime", schema.Agent{
+			ID: "dsc_00000000000000c5", AgentType: "workload", Sources: []string{"bedrock-agentcore"},
+			Keys:       []string{"arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/support-Ab3dE5gH7j"},
+			NotChecked: []string{"touches"}}, nil},
+		{"agent behind a gateway", schema.Agent{
+			ID: "dsc_00000000000000c6", AgentType: "workload", Sources: []string{"litellm"},
+			NotChecked: []string{"owner", "touches"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"litellm"}}}},
+		{"agent a gateway calls", schema.Agent{
+			ID: "dsc_00000000000000c7", AgentType: "workload", Sources: []string{"contextforge"},
+			NotChecked: []string{"touches"}}, nil},
+		{"MCP server of a gateway", schema.Agent{
+			ID: "dsc_00000000000000c8", AgentType: "mcp_server", Sources: []string{"contextforge"},
+			NotChecked: []string{"touches"}},
+			[]schema.Recommendation{{Column: "touches", Agents: 1, Connectors: []string{"contextforge"}}}},
 		{"personal agent", schema.Agent{
 			ID: "dsc_00000000000000d4", AgentType: "personal_agent", Sources: []string{"okta"},
 			NotChecked: []string{"owner", "touches"}},
@@ -154,6 +190,11 @@ func TestRecommend_NamesOnlySourcesThatCanFill(t *testing.T) {
 				{Column: "owner", Agents: 1, Connectors: []string{"okta"}},
 				{Column: "touches", Agents: 1, Connectors: []string{"okta"}},
 			}},
+		// 1Password can name who uses an app, and never lists all it touches.
+		{"app a person uses", schema.Agent{
+			ID: "dsc_00000000000000d5", AgentType: "personal_agent", Sources: []string{"onepassword"},
+			NotChecked: []string{"owner", "touches"}},
+			[]schema.Recommendation{{Column: "owner", Agents: 1, Connectors: []string{"onepassword"}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

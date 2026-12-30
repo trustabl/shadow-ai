@@ -1,19 +1,28 @@
 #!/usr/bin/env bash
 # Check a release before anything is built or published.
-# Usage: release-preflight.sh FOOTER_FILE
-# Writes macos_signed, windows_signed and prerelease to $GITHUB_OUTPUT and the
-# release notes footer to FOOTER_FILE. Prints names of settings, never values.
+# Usage: release-preflight.sh NOTES_FILE   (run from the repo root)
+# Writes macos_signed, windows_signed and prerelease to $GITHUB_OUTPUT, and the
+# release notes to NOTES_FILE: the tag's reviewed notes from docs/release-notes,
+# then the verify section. Prints names of settings, never values.
 set -euo pipefail
 
 fail() { echo "release-preflight: $*" >&2; exit 1; }
-[ $# -eq 1 ] || fail "usage: release-preflight.sh FOOTER_FILE"
-footer=$1
+[ $# -eq 1 ] || fail "usage: release-preflight.sh NOTES_FILE"
+notes=$1
 out=${GITHUB_OUTPUT:-/dev/null}
 tag=${GITHUB_REF_NAME:-}
 repo=${GITHUB_REPOSITORY:-trustabl/shadow-ai}
 
 if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
   fail "tag '$tag' is not a version tag like v1.2.3 or v1.2.3-rc.1"
+fi
+
+# The tag is checked above, so it holds no slash and the path stays in the folder.
+reviewed="docs/release-notes/$tag.md"
+[ -f "$reviewed" ] || fail "no release notes for $tag: commit $reviewed before you tag"
+grep -q '[^[:space:]]' "$reviewed" || fail "$reviewed is empty"
+if grep -q '^## Verify this release' "$reviewed"; then
+  fail "$reviewed has a verify section, remove it: the preflight adds one"
 fi
 
 prerelease=false
@@ -53,7 +62,10 @@ fi
   echo "prerelease=$prerelease"
 } >> "$out"
 
-cat > "$footer" <<FOOT
+# One file, because goreleaser's --release-notes ignores --release-footer.
+{
+  printf '%s\n\n' "$(cat "$reviewed")"
+  cat <<FOOT
 ## Verify this release
 
 Every archive and SBOM in this release is listed in \`checksums.txt\` and has a build attestation. To check a download:
@@ -68,3 +80,4 @@ $para
 
 More in [docs/verifying-releases.md](https://github.com/$repo/blob/main/docs/verifying-releases.md).
 FOOT
+} > "$notes"

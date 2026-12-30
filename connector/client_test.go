@@ -422,6 +422,10 @@ func TestErrorCode(t *testing.T) {
 		`{"error":"invalid_token"}`:                                            "invalid_token",
 		`{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}`:                "rateLimitExceeded",
 		`{"error":{"code":"AADSTS700016"}}`:                                    "AADSTS700016",
+
+		`{"error":{"code":403,"status":"PERMISSION_DENIED","details":[{"links":[]},{"reason":"SERVICE_DISABLED"}]}}`:           "SERVICE_DISABLED",
+		`{"error":{"errors":[{"reason":"forbidden"}],"status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED"}]}}`: "forbidden",
+		`{"error":{"status":"PERMISSION_DENIED","details":"no list"}}`:                                                         "PERMISSION_DENIED",
 	}
 	for body, want := range cases {
 		if got := errorCode([]byte(body)); got != want {
@@ -531,6 +535,29 @@ func TestBaseURL(t *testing.T) {
 	}
 	if _, err := plainClient(ClientOptions{}).BaseURL("http://fake.corp.test:8080"); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestCheckAddresses(t *testing.T) {
+	spec := Spec{AddressSettings: []string{"url"}}
+	var none *Client
+	for value, refused := range map[string]bool{
+		"":                          false,
+		"https://server.corp.test":  false,
+		"http://server.corp.test":   true,
+		" HTTP://127.0.0.1:5678":    true,
+		"http://localhost:5678/n8n": true,
+	} {
+		settings := map[string]string{"url": value, "docs": "http://docs.corp.test"}
+		for name, c := range map[string]*Client{"none": none, "strict": NewClient(ClientOptions{})} {
+			field, why := c.CheckAddresses(spec, settings)
+			if refused != (field == "settings.url") || refused != strings.HasPrefix(why, "must start with https://") {
+				t.Errorf("%s, %q: got %q, %q", name, value, field, why)
+			}
+		}
+		if field, why := plainClient(ClientOptions{}).CheckAddresses(spec, settings); field != "" || why != "" {
+			t.Errorf("a client that sends plain http, %q: got %q, %q", value, field, why)
+		}
 	}
 }
 

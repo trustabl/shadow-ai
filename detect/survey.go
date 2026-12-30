@@ -29,6 +29,10 @@ const (
 	// with none to read: none listed in its hosts setting, none given to the
 	// run, and no connected source that finds hosts. The run would skip it.
 	StatusNoHosts = "no hosts"
+	// StatusNotAllowed is a source that was given something its connector
+	// does not use (connector.Spec.Refuses), such as a key when it reads with
+	// a role only. The run does not read it.
+	StatusNotAllowed = "not allowed"
 )
 
 const (
@@ -48,6 +52,9 @@ type Source struct {
 	// Why says more about a status that is not connected. It never holds a
 	// value.
 	Why string
+	// NotAllowed names what was given that its connector does not use: a
+	// variable, a file or the keychain, and never a value.
+	NotAllowed []string
 	// Detected is true when a probe matched or Detect said so.
 	Detected bool
 	// Signals are the probes that matched, and those Detect named.
@@ -71,7 +78,8 @@ type Source struct {
 }
 
 // Borrowed is true when the credential in use is one Detect found on this
-// machine and not one given to this tool.
+// machine and not one given to this tool, or the identity its connector finds
+// by itself (connector.Spec.Ambient) for a source nobody set up for this tool.
 func (s Source) Borrowed() bool {
 	return s.Origin == OriginFound && !strings.HasPrefix(s.From, borrowedPrefix)
 }
@@ -152,6 +160,47 @@ func (p *Plan) Jobs() []connector.Job {
 		})
 	}
 	return jobs
+}
+
+// NotAllowed says which sources are not read because of what they were given
+// (connector.Spec.Refuses), in one line for each reason. A line names what was
+// given, each once, and never holds a value.
+func (p *Plan) NotAllowed() []string {
+	type group struct{ ids, given []string }
+	groups := map[string]*group{}
+	var reasons []string
+	for _, s := range p.Sources {
+		if s.Status != StatusNotAllowed {
+			continue
+		}
+		why := s.Info.Spec.Refuses.Why
+		if groups[why] == nil {
+			groups[why] = &group{}
+			reasons = append(reasons, why)
+		}
+		g := groups[why]
+		g.ids = append(g.ids, s.ID)
+		for _, name := range s.NotAllowed {
+			if !slices.Contains(g.given, name) {
+				g.given = append(g.given, name)
+			}
+		}
+	}
+	var lines []string
+	for _, why := range reasons {
+		g := groups[why]
+		verb := " is not connected: "
+		if len(g.ids) > 1 {
+			verb = " are not connected: "
+		}
+		lines = append(lines, andList(g.ids)+verb+cannotUse(g.given, why))
+	}
+	return lines
+}
+
+// cannotUse says that a source does not use what it was given, and why.
+func cannotUse(given []string, why string) string {
+	return andList(given) + " cannot be used: " + why
 }
 
 // outcome is what one Detect call came to.
@@ -238,6 +287,28 @@ func mergeSignals(a, b []connector.Probe) []connector.Probe {
 		}
 	}
 	return out
+}
+
+// notAllowed names what was given for a source that its connector does not use
+// (connector.Spec.Refuses). A variable that is set and blank is not given. No
+// file is opened.
+func notAllowed(info connector.Info, pr *prober, item *Item) []string {
+	var given []string
+	stored := false
+	for _, f := range info.Spec.Refuses.Fields {
+		name := VarName(info.ID, f)
+		if pr.matches(connector.Probe{Kind: connector.ProbeEnv, Name: name}) {
+			given = append(given, name)
+		}
+		stored = stored || item != nil && (!blank(item.Settings[f]) || !blank(item.Credential[f]))
+	}
+	for _, sign := range pr.match(info.Spec.Refuses.Signs) {
+		given = append(given, sign.Name)
+	}
+	if stored {
+		given = append(given, "the credential in the OS keychain")
+	}
+	return given
 }
 
 // Survey finds which sources are present and which credential each would
@@ -337,7 +408,7 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			found = connector.Availability{Detected: refused && wasFound}
 		}
 		src.Signals = mergeSignals(signals[i], found.Signals)
-		src.Detected = len(signals[i]) > 0 || found.Detected
+		src.Detected = len(signals[i]) > 0 || found.Detected || askedFor(info, getenv)
 		found.Detected = src.Detected
 
 		var item *Item
@@ -349,7 +420,20 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			}
 			itemErr = err
 		}
+		if o.Store != nil {
+			src.Skipped = o.Store.Skipped(id)
+		}
+		if given := notAllowed(info, pr, item); len(given) > 0 {
+			src.Status, src.NotAllowed = StatusNotAllowed, given
+			src.Why = cannotUse(given, info.Spec.Refuses.Why)
+			plan.Sources = append(plan.Sources, src)
+			continue
+		}
 		r := resolve(info, getenv, item, itemErr, found)
+		if field, why := client.CheckAddresses(info.Spec, r.settings); why != "" && r.status == StatusReady {
+			r.status, r.why = StatusIncomplete, field+" "+why
+			r.form, r.credential = "", nil
+		}
 
 		src.Status, src.Why = r.status, r.why
 		src.Origin, src.From, src.Form = r.origin, r.from, r.form
@@ -371,18 +455,48 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			src.Scopes = found.Scopes
 			src.Access = found.Access
 		}
-		if src.Status == StatusReady && src.Borrowed() && plan.Unattended &&
-			!slices.Contains(o.Only, id) && !slices.Contains(o.Named, id) {
+		named := slices.Contains(o.Only, id) || slices.Contains(o.Named, id)
+		if src.Status == StatusReady && src.Borrowed() && plan.Unattended && !named {
 			src.Status = StatusNotNamed
 			src.Why = "a borrowed credential runs under --yes or in CI only for a source named with --only"
 		}
-		if o.Store != nil {
-			src.Skipped = o.Store.Skipped(id)
+		// A sign of the vendor is not a credential somebody gave: the
+		// connector would go and look for one. So with a person at hand too,
+		// it waits until they set the source up, name it, or say yes.
+		if src.Status == StatusReady && r.ambient && src.Borrowed() && !named {
+			src.Status, src.Origin, src.From = StatusMissing, "", ""
+			src.Why = "the " + info.Spec.Ambient + " is used once you set " + RequiredVars(id, info.Spec)
+			if src.Skipped {
+				src.Why += " or name the source with --only"
+			} else {
+				src.Why += ", name the source with --only, or say yes when a run asks"
+			}
 		}
 		plan.Sources = append(plan.Sources, src)
 	}
 	settleHosts(plan.Sources, o.Hosts)
 	return plan, nil
+}
+
+// askedFor is true for a source with no credential whose required settings are
+// all in variables. Nothing on a machine gives such a source away, so setting it
+// up is how somebody asks for it. One that finds an identity by itself
+// (connector.Spec.Ambient) says so in Detect.
+func askedFor(info connector.Info, getenv func(string) (string, bool)) bool {
+	if len(info.Spec.Credentials) > 0 || info.Spec.Ambient != "" || getenv == nil {
+		return false
+	}
+	required := false
+	for _, f := range info.Spec.Settings {
+		if !f.Required {
+			continue
+		}
+		required = true
+		if v, ok := getenv(VarName(info.ID, f.Name)); !ok || blank(v) {
+			return false
+		}
+	}
+	return required
 }
 
 // settleHosts marks each connected source that reads only hosts

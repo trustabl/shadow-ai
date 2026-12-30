@@ -125,20 +125,20 @@ func TestSync_ReadsTheRecordedInstance(t *testing.T) {
 	if want := []string{"Get weather", "Issue refund", "Look up order", "Post to Slack", "Ticket tools"}; !slices.Equal(list(support.Evidence["tools"]), want) {
 		t.Errorf("tools = %v", support.Evidence["tools"])
 	}
-	if want := []string{"credential:openAiApi", "credential:slackApi", "http:api.weather.gov", "mcp:mcp.tickets.example.com"}; !slices.Equal(list(support.Evidence["connectors"]), want) {
+	if want := []string{"credential:openAiApi", "credential:slackApi", "http:api.weather.gov", "mcp:mcp.tickets.example.com", "model:openai"}; !slices.Equal(list(support.Evidence["connectors"]), want) {
 		t.Errorf("connectors = %v", support.Evidence["connectors"])
 	}
 
 	supervisor := agents["Expense triage / Supervisor"]
 	if !slices.Equal(list(supervisor.Evidence["tools"]), []string{"Policy checker"}) ||
-		!slices.Equal(list(supervisor.Evidence["connectors"]), []string{"credential:anthropicApi"}) {
+		!slices.Equal(list(supervisor.Evidence["connectors"]), []string{"credential:anthropicApi", "model:anthropic"}) {
 		t.Errorf("supervisor evidence = %v", supervisor.Evidence)
 	}
 	checker := agents["Expense triage / Policy checker"]
 	if !slices.Equal(list(checker.Evidence["tools"]), []string{"Currency rates"}) {
 		t.Errorf("the published version's tool = %v", checker.Evidence["tools"])
 	}
-	if !slices.Equal(list(checker.Evidence["connectors"]), []string{"credential:openAiApi", "http:api.frankfurter.app"}) {
+	if !slices.Equal(list(checker.Evidence["connectors"]), []string{"credential:openAiApi", "http:api.frankfurter.app", "model:openai"}) {
 		t.Errorf("checker connectors = %v", checker.Evidence["connectors"])
 	}
 
@@ -150,8 +150,8 @@ func TestSync_ReadsTheRecordedInstance(t *testing.T) {
 			t.Errorf("gap %+v", g)
 		}
 	}
-	if got.Read != 4 {
-		t.Errorf("read = %d, want 3 workflows and the listing", got.Read)
+	if got.Read != 5 {
+		t.Errorf("read = %d, want 3 workflows, the listing, the empty agents listing", got.Read)
 	}
 }
 
@@ -378,7 +378,12 @@ func TestRunner_ReadsTheInstance(t *testing.T) {
 	}
 	connectortest.Check(t, n8n.New().Info(), res.Output)
 	eps := res.Interactions.Endpoints()
-	if len(eps) != 1 || eps[0].Template != "/api/v1/workflows" {
+	var templates []string
+	for _, e := range eps {
+		templates = append(templates, e.Template)
+	}
+	slices.Sort(templates)
+	if !slices.Equal(templates, []string{"/api/v1/agents", "/api/v1/workflows"}) {
 		t.Errorf("endpoints = %+v", eps)
 	}
 }
@@ -465,6 +470,10 @@ func TestSync_ArchivedWorkflowsCountAsRead(t *testing.T) {
 func TestSync_ARepeatedCursorStopsTheListing(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/workflows" {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
 		calls++
 		if calls > 20 {
 			http.Error(w, "too many", http.StatusInternalServerError)

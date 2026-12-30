@@ -54,61 +54,33 @@
       {
         "method": "GET",
         "path": "/api/v1/logs",
-        "query": "filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026since=2025-10-17T09%3A30%3A00.000Z\u0026sortOrder=ASCENDING",
+        "query": "filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026since=2025-10-17T09%3A30%3A00.000Z\u0026sortOrder=DESCENDING\u0026until=2026-01-15T09%3A30%3A00.000Z",
         "status": 200,
         "header": {
-          "Link": "\u003c{{base}}/api/v1/logs?filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026since=2025-10-17T09%3A30%3A00.000Z\u0026sortOrder=ASCENDING\u003e; rel=\"self\""
+          "Link": "\u003c{{base}}/api/v1/logs?filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026since=2025-10-17T09%3A30%3A00.000Z\u0026sortOrder=DESCENDING\u0026until=2026-01-15T09%3A30%3A00.000Z\u003e; rel=\"self\""
         },
         "body": [
           {
             "actor": {
-              "alternateId": "dana@corp.test",
-              "displayName": "dana@corp.test",
-              "id": "00udan",
+              "alternateId": "svc-batch",
+              "displayName": "Batch",
+              "id": "00usvc",
               "type": "User"
             },
-            "client": {
-              "id": "0oa2claudeoidc"
-            },
-            "eventType": "app.oauth2.as.consent.grant",
+            "eventType": "user.authentication.sso",
             "outcome": {
               "result": "SUCCESS"
             },
-            "published": "2026-01-12T09:30:00.000Z",
+            "published": "2026-01-15T08:30:00.000Z",
             "target": [
               {
-                "alternateId": "mcp.read",
-                "displayName": "mcp.read",
-                "id": "scp1",
-                "type": "OAuth2Scope"
+                "alternateId": "ChatGPT Enterprise",
+                "displayName": "ChatGPT Enterprise",
+                "id": "0oa1chatgptsaml",
+                "type": "AppInstance"
               }
             ],
-            "uuid": "e-001"
-          },
-          {
-            "actor": {
-              "alternateId": "dana@corp.test",
-              "displayName": "dana@corp.test",
-              "id": "00udan",
-              "type": "User"
-            },
-            "client": {
-              "id": "0oa2claudeoidc"
-            },
-            "eventType": "app.oauth2.as.consent.grant",
-            "outcome": {
-              "result": "SUCCESS"
-            },
-            "published": "2026-01-12T10:30:00.000Z",
-            "target": [
-              {
-                "alternateId": "tickets.read",
-                "displayName": "tickets.read",
-                "id": "scp2",
-                "type": "OAuth2Scope"
-              }
-            ],
-            "uuid": "e-002"
+            "uuid": "e-006"
           },
           {
             "actor": {
@@ -121,22 +93,38 @@
             "outcome": {
               "result": "SUCCESS"
             },
-            "published": "2026-01-13T09:30:00.000Z",
+            "published": "2026-01-15T07:30:00.000Z",
             "target": [
               {
                 "alternateId": "ChatGPT Enterprise",
                 "displayName": "ChatGPT Enterprise",
                 "id": "0oa1chatgptsaml",
                 "type": "AppInstance"
-              },
-              {
-                "alternateId": "sam@corp.test",
-                "displayName": "sam@corp.test",
-                "id": "00usam",
-                "type": "User"
               }
             ],
-            "uuid": "e-003"
+            "uuid": "e-004"
+          },
+          {
+            "actor": {
+              "alternateId": "sam@corp.test",
+              "displayName": "sam@corp.test",
+              "id": "00usam",
+              "type": "User"
+            },
+            "eventType": "user.authentication.sso",
+            "outcome": {
+              "result": "SUCCESS"
+            },
+            "published": "2026-01-15T06:30:00.000Z",
+            "target": [
+              {
+                "alternateId": "Salesforce.com",
+                "displayName": "Salesforce.com",
+                "id": "0oa3salesforce",
+                "type": "AppInstance"
+              }
+            ],
+            "uuid": "e-005"
           },
           {
             "actor": {
@@ -171,70 +159,92 @@
             "outcome": {
               "result": "SUCCESS"
             },
-            "published": "2026-01-15T06:30:00.000Z",
-            "target": [
-              {
-                "alternateId": "Salesforce.com",
-                "displayName": "Salesforce.com",
-                "id": "0oa3salesforce",
-                "type": "AppInstance"
-              }
-            ],
-            "uuid": "e-005"
-          },
-          {
-            "actor": {
-              "alternateId": "sam@corp.test",
-              "displayName": "sam@corp.test",
-              "id": "00usam",
-              "type": "User"
-            },
-            "eventType": "user.authentication.sso",
-            "outcome": {
-              "result": "SUCCESS"
-            },
-            "published": "2026-01-15T07:30:00.000Z",
+            "published": "2026-01-13T09:30:00.000Z",
             "target": [
               {
                 "alternateId": "ChatGPT Enterprise",
                 "displayName": "ChatGPT Enterprise",
                 "id": "0oa1chatgptsaml",
                 "type": "AppInstance"
+              },
+              {
+                "alternateId": "sam@corp.test",
+                "displayName": "sam@corp.test",
+                "id": "00usam",
+                "type": "User"
               }
             ],
-            "uuid": "e-004"
+            "uuid": "e-003"
           },
           {
             "actor": {
-              "alternateId": "svc-batch",
-              "displayName": "Batch",
-              "id": "00usvc",
+              "alternateId": "dana@corp.test",
+              "displayName": "dana@corp.test",
+              "id": "00udan",
               "type": "User"
             },
-            "eventType": "user.authentication.sso",
+            "client": {
+              "id": null
+            },
+            "eventType": "app.oauth2.as.consent.grant",
             "outcome": {
               "result": "SUCCESS"
             },
-            "published": "2026-01-15T08:30:00.000Z",
+            "published": "2026-01-12T10:30:00.000Z",
             "target": [
               {
-                "alternateId": "ChatGPT Enterprise",
-                "displayName": "ChatGPT Enterprise",
-                "id": "0oa1chatgptsaml",
-                "type": "AppInstance"
+                "alternateId": null,
+                "detailEntry": {
+                  "authorizationserver": "aus1corp",
+                  "publicclientapp": "0oa2claudeoidc",
+                  "user": "00udan"
+                },
+                "displayName": "tickets.read",
+                "id": "oage-002",
+                "type": "ConsentGrant"
               }
             ],
-            "uuid": "e-006"
+            "uuid": "e-002"
+          },
+          {
+            "actor": {
+              "alternateId": "dana@corp.test",
+              "displayName": "dana@corp.test",
+              "id": "00udan",
+              "type": "User"
+            },
+            "client": {
+              "id": null
+            },
+            "eventType": "app.oauth2.as.consent.grant",
+            "outcome": {
+              "result": "SUCCESS"
+            },
+            "published": "2026-01-12T09:30:00.000Z",
+            "target": [
+              {
+                "alternateId": null,
+                "detailEntry": {
+                  "authorizationserver": "aus1corp",
+                  "publicclientapp": "0oa2claudeoidc",
+                  "user": "00udan"
+                },
+                "displayName": "mcp.read",
+                "id": "oage-001",
+                "type": "ConsentGrant"
+              }
+            ],
+            "uuid": "e-001"
           }
         ]
       },
       {
         "method": "GET",
         "path": "/api/v1/logs",
-        "query": "after=7\u0026filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026sortOrder=ASCENDING",
+        "query": "after=7\u0026filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026since=2025-10-17T09%3A30%3A00.000Z\u0026sortOrder=DESCENDING\u0026until=2026-01-15T09%3A30%3A00.000Z",
         "status": 200,
         "header": {
-          "Link": "\u003c{{base}}/api/v1/logs?after=7\u0026filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026sortOrder=ASCENDING\u003e; rel=\"self\""
+          "Link": "\u003c{{base}}/api/v1/logs?after=7\u0026filter=eventType+eq+%22app.oauth2.as.consent.grant%22+or+eventType+eq+%22app.oauth2.consent.grant%22+or+eventType+eq+%22user.authentication.sso%22\u0026limit=1000\u0026since=2025-10-17T09%3A30%3A00.000Z\u0026sortOrder=DESCENDING\u0026until=2026-01-15T09%3A30%3A00.000Z\u003e; rel=\"self\""
         },
         "body": []
       }

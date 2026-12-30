@@ -56,6 +56,7 @@ func gitlabProvider() provider {
 			{Kind: connector.ProbeEnv, Name: "GITLAB_TOKEN"},
 		},
 		gaps:   []string{GapDefaultBranchOnly, GapReposPrefiltered, GapCommittersNotRead, GapArchivedRepos},
+		tested: connector.Tested{Date: "2026-12-17", Tenant: connector.TenantFree},
 		open:   gitlabOpenHost,
 		detect: gitlabDetect,
 	}

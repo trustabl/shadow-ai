@@ -41,7 +41,8 @@ var (
 	ErrKeychainTimeout = errors.New("detect: the OS keychain did not answer in time")
 )
 
-// Item is what is stored for one connector.
+// Item is what is stored for one connector. One with no credential holds
+// settings alone, and may name no form.
 type Item struct {
 	Form       string
 	Settings   map[string]string
@@ -220,7 +221,8 @@ type wireItem struct {
 }
 
 func (w wireItem) valid() bool {
-	if w.Version != 1 || !formNameRE.MatchString(w.Form) {
+	settingsAlone := w.Form == "" && len(w.Credential) == 0
+	if w.Version != 1 || !settingsAlone && !formNameRE.MatchString(w.Form) {
 		return false
 	}
 	for k := range w.Settings {

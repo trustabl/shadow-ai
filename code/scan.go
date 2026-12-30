@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -114,10 +115,11 @@ func Scan(ctx context.Context, opt Options) (*Result, error) {
 	return res, nil
 }
 
-// inWorkTree reports whether dir or a parent folder holds a .git entry.
+// inWorkTree reports whether dir or a parent folder holds a .git entry. It does
+// not go where a link leads.
 func inWorkTree(dir string) bool {
 	for d := dir; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
 			return true
 		}
 		if filepath.Dir(d) == d {
@@ -147,10 +149,11 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 	r := &RepoResult{Path: in.Path}
 
 	useGit := inWorkTree(abs)
-	var git gitRunner
+	var git *gitRunner
 	gitOK := false
 	if useGit {
-		git, gitOK = lookGit()
+		git, gitOK = lookGit(abs)
+		defer git.close()
 	}
 
 	// Name.
@@ -166,7 +169,7 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		case !gitOK:
 			g.add(GapGitNotInstalled)
 		default:
-			name, gap := remoteRepoName(ctx, git, abs)
+			name, gap := remoteRepoName(ctx, git)
 			r.Name = name
 			if gap != "" {
 				g.add(gap)
@@ -187,14 +190,10 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		g.add(n)
 	}
 
-	if !f.Candidate() {
-		r.Analyzer = AnalyzerNotNeeded
-		r.Gaps = g.list()
-		return r, nil
-	}
-
 	var a *analysis
 	switch {
+	case !f.Candidate():
+		r.Analyzer = AnalyzerNotNeeded
 	case opt.NoAnalyze:
 		r.Analyzer = AnalyzerSkipped
 		g.add(GapAnalyzerSkipped)
@@ -227,12 +226,13 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		r.Analyzer = AnalyzerOK
 	}
 
+	if !f.Candidate() && len(f.WorkflowAgents) == 0 {
+		r.Gaps = g.list()
+		return r, nil
+	}
 	own := newOwnerLookup(ctx, opt, in, abs, f, git, useGit, gitOK, g)
 	if a != nil {
-		r.Agents = a.Agents
-		for i := range r.Agents {
-			r.Agents[i].Owner = own.claim(r.Agents[i].Path)
-		}
+		r.Agents = slices.Clone(a.Agents)
 		r.Setups = repoSetups(f, a, opt.Bundle)
 		if a.FilesSkipped > 0 {
 			g.add(GapAnalyzerFilesSkipped)
@@ -248,9 +248,20 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 				g.add(GapSetupPartsNotRead)
 			}
 		}
-	} else {
+	} else if f.Candidate() {
 		p, fw, lang := f.candidateFile()
 		r.Candidate = &Candidate{Path: p, Framework: fw, Language: lang, Owner: own.claim(p)}
+	}
+	// The agents of workflow files go last. There can be many, and the owner
+	// lookups of one repo are limited.
+	r.Agents = append(r.Agents, f.WorkflowAgents...)
+	for i := range r.Agents {
+		// The agents of one file come one after the other and have one owner.
+		if i > 0 && r.Agents[i].Path == r.Agents[i-1].Path {
+			r.Agents[i].Owner = r.Agents[i-1].Owner
+			continue
+		}
+		r.Agents[i].Owner = own.claim(r.Agents[i].Path)
 	}
 	r.Gaps = g.list()
 	return r, nil
@@ -260,8 +271,7 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 type ownerLookup struct {
 	ctx       context.Context
 	now       time.Time
-	repo      string
-	git       gitRunner
+	git       *gitRunner
 	co        codeOwners
 	coRead    bool // CODEOWNERS was read, or there is none
 	committer bool // committers apply (local repo inside a work tree)
@@ -275,8 +285,8 @@ type ownerLookup struct {
 	g                 gaps
 }
 
-func newOwnerLookup(ctx context.Context, opt Options, in RepoInput, abs string, f *Finding, git gitRunner, useGit, gitOK bool, g gaps) *ownerLookup {
-	o := &ownerLookup{ctx: ctx, now: opt.Now, repo: abs, git: git, gitOK: gitOK, g: g,
+func newOwnerLookup(ctx context.Context, opt Options, in RepoInput, abs string, f *Finding, git *gitRunner, useGit, gitOK bool, g gaps) *ownerLookup {
+	o := &ownerLookup{ctx: ctx, now: opt.Now, git: git, gitOK: gitOK, g: g,
 		committer: in.Local && useGit, coRead: true}
 	if f.CodeOwnersPath != "" {
 		rfs := newRepoFS(abs, opt.Limits, g)
@@ -321,7 +331,7 @@ func (o *ownerLookup) hasCommits() (bool, error) {
 		return o.head, o.headErr
 	}
 	o.headChecked = true
-	_, err := o.git.output(o.ctx, o.repo, "rev-parse", "--verify", "-q", "HEAD")
+	_, err := o.git.output(o.ctx, "rev-parse", "--verify", "-q", "HEAD")
 	if err != nil {
 		var ee *gitExitError
 		if errors.As(err, &ee) && ee.Code == 1 {
@@ -356,7 +366,7 @@ func (o *ownerLookup) committerOf(path string) (string, bool) {
 			break
 		}
 		if err == nil {
-			person, err = topCommitter(o.ctx, o.git, o.repo, path, o.now)
+			person, err = topCommitter(o.ctx, o.git, path, o.now)
 		}
 		if err != nil {
 			o.broken = true

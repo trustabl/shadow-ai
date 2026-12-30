@@ -4,9 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -230,6 +234,8 @@ func (r *Runner) pass(ctx context.Context, phase int, job Job, info Info, run Ru
 		own = cleanGaps(out.SortedGaps())
 		// The output keeps the cleaned gaps too, so no raw name reaches a report.
 		out.Gaps = own
+		out.Counts = cleanCounts(out.Counts)
+		out.Notes = cleanNotes(out.Notes)
 		for i := range out.Observations {
 			out.Observations[i].Connector = info.ID
 			out.Observations[i].SchemaVersion = schema.Version2
@@ -301,19 +307,9 @@ func safeSync(ctx context.Context, c Connector, in Input, log *slog.Logger) (out
 
 // hasOwnGap reports whether the pass named a gap its Info does not list.
 func hasOwnGap(info Info, own []Gap) bool {
-	for _, g := range own {
-		known := false
-		for _, name := range info.Gaps {
-			if name == g.Name {
-				known = true
-				break
-			}
-		}
-		if !known {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(own, func(g Gap) bool {
+		return !slices.Contains(info.Gaps, g.Name) && !slices.Contains(info.SideGaps, g.Name)
+	})
 }
 
 // cleanGaps makes the pass's own gaps fit the report: a name that is not a
@@ -329,6 +325,54 @@ func cleanGaps(gaps []Gap) []Gap {
 			g.Reason = CodePartial
 		}
 		out[i] = g
+	}
+	return out
+}
+
+// countWords is what a count's words may be: fixed text, never a value.
+var countWords = regexp.MustCompile(`^[a-z][a-z ,()-]{0,79}$`)
+
+// ValidCount reports whether c can be shown: plain words, and a number of zero
+// or more.
+func ValidCount(c Count) bool { return c.N >= 0 && countWords.MatchString(c.What) }
+
+// cleanCounts keeps the counts that can be shown.
+func cleanCounts(counts []Count) []Count {
+	var out []Count
+	for _, c := range counts {
+		if ValidCount(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+const (
+	maxNotes   = 20
+	maxNoteLen = 300 // characters
+)
+
+// cleanNotes makes the pass's notes safe to print: no control character, which
+// a file's name can hold, and a bounded length and number.
+func cleanNotes(notes []string) []string {
+	var out []string
+	for _, n := range notes {
+		if n == "" {
+			continue
+		}
+		if len(out) == maxNotes {
+			break
+		}
+		n = strings.Map(func(r rune) rune {
+			if !unicode.IsPrint(r) {
+				return '?'
+			}
+			return r
+		}, n)
+		if runes := []rune(n); len(runes) > maxNoteLen {
+			n = string(runes[:maxNoteLen])
+		}
+		out = append(out, n)
 	}
 	return out
 }

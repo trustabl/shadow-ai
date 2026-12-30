@@ -148,6 +148,49 @@ func TestDocs_VariablesAreReal(t *testing.T) {
 	}
 }
 
+// The pages that say how the Docker image is set up name no AWS key and no
+// profile: nothing the image refuses is on them. credentials.md names them in
+// one section, which says that it is not about the image.
+func TestDocs_ImagePagesNameNoKey(t *testing.T) {
+	reg, err := all.RolesOnlyRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages, refused []string
+	for _, c := range reg.All() {
+		info := c.Info()
+		if len(info.Spec.Refuses.Fields) == 0 {
+			continue
+		}
+		pages = append(pages, info.ID+".md")
+		for _, f := range info.Spec.Refuses.Fields {
+			refused = append(refused, detect.VarName(info.ID, f), "| "+f+" |")
+		}
+		for _, p := range info.Spec.Refuses.Signs {
+			refused = append(refused, p.Name)
+		}
+	}
+	if len(pages) != 2 {
+		t.Fatalf("%d sources read AWS with a role only, want 2", len(pages))
+	}
+	for _, name := range append(pages, "../docker.md", "../credentials.md") {
+		page := readPage(t, name)
+		if name == "../credentials.md" {
+			before, rest, found := strings.Cut(page, "\n## AWS outside the Docker image\n\nNone of this works in the Docker image. ")
+			if !found {
+				t.Fatalf("%s has no section on AWS outside the Docker image", name)
+			}
+			_, after, _ := strings.Cut(rest, "\n## ")
+			page = before + after
+		}
+		for _, word := range refused {
+			if strings.Contains(page, word) {
+				t.Errorf("%s names %q, which the image refuses", name, word)
+			}
+		}
+	}
+}
+
 func TestDocs_PlainText(t *testing.T) {
 	entries, err := os.ReadDir(docsDir)
 	if err != nil {
@@ -157,6 +200,29 @@ func TestDocs_PlainText(t *testing.T) {
 		page := readPage(t, e.Name())
 		if strings.ContainsAny(page, "\u2014\u2013\t") {
 			t.Errorf("%s holds a long dash or a tab", e.Name())
+		}
+	}
+}
+
+// A page says Untested, use at your own risk wherever its source is untested,
+// on any system, and nowhere else. The endpoint scan is live on Windows and
+// Linux but not on a Mac, so its page says so for the Mac.
+func TestDocs_PagesSayUntestedWhereTheSourceIs(t *testing.T) {
+	untested := map[string]bool{} // by id: untested on at least one system
+	eachSystem(t, func(t *testing.T, _ string) {
+		for _, info := range builtInCatalog(t) {
+			if !info.Tested.Live() {
+				untested[info.ID] = true
+			}
+		}
+	})
+	for _, info := range builtInCatalog(t) {
+		says := strings.Contains(readPage(t, info.ID+".md"), connector.UntestedLabel)
+		if untested[info.ID] && !says {
+			t.Errorf("%s is untested on some system but its page does not say %q", info.ID, connector.UntestedLabel)
+		}
+		if !untested[info.ID] && says {
+			t.Errorf("%s has had its live check on every system but its page says %q", info.ID, connector.UntestedLabel)
 		}
 	}
 }

@@ -14,6 +14,21 @@ const (
 	DemoGrokker    = "0oa4grokker"
 )
 
+// Consent is a consent event as Okta logs one, taken from a real org's System
+// Log. The person is the actor. client.id is null, because the client there is
+// the person's browser. The one target is the grant, named for its scope, and
+// its detail entry holds the app (Okta's key is publicclientapp), the
+// authorization server and the person.
+func Consent(uuid, published, login, clientID, scope string) map[string]any {
+	person := "00u" + login[:3]
+	return map[string]any{"uuid": uuid, "published": published, "eventType": "app.oauth2.as.consent.grant",
+		"outcome": map[string]any{"result": "SUCCESS"},
+		"actor":   map[string]any{"id": person, "type": "User", "alternateId": login, "displayName": login},
+		"client":  map[string]any{"id": nil},
+		"target": []any{map[string]any{"id": "oag" + uuid, "type": "ConsentGrant", "alternateId": nil, "displayName": scope,
+			"detailEntry": map[string]any{"authorizationserver": "aus1corp", "publicclientapp": clientID, "user": person}}}}
+}
+
 // Demo is the demo org, a made-up one for the domain corp.test: a SAML ChatGPT
 // Enterprise app, an OIDC Claude app whose custom authorization server people
 // consent to, Salesforce, and an app whose name only looks like an agent's.
@@ -41,14 +56,8 @@ func Demo(publicKey crypto.PublicKey, now time.Time) *Fake {
 			{"id": DemoGrokker, "name": "grokker", "label": "Grokker Analytics", "status": "ACTIVE", "signOnMode": "SAML_2_0"},
 		},
 		Events: []map[string]any{
-			{"uuid": "e-001", "published": at(72 * time.Hour), "eventType": "app.oauth2.as.consent.grant",
-				"outcome": map[string]any{"result": "SUCCESS"}, "actor": user("dana@corp.test"),
-				"client": map[string]any{"id": DemoClaudeApp},
-				"target": []any{map[string]any{"id": "scp1", "type": "OAuth2Scope", "alternateId": "mcp.read", "displayName": "mcp.read"}}},
-			{"uuid": "e-002", "published": at(71 * time.Hour), "eventType": "app.oauth2.as.consent.grant",
-				"outcome": map[string]any{"result": "SUCCESS"}, "actor": user("dana@corp.test"),
-				"client": map[string]any{"id": DemoClaudeApp},
-				"target": []any{map[string]any{"id": "scp2", "type": "OAuth2Scope", "alternateId": "tickets.read", "displayName": "tickets.read"}}},
+			Consent("e-001", at(72*time.Hour), "dana@corp.test", DemoClaudeApp, "mcp.read"),
+			Consent("e-002", at(71*time.Hour), "dana@corp.test", DemoClaudeApp, "tickets.read"),
 			{"uuid": "e-003", "published": at(48 * time.Hour), "eventType": "user.authentication.sso",
 				"outcome": map[string]any{"result": "SUCCESS"}, "actor": user("sam@corp.test"),
 				"target": []any{app(DemoChatGPTApp, "ChatGPT Enterprise"), user("sam@corp.test")}},

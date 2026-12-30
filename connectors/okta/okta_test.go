@@ -1,6 +1,7 @@
 package okta_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -9,8 +10,11 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -114,7 +118,7 @@ func TestInfo(t *testing.T) {
 	if err := connector.CheckInfo(info); err != nil {
 		t.Fatal(err)
 	}
-	if info.ID != "okta" || info.Category != connector.CategoryIdentity || info.Mode != connector.ModeIncremental || !info.Free || info.Tested.Live() {
+	if info.ID != "okta" || info.Category != connector.CategoryIdentity || info.Mode != connector.ModeIncremental || !info.Free || info.Tested != (connector.Tested{Date: "2026-12-18", Tenant: connector.TenantFree}) {
 		t.Errorf("info %+v", info)
 	}
 	want := []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess}
@@ -200,8 +204,9 @@ func TestSync_WithAnAPIToken(t *testing.T) {
 	}
 }
 
-// An app not granted okta.apps.read still reads sign-ins, which name their app,
-// and says that consents cannot be tied to an agent.
+// An app not granted okta.apps.read gets a token without it, as on a live org,
+// and is refused the apps read (403). It still reads sign-ins, which name their
+// app, and says that consents cannot be tied to an agent.
 func TestSync_WithoutAppsScope(t *testing.T) {
 	s := newSetup(t, func(f *oktatest.Fake) { f.GrantedScopes = []string{"okta.logs.read"} })
 	out := sync(t, s.in)
@@ -214,13 +219,58 @@ func TestSync_WithoutAppsScope(t *testing.T) {
 	}
 }
 
-// An app granted only okta.apps.read reads nothing worth a report, and says why.
+// An app granted only okta.apps.read gets a token without the log scope, as on a
+// live org. It reads the apps, is refused the System Log (403) and says so.
 func TestSync_WithoutLogsScope(t *testing.T) {
 	s := newSetup(t, func(f *oktatest.Fake) { f.GrantedScopes = []string{"okta.apps.read"} })
+	out := sync(t, s.in)
+	if g := gapCodes(out); len(g) != 1 || g[okta.GapSystemLog] != connector.CodeMissingPermission {
+		t.Fatalf("gaps %v", out.Gaps)
+	}
+	if len(out.Observations) != 0 {
+		t.Fatalf("observations %v", out.Observations)
+	}
+}
+
+// An app granted neither scope is refused the token with consent_required, once
+// the DPoP steps are done. The run says the scopes are missing, not that the
+// credentials were refused.
+func TestSync_WithNoScopeGranted(t *testing.T) {
+	s := newSetup(t, func(f *oktatest.Fake) { f.GrantedScopes = []string{}; f.RequireDPoP = true })
 	_, err := okta.New().Sync(context.Background(), s.in)
 	p := connector.ProblemOf(err)
-	if p.Code != connector.CodeMissingPermission || !strings.Contains(p.Message, "okta.logs.read") {
+	if p.Code != connector.CodeMissingPermission || !strings.Contains(p.Message, "okta.logs.read") || !strings.Contains(p.Message, "okta.apps.read") {
 		t.Fatalf("problem %+v", p)
+	}
+}
+
+// An authorization server that answers invalid_scope to the two scopes asked
+// together is asked again for the log scope alone, and the pass says the apps
+// cannot be read.
+func TestSync_InvalidScopeAsksForTheLogScopeAlone(t *testing.T) {
+	s := newSetup(t, nil)
+	h := s.fake.Handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth2/v1/token" {
+			body, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			if strings.Contains(string(body), "okta.apps.read") {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_scope","error_description":"A requested scope is not allowed."}`))
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	s.in.Endpoints["okta"] = srv.URL
+	out := sync(t, s.in)
+	if g := gapCodes(out); len(g) != 1 || g[okta.GapApps] != connector.CodeMissingPermission {
+		t.Fatalf("gaps %v", out.Gaps)
+	}
+	if _, ok := agents(out.Observations)["oauth:"+oktatest.DemoChatGPTApp+":sam@corp.test"]; !ok {
+		t.Fatalf("observations %v", out.Observations)
 	}
 }
 
@@ -341,6 +391,44 @@ func TestSync_GoesOnWithoutANextLink(t *testing.T) {
 // rather than every pass failing on it.
 func TestSync_StartsOverWhenTheCursorIsRefused(t *testing.T) {
 	s := newSetup(t, nil)
+	refusedCursor(t, s)
+	out := sync(t, s.in)
+	if len(agents(out.Observations)) != 2 {
+		t.Fatalf("%+v", out.Observations)
+	}
+}
+
+// Starting over from a refused cursor reads the newest first, as a pass with
+// no cursor does, and a backlog says the oldest are not seen.
+func TestSync_StartsOverNewestFirstWhenTheCursorIsRefused(t *testing.T) {
+	s := newSetup(t, func(f *oktatest.Fake) {
+		f.PageSize = 1
+		f.Events = nil
+		for i := range 100 {
+			at := connectortest.Now.Add(-10*24*time.Hour - time.Duration(i)*time.Hour)
+			f.Events = append(f.Events, logEvent(fmt.Sprintf("e-%d", 800+i), at, "sam@corp.test", oktatest.DemoChatGPTApp))
+		}
+		f.Events = append(f.Events, oktatest.Consent("e-999", stamp(time.Hour), "pat@corp.test", oktatest.DemoClaudeApp, "tickets.write"))
+	})
+	refusedCursor(t, s)
+	var log bytes.Buffer
+	s.in.Log = slog.New(slog.NewTextHandler(&log, nil))
+	out := sync(t, s.in)
+	if _, ok := agents(out.Observations)["oauth:"+oktatest.DemoClaudeApp+":pat@corp.test"]; !ok {
+		t.Errorf("the newest consent was not read: agents %v", agents(out.Observations))
+	}
+	if g := gapCodes(out); g[okta.GapBacklog] != connector.CodeLimitReached {
+		t.Errorf("gaps %v", out.Gaps)
+	}
+	if !strings.Contains(log.String(), "the oldest are not seen") {
+		t.Errorf("the backlog does not say the oldest are not seen: %s", log.String())
+	}
+}
+
+// refusedCursor gives the pass a cursor that the stand-in server refuses with
+// a 400, as Okta does for one it no longer takes.
+func refusedCursor(t *testing.T, s *setup) {
+	t.Helper()
 	h := s.fake.Handler()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/logs" && r.URL.Query().Get("after") == "stale" {
@@ -354,10 +442,6 @@ func TestSync_StartsOverWhenTheCursorIsRefused(t *testing.T) {
 	t.Cleanup(srv.Close)
 	s.in.Endpoints["okta"] = srv.URL
 	s.in.Cursor = `{"log_next":"` + srv.URL + `/api/v1/logs?after=stale"}`
-	out := sync(t, s.in)
-	if len(agents(out.Observations)) != 2 {
-		t.Fatalf("%+v", out.Observations)
-	}
 }
 
 // A cursor that points at another host is not followed.
@@ -383,6 +467,91 @@ func TestSync_NamesABacklog(t *testing.T) {
 	out := sync(t, s.in)
 	if g := gapCodes(out); g[okta.GapBacklog] != connector.CodeLimitReached {
 		t.Fatalf("gaps %v", out.Gaps)
+	}
+}
+
+// A pass with no cursor reads the newest events first. When it stops at its
+// page budget, what it leaves out is the oldest, so the newest consent is read.
+func TestSync_ReadsTheNewestEventsFirst(t *testing.T) {
+	s := newSetup(t, func(f *oktatest.Fake) {
+		f.PageSize = 1
+		f.Events = nil
+		for i := range 100 {
+			at := connectortest.Now.Add(-10*24*time.Hour - time.Duration(i)*time.Hour)
+			f.Events = append(f.Events, logEvent(fmt.Sprintf("e-%d", 800+i), at, "sam@corp.test", oktatest.DemoChatGPTApp))
+		}
+		f.Events = append(f.Events, oktatest.Consent("e-999", stamp(time.Hour), "pat@corp.test", oktatest.DemoClaudeApp, "tickets.write"))
+	})
+	out := sync(t, s.in)
+	if _, ok := agents(out.Observations)["oauth:"+oktatest.DemoClaudeApp+":pat@corp.test"]; !ok {
+		t.Errorf("the newest consent was not read: agents %v", agents(out.Observations))
+	}
+	if g := gapCodes(out); g[okta.GapBacklog] != connector.CodeLimitReached {
+		t.Errorf("gaps %v", out.Gaps)
+	}
+}
+
+// stamp is the time a System Log event carries, d before the pass.
+func stamp(d time.Duration) string {
+	return connectortest.Now.Add(-d).UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
+// Okta logs a consent as one ConsentGrant target, named for its scope, that
+// holds the app in its detail entry, and leaves client.id null (the client is
+// the person's browser). The pass ties the consent to the app by that entry,
+// whatever the case of its key, and takes the scope from the grant.
+func TestSync_ConsentNamesItsAppInTheGrant(t *testing.T) {
+	for _, key := range []string{"publicclientapp", "publicClientApp", "PublicClientApp"} {
+		t.Run(key, func(t *testing.T) {
+			s := newSetup(t, func(f *oktatest.Fake) {
+				e := oktatest.Consent("e-500", stamp(time.Hour), "pat@corp.test", oktatest.DemoClaudeApp, "tickets.write")
+				detail := e["target"].([]any)[0].(map[string]any)["detailEntry"].(map[string]any)
+				delete(detail, "publicclientapp")
+				detail[key] = oktatest.DemoClaudeApp
+				f.Events = append(f.Events, e)
+			})
+			out := sync(t, s.in)
+			a, ok := agents(out.Observations)["oauth:"+oktatest.DemoClaudeApp+":pat@corp.test"]
+			if !ok || a.Name != "Claude" || a.Person != "pat@corp.test" || a.Layer != 4 || a.Evidence["kind"] != "oauth_grant" ||
+				a.Evidence["client_id"] != oktatest.DemoClaudeApp || !slices.Equal(a.Evidence["scopes"].([]string), []string{"tickets.write"}) {
+				t.Fatalf("agent %+v (found %v)", a, agents(out.Observations))
+			}
+			if len(out.Gaps) != 0 || out.Unattributed != 1 {
+				t.Errorf("gaps %v, unattributed %d", out.Gaps, out.Unattributed)
+			}
+		})
+	}
+}
+
+// A consent that does not name its app is left out. A detail entry that is not
+// an object, or an app that is not text, is no reason to fail the page.
+func TestSync_ConsentWithoutAnAppIsLeftOut(t *testing.T) {
+	s := newSetup(t, func(f *oktatest.Fake) {
+		for i, detail := range []any{nil, "unexpected", []any{"unexpected"}, map[string]any{"user": "00upat"}, map[string]any{"publicclientapp": 7}} {
+			e := oktatest.Consent(fmt.Sprintf("e-60%d", i), stamp(time.Hour), fmt.Sprintf("p%d@corp.test", i), oktatest.DemoClaudeApp, "mcp.read")
+			e["target"].([]any)[0].(map[string]any)["detailEntry"] = detail
+			f.Events = append(f.Events, e)
+		}
+	})
+	out := sync(t, s.in)
+	if got := agents(out.Observations); len(got) != 2 || len(out.Gaps) != 0 {
+		t.Fatalf("agents %v, gaps %v", got, out.Gaps)
+	}
+}
+
+// A consent that names its client in client.id, and its scope in a target of
+// its own, still reads.
+func TestSync_ConsentWithItsClientInClientID(t *testing.T) {
+	s := newSetup(t, func(f *oktatest.Fake) {
+		f.Events = append(f.Events, map[string]any{"uuid": "e-700", "published": stamp(time.Hour),
+			"eventType": "app.oauth2.as.consent.grant", "outcome": map[string]any{"result": "SUCCESS"},
+			"actor": map[string]any{"type": "User", "alternateId": "lee@corp.test"}, "client": map[string]any{"id": oktatest.DemoClaudeApp},
+			"target": []any{map[string]any{"type": "OAuth2Scope", "alternateId": "mcp.read"}}})
+	})
+	out := sync(t, s.in)
+	a, ok := agents(out.Observations)["oauth:"+oktatest.DemoClaudeApp+":lee@corp.test"]
+	if !ok || a.Name != "Claude" || !slices.Equal(a.Evidence["scopes"].([]string), []string{"mcp.read"}) {
+		t.Fatalf("agent %+v", a)
 	}
 }
 
@@ -557,7 +726,8 @@ func runPartial(t *testing.T, s *setup) connector.Result {
 }
 
 // A System Log page that fails after others were read keeps the events of those
-// pages, names the gap, and leaves the cursor at the failed page.
+// pages and names the gap. A pass with no cursor leaves none, so the next pass
+// reads the 90 days again.
 func TestSync_LogFailureOnALaterPageKeepsWhatWasRead(t *testing.T) {
 	s := newSetup(t, func(f *oktatest.Fake) { f.PageSize = 2 })
 	srv := httptest.NewServer(failLogPage(s.fake, "2"))
@@ -570,11 +740,33 @@ func TestSync_LogFailureOnALaterPageKeepsWhatWasRead(t *testing.T) {
 	if len(out.Observations) == 0 {
 		t.Fatal("the events of the first page were dropped")
 	}
+	if out.Cursor != "" {
+		t.Fatalf("cursor %q, want none", out.Cursor)
+	}
+	runPartial(t, s)
+}
+
+// A pass given a cursor polls on from it. A page that fails after others were
+// read keeps their events, names the gap, and leaves the cursor at the failed
+// page.
+func TestSync_PollFailureOnALaterPageResumesThere(t *testing.T) {
+	s := newSetup(t, func(f *oktatest.Fake) { f.PageSize = 2 })
+	srv := httptest.NewServer(failLogPage(s.fake, "2"))
+	t.Cleanup(srv.Close)
+	s.in.Endpoints["okta"] = srv.URL
+	q := url.Values{"since": {stamp(90 * 24 * time.Hour)}, "sortOrder": {"ASCENDING"}, "limit": {"1000"}}
+	s.in.Cursor = `{"log_next":"` + srv.URL + `/api/v1/logs?` + q.Encode() + `"}`
+	out := sync(t, s.in)
+	if g := gapCodes(out); g[okta.GapSystemLog] != connector.CodeProviderError || len(out.Gaps) != 1 {
+		t.Fatalf("gaps %v", out.Gaps)
+	}
+	if len(out.Observations) == 0 {
+		t.Fatal("the events of the first page were dropped")
+	}
 	// Two events to a page: the failed page is the second, so the cursor holds after=2.
 	if !strings.Contains(out.Cursor, "after=2") {
 		t.Fatalf("the cursor is not the failed page: %q", out.Cursor)
 	}
-	runPartial(t, s)
 }
 
 // An apps read that fails for a reason other than a missing permission is a gap

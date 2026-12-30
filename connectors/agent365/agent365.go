@@ -150,7 +150,7 @@ func (c *Connector) Info() connector.Info {
 	return connector.Info{
 		ID:       ID,
 		Name:     "Microsoft Agent 365",
-		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess},
+		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity},
 		Category: connector.CategoryIdentity,
 		Mode:     connector.ModeSnapshot,
 		Spec:     spec(),
@@ -988,8 +988,11 @@ func (a *agent) observations(now time.Time) ([]schema.Observation, int) {
 		}
 		sort.Strings(people)
 		if len(people) > maxPeople {
+			// Owners first, so a sponsor never takes the place of one.
+			sort.SliceStable(people, func(x, y int) bool { return i.people[people[x]]["owner"] && !i.people[people[y]]["owner"] })
 			dropped += len(people) - maxPeople
 			people = people[:maxPeople]
+			sort.Strings(people)
 		}
 	}
 	// The keys: the record's own platform key, and the agent identity's object

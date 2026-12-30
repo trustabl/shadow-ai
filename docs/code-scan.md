@@ -26,8 +26,9 @@ the `--signatures` flag to use a newer signatures bundle.
 1. A light finder reads each repo and says where agents may be.
 2. For a repo where the finder saw something, the Analyzer lists the agents.
 
-Agent rows come only from the Analyzer. The finder never makes an agent row
-by itself.
+Agents in source code come only from the Analyzer. The finder makes a row by
+itself for one thing: an agent that a [GitHub workflow](#github-workflow-files)
+starts, which the Analyzer does not read.
 
 ## What the finder reads
 
@@ -37,6 +38,9 @@ A repo is worth a closer look when the finder sees any of these:
 - an MCP client config;
 - a coding-agent setup file;
 - an A2A agent card.
+
+It also reads the repo's GitHub Actions workflow files. An agent found there is
+listed as it is, so on its own it does not send the repo to the Analyzer.
 
 Deploy files (for example Bedrock or AgentCore settings) are read for image
 digests and ARNs. They do not make a repo a candidate on their own. Image
@@ -49,7 +53,8 @@ The finder uses the signatures bundle for what to look for. It matches
 setup files and MCP configs at the repo root only. Limits:
 
 - depth 32 and 200,000 entries;
-- 1 MiB for each manifest, config or deploy file;
+- 1 MiB for each manifest, config, deploy or workflow file;
+- 500 workflow files;
 - the first 256 KiB of each source file, for import lines;
 - 256 MiB read in all, and 2 minutes.
 
@@ -64,6 +69,47 @@ the scan still finishes.
 MCP configs keep server names only (at most 64 per file). JSON and JSONC
 configs are read. TOML configs are read for `[mcp_servers.<name>]` headers.
 YAML configs are noted as present, and nothing more is read.
+
+## GitHub workflow files
+
+A workflow can start a coding agent on its own: on a comment, on a pull
+request, every night. The finder reads `.github/workflows/*.yml` and `*.yaml`.
+A step whose `uses:` names an AI action from the
+[signatures bundle](signatures.md) is one agent, such as
+`Claude Code Action (review)` for a step in `review.yml`. The report keeps:
+
+- the repo, the file and the line of the step;
+- the id of the job;
+- the action, and the tag, branch or commit the step pins it to;
+- the names of the events that start the workflow, such as `issue_comment`;
+- the write permissions the file gives the job's token, such as
+  `contents:write`. They count as privileged access, except `id-token:write`:
+  on its own it changes nothing, and lets the job sign in to other services.
+
+It never keeps a prompt or any other `with:` value, nor an `env:` value. It
+runs nothing, expands nothing and fetches nothing that a file names.
+
+What the file does not say is not checked, never clean. The repo's settings,
+or another credential the step is given, can let an agent write when its file
+gives no write permission. A file does not say what the agent reaches either.
+
+Two kinds of agent are not found, and `workflow_scripts_not_read` says so for
+every repo with a workflow file: one that a `run:` script starts, and one
+inside another action, also an action kept in the same repo, or inside a
+workflow of another repo that a job calls. The files of other CI systems are
+not read for agents. A step that only asks a model for text, such as
+`actions/ai-inference`, is not an agent and is not listed.
+
+The file says what can start, not what did. It does not say that the workflow
+is turned on, or when it last ran, and a copy of the repo on another host
+keeps its workflow files though only GitHub runs them.
+
+Anyone who can open a pull request can write such a file, so an odd one is
+never read as clean. A file that is not valid YAML, is over 1 MiB, nests or
+repeats too much, holds more than 100 agents, or has a character that ends a
+line for some YAML readers only, gives what was found, if anything, and the
+gap `workflow_files_not_read`. One over 1 MiB also gives `skipped_cap`, as any
+YAML file does.
 
 ## The Analyzer
 
@@ -89,7 +135,8 @@ trustabl scan --format json --no-rules-update <absolute repo path>
   that cannot be read is refused (`analyzer_version_unknown`), because the
   program may not be the Analyzer.
 
-Discover never runs `trustabl rules pull`. The Analyzer needs a rule cache
+Discover never runs `trustabl rules pull` (the [Docker image](docker.md) does,
+when its rules are old). The Analyzer needs a rule cache
 to report agents, so run `trustabl rules pull` yourself, once, and again when
 the cache gets old.
 
@@ -110,12 +157,17 @@ use the same rule, so the same agent gets the same id wherever it is found.
 If two agents get the same id in one repo, the second gets the suffix `-2`,
 the third `-3`, and so on, in order of path and start line.
 
+For an agent in a workflow file, `sdk` is the action's id in the signatures
+bundle, `class` is `workflow` and `name` is the id of the job. The version of
+the action is not part of it, so the id stays the same when the action is
+updated.
+
 ## Observations and keys
 
-A repo needs a name. It is the name the caller gave, else the `origin`
-remote read with `git config --local --get remote.origin.url`, cleaned. User info
-and an ssh port are dropped, so `https://user:secret@github.com/acme/agents.git`
-and `ssh://git@github.com:22/acme/agents.git` both give
+A repo needs a name. It is the name the caller gave, else the first address of
+the `origin` remote in the repo's own git config, cleaned. User info and an ssh
+port are dropped, so `https://user:secret@github.com/acme/agents.git` and
+`ssh://git@github.com:22/acme/agents.git` both give
 `github.com/acme/agents`. The raw URL is never stored or printed. A repo with
 no usable name gives no rows, only its gaps (`repo_no_remote`). The Analyzer
 still runs on such a repo if the finder saw something, even though the repo
@@ -124,6 +176,11 @@ gives no rows. The command prints a note on stderr for it.
 A folder that is not inside a git work tree (no `.git` in it or any parent)
 is a plain folder. Git is not run for it, it gets `repo_no_remote`, and no
 committer is looked up.
+
+A repo that another user owns is read like any other, such as a checkout
+mounted into a container, or a WSL folder scanned from Windows. Git refuses
+such a repo because its settings could start a program, and Discover does not
+give git those settings.
 
 An agent row has:
 
@@ -134,6 +191,10 @@ An agent row has:
   and `language` when they are safe to print;
 - a name: the Analyzer's name, else the file name without its extension,
   else the agent id.
+
+An agent in a workflow file has a second row with the same keys and the
+evidence `platform_record`: platform `github-actions`, the job, the version of
+the action and the events.
 
 A candidate becomes a lead: kind `lead`, confidence 50, name `<host/path>`,
 fingerprint `repo:<host/path>:<file>`. The file is the smallest path among
@@ -153,8 +214,10 @@ Keys:
 - at most 30 image keys and 30 ARNs per repo (`skipped_cap` past that), so
   ARNs cannot push image keys out.
 
-A report holds at most 1000 observations. Past that, the rest are left out
-and `skipped_cap` is named.
+A report holds at most 1000 observations. Past that, agents of workflow files
+are left out first and `workflow_files_not_read` is named, so that many such
+files cannot push another agent out. When that is not enough, the rest are
+left out and `skipped_cap` is named.
 
 Each agent also has findings counts, a privileged mark, tools and MCP server
 classes (info is not counted). These are in the scan's typed result, not in
@@ -182,7 +245,10 @@ Parts come only for Claude Code (`claude`), because the Analyzer's JSON
 covers that client alone. They are each settings file, skill and subagent.
 Plugin manifests in a repo are published plugins, not loaded ones, so they
 are not parts. There are no hook parts, because the JSON has no single hooks.
-Every other client's setup has no parts and adds `setup_parts_not_read`.
+Every other client's setup has no parts and adds `setup_parts_not_read`. That
+gap is listed in the report, but it does not make the source partial: it is a
+limit of the scan, not a failed read, and no agent's risks or touches come from
+setup parts.
 
 Flags read from repo settings:
 
@@ -220,7 +286,10 @@ takes either claim. When no address is known, `person` is left out.
 
 A gap says what the scan could not see. Gaps are listed on the `code` source
 entry and in `not_covered`. The source has status `used` with no gaps, else
-`partial`.
+`partial`. Three gaps on their own leave it `used`. `setup_parts_not_read` and
+`workflow_scripts_not_read` are limits of the scan, not failed reads. An agent
+that `workflow_files_not_read` hides is missing, which the gap says, and what
+is known of every other agent stays as it is.
 
 | Gap | Meaning |
 | --- | --- |
@@ -238,9 +307,11 @@ entry and in `not_covered`. The source has status `used` with no gaps, else
 | `analyzer_rules_skipped` | It skipped the rules it cannot read, because it is older than its rule pack, so finding counts may be low. Update the Analyzer. |
 | `repo_no_remote` | No usable remote origin, or not a git work tree. |
 | `git_not_installed` | git was not found. |
-| `git_failed` | A git command failed. |
-| `setup_parts_not_read` | A coding-agent setup was found but its parts were not read. |
-| `values_left_out` | The schema refused some values, and they were left out. |
+| `git_failed` | A git command failed, or Discover could not read the repo's git files. On Windows, that includes a repo whose git files name a path on another machine's network share, or one Discover cannot check. |
+| `setup_parts_not_read` | A coding-agent setup was found but its parts were not read. Only Claude Code's parts are read. This gap alone does not make the source `partial`. |
+| `workflow_scripts_not_read` | The repo has GitHub workflow files, and only the actions their steps name are read. An agent started from a script, inside another action or by a workflow of another repo is not found. This gap alone does not make the source `partial`. |
+| `workflow_files_not_read` | Some GitHub workflow files could not be read in full, or the report had no room for their agents, so an agent that one of them starts may be missing. This gap alone does not make the source `partial`. |
+| `values_left_out` | The schema refused some values, and they were left out. For a workflow file, `workflow_files_not_read` says so instead. |
 | `skipped_cap` | A limit was hit, such as the finder's depth, entry or file size limit, the link keys, or 1000 observations. |
 | `scan_deadline` | The finder ran out of time. |
 | `skipped_special_file` | Links, devices or pipes were skipped. |
@@ -270,7 +341,7 @@ The Analyzer's JSON does not hold:
 
 ## What never leaves the machine
 
-The report holds no file contents, rule strings, commands, URLs or
+The report holds no file contents, prompts, rule strings, commands, URLs or
 environment values. Git remote URLs, MCP server names and ARNs are used to
 work out names and keys, and are not printed as they are. Git runs with a
 fixed, minimal environment and only reads (`config`, `log`, `rev-parse`).

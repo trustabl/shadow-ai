@@ -11,6 +11,7 @@ package workloads
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"time"
 
@@ -131,18 +132,36 @@ func (s Signs) Agent() (bool, int) {
 type Sighting struct {
 	Source                             string
 	Cluster, Namespace, Workload, Name string
-	Image                              ociimage.Ref
+	// Resource is the agent's own id, as Resource makes it: the container
+	// that runs the agent, in its workload. It names the agent, so a new
+	// image for that container is the same agent.
+	Resource string
+	Image    ociimage.Ref
 	// SourceRepo is the repo its labels name, as host/path, or "".
 	SourceRepo string
 	AgentType  string
 	Confidence int
 }
 
-// Keys are the sighting's keys: the image by digest, and the repo its labels
-// name as a candidate (a link only). A key the schema does not take is left
-// out and counted in leftOut, for the values-left-out gap.
+// Resource is a workload agent's own id, for its resource key: the provider,
+// then the names that place its container, from the widest, joined by
+// slashes.
+func Resource(provider string, names ...string) string {
+	return provider + ":" + strings.Join(names, "/")
+}
+
+// Keys are the sighting's keys: its own resource, which names the agent, the
+// image by digest, which links it to its code, and the repo its labels name as
+// a candidate (a link only), in byte order as a report reads them back. A key
+// the schema does not take is left out and counted in leftOut, for the
+// values-left-out gap: with no resource key the agent has no key that names
+// it, and the report lists it as unnamed.
 func (s Sighting) Keys() (keys []string, leftOut int) {
-	candidates := []string{"image:" + s.Image.Digest}
+	var candidates []string
+	if s.Resource != "" {
+		candidates = append(candidates, "resource:"+s.Resource)
+	}
+	candidates = append(candidates, "image:"+s.Image.Digest)
 	if s.SourceRepo != "" {
 		candidates = append(candidates, "repo:"+s.SourceRepo)
 	}
@@ -153,6 +172,7 @@ func (s Sighting) Keys() (keys []string, leftOut int) {
 			leftOut++
 		}
 	}
+	slices.Sort(keys)
 	return keys, leftOut
 }
 

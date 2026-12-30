@@ -32,6 +32,8 @@ func validInfo() Info {
 			},
 			FormSettings:    map[string][]string{"private-key": {"client_id"}},
 			AddressSettings: []string{"domain"},
+			Refuses: Refusal{Fields: []string{"password"}, Why: "this source reads with a token",
+				Signs: []Probe{{Kind: ProbeEnv, Name: "ACME_PASSWORD"}, {Kind: ProbeFile, Name: "~/.acme/password"}}},
 		},
 		Probes: []Probe{
 			{Kind: ProbeCommand, Name: "acme-cli"},

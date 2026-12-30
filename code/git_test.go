@@ -34,40 +34,40 @@ func TestCleanRemote(t *testing.T) {
 	}
 }
 
-func gitOrSkip(t *testing.T) gitRunner {
+// gitOrSkip gives a runner for the repo at dir.
+func gitOrSkip(t *testing.T, dir string) *gitRunner {
 	t.Helper()
-	g, ok := lookGit()
+	g, ok := lookGit(dir)
 	if !ok {
 		t.Skip("git not installed")
 	}
+	t.Cleanup(g.close)
 	return g
 }
 
 func TestRemoteRepoName(t *testing.T) {
-	g := gitOrSkip(t)
 	ctx := context.Background()
 	repo := gitRepo(t, map[string]string{"a.txt": "x"}, "https://github.com/acme/agents.git", nil)
-	if name, gap := remoteRepoName(ctx, g, repo); name != "github.com/acme/agents" || gap != "" {
+	if name, gap := remoteRepoName(ctx, gitOrSkip(t, repo)); name != "github.com/acme/agents" || gap != "" {
 		t.Errorf("got %q, %q", name, gap)
 	}
 	bare := gitRepo(t, map[string]string{"a.txt": "x"}, "", nil)
-	if name, gap := remoteRepoName(ctx, g, bare); name != "" || gap != GapRepoNoRemote {
+	if name, gap := remoteRepoName(ctx, gitOrSkip(t, bare)); name != "" || gap != GapRepoNoRemote {
 		t.Errorf("no origin: got %q, %q", name, gap)
 	}
 	plain := t.TempDir()
-	if name, gap := remoteRepoName(ctx, g, plain); name != "" || gap != GapGitFailed {
+	if name, gap := remoteRepoName(ctx, gitOrSkip(t, plain)); name != "" || gap != GapGitFailed {
 		t.Errorf("not a repo: got %q, %q", name, gap)
 	}
 	// A remote with a secret never shows up in a failure.
 	secret := gitRepo(t, nil, "https://x:PLANTEDSECRET@github.com/acme", nil)
-	name, gap := remoteRepoName(ctx, g, secret)
+	name, gap := remoteRepoName(ctx, gitOrSkip(t, secret))
 	if name != "" || gap != GapRepoNoRemote || strings.Contains(name+gap, "PLANTEDSECRET") {
 		t.Errorf("secret remote: got %q, %q", name, gap)
 	}
 }
 
 func TestGit_IgnoresRepoConfigThatRuns(t *testing.T) {
-	g := gitOrSkip(t)
 	ctx := context.Background()
 	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
 	repo := gitRepo(t, map[string]string{"src/a.py": "x"}, "https://github.com/acme/agents.git",
@@ -93,15 +93,15 @@ func TestGit_IgnoresRepoConfigThatRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	remoteRepoName(ctx, g, repo)
-	topCommitter(ctx, g, repo, "src/a.py", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	g := gitOrSkip(t, repo)
+	remoteRepoName(ctx, g)
+	topCommitter(ctx, g, "src/a.py", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("repo config ran a command")
 	}
 }
 
 func TestTopCommitter(t *testing.T) {
-	g := gitOrSkip(t)
 	ctx := context.Background()
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	bot := "49699333+bot[bot]@users.noreply.github.com"
@@ -117,7 +117,7 @@ func TestTopCommitter(t *testing.T) {
 		{"sam@corp.test", "2026-11-27T00:00:00Z", map[string]string{"b.py": "1"}},
 		{"dana@corp.test", "2026-11-27T01:00:00Z", map[string]string{"b.py": "2"}},
 	}
-	repo := gitRepo(t, nil, "", commits)
+	g := gitOrSkip(t, gitRepo(t, nil, "", commits))
 	for _, tc := range []struct {
 		path, want string
 	}{
@@ -126,7 +126,7 @@ func TestTopCommitter(t *testing.T) {
 		{"b.py", "dana@corp.test"}, // tie, byte order
 		{"none.py", ""},
 	} {
-		got, err := topCommitter(ctx, g, repo, tc.path, now)
+		got, err := topCommitter(ctx, g, tc.path, now)
 		if got != tc.want || err != nil {
 			t.Errorf("topCommitter(%q) = %q, %v; want %q, nil", tc.path, got, err, tc.want)
 		}

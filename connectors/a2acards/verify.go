@@ -52,7 +52,8 @@ type jwk struct {
 // client sends plain HTTP (a test fake), since a jku elsewhere is a host the card's
 // author chose. It answers verified when one signature holds, failed when every
 // signature that could be checked did not, unverifiable when none could be checked,
-// and unsigned when there are none.
+// and unsigned when there are none. A signature in an algorithm outside checkedAlgs
+// cannot be checked, so its key set is not fetched for it.
 //
 // Verified says the card is the one its host's key signed, not who wrote it: the
 // key comes from the same host. The state is what this read found, so a key set that
@@ -82,7 +83,7 @@ func (r *reader) verify(ctx context.Context, cardURL *url.URL, raw []byte, sigs 
 			continue
 		}
 		var h jwsHeader
-		if json.Unmarshal(protected, &h) != nil || h.Jku == "" {
+		if json.Unmarshal(protected, &h) != nil || h.Jku == "" || !checkedAlgs[h.Alg] {
 			continue
 		}
 		key, err := r.key(ctx, cardURL, h, sets)
@@ -180,6 +181,12 @@ func (k jwk) public() (crypto.PublicKey, error) {
 	}
 	return nil, errors.New("a key type this does not check")
 }
+
+// checkedAlgs are the JWS algorithms verifySignature checks. A signature in another
+// one, such as the PS256 that A2A's reference SDK also signs with, is never checked:
+// it leaves a card unverifiable, not failed, since a card its own host signed that
+// way has not been changed.
+var checkedAlgs = map[string]bool{"ES256": true, "RS256": true, "EdDSA": true}
 
 // verifySignature checks a JWS signature of ES256, RS256 or EdDSA.
 func verifySignature(alg string, key crypto.PublicKey, input, sig []byte) bool {

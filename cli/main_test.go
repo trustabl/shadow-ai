@@ -22,6 +22,10 @@ import (
 
 func TestMain(m *testing.M) {
 	keyring.MockInit()
+	// The endpoint scan's test status depends on the system. The tests read it
+	// as it is on Linux, so no expected output depends on the system that runs
+	// them. A test of another system says so with useOS.
+	hostOS = "linux"
 	os.Exit(m.Run())
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +136,9 @@ func TestSync_ReportsTheClustersAgents(t *testing.T) {
 			t.Errorf("evidence[%s] = %v, want %s", k, agent.Evidence[k], want)
 		}
 	}
-	if len(agent.Keys) != 1 || agent.Keys[0] != agent.Fingerprint {
+	// Its own resource names the agent: the container in its workload, in
+	// this cluster. The image only links it to its code.
+	if !slices.Equal(agent.Keys, []string{agent.Fingerprint, "resource:kubernetes:lab/agents/deployment/support-agent/agent"}) {
 		t.Errorf("keys = %v", agent.Keys)
 	}
 
@@ -388,6 +391,102 @@ func TestSync_AnImageOutsideTheNamedRegistriesIsAGap(t *testing.T) {
 	out := mustSync(t, settings, nil)
 	if !hasGap(out, workloads.GapImageLabelsUnread) {
 		t.Errorf("gaps = %v", gapNames(out))
+	}
+}
+
+// setLocal gives every pod of a workload an image loaded onto the node: id is
+// its image id as the runtime writes it, and image the runtime's name for it.
+func setLocal(f kubetest.Fixture, podPrefix, image, id string) {
+	for _, p := range f.Pods {
+		if strings.HasPrefix(p["metadata"].(map[string]any)["name"].(string), podPrefix) {
+			for _, cs := range p["status"].(map[string]any)["containerStatuses"].([]any) {
+				cs.(map[string]any)["image"] = image
+				cs.(map[string]any)["imageID"] = id
+			}
+		}
+	}
+}
+
+// An image loaded onto the node rather than pulled (kind, minikube, an
+// air-gapped import) has a bare digest for its id: sha256:... under
+// containerd, docker://sha256:... under cri-dockerd. Its agent is named by
+// that id, and the image by the runtime's name for it, else the pod's.
+func TestSync_AnImageLoadedOnTheNodeIsNamedByItsID(t *testing.T) {
+	agentID := "sha256:" + strings.Repeat("1f", 32)
+	mcpID := "sha256:" + strings.Repeat("2e", 32)
+	f := kubetest.Sample()
+	setLocal(f, "support-agent", agentID, agentID)
+	setLocal(f, "ticket-mcp", "busybox:1.37.0", "docker://"+mcpID)
+	s := kubetest.NewServer(f)
+	defer s.Close()
+	out := mustSync(t, explicit(t, s), nil)
+
+	if hasGap(out, workloads.GapImagesWithoutDigest) {
+		t.Errorf("gaps = %v", gapNames(out))
+	}
+	all := byWorkload(out)
+	// The runtime calls support-agent's image by its id, so the pod's spec names it.
+	if a := all["deployment/support-agent"]; a.Fingerprint != "image:"+agentID || a.Evidence["image"] != "l11-registry:5000/support-agent@"+agentID || a.Confidence != 70 {
+		t.Errorf("support-agent = %s, %v, %d", a.Fingerprint, a.Evidence["image"], a.Confidence)
+	}
+	if m := all["deployment/ticket-mcp"]; m.Fingerprint != "image:"+mcpID || m.Evidence["image"] != "docker.io/library/busybox@"+mcpID || m.AgentType != "mcp_server" {
+		t.Errorf("ticket-mcp = %s, %v, %s", m.Fingerprint, m.Evidence["image"], m.AgentType)
+	}
+}
+
+// A local image's digest is the node's id for it, which no registry serves:
+// its labels are not read, even from a registry the pass names.
+func TestSync_ALocalImagesLabelsAreNotRead(t *testing.T) {
+	reg := kubetest.NewRegistry("acme/web", map[string]string{"org.opencontainers.image.source": "https://github.com/acme-agents/web-agent"})
+	defer reg.Close()
+	f := kubetest.Sample()
+	setLocal(f, "web-", reg.Host()+"/acme/web:1", reg.Digest)
+	s := kubetest.NewServer(f)
+	defer s.Close()
+	settings := explicit(t, s)
+	settings["registries"] = "http://" + reg.Host()
+
+	out := mustSync(t, settings, connectortest.View{Repos: []string{"github.com/acme-agents/web-agent"}})
+	if web, ok := byWorkload(out)["deployment/web"]; ok {
+		t.Errorf("web is linked through a local image's labels: %+v", web)
+	}
+	if !hasGap(out, workloads.GapImageLabelsUnread) {
+		t.Errorf("gaps = %v", gapNames(out))
+	}
+}
+
+// A pod that has not started has no image id to name an agent by. One that
+// shows a sign of an agent is named as a gap; one with no sign is not.
+func TestSync_AnAgentPodNotYetStartedIsAGap(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		annotations map[string]any
+		env         []any
+		gap         bool
+	}{
+		{"annotated", map[string]any{"trustabl.ai/agent": "true"}, nil, true},
+		{"a provider's key", nil, []any{map[string]any{"name": "OPENAI_API_KEY"}}, true},
+		{"no sign", nil, []any{map[string]any{"name": "PORT"}}, false},
+	} {
+		f := kubetest.Sample()
+		meta := map[string]any{"name": "waiting-agent", "namespace": "agents"}
+		if tc.annotations != nil {
+			meta["annotations"] = tc.annotations
+		}
+		f.Pods = append(f.Pods, map[string]any{
+			"metadata": meta,
+			"spec":     map[string]any{"containers": []any{map[string]any{"name": "agent", "image": "ghcr.io/acme/agent:2", "env": tc.env}}},
+			"status":   map[string]any{"phase": "Pending"},
+		})
+		s := kubetest.NewServer(f)
+		out := mustSync(t, explicit(t, s), nil)
+		s.Close()
+		if got := hasGap(out, workloads.GapImagesWithoutDigest); got != tc.gap {
+			t.Errorf("%s: images-without-digest = %v, want %v (gaps %v)", tc.name, got, tc.gap, gapNames(out))
+		}
+		if len(out.Observations) != 3 {
+			t.Errorf("%s: observations = %d, want the sample's 3", tc.name, len(out.Observations))
+		}
 	}
 }
 

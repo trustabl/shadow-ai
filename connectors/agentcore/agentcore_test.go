@@ -3,10 +3,12 @@ package agentcore_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +20,8 @@ import (
 	act "github.com/trustabl/shadow-ai/connectors/agentcore/agentcoretest"
 	"github.com/trustabl/shadow-ai/connectors/internal/awsread"
 	"github.com/trustabl/shadow-ai/connectors/internal/awsread/awsreadtest"
+	"github.com/trustabl/shadow-ai/detect"
+	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -588,5 +592,98 @@ func TestDetect_ReadsTheAWSVariables(t *testing.T) {
 	av, err = agentcore.New().Detect(context.Background(), connectortest.FakeEnv{}.Env())
 	if err != nil || av.Detected || av.Credential != nil {
 		t.Errorf("an empty machine: %+v, %v", av, err)
+	}
+}
+
+// The whole path with a role and no key anywhere: the source is set up with
+// its regions alone, detection connects it, and the run signs its reads with
+// what the role's address gives. It is the same with roles only.
+func TestRole_FromDetectionToTheReads(t *testing.T) {
+	for name, newConnector := range map[string]func() *agentcore.Connector{"default chain": agentcore.New, "roles only": agentcore.NewRolesOnly} {
+		t.Run(name, func(t *testing.T) {
+			awsreadtest.Isolate(t)
+			sts := awsreadtest.NewSTS(t)
+			s := act.NewServer(act.Sample())
+			defer s.Close()
+			role := awsreadtest.NewRoleEndpoint(t, act.SampleAccessKeyID, act.SampleSecretAccessKey)
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", role)
+
+			reg, err := connector.NewRegistry(newConnector())
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := detect.Survey(context.Background(), detect.Options{Registry: reg, Yes: true, Machine: detecttest.Machine{GOOS: "linux", Vars: map[string]string{
+				detect.VarName(agentcore.ID, "regions"): act.SampleRegion, "AWS_CONTAINER_CREDENTIALS_FULL_URI": role,
+			}}.Machine()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var logs bytes.Buffer
+			r := connector.Runner{
+				Client: connectortest.Options(), Now: func() time.Time { return connectortest.Now },
+				Endpoints: map[string]string{"sts": sts.URL, "agentcore": s.URL},
+				Log:       slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+			}
+			results, err := r.Run(context.Background(), plan.Jobs())
+			if err != nil || len(results) != 1 {
+				t.Fatalf("%d results, %v; the source is %q (%s)", len(results), err, plan.Sources[0].Status, plan.Sources[0].Why)
+			}
+			res := results[0]
+			if res.Output == nil || len(res.Output.Observations) != 3 || sts.CallerIdentityCalls() != 1 {
+				t.Fatalf("status = %s, problem = %v, caller identity calls = %d", res.Status, res.Problem, sts.CallerIdentityCalls())
+			}
+			for _, v := range []string{act.SampleAccessKeyID, act.SampleSecretAccessKey, "role-token", role} {
+				if strings.Contains(logs.String(), v) {
+					t.Error("the log holds a part of the credential, or where it came from")
+				}
+			}
+		})
+	}
+}
+
+// With roles only, the connector takes no key and no profile, and says nothing
+// of one but what it refuses.
+func TestInfo_RolesOnly(t *testing.T) {
+	info := agentcore.NewRolesOnly().Info()
+	if err := connector.CheckInfo(info); err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Spec.Credentials) != 0 || len(info.Spec.Refuses.Fields) == 0 || info.Spec.Ambient != "IAM role of this task, pod or instance" {
+		t.Errorf("spec = %+v", info.Spec)
+	}
+	info.Spec.Refuses = connector.Refusal{}
+	if w := regexp.MustCompile(`(?i)key|profile|secret|session_token|credential chain`).FindString(fmt.Sprintf("%+v", info)); w != "" {
+		t.Errorf("it says %q: %+v", w, info)
+	}
+	av, err := agentcore.NewRolesOnly().Detect(context.Background(), connectortest.FakeEnv{Vars: map[string]string{
+		"AWS_ACCESS_KEY_ID": act.SampleAccessKeyID, "AWS_SECRET_ACCESS_KEY": act.SampleSecretAccessKey, "AWS_REGION": "eu-west-1",
+	}}.Env())
+	if err != nil || av.Detected || av.Credential != nil || av.Settings["regions"] != "eu-west-1" {
+		t.Errorf("Detect = %+v, %v", av, err)
+	}
+}
+
+// With roles only, a key reads nothing, in the input or in the environment.
+func TestSync_RolesOnlyUsesNoKey(t *testing.T) {
+	awsreadtest.Isolate(t)
+	s := act.NewServer(act.Sample())
+	defer s.Close()
+	sts := awsreadtest.NewSTS(t)
+	sync := func(cred map[string]string) error {
+		in := input(s, cred)
+		in.Endpoints["sts"] = sts.URL
+		_, err := agentcore.NewRolesOnly().Sync(context.Background(), in)
+		return err
+	}
+	given := sync(keyCredential())
+	t.Setenv("AWS_ACCESS_KEY_ID", act.SampleAccessKeyID)
+	t.Setenv("AWS_SECRET_ACCESS_KEY", act.SampleSecretAccessKey)
+	for name, err := range map[string]error{"in the input": given, "in the environment": sync(nil)} {
+		if err == nil || connector.ProblemOf(err).Code != connector.CodeNotConnected || !strings.Contains(err.Error(), "with an IAM role only") {
+			t.Errorf("a key %s: %v", name, err)
+		}
+	}
+	if sts.CallerIdentityCalls() != 0 || s.Calls["ListAgentRuntimes"] != 0 {
+		t.Error("the key was used")
 	}
 }

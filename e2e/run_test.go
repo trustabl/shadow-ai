@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -38,8 +39,9 @@ import (
 // The run judges what this build can judge. Privileged access and risks come
 // from the code scan and the Analyzer, for agents in code, and controls from
 // this machine's managed settings, for the coding agents on it. Every other
-// column is "not checked", and the score says so. Touches and reach are never
-// judged here.
+// column is "not checked", and the score says so. Touches and reach come from
+// the machine's MCP configs, the code scan, OAuth grants and the records of the
+// builder platforms.
 
 // runCollector is the collector name a full run reports under.
 const runCollector = "discover"
@@ -70,6 +72,9 @@ type org struct {
 	// vendors are the fakes that answer the checks detection makes with a
 	// vendor's own host (fakeorg.Org.Vendors).
 	vendors map[string]string
+	// image runs the command as the Docker image has it: the sources that read
+	// AWS take no key.
+	image bool
 	// machine is the machine to scan, nil for none (--no-endpoint).
 	machine *endpoint.Env
 	// deadline, when set, is the machine scan's time limit, and machineClock
@@ -250,7 +255,9 @@ func discover(t testing.TB, o org) outcome {
 	if stateDir == "" {
 		stateDir = t.TempDir()
 	}
-	args := []string{"--yes", "--out", dir, "--state-dir", stateDir, "--format", "json,sarif"}
+	// No --format: the run writes the reports the command writes by
+	// default, JSON, SARIF and HTML.
+	args := []string{"--yes", "--out", dir, "--state-dir", stateDir}
 	for _, r := range o.repos {
 		args = append(args, "--repo", r)
 	}
@@ -295,11 +302,15 @@ func discover(t testing.TB, o org) outcome {
 	if len(o.vendors) > 0 {
 		client.Transport = vendorFakes{vendors: o.vendors, next: http.DefaultTransport}
 	}
+	kr := detecttest.MockKeyring(t)
+	if o.image { // a container has none
+		kr = detecttest.BrokenKeyring(t, errors.New("no keychain"))
+	}
 	h := cli.Hooks{
 		Now:      clock,
-		Registry: tracedRegistry,
+		Registry: func() (*connector.Registry, error) { return tracedRegistry(o.image) },
 		Machine:  detecttest.Machine{Vars: vars, Files: files}.Machine,
-		Keyring:  func(bool) detect.Keyring { return detecttest.MockKeyring(t) },
+		Keyring:  func(bool) detect.Keyring { return kr },
 		Terminal: func(io.Writer) detect.Terminal { return &detecttest.Terminal{Off: true} },
 		RunID:    func() (string, error) { return runID(at), nil },
 		Client:   &client, Endpoints: o.endpoints, Hosts: hosts,
@@ -314,7 +325,7 @@ func discover(t testing.TB, o org) outcome {
 	exit := cli.RunWith(args, &stdout, &stderr, h)
 
 	out := outcome{stdout: stdout.String(), stderr: stderr.String(), summary: stdout.String(), exit: exit, at: at}
-	for _, ext := range []string{".json", ".sarif"} {
+	for _, ext := range []string{".json", ".sarif", ".html"} {
 		matches, _ := filepath.Glob(filepath.Join(dir, "*"+ext))
 		if len(matches) != 1 {
 			continue

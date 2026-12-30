@@ -1,0 +1,939 @@
+{
+ "agents": [
+  {
+   "listed": {
+    "activeVersionId": "e0de99f0-1f1f-4ca2-9268-00d6b984fd27",
+    "availableInMCP": false,
+    "createdAt": "2026-12-18T04:43:56.964Z",
+    "id": "qumsrKcC5JKbuk5Z",
+    "isArchived": false,
+    "name": "Lab orders agent",
+    "projectId": "HYkfintkOkEH00jS",
+    "updatedAt": "2026-12-18T04:43:57.187Z",
+    "versionId": "e716b9e6-34bc-4fdd-9c16-8485dc5bdc05"
+   },
+   "versions": {
+    "e0de99f0-1f1f-4ca2-9268-00d6b984fd27": {
+     "agentId": "qumsrKcC5JKbuk5Z",
+     "author": "Sample Owner",
+     "config": {
+      "credential": "0UQBuU1lNhPpcyiU",
+      "instructions": "Answer questions about lab orders.",
+      "integrations": [],
+      "mcpServers": [
+       {
+        "authentication": "none",
+        "name": "tickets",
+        "transport": "streamableHttp",
+        "url": "https://mcp.lab.test/mcp"
+       }
+      ],
+      "model": "openai/gpt-4.1-mini",
+      "name": "Lab orders agent",
+      "personalisation": {
+       "gradient": {
+        "angle": 61,
+        "from": "#00BC6F",
+        "fromStop": 6,
+        "to": "#F064A7",
+        "toStop": 84
+       },
+       "icon": "bot"
+      },
+      "skills": [],
+      "tools": [
+       {
+        "description": "Lab tool lookup_order",
+        "name": "lookup_order",
+        "node": {
+         "nodeParameters": {
+          "options": {},
+          "toolDescription": "Lab tool lookup_order",
+          "url": "https://orders.lab.test/api/orders"
+         },
+         "nodeType": "n8n-nodes-base.httpRequestTool",
+         "nodeTypeVersion": 4.5
+        },
+        "type": "node"
+       },
+       {
+        "id": "refund_policy",
+        "type": "custom"
+       }
+      ]
+     },
+     "createdAt": "2026-12-18T04:43:56.967Z",
+     "description": null,
+     "isActive": true,
+     "isCurrent": false,
+     "lastPublished": {
+      "author": "Sample Owner",
+      "createdAt": "2026-12-18T04:43:57.072Z",
+      "isLegacy": false
+     },
+     "name": null,
+     "skills": {},
+     "tools": {
+      "refund_policy": {
+       "code": "export default async function refundPolicy() { return { days: 30 }; }",
+       "descriptor": {
+        "description": "Lab refund policy",
+        "name": "refund_policy"
+       }
+      }
+     },
+     "updatedAt": "2026-12-18T04:43:56.967Z",
+     "versionId": "e0de99f0-1f1f-4ca2-9268-00d6b984fd27"
+    },
+    "e716b9e6-34bc-4fdd-9c16-8485dc5bdc05": {
+     "agentId": "qumsrKcC5JKbuk5Z",
+     "author": "Sample Owner",
+     "config": {
+      "credential": "0UQBuU1lNhPpcyiU",
+      "instructions": "Answer questions about lab orders.",
+      "integrations": [],
+      "mcpServers": [
+       {
+        "authentication": "none",
+        "name": "tickets",
+        "transport": "streamableHttp",
+        "url": "https://mcp.lab.test/mcp"
+       }
+      ],
+      "model": "openai/gpt-4.1-mini",
+      "name": "Lab orders agent",
+      "personalisation": {
+       "gradient": {
+        "angle": 61,
+        "from": "#00BC6F",
+        "fromStop": 6,
+        "to": "#F064A7",
+        "toStop": 84
+       },
+       "icon": "bot"
+      },
+      "skills": [],
+      "tools": [
+       {
+        "description": "Lab tool lookup_order",
+        "name": "lookup_order",
+        "node": {
+         "nodeParameters": {
+          "options": {},
+          "toolDescription": "Lab tool lookup_order",
+          "url": "https://orders.lab.test/api/orders"
+         },
+         "nodeType": "n8n-nodes-base.httpRequestTool",
+         "nodeTypeVersion": 4.5
+        },
+        "type": "node"
+       },
+       {
+        "id": "refund_policy",
+        "type": "custom"
+       },
+       {
+        "description": "Lab tool draft_only_lookup",
+        "name": "draft_only_lookup",
+        "node": {
+         "nodeParameters": {
+          "options": {},
+          "toolDescription": "Lab tool draft_only_lookup",
+          "url": "https://draft.lab.test/api"
+         },
+         "nodeType": "n8n-nodes-base.httpRequestTool",
+         "nodeTypeVersion": 4.5
+        },
+        "type": "node"
+       }
+      ]
+     },
+     "createdAt": "2026-12-18T04:43:57.188Z",
+     "description": null,
+     "isActive": false,
+     "isCurrent": true,
+     "name": null,
+     "skills": {},
+     "tools": {
+      "refund_policy": {
+       "code": "export default async function refundPolicy() { return { days: 30 }; }",
+       "descriptor": {
+        "description": "Lab refund policy",
+        "name": "refund_policy"
+       }
+      }
+     },
+     "updatedAt": "2026-12-18T04:43:57.188Z",
+     "versionId": "e716b9e6-34bc-4fdd-9c16-8485dc5bdc05"
+    }
+   }
+  },
+  {
+   "listed": {
+    "activeVersionId": null,
+    "availableInMCP": false,
+    "createdAt": "2026-12-18T04:42:43.422Z",
+    "id": "lSDuDd30LLzUqSSv",
+    "isArchived": false,
+    "name": "Lab unconfigured agent",
+    "projectId": "HYkfintkOkEH00jS",
+    "updatedAt": "2026-12-18T04:42:43.422Z",
+    "versionId": "974fa238-62e5-42ad-970a-be6c99128b6a"
+   },
+   "versions": {
+    "974fa238-62e5-42ad-970a-be6c99128b6a": {
+     "agentId": "lSDuDd30LLzUqSSv",
+     "author": "Sample Owner",
+     "config": {
+      "instructions": "Not set up yet.",
+      "integrations": [],
+      "model": "",
+      "name": "Lab unconfigured agent",
+      "personalisation": {
+       "gradient": {
+        "angle": 102,
+        "from": "#9C74FB",
+        "fromStop": 7,
+        "to": "#AAA117",
+        "toStop": 77
+       },
+       "icon": "bot"
+      },
+      "skills": [],
+      "tools": []
+     },
+     "createdAt": "2026-12-18T04:42:43.425Z",
+     "description": null,
+     "isActive": false,
+     "isCurrent": true,
+     "name": null,
+     "skills": {},
+     "tools": {},
+     "updatedAt": "2026-12-18T04:42:43.425Z",
+     "versionId": "974fa238-62e5-42ad-970a-be6c99128b6a"
+    }
+   }
+  },
+  {
+   "listed": {
+    "activeVersionId": "a953b81a-81e4-4fd4-91f2-07fc61a00d53",
+    "availableInMCP": true,
+    "createdAt": "2026-12-18T04:42:43.112Z",
+    "id": "UrZeidAVJpsz4WXx",
+    "isArchived": false,
+    "name": "Lab MCP agent",
+    "projectId": "HYkfintkOkEH00jS",
+    "updatedAt": "2026-12-18T04:42:43.000Z",
+    "versionId": "a953b81a-81e4-4fd4-91f2-07fc61a00d53"
+   },
+   "versions": {
+    "a953b81a-81e4-4fd4-91f2-07fc61a00d53": {
+     "agentId": "UrZeidAVJpsz4WXx",
+     "author": "Sample Owner",
+     "config": {
+      "credential": "9dukkD8eTWBjwyIO",
+      "instructions": "Answer lab knowledge base questions over MCP.",
+      "integrations": [],
+      "model": "anthropic/claude-sonnet-4-5",
+      "name": "Lab MCP agent",
+      "personalisation": {
+       "gradient": {
+        "angle": 280,
+        "from": "#CB6DF5",
+        "fromStop": 0,
+        "to": "#65B258",
+        "toStop": 81
+       },
+       "icon": "bot"
+      },
+      "skills": [],
+      "tools": [
+       {
+        "id": "kb_answer",
+        "type": "custom"
+       }
+      ]
+     },
+     "createdAt": "2026-12-18T04:42:43.114Z",
+     "description": null,
+     "isActive": true,
+     "isCurrent": true,
+     "lastPublished": {
+      "author": "Sample Owner",
+      "createdAt": "2026-12-18T04:42:43.208Z",
+      "isLegacy": false
+     },
+     "name": null,
+     "skills": {},
+     "tools": {
+      "kb_answer": {
+       "code": "export default async function kbAnswer() { return 'lab'; }",
+       "descriptor": {
+        "description": "Lab knowledge base",
+        "name": "kb_answer"
+       }
+      }
+     },
+     "updatedAt": "2026-12-18T04:42:43.114Z",
+     "versionId": "a953b81a-81e4-4fd4-91f2-07fc61a00d53"
+    }
+   }
+  },
+  {
+   "listed": {
+    "activeVersionId": null,
+    "availableInMCP": false,
+    "createdAt": "2026-12-17T03:11:50.864Z",
+    "id": "u6FmYFwIneMowkai",
+    "isArchived": false,
+    "name": "Lab helpdesk agent",
+    "projectId": "HYkfintkOkEH00jS",
+    "updatedAt": "2026-12-17T03:11:50.864Z",
+    "versionId": "2f5bd949-20ce-405d-8c8d-605c99d9ffe6"
+   },
+   "versions": {
+    "2f5bd949-20ce-405d-8c8d-605c99d9ffe6": {
+     "agentId": "u6FmYFwIneMowkai",
+     "author": "Sample Owner",
+     "config": {
+      "instructions": "Answer lab helpdesk questions.",
+      "integrations": [],
+      "model": "anthropic/claude-sonnet-4-5",
+      "name": "Lab helpdesk agent",
+      "personalisation": {
+       "gradient": {
+        "angle": 111,
+        "from": "#00AFD0",
+        "fromStop": 9,
+        "to": "#F4586A",
+        "toStop": 92
+       },
+       "icon": "bot"
+      },
+      "skills": [],
+      "tools": []
+     },
+     "createdAt": "2026-12-17T03:11:50.867Z",
+     "description": null,
+     "isActive": false,
+     "isCurrent": true,
+     "name": null,
+     "skills": {},
+     "tools": {},
+     "updatedAt": "2026-12-17T03:11:50.867Z",
+     "versionId": "2f5bd949-20ce-405d-8c8d-605c99d9ffe6"
+    }
+   }
+  }
+ ],
+ "workflows": [
+  {
+   "active": true,
+   "activeVersion": {
+    "authors": "Sample Owner",
+    "autosaved": false,
+    "connections": {
+     "OpenAI Chat Model": {
+      "ai_languageModel": [
+       [
+        {
+         "index": 0,
+         "node": "Desk router",
+         "type": "ai_languageModel"
+        }
+       ]
+      ]
+     },
+     "When chat message received": {
+      "main": [
+       [
+        {
+         "index": 0,
+         "node": "Desk router",
+         "type": "main"
+        }
+       ]
+      ]
+     },
+     "ask_inline_helper": {
+      "ai_tool": [
+       [
+        {
+         "index": 0,
+         "node": "Desk router",
+         "type": "ai_tool"
+        }
+       ]
+      ]
+     },
+     "ask_orders_agent": {
+      "ai_tool": [
+       [
+        {
+         "index": 0,
+         "node": "Desk router",
+         "type": "ai_tool"
+        }
+       ]
+      ]
+     }
+    },
+    "createdAt": "2026-12-18T04:44:46.348Z",
+    "description": null,
+    "name": null,
+    "nodeGroups": [],
+    "nodes": [
+     {
+      "id": "57b321f7-40a8-4b4a-b885-0a0fd408a383",
+      "name": "When chat message received",
+      "parameters": {
+       "options": {}
+      },
+      "position": [
+       220,
+       300
+      ],
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "webhookId": "857385b3-5fab-472b-ad79-6bce3e8b825f"
+     },
+     {
+      "id": "a190f3e0-5a2c-439a-87b9-a4e909c775ec",
+      "name": "Desk router",
+      "parameters": {
+       "options": {}
+      },
+      "position": [
+       440,
+       300
+      ],
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1
+     },
+     {
+      "credentials": {
+       "openAiApi": {
+        "id": "0UQBuU1lNhPpcyiU",
+        "name": "Lab OpenAI (placeholder)"
+       }
+      },
+      "id": "7cf8296e-655f-4b58-bc03-2cdf6e2902b5",
+      "name": "OpenAI Chat Model",
+      "parameters": {
+       "model": {
+        "__rl": true,
+        "mode": "list",
+        "value": "gpt-4.1-mini"
+       },
+       "options": {}
+      },
+      "position": [
+       660,
+       300
+      ],
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3
+     },
+     {
+      "id": "17978d8a-a176-401c-8cc0-e73aa784664d",
+      "name": "ask_orders_agent",
+      "parameters": {
+       "agentId": {
+        "__rl": true,
+        "cachedResultName": "Lab orders agent",
+        "mode": "list",
+        "value": "qumsrKcC5JKbuk5Z"
+       },
+       "agentSource": "referenced",
+       "message": "={{ $fromAI('message', 'The question for the orders agent', 'string') }}"
+      },
+      "position": [
+       880,
+       300
+      ],
+      "type": "n8n-nodes-base.messageAnAgentTool",
+      "typeVersion": 4
+     },
+     {
+      "id": "cc9ca10a-6a84-4157-b2ed-7c40bdcd0d7f",
+      "name": "ask_inline_helper",
+      "parameters": {
+       "agentSource": "inline",
+       "inlineAgent": {
+        "config": {
+         "credential": "0UQBuU1lNhPpcyiU",
+         "instructions": "Help with lab shipping questions.",
+         "model": "openai/gpt-4.1-mini",
+         "name": "Inline helper",
+         "tools": [
+          {
+           "description": "Lab tool inline_lookup",
+           "name": "inline_lookup",
+           "node": {
+            "nodeParameters": {
+             "options": {},
+             "toolDescription": "Lab tool inline_lookup",
+             "url": "https://inline.lab.test/api"
+            },
+            "nodeType": "n8n-nodes-base.httpRequestTool",
+            "nodeTypeVersion": 4.5
+           },
+           "type": "node"
+          }
+         ]
+        }
+       },
+       "message": "={{ $fromAI('message', 'The question for the helper', 'string') }}"
+      },
+      "position": [
+       1100,
+       300
+      ],
+      "type": "n8n-nodes-base.messageAnAgentTool",
+      "typeVersion": 4
+     }
+    ],
+    "updatedAt": "2026-12-18T04:44:46.348Z",
+    "versionId": "687775de-a0c3-42e3-8406-92dceef80d63",
+    "workflowId": "KG1XoUS1GR0ByfsG"
+   },
+   "activeVersionId": "687775de-a0c3-42e3-8406-92dceef80d63",
+   "connections": {
+    "OpenAI Chat Model": {
+     "ai_languageModel": [
+      [
+       {
+        "index": 0,
+        "node": "Desk router",
+        "type": "ai_languageModel"
+       }
+      ]
+     ]
+    },
+    "When chat message received": {
+     "main": [
+      [
+       {
+        "index": 0,
+        "node": "Desk router",
+        "type": "main"
+       }
+      ]
+     ]
+    },
+    "ask_inline_helper": {
+     "ai_tool": [
+      [
+       {
+        "index": 0,
+        "node": "Desk router",
+        "type": "ai_tool"
+       }
+      ]
+     ]
+    },
+    "ask_orders_agent": {
+     "ai_tool": [
+      [
+       {
+        "index": 0,
+        "node": "Desk router",
+        "type": "ai_tool"
+       }
+      ]
+     ]
+    }
+   },
+   "createdAt": "2026-12-18T04:42:43.625Z",
+   "id": "KG1XoUS1GR0ByfsG",
+   "isArchived": false,
+   "meta": null,
+   "name": "Agent desk",
+   "nodeGroups": [],
+   "nodes": [
+    {
+     "id": "57b321f7-40a8-4b4a-b885-0a0fd408a383",
+     "name": "When chat message received",
+     "parameters": {
+      "options": {}
+     },
+     "position": [
+      220,
+      300
+     ],
+     "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+     "typeVersion": 1.5,
+     "webhookId": "857385b3-5fab-472b-ad79-6bce3e8b825f"
+    },
+    {
+     "id": "a190f3e0-5a2c-439a-87b9-a4e909c775ec",
+     "name": "Desk router",
+     "parameters": {
+      "options": {}
+     },
+     "position": [
+      440,
+      300
+     ],
+     "type": "@n8n/n8n-nodes-langchain.agent",
+     "typeVersion": 3.1
+    },
+    {
+     "credentials": {
+      "openAiApi": {
+       "id": "0UQBuU1lNhPpcyiU",
+       "name": "Lab OpenAI (placeholder)"
+      }
+     },
+     "id": "7cf8296e-655f-4b58-bc03-2cdf6e2902b5",
+     "name": "OpenAI Chat Model",
+     "parameters": {
+      "model": {
+       "__rl": true,
+       "mode": "list",
+       "value": "gpt-4.1-mini"
+      },
+      "options": {}
+     },
+     "position": [
+      660,
+      300
+     ],
+     "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+     "typeVersion": 1.3
+    },
+    {
+     "id": "17978d8a-a176-401c-8cc0-e73aa784664d",
+     "name": "ask_orders_agent",
+     "parameters": {
+      "agentId": {
+       "__rl": true,
+       "cachedResultName": "Lab orders agent",
+       "mode": "list",
+       "value": "qumsrKcC5JKbuk5Z"
+      },
+      "agentSource": "referenced",
+      "message": "={{ $fromAI('message', 'The question for the orders agent', 'string') }}"
+     },
+     "position": [
+      880,
+      300
+     ],
+     "type": "n8n-nodes-base.messageAnAgentTool",
+     "typeVersion": 4
+    },
+    {
+     "id": "cc9ca10a-6a84-4157-b2ed-7c40bdcd0d7f",
+     "name": "ask_inline_helper",
+     "parameters": {
+      "agentSource": "inline",
+      "inlineAgent": {
+       "config": {
+        "credential": "0UQBuU1lNhPpcyiU",
+        "instructions": "Help with lab shipping questions.",
+        "model": "openai/gpt-4.1-mini",
+        "name": "Inline helper",
+        "tools": [
+         {
+          "description": "Lab tool inline_lookup",
+          "name": "inline_lookup",
+          "node": {
+           "nodeParameters": {
+            "options": {},
+            "toolDescription": "Lab tool inline_lookup",
+            "url": "https://inline.lab.test/api"
+           },
+           "nodeType": "n8n-nodes-base.httpRequestTool",
+           "nodeTypeVersion": 4.5
+          },
+          "type": "node"
+         }
+        ]
+       }
+      },
+      "message": "={{ $fromAI('message', 'The question for the helper', 'string') }}"
+     },
+     "position": [
+      1100,
+      300
+     ],
+     "type": "n8n-nodes-base.messageAnAgentTool",
+     "typeVersion": 4
+    }
+   ],
+   "settings": {
+    "executionOrder": "v1"
+   },
+   "shared": [
+    {
+     "createdAt": "2026-12-18T04:42:43.628Z",
+     "projectId": "HYkfintkOkEH00jS",
+     "role": "workflow:owner",
+     "updatedAt": "2026-12-18T04:42:43.628Z",
+     "workflowId": "KG1XoUS1GR0ByfsG"
+    }
+   ],
+   "staticData": null,
+   "tags": [],
+   "triggerCount": 1,
+   "updatedAt": "2026-12-18T04:44:46.346Z",
+   "versionId": "687775de-a0c3-42e3-8406-92dceef80d63"
+  },
+  {
+   "active": true,
+   "activeVersion": {
+    "authors": "Sample Owner",
+    "autosaved": false,
+    "connections": {
+     "Databricks Chat Model": {
+      "ai_languageModel": [
+       [
+        {
+         "index": 0,
+         "node": "Databricks analyst",
+         "type": "ai_languageModel"
+        }
+       ]
+      ]
+     },
+     "When chat message received": {
+      "main": [
+       [
+        {
+         "index": 0,
+         "node": "Databricks analyst",
+         "type": "main"
+        }
+       ]
+      ]
+     },
+     "query_metrics": {
+      "ai_tool": [
+       [
+        {
+         "index": 0,
+         "node": "Databricks analyst",
+         "type": "ai_tool"
+        }
+       ]
+      ]
+     }
+    },
+    "createdAt": "2026-12-18T04:43:57.368Z",
+    "description": null,
+    "name": null,
+    "nodeGroups": [],
+    "nodes": [
+     {
+      "id": "1ae96ce9-2a8c-42ca-b354-d990adda254d",
+      "name": "When chat message received",
+      "parameters": {
+       "options": {}
+      },
+      "position": [
+       1320,
+       300
+      ],
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "webhookId": "8c8f6840-5eac-49f5-9735-4e36cdb2ef82"
+     },
+     {
+      "credentials": {
+       "databricksOAuth2Api": {
+        "id": "iPn0j2IjhpZ0OctH",
+        "name": "Lab Databricks (placeholder)"
+       }
+      },
+      "id": "b698a16b-6a70-4134-a57a-4684482e274c",
+      "name": "Databricks analyst",
+      "parameters": {
+       "options": {}
+      },
+      "position": [
+       1540,
+       300
+      ],
+      "type": "@n8n/n8n-nodes-langchain.databricksAiAgent",
+      "typeVersion": 2.2
+     },
+     {
+      "credentials": {
+       "databricksOAuth2Api": {
+        "id": "iPn0j2IjhpZ0OctH",
+        "name": "Lab Databricks (placeholder)"
+       }
+      },
+      "id": "73f01e6c-9ab8-4cc7-bd2d-900524eeaf8e",
+      "name": "Databricks Chat Model",
+      "parameters": {
+       "model": {
+        "__rl": true,
+        "mode": "id",
+        "value": "databricks-meta-llama-3-3-70b-instruct"
+       },
+       "options": {}
+      },
+      "position": [
+       1760,
+       300
+      ],
+      "type": "@n8n/n8n-nodes-langchain.lmChatDatabricks",
+      "typeVersion": 1
+     },
+     {
+      "id": "83c9c7f2-4c12-455d-af7d-ddb2d4ea4c18",
+      "name": "query_metrics",
+      "parameters": {
+       "options": {},
+       "toolDescription": "Lab metrics",
+       "url": "https://metrics.lab.test/api"
+      },
+      "position": [
+       1980,
+       300
+      ],
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5
+     }
+    ],
+    "updatedAt": "2026-12-18T04:43:57.368Z",
+    "versionId": "46096d98-e454-420d-94a4-ce72b863aa45",
+    "workflowId": "YCp7lYDQhEU3SOf5"
+   },
+   "activeVersionId": "46096d98-e454-420d-94a4-ce72b863aa45",
+   "connections": {
+    "Databricks Chat Model": {
+     "ai_languageModel": [
+      [
+       {
+        "index": 0,
+        "node": "Databricks analyst",
+        "type": "ai_languageModel"
+       }
+      ]
+     ]
+    },
+    "When chat message received": {
+     "main": [
+      [
+       {
+        "index": 0,
+        "node": "Databricks analyst",
+        "type": "main"
+       }
+      ]
+     ]
+    },
+    "query_metrics": {
+     "ai_tool": [
+      [
+       {
+        "index": 0,
+        "node": "Databricks analyst",
+        "type": "ai_tool"
+       }
+      ]
+     ]
+    }
+   },
+   "createdAt": "2026-12-18T04:43:57.365Z",
+   "id": "YCp7lYDQhEU3SOf5",
+   "isArchived": false,
+   "meta": null,
+   "name": "Databricks desk",
+   "nodeGroups": [],
+   "nodes": [
+    {
+     "id": "1ae96ce9-2a8c-42ca-b354-d990adda254d",
+     "name": "When chat message received",
+     "parameters": {
+      "options": {}
+     },
+     "position": [
+      1320,
+      300
+     ],
+     "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+     "typeVersion": 1.5,
+     "webhookId": "8c8f6840-5eac-49f5-9735-4e36cdb2ef82"
+    },
+    {
+     "credentials": {
+      "databricksOAuth2Api": {
+       "id": "iPn0j2IjhpZ0OctH",
+       "name": "Lab Databricks (placeholder)"
+      }
+     },
+     "id": "b698a16b-6a70-4134-a57a-4684482e274c",
+     "name": "Databricks analyst",
+     "parameters": {
+      "options": {}
+     },
+     "position": [
+      1540,
+      300
+     ],
+     "type": "@n8n/n8n-nodes-langchain.databricksAiAgent",
+     "typeVersion": 2.2
+    },
+    {
+     "credentials": {
+      "databricksOAuth2Api": {
+       "id": "iPn0j2IjhpZ0OctH",
+       "name": "Lab Databricks (placeholder)"
+      }
+     },
+     "id": "73f01e6c-9ab8-4cc7-bd2d-900524eeaf8e",
+     "name": "Databricks Chat Model",
+     "parameters": {
+      "model": {
+       "__rl": true,
+       "mode": "id",
+       "value": "databricks-meta-llama-3-3-70b-instruct"
+      },
+      "options": {}
+     },
+     "position": [
+      1760,
+      300
+     ],
+     "type": "@n8n/n8n-nodes-langchain.lmChatDatabricks",
+     "typeVersion": 1
+    },
+    {
+     "id": "83c9c7f2-4c12-455d-af7d-ddb2d4ea4c18",
+     "name": "query_metrics",
+     "parameters": {
+      "options": {},
+      "toolDescription": "Lab metrics",
+      "url": "https://metrics.lab.test/api"
+     },
+     "position": [
+      1980,
+      300
+     ],
+     "type": "n8n-nodes-base.httpRequestTool",
+     "typeVersion": 4.5
+    }
+   ],
+   "settings": {
+    "executionOrder": "v1"
+   },
+   "shared": [
+    {
+     "createdAt": "2026-12-18T04:43:57.367Z",
+     "projectId": "HYkfintkOkEH00jS",
+     "role": "workflow:owner",
+     "updatedAt": "2026-12-18T04:43:57.367Z",
+     "workflowId": "YCp7lYDQhEU3SOf5"
+    }
+   ],
+   "staticData": null,
+   "tags": [],
+   "triggerCount": 1,
+   "updatedAt": "2026-12-18T04:43:57.365Z",
+   "versionId": "46096d98-e454-420d-94a4-ce72b863aa45"
+  }
+ ]
+}

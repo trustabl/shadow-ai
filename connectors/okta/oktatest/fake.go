@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -31,8 +30,10 @@ type Fake struct {
 	// RequireDPoP makes the token endpoint ask for a DPoP proof and a nonce, as
 	// a new service app does, and the API check the proof on every request.
 	RequireDPoP bool
-	// GrantedScopes are the scopes granted to the service app. A token request
-	// asking for another is refused with invalid_scope, as Okta does.
+	// GrantedScopes are the scopes granted to the service app. As on a live org,
+	// a token holds the requested scopes that were granted and leaves out the
+	// rest, and a request for none that was granted is refused with
+	// consent_required.
 	GrantedScopes []string
 	Apps          []map[string]any
 	Events        []map[string]any
@@ -126,13 +127,6 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, 401, "invalid_client", "The client_assertion signature or claims are invalid.")
 		return
 	}
-	scopes := strings.Fields(r.Form.Get("scope"))
-	for _, s := range scopes {
-		if !slices.Contains(f.GrantedScopes, s) {
-			oauthError(w, 400, "invalid_scope", "A requested scope is not allowed.")
-			return
-		}
-	}
 	jkt := ""
 	if f.RequireDPoP {
 		proof := r.Header.Get("DPoP")
@@ -151,6 +145,16 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		jkt = thumb
+	}
+	var scopes []string
+	for _, s := range strings.Fields(r.Form.Get("scope")) {
+		if slices.Contains(f.GrantedScopes, s) {
+			scopes = append(scopes, s)
+		}
+	}
+	if len(scopes) == 0 {
+		oauthError(w, 400, "consent_required", "The client application has not been granted any of the requested scopes.")
+		return
 	}
 	f.mu.Lock()
 	f.issued++
@@ -232,31 +236,39 @@ func (f *Fake) apps(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(page)
 }
 
-// logs serves the System Log as a polling request: oldest first, and a next
-// link on every page, even an empty one.
+// logs serves the System Log as Okta does. A polling request (no until, oldest
+// first) has a next link on every page, even an empty one. A bounded request
+// (an until, or sortOrder DESCENDING) reads up to until in the order asked, and
+// the page past the last event is empty and has no next link. A next link keeps
+// the query, since included, and adds after.
 func (f *Fake) logs(w http.ResponseWriter, r *http.Request) {
 	if !f.authorized(w, r, "okta.logs.read") {
 		return
 	}
 	q := r.URL.Query()
-	if q.Get("since") != "" && q.Get("after") != "" {
-		oktaError(w, 400, "E0000001", "Api validation failed: since and after are mutually exclusive")
-		return
-	}
+	desc := q.Get("sortOrder") == "DESCENDING"
+	bounded := q.Get("until") != "" || desc
 	filter := q.Get("filter")
 	since, _ := time.Parse(time.RFC3339Nano, q.Get("since"))
 	if since.IsZero() && q.Get("after") == "" {
 		since = f.Now.Add(-7 * 24 * time.Hour) // Okta's default: 7 days back
 	}
+	until, _ := time.Parse(time.RFC3339Nano, q.Get("until"))
 	f.mu.Lock()
 	events := slices.Clone(f.Events)
 	f.mu.Unlock()
-	// Oldest first, as a polling read with sortOrder ASCENDING is.
-	sort.SliceStable(events, func(i, j int) bool { return fmt.Sprint(events[i]["published"]) < fmt.Sprint(events[j]["published"]) })
+	sort.SliceStable(events, func(i, j int) bool {
+		a, b := fmt.Sprint(events[i]["published"]), fmt.Sprint(events[j]["published"])
+		if desc {
+			return a > b
+		}
+		return a < b
+	})
 	var matched []map[string]any
 	for _, e := range events {
 		published, _ := time.Parse(time.RFC3339Nano, fmt.Sprint(e["published"]))
-		if (filter == "" || strings.Contains(filter, `"`+fmt.Sprint(e["eventType"])+`"`)) && !published.Before(since) {
+		if (filter == "" || strings.Contains(filter, `"`+fmt.Sprint(e["eventType"])+`"`)) && !published.Before(since) &&
+			(until.IsZero() || published.Before(until)) {
 			matched = append(matched, e)
 		}
 	}
@@ -267,9 +279,12 @@ func (f *Fake) logs(w http.ResponseWriter, r *http.Request) {
 	n := f.pageSize(q.Get("limit"))
 	end := min(start+n, len(matched))
 	page := matched[min(start, len(matched)):end]
-	next := url.Values{"after": {strconv.Itoa(end)}, "limit": {q.Get("limit")}, "filter": {filter}, "sortOrder": {"ASCENDING"}}
+	next := r.URL.Query()
+	next.Set("after", strconv.Itoa(end))
 	w.Header().Add("Link", fmt.Sprintf(`<http://%s/api/v1/logs?%s>; rel="self"`, r.Host, r.URL.RawQuery))
-	w.Header().Add("Link", fmt.Sprintf(`<http://%s/api/v1/logs?%s>; rel="next"`, r.Host, next.Encode()))
+	if !bounded || len(page) > 0 {
+		w.Header().Add("Link", fmt.Sprintf(`<http://%s/api/v1/logs?%s>; rel="next"`, r.Host, next.Encode()))
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if page == nil {
 		page = []map[string]any{}

@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -18,9 +19,9 @@ const renewBefore = 10 * time.Minute
 // sesAppKeyMessage is the one thing said about a key that cannot be used.
 const sesAppKeyMessage = "the GitHub App key must be an RSA private key in PEM"
 
-// readOnlyPermissions is what an installation token is asked for, so a token
-// that leaks cannot write even when the app itself may.
-const readOnlyPermissions = `{"permissions":{"contents":"read","metadata":"read"}}`
+// optionalPermissions are asked for only when the app's installation already
+// holds them: GitHub refuses the whole token when it does not.
+var optionalPermissions = []string{permApps, permAlerts}
 
 // appAuth turns a GitHub App's key into installation tokens, one for each
 // organization.
@@ -31,8 +32,16 @@ type appAuth struct {
 	key   *connector.SigningKey
 
 	mu       sync.Mutex
-	installs map[string]int64
+	installs map[string]sesInstall
 	tokens   map[string]sesAppToken
+}
+
+// sesInstall is the app's installation on one organization. asks is what its
+// tokens are asked for, all of it read, so a token that leaks cannot write even
+// when the app itself may.
+type sesInstall struct {
+	id   int64
+	asks map[string]string
 }
 
 type sesAppToken struct {
@@ -48,7 +57,7 @@ func newAppAuth(s *session, api, appID, privateKey string) (*appAuth, error) {
 	}
 	return &appAuth{
 		s: s, api: api, appID: appID, key: key,
-		installs: map[string]int64{},
+		installs: map[string]sesInstall{},
 		tokens:   map[string]sesAppToken{},
 	}, nil
 }
@@ -61,10 +70,11 @@ func (a *appAuth) token(ctx context.Context, org string) (string, error) {
 	if t, ok := a.tokens[org]; ok && a.s.now().Before(t.expires.Add(-renewBefore)) {
 		return t.value, nil
 	}
-	id, ok := a.installs[org]
+	in, ok := a.installs[org]
 	if !ok {
 		var inst struct {
-			ID int64 `json:"id"`
+			ID          int64             `json:"id"`
+			Permissions map[string]string `json:"permissions"`
 		}
 		path := "/orgs/" + url.PathEscape(org) + "/installation"
 		if _, err := a.call(ctx, http.MethodGet, path, "/orgs/{org}/installation", nil, &inst); err != nil {
@@ -73,15 +83,24 @@ func (a *appAuth) token(ctx context.Context, org string) (string, error) {
 		if inst.ID <= 0 {
 			return "", connector.Problemf(connector.CodeProviderError, "GitHub did not name the app's installation")
 		}
-		id = inst.ID
-		a.installs[org] = id
+		in = sesInstall{id: inst.ID, asks: map[string]string{"contents": "read", "metadata": "read"}}
+		for _, p := range optionalPermissions {
+			if held := inst.Permissions[p]; held == "read" || held == "write" {
+				in.asks[p] = "read"
+			}
+		}
+		a.installs[org] = in
+	}
+	body, err := json.Marshal(map[string]any{"permissions": in.asks})
+	if err != nil {
+		return "", connector.Problemf(connector.CodeProviderError, "the token request could not be written")
 	}
 	var out struct {
 		Token     string `json:"token"`
 		ExpiresAt string `json:"expires_at"`
 	}
-	path := "/app/installations/" + strconv.FormatInt(id, 10) + "/access_tokens"
-	if _, err := a.call(ctx, http.MethodPost, path, "/app/installations/{id}/access_tokens", []byte(readOnlyPermissions), &out); err != nil {
+	path := "/app/installations/" + strconv.FormatInt(in.id, 10) + "/access_tokens"
+	if _, err := a.call(ctx, http.MethodPost, path, "/app/installations/{id}/access_tokens", body, &out); err != nil {
 		return "", err
 	}
 	if out.Token == "" {
@@ -93,6 +112,16 @@ func (a *appAuth) token(ctx context.Context, org string) (string, error) {
 	}
 	a.tokens[org] = sesAppToken{value: out.Token, expires: expires}
 	return out.Token, nil
+}
+
+// holds reports whether org's tokens carry permission.
+func (a *appAuth) holds(ctx context.Context, org, permission string) (bool, error) {
+	if _, err := a.token(ctx, org); err != nil {
+		return false, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.installs[org].asks[permission] != "", nil
 }
 
 // call sends one request signed with a fresh app token. A refusal becomes a

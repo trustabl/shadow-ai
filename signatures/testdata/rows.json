@@ -1076,6 +1076,785 @@
       },
       "want": "github-copilot",
       "version": "0.0.370"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.anthropic.code.plugin",
+        "version": "1.2.3"
+      },
+      "want": "claude",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.github.copilot",
+        "version": "1.2.3"
+      },
+      "want": "github-copilot",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "GitHub Copilot - Your AI Pair Programmer"
+      },
+      "want": "github-copilot",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "bot.cline",
+        "version": "1.2.3"
+      },
+      "want": "cline",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Cline"
+      },
+      "want": "cline",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.github.continuedev.continueintellijextension",
+        "version": "1.2.3"
+      },
+      "want": "continue",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Continue"
+      },
+      "want": "continue",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "mmlmfjhmonkocbjadbfplnigmagldckm",
+        "version": "0.1.0"
+      },
+      "want": "playwright-mcp-server",
+      "version": "0.1.0"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.intellij.ml.llm",
+        "version": "1.2.3"
+      },
+      "want": "jetbrains-ai-assistant",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "JetBrains AI Assistant"
+      },
+      "want": "jetbrains-ai-assistant",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "org.jetbrains.junie",
+        "version": "1.2.3"
+      },
+      "want": "junie",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Junie, the AI coding agent by JetBrains"
+      },
+      "want": "junie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.intellij.air",
+        "version": "1.2.3"
+      },
+      "want": "jetbrains-air",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Air"
+      },
+      "want": "jetbrains-air",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.augmentcode",
+        "version": "1.2.3"
+      },
+      "want": "augment",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Augment: Coding Agent Built for Large, Complex Codebases"
+      },
+      "want": "augment",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "amazon.q",
+        "version": "1.2.3"
+      },
+      "want": "amazon-q",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Amazon Q"
+      },
+      "want": "amazon-q",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.google.tools.ij.aiplugin",
+        "version": "1.2.3"
+      },
+      "want": "gemini-code-assist",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Gemini Code Assist"
+      },
+      "want": "gemini-code-assist",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.codeium.intellij",
+        "version": "1.2.3"
+      },
+      "want": "windsurf",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Windsurf Plugin for Python, JS, Java, Go..."
+      },
+      "want": "windsurf",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.tabnine.TabNine",
+        "version": "1.2.3"
+      },
+      "want": "tabnine",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "(Legacy) Tabnine"
+      },
+      "want": "tabnine",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.tabnine.TabNine-Enterprise",
+        "version": "1.2.3"
+      },
+      "want": "tabnine",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Tabnine for Enterprise"
+      },
+      "want": "tabnine",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.sourcegraph.jetbrains",
+        "version": "1.2.3"
+      },
+      "want": "cody",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Cody: AI Code Assistant"
+      },
+      "want": "cody",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ai.kilocode.jetbrains",
+        "version": "1.2.3"
+      },
+      "want": "kilo-code",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Kilo Code"
+      },
+      "want": "kilo-code",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "fpihhpdjnlhjpefblefklcegfmnmbmib",
+        "version": "1.0.0"
+      },
+      "want": "kilo-code",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "browser-agent@kilo.ai",
+        "version": "1.0.0"
+      },
+      "want": "kilo-code",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ee.carlrobert.chatgpt",
+        "version": "1.2.3"
+      },
+      "want": "proxyai",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ProxyAI"
+      },
+      "want": "proxyai",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "ai.zencoder.plugin",
+        "version": "1.2.3"
+      },
+      "want": "zencoder",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Zencoder: Your Mindful AI Coding Agent"
+      },
+      "want": "zencoder",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "codiumai.codiumai",
+        "version": "1.2.3"
+      },
+      "want": "qodo",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Qodo"
+      },
+      "want": "qodo",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.gitlab.plugin",
+        "version": "1.2.3"
+      },
+      "want": "gitlab-duo",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "GitLab Duo"
+      },
+      "want": "gitlab-duo",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "dev.sweep.assistant.cloud",
+        "version": "1.2.3"
+      },
+      "want": "sweep",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Sweep: AI Autocomplete & Coding Agent"
+      },
+      "want": "sweep",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.qoder",
+        "version": "1.2.3"
+      },
+      "want": "qoder",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Qoder - Agentic AI Coding Platform"
+      },
+      "want": "qoder",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.alibabacloud.intellij.cosy",
+        "version": "1.2.3"
+      },
+      "want": "qoder-cn",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Qoder CN (Formerly Lingma) - Alibaba Cloud AI Coding Assistant"
+      },
+      "want": "qoder-cn",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.marscode",
+        "version": "1.2.3"
+      },
+      "want": "trae",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "TRAE AI: Coding Assistant"
+      },
+      "want": "trae",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.github.firebender.androidstudiocopilot",
+        "version": "1.2.3"
+      },
+      "want": "firebender",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Firebender"
+      },
+      "want": "firebender",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.smallcloud.codify",
+        "version": "1.2.3"
+      },
+      "want": "refact",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "Refact - Open-Source AI Agent, Code Generator & Chat"
+      },
+      "want": "refact",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "com.devoxx.genie",
+        "version": "1.2.3"
+      },
+      "want": "devoxxgenie",
+      "version": "1.2.3"
+    },
+    {
+      "row": {
+        "kind": "jetbrains",
+        "name": "DevoxxGenie"
+      },
+      "want": "devoxxgenie",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "hehggadaopoacecdllhhajmbjkdcmajg",
+        "version": "1.0.0"
+      },
+      "want": "chatgpt-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "pninphncmkphpjgfffammoenglghcjii",
+        "version": "1.0.0"
+      },
+      "want": "perplexity-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "imbddededgmcgfhfpcjmijokokekbkal",
+        "version": "1.0.0"
+      },
+      "want": "nanobrowser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "eanggfilgoajaocelnaflolkadkeghjp",
+        "version": "1.0.0"
+      },
+      "want": "harpa-ai",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "difoiogjjojoaoomphldepapgpbgkhkb",
+        "version": "1.0.0"
+      },
+      "want": "sider",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "dhoenijjpgpeimemopealfcbiecgceod",
+        "version": "1.0.0"
+      },
+      "want": "sider",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "cecngibhkljoiafhjfmcgbmikfogdiko",
+        "version": "1.0.0"
+      },
+      "want": "manus-browser-operator",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "ofpnmcalabcbjgholdjcjblkibolbppb",
+        "version": "1.0.0"
+      },
+      "want": "monica",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "fhimbbbmdjiifimnepkibjfjbppnjble",
+        "version": "1.0.0"
+      },
+      "want": "monica",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "camppjleccjaphfdbohjdohecfnoikec",
+        "version": "1.0.0"
+      },
+      "want": "merlin-ai",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "ihhkmalpkhkoedlmcnilbbhhbhnicjga",
+        "version": "1.0.0"
+      },
+      "want": "bardeen",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "jldogdgepmcedfdhgnmclgemehfhpomg",
+        "version": "1.0.0"
+      },
+      "want": "retriever-ai",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "hjcibkpfgnljonndnnanhkholafmgmip",
+        "version": "1.0.0"
+      },
+      "want": "do-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "hmdkfngkncmbgiehonfebecighedjiak",
+        "version": "1.0.0"
+      },
+      "want": "genspark-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "cfpdompphcacgpjfbonkdokgjhgabpij",
+        "version": "1.0.0"
+      },
+      "want": "glean-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "{315f61e5-f0ce-4d6e-a521-70e8da512405}",
+        "version": "1.0.0"
+      },
+      "want": "glean-extension",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "bpnckjdaldkgpjlcccdebnhpefccockl",
+        "version": "1.0.0"
+      },
+      "want": "microsoft-browser-operator",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "browser",
+        "name": "bjfgambnhccakkhmkepdoekmckoijdlc",
+        "version": "1.0.0"
+      },
+      "want": "browser-mcp-server",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "npm",
+        "name": "@browsermcp/mcp",
+        "version": "2.5.0"
+      },
+      "want": "browser-mcp-server",
+      "version": "2.5.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "comet",
+        "version": "1.0.0"
+      },
+      "want": "comet-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Comet.app",
+        "version": "1.0.0"
+      },
+      "want": "comet-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "Comet",
+        "publisher": "The Comet Authors",
+        "version": "1.0.0"
+      },
+      "want": "comet-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "chatgpt-atlas",
+        "version": "1.0.0"
+      },
+      "want": "chatgpt-atlas",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "ChatGPT Atlas.app",
+        "version": "1.0.0"
+      },
+      "want": "chatgpt-atlas",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "thebrowsercompany-dia",
+        "version": "1.0.0"
+      },
+      "want": "dia-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Dia.app",
+        "version": "1.0.0"
+      },
+      "want": "dia-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "browseros",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "BrowserOS.app",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "BrowserOS neo.app",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "browseros",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "package",
+        "name": "browserclaw",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "BrowserOS",
+        "publisher": "BrowserOS Software Inc",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "win_app",
+        "name": "BrowserOS neo",
+        "publisher": "BrowserOS neo Software Inc",
+        "version": "1.0.0"
+      },
+      "want": "browseros",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "brew",
+        "name": "aside",
+        "version": "1.0.0"
+      },
+      "want": "aside-browser",
+      "version": "1.0.0"
+    },
+    {
+      "row": {
+        "kind": "mac_app",
+        "name": "Aside.app",
+        "version": "1.0.0"
+      },
+      "want": "aside-browser",
+      "version": "1.0.0"
     }
   ],
   "negative": [
@@ -1137,6 +1916,36 @@
       "kind": "process",
       "name": "Copilot",
       "path": "/Applications/Copilot.app/Contents/MacOS/Copilot"
+    },
+    {
+      "kind": "mac_app",
+      "name": "Strawberry.app"
+    },
+    {
+      "kind": "win_app",
+      "name": "Comet",
+      "publisher": "Acme"
+    },
+    {
+      "kind": "win_app",
+      "name": "Comet Backup",
+      "publisher": "The Comet Authors"
+    },
+    {
+      "kind": "jetbrains",
+      "name": "Junie"
+    },
+    {
+      "kind": "jetbrains",
+      "name": "com.acme.plugin"
+    },
+    {
+      "kind": "browser",
+      "name": "abcdefghijklmnopabcdefghijklmnop"
+    },
+    {
+      "kind": "browser",
+      "name": "315f61e5-f0ce-4d6e-a521-70e8da512405"
     }
   ],
   "grants": [
@@ -1319,6 +2128,231 @@
       },
       "want": "perplexity",
       "by": "word"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1236702",
+        "name": ""
+      },
+      "want": "claude",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1144995",
+        "name": ""
+      },
+      "want": "chatgpt",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1143301",
+        "name": ""
+      },
+      "want": "github-copilot",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1210556",
+        "name": ""
+      },
+      "want": "cursor",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "811515",
+        "name": ""
+      },
+      "want": "devin",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "347564",
+        "name": ""
+      },
+      "want": "coderabbit",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1220912",
+        "name": ""
+      },
+      "want": "amazon-q-developer",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "2331586",
+        "name": ""
+      },
+      "want": "kiro",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "956858",
+        "name": ""
+      },
+      "want": "gemini-code-assist",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "842251",
+        "name": ""
+      },
+      "want": "jules",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1027498",
+        "name": ""
+      },
+      "want": "augment-code",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "358017",
+        "name": ""
+      },
+      "want": "factory-droid",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "867647",
+        "name": ""
+      },
+      "want": "greptile",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "2193792",
+        "name": ""
+      },
+      "want": "kilo-code",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1549082",
+        "name": ""
+      },
+      "want": "opencode",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1062359",
+        "name": ""
+      },
+      "want": "openhands",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "484649",
+        "name": ""
+      },
+      "want": "qodo",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "2924042",
+        "name": ""
+      },
+      "want": "roomote",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "48477",
+        "name": ""
+      },
+      "want": "sourcery",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1066231",
+        "name": ""
+      },
+      "want": "windsurf",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1082092",
+        "name": ""
+      },
+      "want": "cubic",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "64358",
+        "name": ""
+      },
+      "want": "ellipsis",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1061978",
+        "name": ""
+      },
+      "want": "bito",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "1140780",
+        "name": ""
+      },
+      "want": "charlie",
+      "by": "client_id"
+    },
+    {
+      "grant": {
+        "provider": "github",
+        "client_id": "818760",
+        "name": ""
+      },
+      "want": "lovable",
+      "by": "client_id"
     }
   ],
   "framework_packages": [
@@ -1876,6 +2910,66 @@
       "ecosystem": "npm",
       "name": "agents",
       "want": "cloudflare-agents"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@microsoft/copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@github/copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "microsoft-copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "github-copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "go",
+      "name": "github.com/microsoft/copilot-sdk/go/v2",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "go",
+      "name": "github.com/github/copilot-sdk/go",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "maven",
+      "name": "com.microsoft:copilot-sdk",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "maven",
+      "name": "com.github:copilot-sdk-java",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "Microsoft.Copilot.SDK",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "GitHub.Copilot.SDK",
+      "want": "copilot-sdk"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@ai-sdk/workflow",
+      "want": "vercel-ai-sdk"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@workflow/ai",
+      "want": "vercel-ai-sdk"
     }
   ],
   "framework_imports": [
@@ -2178,6 +3272,96 @@
       "language": "python",
       "line": "from livekit import agents",
       "want": "livekit-agents"
+    },
+    {
+      "language": "python",
+      "line": "from copilot import CopilotClient, define_tool",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.session import PermissionHandler",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.generated.rpc import SessionUpdateOptionsParams",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { CopilotClient, approveAll } from \"@microsoft/copilot-sdk\";",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { CopilotClient } from \"@github/copilot-sdk\";",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { joinSession } from \"@microsoft/copilot-sdk/extension\";",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "go",
+      "line": "\tcopilot \"github.com/microsoft/copilot-sdk/go/v2\"",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "go",
+      "line": "\t\"github.com/github/copilot-sdk/go\"",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.microsoft.copilot.CopilotClient;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.github.copilot.rpc.ToolDefinition;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "csharp",
+      "line": "using Microsoft.Copilot;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "csharp",
+      "line": "using GitHub.Copilot.Rpc;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { WorkflowAgent } from '@ai-sdk/workflow';",
+      "want": "vercel-ai-sdk"
+    },
+    {
+      "language": "javascript",
+      "line": "import { DurableAgent } from '@workflow/ai/agent';",
+      "want": "vercel-ai-sdk"
+    },
+    {
+      "language": "csharp",
+      "line": "using GitHub.Copilot.SDK;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.github.copilot.sdk.CopilotClient;",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.tools import Tool, ToolInvocation, ToolResult",
+      "want": "copilot-sdk"
+    },
+    {
+      "language": "java",
+      "line": "import com.microsoft.copilot.*;",
+      "want": "copilot-sdk"
     }
   ],
   "ai_hosts": [
@@ -2420,6 +3604,232 @@
     {
       "language": "python",
       "line": "import livekit"
+    },
+    {
+      "language": "python",
+      "line": "from copilot import settings"
+    },
+    {
+      "language": "python",
+      "line": "import copilot"
+    },
+    {
+      "language": "javascript",
+      "line": "import { sleep } from 'workflow';"
+    },
+    {
+      "language": "javascript",
+      "line": "import { x } from \"@github/copilot-language-server\";"
+    },
+    {
+      "language": "java",
+      "line": "import com.microsoft.copilot.eclipse.core.CopilotCore;"
+    },
+    {
+      "language": "csharp",
+      "line": "using Microsoft.Copilot.Studio.Client;"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.tools import registry"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.session import get_session"
+    },
+    {
+      "language": "python",
+      "line": "from copilot.rpc import server"
+    },
+    {
+      "language": "go",
+      "line": "\t\"github.com/github/copilot-sdk/gopher\""
     }
+  ],
+  "negative_packages": [
+    {
+      "ecosystem": "npm",
+      "name": "@github/copilot"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "workflow"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@microsoft/copilot-studio-client"
+    }
+  ],
+  "workflow_steps": [
+    {
+      "uses": "anthropics/claude-code-action@v1",
+      "want": "claude-code-action"
+    },
+    {
+      "uses": "anthropics/claude-code-action/base-action@v1",
+      "want": "claude-code-action"
+    },
+    {
+      "uses": "anthropics/claude-code-base-action@beta",
+      "want": "claude-code-action"
+    },
+    {
+      "uses": "anthropics/claude-code-security-review@v1",
+      "want": "claude-code-security-review"
+    },
+    {
+      "uses": "openai/codex-action@v1",
+      "want": "codex-action"
+    },
+    {
+      "uses": "google-github-actions/run-gemini-cli@v0",
+      "want": "run-gemini-cli"
+    },
+    {
+      "uses": "google-gemini/gemini-cli-action@v1",
+      "want": "run-gemini-cli"
+    },
+    {
+      "uses": "anomalyco/opencode/github@latest",
+      "want": "opencode-action"
+    },
+    {
+      "uses": "sst/opencode/github@v1",
+      "want": "opencode-action"
+    },
+    {
+      "uses": "github/gh-aw-actions/setup@0123456789abcdef0123456789abcdef01234567",
+      "want": "github-agentic-workflows"
+    },
+    {
+      "uses": "github/gh-aw/actions/setup@v1",
+      "want": "github-agentic-workflows"
+    },
+    {
+      "uses": "Factory-AI/droid-action@main",
+      "want": "droid-action"
+    },
+    {
+      "uses": "Factory-AI/droid-action/base-action@v1",
+      "want": "droid-action"
+    },
+    {
+      "uses": "Factory-AI/droid-action/review@v1",
+      "want": "droid-action"
+    },
+    {
+      "uses": "Factory-AI/droid-action/security@v1",
+      "want": "droid-action"
+    },
+    {
+      "uses": "Factory-AI/droid-action/autoapprove@v1",
+      "want": "droid-action"
+    },
+    {
+      "uses": "Factory-AI/droid-action/review-guidelines@v1",
+      "want": "droid-action"
+    },
+    {
+      "uses": "augmentcode/augment-agent@v1",
+      "want": "augment-agent"
+    },
+    {
+      "uses": "augmentcode/review-pr@v1",
+      "want": "augment-agent"
+    },
+    {
+      "uses": "augmentcode/describe-pr@v1",
+      "want": "augment-agent"
+    },
+    {
+      "uses": "warpdotdev/oz-agent-action@v1",
+      "want": "oz-agent-action"
+    },
+    {
+      "uses": "warpdotdev/warp-agent-action@v1",
+      "want": "oz-agent-action"
+    },
+    {
+      "uses": "Kilo-Org/kilocode/github@latest",
+      "want": "kilo-github-action"
+    },
+    {
+      "uses": "The-PR-Agent/pr-agent@main",
+      "want": "pr-agent"
+    },
+    {
+      "uses": "qodo-ai/pr-agent@v1",
+      "want": "pr-agent"
+    },
+    {
+      "uses": "Codium-ai/pr-agent@v1",
+      "want": "pr-agent"
+    },
+    {
+      "uses": "OpenHands/extensions/plugins/pr-review@v1",
+      "want": "openhands-action"
+    },
+    {
+      "uses": "OpenHands/extensions/plugins/qa-changes@v1",
+      "want": "openhands-action"
+    },
+    {
+      "uses": "OpenHands/extensions/plugins/vulnerability-remediation@v1",
+      "want": "openhands-action"
+    },
+    {
+      "uses": "OpenHands/extensions/plugins/release-notes@v1",
+      "want": "openhands-action"
+    },
+    {
+      "uses": "OpenHands/extensions/plugins/issue-duplicate-checker@v1",
+      "want": "openhands-action"
+    },
+    {
+      "uses": "continuedev/continue/actions/general-review@v1",
+      "want": "continue-pr-review"
+    },
+    {
+      "uses": "QwenLM/qwen-code-action@v1",
+      "want": "qwen-code-action"
+    },
+    {
+      "uses": "mistralai/mistral-vibe@v1",
+      "want": "mistral-vibe"
+    },
+    {
+      "uses": "getsentry/warden@v1",
+      "want": "warden"
+    },
+    {
+      "uses": "Anthropics/Claude-Code-Action@8341a564b0c1693e9fa29c681852ee3714980098",
+      "want": "claude-code-action"
+    },
+    {
+      "uses": "anthropics/claude-code-action/@v1",
+      "want": "claude-code-action"
+    }
+  ],
+  "negative_workflow_steps": [
+    "actions/checkout@v6",
+    "actions/ai-inference@v3",
+    "anthropics/claude-code-action/agent-approval-check@v1",
+    "anomalyco/opencode@latest",
+    "Kilo-Org/kilocode@main",
+    "continuedev/continue@main",
+    "github/gh-aw-actions/setup-cli@v0",
+    "github/gh-aw@main",
+    "Factory-AI/droid-action/prepare@main",
+    "Factory-AI/droid-action/review-guidelines/publish@main",
+    "OpenHands/extensions/plugins/onboarding@main",
+    "./anthropics/claude-code-action",
+    "./.github/actions/claude",
+    "../anthropics/claude-code-action@v1",
+    "docker://openai/codex-action:v1",
+    "docker://ghcr.io/openai/codex-action@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "acme/claude-code-action@v1",
+    "claude-code-action@v1",
+    "anthropics",
+    ""
   ]
 }

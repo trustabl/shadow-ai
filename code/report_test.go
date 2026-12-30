@@ -205,6 +205,53 @@ func TestBuildReport_Candidate(t *testing.T) {
 	}
 }
 
+// setup_parts_not_read is a standing limit: it is listed on the source and in
+// not_covered, but a source that has only that gap was read in full. A gap
+// that says a read failed still makes the source partial, beside it or alone.
+func TestBuildReport_StandingLimitLeavesTheSourceUsed(t *testing.T) {
+	repo := func(gaps ...string) *Result {
+		return &Result{Repos: []RepoResult{{
+			Name: "github.com/acme/agents", Gaps: gaps,
+			Candidate: &Candidate{Path: "pyproject.toml", Framework: "openai-agents", Language: "python"},
+		}}}
+	}
+	stale := reportMeta
+	stale.Gaps = []string{schema.GapSignaturesStale}
+	for _, tt := range []struct {
+		name   string
+		res    *Result
+		meta   ReportMeta
+		status string
+		gaps   []string
+	}{
+		{"no gap", repo(), reportMeta, "used", nil},
+		{"the limit alone", repo(GapSetupPartsNotRead), reportMeta, "used", []string{GapSetupPartsNotRead}},
+		{"a failed read alone", repo(GapAnalyzerFilesSkipped), reportMeta, "partial", []string{GapAnalyzerFilesSkipped}},
+		{"a failed read beside it", repo(GapSetupPartsNotRead, GapAnalyzerFilesSkipped), reportMeta, "partial",
+			[]string{GapAnalyzerFilesSkipped, GapSetupPartsNotRead}},
+		{"a report gap beside it", repo(GapSetupPartsNotRead), stale, "partial",
+			[]string{GapSetupPartsNotRead, schema.GapSignaturesStale}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r, err := BuildReport(tt.res, tt.meta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkClean(t, r)
+			if src := r.Sources[0]; src.Status != tt.status || !reflect.DeepEqual(src.Gaps, tt.gaps) {
+				t.Errorf("source status %q gaps %v, want %q and %v", src.Status, src.Gaps, tt.status, tt.gaps)
+			}
+			var notCovered []string
+			if r.NotCovered != nil {
+				notCovered = *r.NotCovered
+			}
+			if !reflect.DeepEqual(notCovered, tt.gaps) {
+				t.Errorf("not covered %v, want %v", notCovered, tt.gaps)
+			}
+		})
+	}
+}
+
 func TestBuildReport_CandidateWithoutOwner(t *testing.T) {
 	res := candidateResult(t)
 	res.Repos[0].Candidate.Owner = OwnerClaim{OwnerLooked: true}

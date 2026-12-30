@@ -81,6 +81,10 @@ release:
   draft: false
   prerelease: auto
 
+# The release notes are docs/release-notes/<tag>.md plus the verify section.
+# The release workflow passes them with --release-notes, which replaces the
+# generated changelog. Never set changelog.disable: it drops --release-notes too.
+
 homebrew_casks:
   - name: trustabl-discover
     ids: [default]
@@ -114,12 +118,3 @@ scoops:
       owner: trustabl
       name: scoop-bucket
       token: "{{ .Env.SCOOP_BUCKET_GITHUB_TOKEN }}"
-
-changelog:
-  use: github
-  sort: asc
-  filters:
-    exclude:
-      - '^docs(\(.+\))?:'
-      - '^test(\(.+\))?:'
-      - '^chore(\(.+\))?:'

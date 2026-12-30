@@ -46,6 +46,11 @@ func CheckOutput(info connector.Info, out *connector.Output) []string {
 		}
 		seen[g.Name] = true
 	}
+	for i, c := range out.Counts {
+		if !connector.ValidCount(c) {
+			add("count %d: its words or its number cannot be shown", i)
+		}
+	}
 	if len(out.Observations) > 0 && out.Read == 0 {
 		add("read: the output has observations but Read is 0")
 	}

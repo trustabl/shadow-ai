@@ -3,6 +3,7 @@ package report
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/schema"
@@ -134,10 +135,17 @@ func fillsAny(info connector.Info, column string, agents []schema.Agent) bool {
 
 // fills reports whether the connector can fill the column for the agent. A
 // code source reads agents in code, the machine scan reads agents on a
-// machine, and any other source reads only the agents it listed itself.
+// machine, and any other source reads only the agents it listed itself: a
+// builder platform and a gateway their touches, an identity source a personal
+// agent's. A source of machines reads no grants, so it never fills touches.
 func fills(info connector.Info, column string, a schema.Agent) bool {
 	switch info.Category {
 	case connector.CategoryCode:
+		// Reading a workflow file again says no more of what its agent touches,
+		// and only GitHub says whether a key was leaked in its repo.
+		if inWorkflow(a) && (column == "touches" || column == "risks") {
+			return column == "risks" && info.ID == "github"
+		}
 		return column != "found" && inCode(a)
 	case connector.CategoryEndpoint:
 		switch column {
@@ -151,7 +159,27 @@ func fills(info connector.Info, column string, a schema.Agent) bool {
 	if !slices.Contains(a.Sources, info.ID) {
 		return false
 	}
-	return column == "owner" || (column == "touches" && a.AgentType == "personal_agent")
+	if column == "touches" {
+		return a.AgentType == "personal_agent" && info.Category != connector.CategoryDevice || builtThere(info, a)
+	}
+	return column == "owner"
+}
+
+// builtThere reports whether the connector's platform lists what the agent is
+// built to use, or what it may use there: every agent of a builder platform or of
+// LiteLLM, an MCP server of ContextForge, and an AgentCore gateway. What an agent
+// that ContextForge calls uses is not in ContextForge, and an AgentCore runtime's
+// tools are in its code, which no platform lists.
+func builtThere(info connector.Info, a schema.Agent) bool {
+	switch {
+	case info.ID == "contextforge":
+		return a.AgentType == "mcp_server"
+	case info.Category == connector.CategoryBuilder || info.Category == connector.CategoryGateway:
+		return true
+	}
+	return slices.ContainsFunc(a.Keys, func(k string) bool {
+		return strings.Contains(k, ":"+info.ID+":") && strings.Contains(k, ":gateway/")
+	})
 }
 
 // inCode reports whether the agent has a key that names a file in a repo.
@@ -162,4 +190,12 @@ func inCode(a schema.Agent) bool {
 		}
 	}
 	return false
+}
+
+// inWorkflow reports whether the agent is a step of a GitHub workflow.
+func inWorkflow(a schema.Agent) bool {
+	return slices.ContainsFunc(a.Keys, func(k string) bool {
+		form, ok := schema.ParseKey(k)
+		return ok && form == schema.KeyRepo && strings.Contains(k, ":.github/workflows/")
+	})
 }

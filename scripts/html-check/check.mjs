@@ -1,0 +1,361 @@
+// check.mjs checks the HTML report in headless Chrome, with the network off.
+//
+//   node scripts/html-check/check.mjs DIR
+//
+// DIR holds the sample reports TestHTMLSamples writes: full.html (the whole
+// fixture org, pushed), local.html (no tool connected), nothing.html
+// (nothing read, in the Docker image) and planted.html (a script planted in
+// an agent's name).
+// Every screen is drawn in both themes and checked with axe-core against
+// WCAG 2.2 AA. The page must make no request, log no error or warning, and
+// break no rule of its content security policy. The planted script must
+// show as text and never run. In the image, which has no keychain, a source
+// that needs a credential or a role must say how it is set up, with no
+// command that stores a credential. The keyboard alone must reach an agent
+// and open it. In the agent table, on screen and on paper, every cell must
+// hold its own text. Printing draws every agent. It prints one line per file
+// and each problem, and exits 1 when there is a problem.
+//
+// It uses the Chrome installed on the machine and downloads nothing.
+
+import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const THEMES = ['dark', 'light'];
+const FILES = ['full.html', 'local.html', 'nothing.html', 'planted.html'];
+const SENT = 'This run sent the report to the Trustabl Console at ';
+const LOCAL = 'Read-only: nothing in this report left this machine.';
+const SCREEN = { width: 1280, height: 900 };
+// An upright A4 page between Chrome's margins, the narrowest common paper.
+const PAPER = { width: 718, height: 1045 };
+
+const dir = process.argv[2];
+if (!dir) {
+  console.error('usage: node check.mjs DIR');
+  process.exit(2);
+}
+
+const problems = [];
+function problem(where, what) {
+  problems.push(where + ': ' + what);
+}
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+try {
+  for (const name of FILES) {
+    const file = join(dir, name);
+    if (!existsSync(file)) {
+      problem(name, 'the file is missing');
+      continue;
+    }
+    try {
+      const checked = await checkFile(name, pathToFileURL(resolve(file)).href);
+      console.log(name + ': ' + checked + ' screens checked');
+    } catch (e) {
+      problem(name, 'the check stopped: ' + e.message.split('\n')[0]);
+    }
+  }
+} finally {
+  await browser.close();
+}
+
+for (const p of problems) console.log('problem: ' + p);
+console.log(problems.length === 0 ? 'html check: no problems' : 'html check: ' + problems.length + ' problems');
+process.exit(problems.length === 0 ? 0 : 1);
+
+// checkFile opens one report and checks every screen of it.
+async function checkFile(name, url) {
+  const context = await browser.newContext({ viewport: SCREEN, offline: true });
+  const page = await context.newPage();
+  let where = name;
+  page.on('request', (r) => {
+    const u = r.url();
+    if (!u.startsWith('file:') && !u.startsWith('data:')) problem(where, 'a request to ' + u);
+  });
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') problem(where, 'console ' + m.type() + ': ' + m.text());
+  });
+  page.on('pageerror', (e) => problem(where, 'script error: ' + e.message));
+  await page.addInitScript(() => {
+    window.policyBroken = [];
+    document.addEventListener('securitypolicyviolation', (e) => {
+      window.policyBroken.push(e.violatedDirective + ' ' + e.blockedURI);
+    });
+  });
+
+  await page.goto(url);
+  if (!(await page.evaluate(() => document.getElementById('main') !== null))) {
+    problem(name, 'the page did not draw');
+    await context.close();
+    return 0;
+  }
+  await page.evaluate(axeSource);
+  const data = await page.evaluate(() => JSON.parse(document.getElementById('report-data').textContent));
+  const agents = data.report.agents || [];
+
+  const routes = ['overview', 'agents', 'sources'];
+  if (name === 'full.html') {
+    routes.push('agents/no-owner', 'agents/high', 'agents/sensitive', 'agents/kind:coding_agent', 'agents/stage:not_checked', 'agent/no-such-agent');
+  }
+  for (const a of agents) routes.push('agent/' + encodeURIComponent(a.id));
+
+  let checked = 0;
+  for (const theme of THEMES) {
+    await setTheme(page, theme);
+    for (const r of routes) {
+      where = name + ' #' + r + ' ' + theme;
+      await go(page, r);
+      await axe(page, where);
+      const slip = await page.evaluate(() => (document.body.innerText.match(/\ba (?:mcp|agent)\b|-\d+ days?\b/i) || [])[0]);
+      if (slip) problem(where, 'the page says "' + slip + '"');
+      checked++;
+    }
+    if (name === 'full.html') {
+      where = name + ' #agents ' + theme + ', a group open';
+      // The coding agents, because the page keeps the last filter, and the first
+      // page of a longer list may hold no group.
+      await go(page, 'agents/kind:coding_agent');
+      // A group open: the first one starts open, so open another when
+      // there is one. Either way, check the table with a group open.
+      const opener = page.locator('main button[aria-expanded="false"]').first();
+      if (await opener.count()) {
+        await opener.click();
+        await axe(page, where);
+        checked++;
+      } else if (!(await page.locator('main button[aria-expanded="true"]').count())) {
+        problem(where, 'no group to open');
+      }
+      where = name + ' #agents ' + theme + ', no match';
+      await go(page, 'agents');
+      const search = page.locator('main input').first();
+      await search.fill('no agent has this name');
+      await page.waitForTimeout(50);
+      const text = await page.evaluate(() => document.getElementById('main').textContent);
+      if (!text.includes('No agents match these filters')) problem(where, 'the empty state is not shown');
+      await axe(page, where);
+      checked++;
+    }
+  }
+
+  where = name;
+  const footer = await page.evaluate(() => document.querySelector('footer').textContent);
+  const want = name === 'full.html' ? SENT : LOCAL;
+  if (!footer.includes(want)) problem(where, 'the footer does not say "' + want + '"');
+
+  const broken = await page.evaluate(() => window.policyBroken);
+  for (const b of broken) problem(where, 'the content security policy blocked ' + b);
+
+  if (name === 'planted.html') await checkPlanted(page, agents);
+  if (name === 'nothing.html') await checkSetup(page, name, data.page.sources || {});
+  if (name === 'full.html') await checkMachineNames(page, name, url, data.page.device_aliases || {});
+  if (name === 'full.html') await checkKeyboard(page, name, url);
+  if (agents.length) {
+    await go(page, 'agents');
+    await checkCells(page, name + ' #agents');
+    await checkPrint(page, name, agents.length);
+  }
+  await context.close();
+  return checked;
+}
+
+async function setTheme(page, theme) {
+  await page.evaluate((t) => {
+    if (document.documentElement.getAttribute('data-theme') !== t) {
+      document.querySelector('header button[aria-label^="Switch to the"]').click();
+    }
+  }, theme);
+}
+
+// go shows a screen and waits for it to be drawn. The address the page is
+// already on fires no hashchange, so it goes to another screen first. A
+// screen that is not drawn in time fails the check.
+async function go(page, route) {
+  if (await page.evaluate((r) => location.hash === '#' + r, route)) {
+    await go(page, route === 'sources' ? 'overview' : 'sources');
+  }
+  const before = await page.evaluate(() => document.getElementById('main').getAttribute('data-draws'));
+  await page.evaluate((r) => { location.hash = r; }, route);
+  await page.waitForFunction((b) => {
+    const d = document.getElementById('main').getAttribute('data-draws');
+    return d !== b;
+  }, before, { timeout: 15000 });
+}
+
+async function axe(page, where) {
+  // Colours fade for a moment after a theme switch: check the settled page.
+  await page.waitForFunction(() => document.getAnimations().every((a) => !(a instanceof CSSTransition) || a.playState !== 'running'));
+  const found = await page.evaluate(async (tags) => {
+    const r = await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] });
+    return r.violations.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      help: v.help,
+      nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ')),
+      more: Math.max(0, v.nodes.length - 3),
+    }));
+  }, TAGS);
+  for (const v of found) {
+    problem(where, v.id + ' (' + v.impact + '): ' + v.help + ', at ' + v.nodes.join(' | ') + (v.more ? ' and ' + v.more + ' more' : ''));
+  }
+}
+
+// checkPlanted: the planted name shows as text, and its script never runs.
+async function checkPlanted(page, agents) {
+  const planted = agents.find((a) => (a.name || '').includes('<script>'));
+  if (!planted) {
+    problem('planted.html', 'no agent holds the planted name');
+    return;
+  }
+  for (const r of ['agents', 'agent/' + encodeURIComponent(planted.id)]) {
+    const where = 'planted.html #' + r;
+    await go(page, r);
+    const seen = await page.evaluate((n) => ({
+      ran: window.planted !== undefined,
+      shown: document.getElementById('main').textContent.includes(n),
+      scripts: document.querySelectorAll('script').length,
+      loads: document.querySelectorAll('img, iframe, object, embed, frame').length,
+    }), planted.name);
+    if (seen.ran) problem(where, 'the planted script ran');
+    if (!seen.shown) problem(where, 'the planted name is not shown as text');
+    if (seen.scripts !== 2) problem(where, 'the page holds ' + seen.scripts + ' script elements, want 2');
+    if (seen.loads !== 0) problem(where, 'the page holds an element that loads');
+  }
+}
+
+// checkSetup: the image has no keychain, so each source that needs a credential
+// or a role says in its own words how it is set up, and no screen offers the
+// connect command.
+async function checkSetup(page, name, sources) {
+  const own = Object.keys(sources).filter((id) => sources[id].setup);
+  for (const id of ['cloud-ecs', 'okta', 'slack']) {
+    if (!own.includes(id)) problem(name, id + ' does not say how it is set up');
+  }
+  for (const r of ['sources', 'overview']) {
+    const where = name + ' #' + r;
+    await go(page, r);
+    const text = await page.evaluate(() => document.getElementById('main').textContent);
+    for (const id of own) {
+      if (r === 'sources' && !text.includes(sources[id].setup)) problem(where, 'does not say how ' + id + ' is set up');
+    }
+    if (text.includes('trustabl-discover connect')) problem(where, 'offers to store a credential');
+  }
+}
+
+// checkKeyboard: from the agent table, the keyboard alone skips to the
+// report, reaches an agent and opens it, and every stop is visible.
+// A search finds an agent by each name of its machine, not only the one shown.
+async function checkMachineNames(page, name, url, aliases) {
+  const where = name + ' #agents, search by another machine name';
+  const ids = Object.keys(aliases);
+  if (!ids.length) problem(where, 'no agent is on a machine with two names');
+  // A new load, because the page keeps the last filter.
+  await page.goto('about:blank');
+  await page.goto(url + '#agents');
+  const search = page.locator('main input').first();
+  for (const id of ids) {
+    await search.fill(aliases[id][0]);
+    await page.waitForTimeout(50);
+    const found = await page.evaluate((h) => [...document.querySelectorAll('main a')].some((a) => a.getAttribute('href') === h), '#agent/' + encodeURIComponent(id));
+    if (!found) problem(where, id + ' is not found by ' + aliases[id][0]);
+  }
+}
+
+async function checkKeyboard(page, name, url) {
+  const where = name + ' keyboard';
+  // A new load, so the first Tab starts from the top of the page.
+  await page.goto('about:blank');
+  await page.goto(url + '#agents');
+  await page.keyboard.press('Tab');
+  const first = await page.evaluate(() => document.activeElement.textContent);
+  if (first !== 'Skip to the report') problem(where, 'the first stop is "' + first + '", not the skip link');
+  await page.keyboard.press('Enter');
+  const inMain = await page.evaluate(() => document.getElementById('main').contains(document.activeElement));
+  if (!inMain) problem(where, 'the skip link does not move to the report');
+  let reached = false;
+  for (let i = 0; i < 300 && !reached; i++) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement;
+      const box = el.getBoundingClientRect();
+      return {
+        tag: el.tagName.toLowerCase(),
+        label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40),
+        href: el.getAttribute('href') || '',
+        seen: box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== 'hidden',
+      };
+    });
+    if (stop.tag === 'body') {
+      problem(where, 'the focus left the page before it reached an agent');
+      return;
+    }
+    if (!stop.seen) problem(where, 'the focus stopped on a hidden ' + stop.tag + ' "' + stop.label + '"');
+    reached = stop.href.startsWith('#agent/');
+  }
+  if (!reached) {
+    problem(where, 'Tab never reached an agent');
+    return;
+  }
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => location.hash.startsWith('#agent/'));
+  await page.waitForTimeout(50);
+  const focus = await page.evaluate(() => document.activeElement.tagName.toLowerCase());
+  if (focus !== 'h1') problem(where, 'opening an agent puts the focus on ' + focus + ', not its heading');
+}
+
+// checkCells: in the agent table nothing runs out of its cell over the next
+// one, and no ordinary word is broken in two. Addresses and names from code
+// may break anywhere.
+async function checkCells(page, where) {
+  const found = await page.evaluate(() => {
+    const out = new Set();
+    for (const cell of document.querySelectorAll('main .agrid > div')) {
+      // Both widths are rounded, so one pixel is no overlap.
+      if (cell.scrollWidth > cell.clientWidth + 1) out.add('"' + cell.textContent.slice(0, 60) + '" runs out of its cell');
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const node = texts.currentNode;
+        for (const word of node.data.matchAll(/(?<!\S)[A-Za-z]{2,14}(?!\S)/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((r) => r.top)).size > 1) out.add('"' + word[0] + '" is broken in two');
+        }
+      }
+    }
+    return [...out];
+  });
+  for (const f of found) problem(where, f);
+}
+
+// checkPrint: printing the agent table draws every agent, with no paging, and
+// fits the paper.
+async function checkPrint(page, name, count) {
+  const where = name + ' print';
+  await go(page, 'agents');
+  await page.setViewportSize(PAPER);
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  const drawn = await page.evaluate(() => {
+    const ids = new Set();
+    document.querySelectorAll('main a[href^="#agent/"]').forEach((a) => ids.add(a.getAttribute('href')));
+    return ids.size;
+  });
+  if (drawn !== count) problem(where, drawn + ' of ' + count + ' agents are drawn');
+  // The table's frame hides what it cannot hold, so measure the table itself.
+  const wider = await page.evaluate(() => {
+    const table = document.querySelector('main .ag-table');
+    return table.offsetWidth - table.parentElement.clientWidth;
+  });
+  if (wider > 1) problem(where, 'the agent table is ' + wider + ' pixels wider than the paper');
+  await checkCells(page, where);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(SCREEN);
+}

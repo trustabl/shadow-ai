@@ -95,8 +95,8 @@ func TestRun_ReplayedFleet(t *testing.T) {
 		t.Fatalf("status = %q, problem %+v", res.Status, res.Problem)
 	}
 	out := res.Output
-	if out.Read != 18 {
-		t.Errorf("Read = %d, want 18", out.Read)
+	if out.Read != 19 {
+		t.Errorf("Read = %d, want 19", out.Read)
 	}
 	if out.Unattributed != 1 {
 		t.Errorf("Unattributed = %d, want 1", out.Unattributed)
@@ -143,6 +143,10 @@ func TestRun_ReplayedFleet(t *testing.T) {
 	cursor := agents["process:cursor"]
 	if !slices.Contains(cursor, "device:win-0077") || !slices.Contains(cursor, "device:srv-0012") {
 		t.Errorf("cursor sources = %v", cursor)
+	}
+	// Fleet stores a Linux host's Python packages as python3-<name>.
+	if !slices.Contains(agents["process:open-interpreter"], "device:srv-0012") {
+		t.Errorf("open-interpreter sources = %v", agents["process:open-interpreter"])
 	}
 	if !slices.Contains(agents["process:github-mcp-server"], "device:srv-0012") {
 		t.Errorf("github-mcp-server sources = %v", agents["process:github-mcp-server"])

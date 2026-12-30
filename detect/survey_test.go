@@ -119,6 +119,31 @@ func TestSurvey_DetectGetsHiddenVariables(t *testing.T) {
 	}
 }
 
+// The run refuses plain http before it sends anything, so the survey says so
+// first and hands over no credential. A client made for tests takes it.
+func TestSurvey_PlainHTTPAddress(t *testing.T) {
+	m := detecttest.Machine{GOOS: "linux", Home: "/home/dana", Vars: map[string]string{
+		"TRUSTABL_OKTA_DOMAIN": "http://okta.corp.test", "TRUSTABL_OKTA_TOKEN": planted(),
+	}}
+	o := opts(t, registry(t, fake("okta")), m)
+	p, err := detect.Survey(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := find(t, p, "okta")
+	if s.Status != detect.StatusIncomplete || s.Credential != nil || len(p.Jobs()) != 0 ||
+		s.Why != "settings.domain must start with https://, because a credential is never sent over plain http" {
+		t.Errorf("%s, %q, %d jobs", s.Status, s.Why, len(p.Jobs()))
+	}
+	o.Client = connector.NewClient(connector.ClientOptions{AllowPlainHTTP: true})
+	if p, err = detect.Survey(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if s := find(t, p, "okta"); s.Status != detect.StatusReady {
+		t.Errorf("with a client for tests: %s, %q", s.Status, s.Why)
+	}
+}
+
 func TestSurvey_UnattendedRule(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -336,6 +361,57 @@ func TestSurvey_NoHosts(t *testing.T) {
 				t.Errorf("a2a: %q (%s)", s.Status, s.Why)
 			}
 		})
+	}
+}
+
+// A source with no credential, such as a folder of files, shows on no machine by
+// itself. Giving it the settings it requires is how somebody asks for it.
+func TestSurvey_NoCredentialButItsSettings(t *testing.T) {
+	files := connectortest.NewFake("files")
+	files.Meta.Spec = connector.Spec{Settings: []connector.Field{
+		{Name: "path", Required: true, Check: func(v string) string {
+			if strings.Contains(v, "://") {
+				return "must not be an address"
+			}
+			return ""
+		}},
+		{Name: "note"},
+	}}
+	path, note := detect.VarName("files", "path"), detect.VarName("files", "note")
+	for name, c := range map[string]struct {
+		vars   map[string]string
+		status string
+		found  bool
+	}{
+		"set":                        {map[string]string{path: "/var/traces"}, detect.StatusReady, true},
+		"not set":                    {nil, detect.StatusNotDetected, false},
+		"blank":                      {map[string]string{path: "  "}, detect.StatusNotDetected, false},
+		"only one it can do without": {map[string]string{note: "x"}, detect.StatusNotDetected, false},
+		"set to what it refuses":     {map[string]string{path: "https://files.example.com"}, detect.StatusIncomplete, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := detect.Survey(t.Context(), opts(t, registry(t, files), detecttest.Machine{GOOS: "linux", Vars: c.vars}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := find(t, p, "files")
+			if s.Status != c.status || s.Detected != c.found {
+				t.Errorf("status = %q (%s), detected = %v", s.Status, s.Why, s.Detected)
+			}
+			if c.status == detect.StatusReady && (len(p.Jobs()) != 1 || p.Jobs()[0].Settings["path"] != "/var/traces") {
+				t.Errorf("jobs = %+v", p.Jobs())
+			}
+		})
+	}
+
+	// A source that finds an identity by itself says whether it found one.
+	files.Meta.Spec.Ambient = "role of this machine"
+	p, err := detect.Survey(t.Context(), opts(t, registry(t, files), detecttest.Machine{GOOS: "linux", Vars: map[string]string{path: "/var/traces"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := find(t, p, "files"); s.Detected {
+		t.Errorf("found by its settings alone, with an identity of its own: %+v", s)
 	}
 }
 

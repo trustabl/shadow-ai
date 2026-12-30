@@ -2,7 +2,7 @@
 
 Source id `a2a-cards`. Fills: found. Mode: snapshot.
 
-**Untested, use at your own risk.** This connector has never run against a real A2A agent host. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
+**Live-tested on 2026-12-17 against self-hosted agents.** The live check read two agents built on A2A's reference Python SDK (a2a-sdk 1.4.1), each serving A2A 1.0 JSON-RPC over https on a private address, with a bearer token required on its endpoint. It read each card's name, provider, version, skills, endpoint and security scheme. It verified the card the SDK signed with ES256 against the key set on the agent's own origin, and read the card it signed with PS256 as `unverifiable`. Its tests also run against a fake server built from the A2A specification and against cards recorded from a2a-sdk 1.3.0. If you run it against another A2A server, please [send feedback](#feedback).
 
 It fetches the Agent Card at `/.well-known/agent-card.json` from hosts the run already knows, and records what each card says the agent is, offers and asks of a caller. A2A has no way to list the agents on a network, so this connector describes hosts. It never finds them, and it scans no host range.
 
@@ -16,9 +16,9 @@ It never reads a host taken from repo files. With no host to read (no `hosts` se
 ## What it reads
 
 - `GET /.well-known/agent-card.json` on each host, over https. A 404, 410, 401 or 403 answer means no card and is not an error. A 2xx answer that is not a card (no name, or neither `supportedInterfaces` nor a `url`) counts as unreadable if you listed that host.
-- The key set named by a signature's `jku` header (usually `/.well-known/jwks.json`): only when a card carries a signature. The key set must be on the card's own origin (same scheme, host and port), with no user in the URL, or it is not fetched. It is fetched once per distinct key set URL, and at most 4 signatures are checked. The request log shows the fixed path `/.well-known/jwks.json` for these requests, even when the `jku` points to another path on that host.
+- The key set named by a signature's `jku` header (usually `/.well-known/jwks.json`): only when a card carries a signature in an algorithm it checks (ES256, RS256 or EdDSA). The key set must be on the card's own origin (same scheme, host and port), with no user in the URL, or it is not fetched. It is fetched once per distinct key set URL, and at most 4 signatures are checked. The request log shows the fixed path `/.well-known/jwks.json` for these requests, even when the `jku` points to another path on that host.
 
-It keeps, per card: the host and port, the card's name, `provider` (organization), `version`, skill names (or ids), endpoints as `<binding>:<host>` (never a path, query or user), the kinds of security scheme (for example `oauth2`, `api-key`), whether an extended card is offered, and a signature state: `unsigned`, `verified`, `failed` or `unverifiable`. `verified` means the card is the one its own host's key signed. It does not say who wrote it. A card is its author's claim, so its confidence is 60, and it never makes an agent read as governed.
+It keeps, per card: the host and port, the card's name, `provider` (organization), `version`, skill names (or ids), endpoints as `<binding>:<host>` (never a path, query or user), the kinds of security scheme (for example `oauth2`, `api-key`), whether an extended card is offered, and a signature state: `unsigned`, `verified`, `failed` or `unverifiable`. `verified` means the card is the one its own host's key signed. It does not say who wrote it. `failed` means a signature it checked did not hold, as for a changed card. It checks ES256, RS256 and EdDSA signatures; a signature in another algorithm, such as PS256, is not checked, so on its own it leaves the card `unverifiable`, as a key set it cannot read does. A card is its author's claim, so its confidence is 60, and it never makes an agent read as governed.
 
 An extended (authenticated) card is noted and never requested.
 
@@ -47,18 +47,18 @@ Each card is limited to 256 KiB and each key set to 64 KiB. A request waits at m
 
 Total: H + (key sets of signed cards), at most 5 per host, so at most 2,500 for 500 hosts. Hosts are read 16 at a time. The request budget for the `a2a` API is the default 10,000 (the connector sets none). Retries after a busy answer count against it.
 
-Past 500 hosts, the hosts you listed come first. The hosts other sources saw take turns over later passes, using an offset kept in the state folder. A pass stops after 10 minutes.
+Past 500 hosts, the hosts you listed come first, then the hosts other sources saw, each in name order. The program keeps no offset between runs (see [state.md](../state.md)), so every run reads the first 500 in that order and leaves the rest out. A pass stops after 10 minutes.
 
 ## Audit events
 
-The connector only sends GET requests to well-known paths on each host. The server you point it at will see them in its own logs, if it keeps any. This is the host's own server, not a vendor service, so there is no vendor audit log to check; whether a given host logs them is not verified. Check the logs of a host you own after a first run.
+The connector only sends GET requests to well-known paths on each host. The server you point it at will see them in its own logs, if it keeps any. This is the host's own server, not a vendor service, so there is no vendor audit log to check. In the live check, the agents' server (uvicorn, under A2A's reference Python SDK) logged each request with the caller's address: the card, and the key set when the card carried a signature it checks. Whether another host logs them depends on its server, so check the logs of a host you own after a first run.
 
 ## What it cannot see
 
 - `unlisted-hosts`: A2A gives no way to list agents, so only hosts other sources saw or you listed are read. Always named.
 - `cards-behind-auth`: a card served only to an authenticated caller, or an agent known only through private configuration, is not read. Always named.
 - `hosts-unreachable`: a host you listed could not be read this run.
-- `hosts-left-out`: more hosts than one pass reads; those past the cap wait for a later pass.
+- `hosts-left-out`: more hosts than one run reads. Those past the cap are not read, and the next run, given the same hosts, leaves out the same ones.
 - `cards-unreadable`: a host you listed answered, but what it sent is not an Agent Card.
 - `values-left-out`: a name or value did not fit the report format and was left out.
 

@@ -133,3 +133,25 @@ func TestCheckSettings_EmptyCredentialWithoutForms(t *testing.T) {
 		t.Errorf("got %q, %q", field, why)
 	}
 }
+
+// With an ambient identity an empty credential is fine, and a part of one is
+// not. Without one, an empty credential is refused.
+func TestCheckSettings_Ambient(t *testing.T) {
+	spec := Spec{Credentials: []CredentialForm{{Name: "key", Fields: []Field{{Name: "id", Required: true}, {Name: "secret", Required: true}}}}}
+	if _, why := CheckSettings(spec, nil, map[string]string{}); why == "" {
+		t.Error("an empty credential passed a spec that needs one")
+	}
+	spec.Ambient = "the machine's own identity"
+	for name, c := range map[string]struct {
+		cred map[string]string
+		ok   bool
+	}{
+		"empty": {map[string]string{}, true}, "blank": {map[string]string{"id": " "}, true},
+		"half": {map[string]string{"id": "a"}, false}, "whole": {map[string]string{"id": "a", "secret": "b"}, true},
+		"unknown": {map[string]string{"other": "a"}, false},
+	} {
+		if f, why := CheckSettings(spec, nil, c.cred); (why == "") != c.ok {
+			t.Errorf("%s: %s %s", name, f, why)
+		}
+	}
+}

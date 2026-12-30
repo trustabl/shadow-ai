@@ -1,10 +1,10 @@
 # Amazon ECS
 
-Source id `cloud-ecs`. Fills: found, access. Mode: snapshot.
+Source id `cloud-ecs`. Fills: found. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real AWS account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 
-It reads the running tasks of every ECS cluster in the regions you name, and reports each agent among their containers, named by the container image's digest. It runs in phase 2, after the repo sources, because one sign of an agent is an image built from a repo where agents were found.
+It reads the running tasks of every ECS cluster in the regions you name, and reports each agent among their containers. An agent is named by its container in its service or task family, as `resource:aws-ecs:<account>/<region>/<cluster>/<workload>/<container>`, so a new image for that container is still the same agent. The image's digest links the agent to the code it was built from. It runs in phase 2, after the repo sources, because one sign of an agent is an image built from a repo where agents were found.
 
 A container is reported as an agent when any of these is true:
 
@@ -24,22 +24,31 @@ All ECS calls are `POST` to `https://ecs.<region>.amazonaws.com/` (`.cn` added i
 
 ## Set it up
 
-You need an AWS account with ECS clusters.
+You need an AWS account with ECS clusters, and an IAM role with the permissions below.
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| regions | `TRUSTABL_CLOUD_ECS_REGIONS` | yes | Comma-separated AWS regions, for example `us-east-1`. The first one is where a role is assumed and the default chain is asked. |
+| regions | `TRUSTABL_CLOUD_ECS_REGIONS` | yes | Comma-separated AWS regions, for example `us-east-1`. Sign-in goes to the first one. |
 | registries | `TRUSTABL_CLOUD_ECS_REGISTRIES` | no | Registries whose image labels may be read, for example `ghcr.io`. With none, no label is read. |
-| role_arn | `TRUSTABL_CLOUD_ECS_ROLE_ARN` | no | An IAM role to assume. |
-| external_id | `TRUSTABL_CLOUD_ECS_EXTERNAL_ID` | no | The external id the role requires. |
-| profile | `TRUSTABL_CLOUD_ECS_PROFILE` | no | A profile of your AWS shared config. |
-| access_key_id | `TRUSTABL_CLOUD_ECS_ACCESS_KEY_ID` | with form access_key | An access key id. Needs the secret too. |
-| secret_access_key | `TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY` | with form access_key | The secret for that key. |
-| session_token | `TRUSTABL_CLOUD_ECS_SESSION_TOKEN` | no | A session token, only with an access key. |
+| role_arn | `TRUSTABL_CLOUD_ECS_ROLE_ARN` | no | Another IAM role to assume. |
+| external_id | `TRUSTABL_CLOUD_ECS_EXTERNAL_ID` | no | The external id that role requires. |
 
-One credential form, `access_key`, with every field optional. With no key, the AWS SDK's default credential chain is used, and a role, if given, is assumed on top. Prefer a role or the chain over a long-lived key. A profile that runs a `credential_process` is refused; export its credentials with `aws configure export-credentials --format env`.
+Set the regions, and the source reads with the IAM role of the place it runs on: the task role of an ECS task, the role of an EKS pod (from EKS Pod Identity or IAM roles for service accounts) or the role of an EC2 instance.
 
-Detect reads local signals only and never calls AWS. It takes `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) as the key, `AWS_PROFILE` as the profile, and the region from `AWS_REGION`, `AWS_DEFAULT_REGION` or the profile's region in `~/.aws/config`. A borrowed key is used under `--yes` or in CI only when you name the source with `--only cloud-ecs`. Run `trustabl-discover connect cloud-ecs` to store a key in the keychain.
+```sh
+export TRUSTABL_CLOUD_ECS_REGIONS=us-east-1
+trustabl-discover --only cloud-ecs
+```
+
+With `role_arn`, that role assumes the one you name, for example to read another account.
+
+In the [Docker image](../docker.md#read-aws-with-an-iam-role), a role is the only way to read AWS. Outside it, the source also uses an AWS profile that it finds on the machine, and that comes before the role of a task or an instance. [credentials.md](../credentials.md#aws-outside-the-docker-image) says what else the source takes there.
+
+The role is used without asking when the regions come from `TRUSTABL_CLOUD_ECS_REGIONS` or the keychain. When a region was only found on the machine, the role counts as borrowed: it is used only when you name the source with `--only cloud-ecs` or say yes when a run in a terminal asks. When no role is found, the source is reported as not connected and the run prints what to set. On a machine that is not an EC2 instance, `AWS_EC2_METADATA_DISABLED=true` skips the short wait for an instance role.
+
+Detect reads local signals only and never calls AWS or a metadata address. It takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, and notices, by name only, the variables that offer a role: `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_CONTAINER_CREDENTIALS_FULL_URI` and `AWS_WEB_IDENTITY_TOKEN_FILE`. An EC2 instance's role shows no sign, so set the regions variable there.
+
+Where there is a keychain, `trustabl-discover connect cloud-ecs` stores the regions in it.
 
 ## Least permissions
 
@@ -50,7 +59,7 @@ Detect reads local signals only and never calls AWS. It takes `AWS_ACCESS_KEY_ID
 | Call | How many per run | Notes |
 |---|---|---|
 | STS `AssumeRole` | 1 with `role_arn`, else 0 | Session name `trustabl-discover`. |
-| STS `GetCallerIdentity` | 1 with the default chain and no role, else 0 | |
+| STS `GetCallerIdentity` | 1 without `role_arn`, else 0 | Checks the role before any read. |
 | `POST /ECS.ListClusters` | per region: ceil(C / 100), at least 1 | C is the clusters in the region. |
 | `POST /ECS.ListTasks` | per cluster: ceil(T / 100), at least 1 | T is the running tasks. |
 | `POST /ECS.DescribeTasks` | per cluster: ceil(T / 100) | |

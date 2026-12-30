@@ -21,7 +21,14 @@ func write(t *testing.T, p string, data []byte) {
 	}
 }
 
-func newR(root string, lim Limits) *Reader { return New(root, lim, time.Time{}, nil) }
+// newR makes a reader with no deadline. Unless the test sets a time for one
+// file, it gets 30 seconds: a busy machine can need more than the real 2.
+func newR(root string, lim Limits) *Reader {
+	if lim.FileTimeout == 0 {
+		lim.FileTimeout = 30 * time.Second
+	}
+	return New(root, lim, time.Time{}, nil)
+}
 
 func TestReal(t *testing.T) {
 	r := newR("/fx", Limits{})

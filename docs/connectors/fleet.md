@@ -2,7 +2,7 @@
 
 Source id `fleet`. Fills: found. Mode: snapshot.
 
-**Untested, use at your own risk.** This connector has never run against a real Fleet account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
+**Live-tested on 2026-12-17 against a self-hosted Fleet.** The live check ran against Fleet 5.0.0, free, with an API-only user that has the Observer role. Fleet held 27 test hosts (Linux, macOS and Windows) enrolled through its osquery API by a test client, so the listing ran over two pages. Its tests also run against a fake server built from the vendor's documented API. If you run it on another version, please [send feedback](#feedback).
 
 It reads a Fleet server's hosts and the software installed on them. Each host becomes a device. Each installed product the signatures bundle knows as an agent becomes an agent found on that device. Fleet's inventory holds installed software only, so this connector finds agents that are installed. It cannot see their parts or what is running.
 
@@ -12,7 +12,7 @@ It reads a Fleet server's hosts and the software installed on them. Each host be
 
 A host is named by its hostname, else its computer name, cleaned until the report takes it. A host with no usable name is skipped and counted as unattributed. The serial and the hardware UUID are kept only as hashes, never raw. An empty serial, a known placeholder or an all-F UUID is left out, so two machines never meet through a value they share. Fleet's own host id is kept as a key. Home folders in installed paths are written as `~`. A value the report does not take is left out.
 
-It reads these software sources: apps, programs, deb and rpm packages, Homebrew, npm, Python, VS Code extensions, JetBrains plugins, Chrome and Firefox extensions, and Go binaries. Other sources are ignored. It never runs a live query.
+It reads these software sources: apps, programs, deb and rpm packages, Homebrew, npm, Python, VS Code extensions, JetBrains plugins, Chrome and Firefox extensions, and Go binaries. Other sources are ignored. It never runs a live query. Fleet stores each Python package of a Linux host as `python3-` and the package's name, lowercased, so the connector drops that prefix before it matches the name; macOS and Windows hosts keep the package's own name.
 
 ## Set it up
 
@@ -20,7 +20,7 @@ You need a Fleet server, free or Premium, and an API-only user for it.
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| url | `TRUSTABL_FLEET_URL` | yes | The address of your Fleet server, such as `https://fleet.corp.test`. It must start with https:// or http://, name a host, and hold no user name, password, query or fragment. |
+| url | `TRUSTABL_FLEET_URL` | yes | The address of your Fleet server, such as `https://fleet.corp.test`. It must start with `https://`, since the token is never sent over plain http, name a host, and hold no user name, password, query or fragment. |
 | token | `TRUSTABL_FLEET_TOKEN` | yes | The API-only user's token, on one line with no spaces, at most 4,096 bytes. |
 
 Detect reads the default context of fleetctl's config, `~/.fleet/config`, for an address and a token. It joins the context's `url-prefix` to the address. It checks the token with one call to `GET /api/v1/fleet/me`, and it never reads the answer. It does not use the `rootca` or `tls-skip-verify` settings, and certificate checks are never skipped. It also notices the `fleetctl` command as a sign. Run `trustabl-discover connect fleet` to store a credential in the keychain.

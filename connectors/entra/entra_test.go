@@ -2,6 +2,7 @@ package entra_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -144,6 +145,10 @@ func TestSync_GrantsAndSignIns(t *testing.T) {
 	if !ok || tenant.Person != "" || !strings.Contains(tenant.Name, "admin consent") || tenant.Confidence != 85 {
 		t.Fatalf("admin consent %+v", tenant)
 	}
+	// Only that app has an owner nobody looked for.
+	if want := []string{tenant.Fingerprint}; !slices.Equal(out.OwnerNotRead, want) {
+		t.Errorf("owner not read %v, want %v", out.OwnerNotRead, want)
+	}
 	signIn, ok := got["oauth:"+entratest.DemoChatGPTAppID+":lee@corp.test log_event"]
 	if !ok || signIn.ObservedAt != "2026-01-15T06:30:00Z" || signIn.Person != "lee@corp.test" {
 		t.Fatalf("sign-in %+v", signIn)
@@ -223,6 +228,30 @@ func TestSync_Cursor(t *testing.T) {
 	s.in.Cursor = "not json"
 	if over := s.sync(t); len(agents(over.Observations)) != 3+1 {
 		t.Errorf("starting over found %d agents", len(agents(over.Observations)))
+	}
+}
+
+// A pass with no cursor reads the newest sign-ins first. When it stops at its
+// page budget, what it leaves out is the oldest, so the newest sign-in is read.
+func TestSync_ReadsTheNewestSignInsFirst(t *testing.T) {
+	signIn := func(id, person string, ago time.Duration) map[string]any {
+		return map[string]any{"id": id, "createdDateTime": connectortest.Now.Add(-ago).Format(time.RFC3339), "userPrincipalName": person,
+			"appId": entratest.DemoChatGPTAppID, "appDisplayName": "ChatGPT", "status": map[string]any{"errorCode": 0}}
+	}
+	s := newSetup(t, func(f *entratest.Fake) {
+		f.PageSize = 1
+		f.SignIns = nil
+		for i := range 50 {
+			f.SignIns = append(f.SignIns, signIn(fmt.Sprintf("s-old-%d", i), "lee@corp.test", 2*24*time.Hour+time.Duration(i)*time.Hour))
+		}
+		f.SignIns = append(f.SignIns, signIn("s-newest", "kim@corp.test", time.Hour))
+	})
+	out := s.sync(t)
+	if _, ok := agents(out.Observations)["oauth:"+entratest.DemoChatGPTAppID+":kim@corp.test log_event"]; !ok {
+		t.Errorf("the newest sign-in was not read: %v", agents(out.Observations))
+	}
+	if g := gapCodes(out); g[entra.GapSignInsBacklog] != connector.CodeLimitReached {
+		t.Errorf("gaps %v", out.Gaps)
 	}
 }
 
@@ -560,6 +589,22 @@ func TestSync_SignInsLaterPageFails(t *testing.T) {
 	}
 	if _, ok := agents(r.Output.Observations)["oauth:"+entratest.DemoChatGPTAppID+":lee@corp.test log_event"]; !ok {
 		t.Fatalf("the sign-ins of the first page were dropped: %v", r.Output.Observations)
+	}
+	// Read newest first without a cursor, it leaves none: the next pass reads
+	// the 7 days again.
+	if r.Output.Cursor != "" {
+		t.Errorf("cursor %q, want none", r.Output.Cursor)
+	}
+}
+
+// Given a cursor, a pass reads on from it, oldest first. A later page that
+// fails leaves the cursor at the newest sign-in read.
+func TestSync_SignInsLaterPageFailsAfterACursor(t *testing.T) {
+	s := newSetup(t, func(f *entratest.Fake) { f.FailPage = map[string]int{entratest.ReadSignIns: 2} })
+	s.in.Cursor = `{"sign_ins_since":"` + connectortest.Now.Add(-48*time.Hour).UTC().Format(time.RFC3339) + `"}`
+	r := s.partial(t)
+	if got := gapCodes(r.Output); got[entra.GapSignIns] != connector.CodeProviderError || len(got) != 1 {
+		t.Fatalf("gaps %v", r.Output.Gaps)
 	}
 	if want := `{"sign_ins_since":"` + connectortest.Now.Add(-5*time.Hour).UTC().Format(time.RFC3339) + `"}`; r.Output.Cursor != want {
 		t.Errorf("cursor %q, want %q", r.Output.Cursor, want)

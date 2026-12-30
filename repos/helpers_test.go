@@ -87,6 +87,11 @@ type fakeRepo struct {
 	// SizeZero lists a repo that holds files with a size of 0, as a new repo
 	// can read.
 	SizeZero bool
+	// NoMain lists a Bitbucket repo with no main branch at all.
+	NoMain bool
+	// SecretScanning is the status GitHub gives its secret scanning. "" is what
+	// a caller who is not an admin of the repo gets: nothing.
+	SecretScanning string
 }
 
 // passInput is the input of one pass: the given settings, credential,

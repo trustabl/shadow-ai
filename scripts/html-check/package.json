@@ -1,0 +1,11 @@
+{
+  "name": "html-check",
+  "private": true,
+  "description": "Checks the HTML report in a browser: accessibility, no requests, values shown as text. CI only.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "axe-core": "4.14.1",
+    "playwright-core": "1.66.1"
+  }
+}

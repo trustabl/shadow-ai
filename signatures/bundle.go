@@ -23,8 +23,10 @@ type Bundle struct {
 	Products            []Product            `json:"products"`
 	PersonalAgents      []PersonalAgent      `json:"personal_agents"`
 	Frameworks          []Framework          `json:"frameworks"`
+	WorkflowActions     []WorkflowAction     `json:"workflow_actions"`
 	MCPConfigs          []MCPConfig          `json:"mcp_configs"`
 	AIHosts             []AIHost             `json:"ai_hosts"`
+	SecretTypes         []SecretType         `json:"secret_types"`
 	EnforcementPrograms []EnforcementProgram `json:"enforcement_programs"`
 	Correlation         Correlation          `json:"correlation"`
 	OwnerFields         []OwnerField         `json:"owner_fields"`
@@ -38,6 +40,7 @@ type Bundle struct {
 	grantNames   map[string]*PersonalAgent
 	leads        map[string]*PersonalAgent
 	packages     map[string]map[string]*Framework
+	actions      map[string]ActionMatch // by the name actionName gives
 	hosts        map[string]*AIHost
 	hostPatterns []hostRule
 	programs     map[string]*EnforcementProgram
@@ -142,6 +145,29 @@ type Framework struct {
 	imports map[string][]*regexp.Regexp
 }
 
+// WorkflowAction is an agent that a step of a GitHub Actions workflow starts.
+type WorkflowAction struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Vendor string `json:"vendor"`
+	// Actions are the actions that start it, as owner/repo or owner/repo/path.
+	Actions []string `json:"actions"`
+	// Job, when set, is the id of the one job in which the action starts the
+	// agent. A generated workflow can use the same action in its other jobs.
+	Job         string   `json:"job"`
+	Enforcement []string `json:"enforcement"`
+	Sources     []string `json:"sources"`
+	Note        string   `json:"note"`
+}
+
+// SecretType is a kind of AI provider key, by the name GitHub's secret scanning
+// has for it.
+type SecretType struct {
+	Type     string   `json:"type"`
+	Provider string   `json:"provider"`
+	Sources  []string `json:"sources"`
+}
+
 // MCPConfig says where a client keeps its MCP servers.
 type MCPConfig struct {
 	Client  string   `json:"client"`
@@ -196,6 +222,9 @@ var (
 	regKeyShape   = regexp.MustCompile(`^HK(LM|CU)\\[A-Za-z0-9 _.\\-]+$`)
 	mcpKeyShape   = regexp.MustCompile(`^([A-Za-z0-9_-]+|\*)$`)
 	providerShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	actionShape   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:/[A-Za-z0-9_.-]{1,100}){1,8}$`)
+	jobShape      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,99}$`)
+	secretShape   = regexp.MustCompile(`^[a-z0-9]+(?:_[a-z0-9]+)*$`)
 	programShape  = regexp.MustCompile(`^[a-z0-9@][a-z0-9@/._+-]{0,127}$`)
 	ownerKeyShape = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 	hostLabel     = regexp.MustCompile(`^[a-z0-9*-]+$`)
@@ -533,6 +562,7 @@ func (b *Bundle) validate() error {
 	b.grantNames = map[string]*PersonalAgent{}
 	b.leads = map[string]*PersonalAgent{}
 	b.packages = map[string]map[string]*Framework{}
+	b.actions = map[string]ActionMatch{}
 	b.hosts = map[string]*AIHost{}
 	b.programs = map[string]*EnforcementProgram{}
 	b.junk = map[string]bool{}
@@ -550,12 +580,18 @@ func (b *Bundle) validate() error {
 	if err := b.validateFrameworks(); err != nil {
 		return err
 	}
+	if err := b.validateWorkflowActions(); err != nil {
+		return err
+	}
 	for i := range b.MCPConfigs {
 		if err := validateMCPConfig(at("mcp_configs", i), &b.MCPConfigs[i], productIDs); err != nil {
 			return err
 		}
 	}
 	if err := b.validateHosts(); err != nil {
+		return err
+	}
+	if err := b.validateSecretTypes(); err != nil {
 		return err
 	}
 	if err := b.validatePrograms(productIDs); err != nil {
@@ -892,6 +928,77 @@ func (b *Bundle) validateFrameworks() error {
 			return err
 		}
 		if err := checkNote(field(loc, "note"), f.Note); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Bundle) validateWorkflowActions() error {
+	seen := map[string]bool{}
+	for i := range b.WorkflowActions {
+		a := &b.WorkflowActions[i]
+		loc := at("workflow_actions", i)
+		if err := checkID(field(loc, "id"), a.ID); err != nil {
+			return err
+		}
+		// Both ids name what an agent in code is built with.
+		if _, ok := b.FrameworkByID(a.ID); ok || seen[a.ID] {
+			return perr(field(loc, "id"), "%q is used by a framework or an earlier workflow action", a.ID)
+		}
+		seen[a.ID] = true
+		if err := checkLabel(field(loc, "name"), a.Name, true); err != nil {
+			return err
+		}
+		if err := checkLabel(field(loc, "vendor"), a.Vendor, false); err != nil {
+			return err
+		}
+		if len(a.Actions) == 0 {
+			return perr(field(loc, "actions"), "needs at least one action")
+		}
+		for j, name := range a.Actions {
+			l := at(field(loc, "actions"), j)
+			if !actionShape.MatchString(name) {
+				return perr(l, "%q is not owner/repo or owner/repo/path", name)
+			}
+			key := actionName(name)
+			if other, ok := b.actions[key]; ok {
+				return perr(l, "%q is already listed by workflow action %q", name, other.Agent.ID)
+			}
+			b.actions[key] = ActionMatch{Agent: a, Action: name}
+		}
+		if a.Job != "" && !jobShape.MatchString(a.Job) {
+			return perr(field(loc, "job"), "%q must match %s", a.Job, jobShape)
+		}
+		if err := checkOneOf(field(loc, "enforcement"), a.Enforcement, enforcementNames); err != nil {
+			return err
+		}
+		if err := checkSources(field(loc, "sources"), a.Sources); err != nil {
+			return err
+		}
+		if err := checkNote(field(loc, "note"), a.Note); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Bundle) validateSecretTypes() error {
+	seen := map[string]bool{}
+	for i := range b.SecretTypes {
+		s := &b.SecretTypes[i]
+		loc := at("secret_types", i)
+		if !secretShape.MatchString(s.Type) || len(s.Type) > 100 {
+			return perr(field(loc, "type"), "%q must match %s and be at most 100 characters", s.Type, secretShape)
+		}
+		if seen[s.Type] {
+			return perr(field(loc, "type"), "%q is listed twice", s.Type)
+		}
+		seen[s.Type] = true
+		if !providerShape.MatchString(s.Provider) {
+			return perr(field(loc, "provider"), "%q must match %s", s.Provider, providerShape)
+		}
+		if err := checkSources(field(loc, "sources"), s.Sources); err != nil {
 			return err
 		}
 	}

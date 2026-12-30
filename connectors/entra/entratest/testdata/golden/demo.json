@@ -167,16 +167,16 @@
       {
         "method": "GET",
         "path": "/auditLogs/signIns",
-        "query": "%24filter=createdDateTime+ge+2026-01-08T09%3A30%3A00Z\u0026%24orderby=createdDateTime+asc\u0026%24top=1000",
+        "query": "%24filter=createdDateTime+ge+2026-01-08T09%3A30%3A00Z\u0026%24top=1000",
         "status": 200,
         "body": {
-          "@odata.nextLink": "{{base}}/auditLogs/signIns?%24filter=createdDateTime+ge+2026-01-08T09%3A30%3A00Z\u0026%24orderby=createdDateTime+asc\u0026%24skiptoken=2\u0026%24top=1000",
+          "@odata.nextLink": "{{base}}/auditLogs/signIns?%24filter=createdDateTime+ge+2026-01-08T09%3A30%3A00Z\u0026%24skiptoken=2\u0026%24top=1000",
           "value": [
             {
               "appDisplayName": "ChatGPT",
               "appId": "4f1d2c3b-5a6e-4d7c-9b8a-1e2f3a4b5c6d",
-              "createdDateTime": "2026-01-14T03:30:00Z",
-              "id": "s1",
+              "createdDateTime": "2026-01-15T06:30:00Z",
+              "id": "s2",
               "isInteractive": true,
               "resourceDisplayName": "Microsoft Graph",
               "status": {
@@ -184,28 +184,6 @@
               },
               "userPrincipalName": "lee@corp.test"
             },
-            {
-              "appDisplayName": "Graph Explorer",
-              "appId": "de8bc8b5-d9f9-48b1-a8ad-b748da725064",
-              "createdDateTime": "2026-01-15T04:30:00Z",
-              "id": "s4",
-              "isInteractive": true,
-              "resourceDisplayName": "Microsoft Graph",
-              "status": {
-                "errorCode": 0
-              },
-              "userPrincipalName": "dana@corp.test"
-            }
-          ]
-        }
-      },
-      {
-        "method": "GET",
-        "path": "/auditLogs/signIns",
-        "query": "%24filter=createdDateTime+ge+2026-01-08T09%3A30%3A00Z\u0026%24orderby=createdDateTime+asc\u0026%24skiptoken=2\u0026%24top=1000",
-        "status": 200,
-        "body": {
-          "value": [
             {
               "appDisplayName": "ChatGPT",
               "appId": "4f1d2c3b-5a6e-4d7c-9b8a-1e2f3a4b5c6d",
@@ -218,12 +196,34 @@
                 "failureReason": "Invalid username or password."
               },
               "userPrincipalName": "kim@corp.test"
+            }
+          ]
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/auditLogs/signIns",
+        "query": "%24filter=createdDateTime+ge+2026-01-08T09%3A30%3A00Z\u0026%24skiptoken=2\u0026%24top=1000",
+        "status": 200,
+        "body": {
+          "value": [
+            {
+              "appDisplayName": "Graph Explorer",
+              "appId": "de8bc8b5-d9f9-48b1-a8ad-b748da725064",
+              "createdDateTime": "2026-01-15T04:30:00Z",
+              "id": "s4",
+              "isInteractive": true,
+              "resourceDisplayName": "Microsoft Graph",
+              "status": {
+                "errorCode": 0
+              },
+              "userPrincipalName": "dana@corp.test"
             },
             {
               "appDisplayName": "ChatGPT",
               "appId": "4f1d2c3b-5a6e-4d7c-9b8a-1e2f3a4b5c6d",
-              "createdDateTime": "2026-01-15T06:30:00Z",
-              "id": "s2",
+              "createdDateTime": "2026-01-14T03:30:00Z",
+              "id": "s1",
               "isInteractive": true,
               "resourceDisplayName": "Microsoft Graph",
               "status": {

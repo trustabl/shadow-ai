@@ -1,9 +1,11 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -28,8 +30,8 @@ const collectorToken = "e2e-collector-token-0001"
 
 // TestRun_FixtureOrg does one whole run over the fixture org: every connector
 // that has a fake reads it, this machine is scanned, a repo is scanned with
-// the Analyzer, the report is written as JSON and SARIF, and it is pushed to a
-// stand-in Console in the version 1 form.
+// the Analyzer, the report is written as JSON, SARIF and HTML, and it is
+// pushed to a stand-in Console in the version 1 form.
 func TestRun_FixtureOrg(t *testing.T) {
 	b := embedded(t)
 	now := bundleDay(t, b).AddDate(0, 0, 3)
@@ -54,12 +56,17 @@ func TestRun_FixtureOrg(t *testing.T) {
 	}
 	checkSources(t, out.report, fake, fixturePartly)
 	checkAgents(t, out.report)
+	if strings.Contains(out.summary, "no id") {
+		t.Errorf("the summary lists agents with no id:\n%s", out.summary)
+	}
 	checkScoreFacts(t, out.report)
-	if !strings.Contains(out.summary, "Owner is blank for 25 of 40 agents. Fix: agent-365 (partly read).") {
+	checkAppUse(t, out.report)
+	if !strings.Contains(out.summary, "Owner is blank for 31 of 60 agents. Fix: agent-365 (partly read).") {
 		t.Errorf("the summary hint does not name the one source that can fill the owner:\n%s", out.summary)
 	}
 	checkJSON(t, out)
 	checkSARIF(t, out)
+	checkHTML(t, out)
 	checkPush(t, out, console)
 }
 
@@ -120,10 +127,29 @@ func checkAgents(t *testing.T, r *schema.Report) {
 		}
 	}
 	t.Logf("%d agents by type: %v", len(r.Agents), types)
-	for _, want := range []string{"coding_agent", "code_agent", "mcp_server"} {
+	for _, want := range []string{"coding_agent", "code_agent", "mcp_server", "workload"} {
 		if types[want] == 0 {
 			t.Errorf("no agent of type %s", want)
 		}
+	}
+	// A cluster or ECS agent is named by its own resource, the container in
+	// its workload, and its image only links it to its code: each is in an
+	// agent entry, never left as low confidence with no id.
+	named := map[string]bool{}
+	for _, a := range r.Agents {
+		for _, id := range a.Observations {
+			named[id] = true
+		}
+	}
+	for _, o := range r.Observations {
+		if (o.Connector == "cluster-kubernetes" || o.Connector == "cloud-ecs") && !named[o.ContentSHA256()] {
+			t.Errorf("%s agent %q has no agent entry", o.Connector, o.Name)
+		}
+	}
+	// The report is read back from disk, and every agent still names its
+	// observations, whatever order its connector gave the keys in.
+	if n := len(report.Unlisted(r)); n != 0 {
+		t.Errorf("%d observations read back with no agent entry", n)
 	}
 	for _, o := range r.Observations {
 		if strings.HasPrefix(o.Source, "device:") && o.Source != strings.ToLower(o.Source) {
@@ -136,7 +162,9 @@ func checkAgents(t *testing.T, r *schema.Report) {
 // known for. Claude Code reaches three MCP servers and may run any shell
 // command; Codex has approvals and the sandbox off; the agents only Fleet
 // lists were not read on a machine; a personal agent read by Okta touches its
-// grant scopes.
+// grant scopes. An agent built on n8n, Agentforce, Copilot Studio or an AgentCore
+// gateway touches what its platform lists, and its score counts it. An agent in the
+// traces touches what it was seen using.
 func checkScoreFacts(t *testing.T, r *schema.Report) {
 	t.Helper()
 	touches := func(a schema.Agent, kind string) []string {
@@ -211,6 +239,59 @@ func checkScoreFacts(t *testing.T, r *schema.Report) {
 	if personal.Action != "move_to_constrain" {
 		t.Errorf("the personal agent's action %q, want move_to_constrain", personal.Action)
 	}
+
+	for _, tc := range []struct {
+		source, name string
+		want         []schema.Touch
+	}{
+		{"n8n", "Customer support agent", []schema.Touch{
+			{Kind: "credential", Value: "openAiApi"}, {Kind: "credential", Value: "slackApi"},
+			{Kind: "host", Value: "api.weather.gov"}, {Kind: "host", Value: "orders.corp.test"},
+			{Kind: "mcp_server", Value: "mcp.tickets.example.com"},
+			{Kind: "tool", Value: "Get weather"}, {Kind: "tool", Value: "Issue refund"}, {Kind: "tool", Value: "Look up order"},
+			{Kind: "tool", Value: "Post to Slack"}, {Kind: "tool", Value: "Ticket tools"}}},
+		{"agentforce", "Customer Service Agent", []schema.Touch{
+			{Kind: "credential", Value: "Shipping_Carrier"}, {Kind: "mcp_server", Value: "zendesk_mcp"},
+			{Kind: "tool", Value: "Answer from knowledge"}, {Kind: "tool", Value: "Create support case"},
+			{Kind: "tool", Value: "Look up order status"}, {Kind: "tool", Value: "Track shipment"}}},
+		{"copilot-studio", "HR helper", []schema.Touch{
+			{Kind: "cloud_resource", Value: "shared_github-mcp"}, {Kind: "cloud_resource", Value: "shared_office365"},
+			{Kind: "tool", Value: "GitHub"}, {Kind: "tool", Value: "Send an email (V2)"}}},
+		{"bedrock-agentcore", "support-gateway", []schema.Touch{
+			{Kind: "cloud_resource", Value: "agentcore-runtime:ticket_mcp-Kx9Lm2Np4q"}, {Kind: "cloud_resource", Value: "lambda:refund-handler"},
+			{Kind: "mcp_server", Value: "mcp.tickets.example.com"}, {Kind: "tool", Value: "orders-api"}, {Kind: "tool", Value: "refunds"},
+			{Kind: "tool", Value: "ticket-runtime"}, {Kind: "tool", Value: "tickets"}}},
+		{"opentelemetry", "Support", []schema.Touch{
+			{Kind: "mcp_server", Value: "mcp.corp.test"}, {Kind: "tool", Value: "create_ticket"}, {Kind: "tool", Value: "lookup_order"}}},
+	} {
+		a := agentNamed(t, r, tc.name)
+		if !has(a.Sources, tc.source) || !slices.Equal(a.Touches, tc.want) {
+			t.Errorf("%s from %v touches %+v, want %+v from %s", tc.name, a.Sources, a.Touches, tc.want, tc.source)
+		}
+		if p, _ := points(a, risk.FactorSensitiveReach); p != 20 || has(a.NotChecked, "touches") || has(a.NotChecked, risk.FactorSensitiveReach) {
+			t.Errorf("%s: sensitive_reach scores %d, not_checked %v; want 20 and both checked", tc.name, p, a.NotChecked)
+		}
+	}
+	// The agent the traces and the cluster both know is one agent. The two that
+	// only the traces know touch what they were seen using, and whether they
+	// reach anything else is not checked.
+	if a := agentNamed(t, r, "Support"); !slices.Equal(a.Sources, []string{"cluster-kubernetes", "opentelemetry"}) {
+		t.Errorf("Support is from %v, want the cluster and the traces", a.Sources)
+	}
+	for name, tool := range map[string]string{"Refunds": "issue_refund", "concierge": "find_flights"} {
+		a := agentNamed(t, r, name)
+		if !slices.Equal(a.Sources, []string{"opentelemetry"}) || !slices.Equal(a.Touches, []schema.Touch{{Kind: "tool", Value: tool}}) ||
+			!has(a.NotChecked, risk.FactorSensitiveReach) {
+			t.Errorf("%s from %v touches %+v, not_checked %v; want %s, and the reach not checked", name, a.Sources, a.Touches, a.NotChecked, tool)
+		}
+	}
+	// The classic chatbot's topics and what a runtime's code calls are not read:
+	// neither reads as none found.
+	for _, name := range []string{"Benefits FAQ (classic)", "support_agent"} {
+		if a := agentNamed(t, r, name); len(a.Touches) != 0 || !has(a.NotChecked, "touches") || !has(a.NotChecked, risk.FactorSensitiveReach) {
+			t.Errorf("%s: touches %+v, not_checked %v; want not checked", name, a.Touches, a.NotChecked)
+		}
+	}
 }
 
 // checkJSON: the JSON file reads back as a valid report with every agent.
@@ -274,6 +355,88 @@ func checkSARIF(t *testing.T, out outcome) {
 	for _, private := range private {
 		if strings.Contains(text, strings.ToLower(private)) {
 			t.Errorf("SARIF holds %q", private)
+		}
+	}
+}
+
+// The parts of report.html that checkHTML reads.
+var (
+	htmlPolicy = regexp.MustCompile(`<meta http-equiv="Content-Security-Policy" content="([^"]*)">`)
+	htmlData   = regexp.MustCompile(`(?s)<script type="application/json" id="report-data">(.*?)</script>`)
+)
+
+// checkHTML: the HTML file carries report.json's report, so it names every
+// agent of the run, and its policy lets the page load nothing, so opening it
+// sends nothing anywhere. Its secrets are checked with the other files by
+// TestPrivacy_WholeRun.
+func checkHTML(t *testing.T, out outcome) {
+	t.Helper()
+	page := readWritten(t, out.written, ".html")
+	policies := htmlPolicy.FindAllSubmatch(page, -1)
+	if len(policies) != 1 {
+		t.Fatalf("report.html has %d policies, want 1", len(policies))
+	}
+	policy := string(policies[0][1])
+	if !strings.HasPrefix(policy, "default-src 'none';") {
+		t.Errorf("report.html: the policy %q does not start from default-src 'none'", policy)
+	}
+	for _, directive := range strings.Split(policy, ";") {
+		fields := strings.Fields(directive)
+		for _, src := range fields[min(1, len(fields)):] {
+			if src != "'none'" && src != "data:" && !strings.HasPrefix(src, "'sha256-") {
+				t.Errorf("report.html: the policy lets the page load from %s: %q", src, directive)
+			}
+		}
+	}
+
+	blocks := htmlData.FindAllSubmatch(page, -1)
+	if len(blocks) != 1 {
+		t.Fatalf("report.html has %d data blocks, want 1", len(blocks))
+	}
+	var data struct {
+		Page struct {
+			Aliases map[string][]string `json:"device_aliases"`
+		} `json:"page"`
+		Report json.RawMessage `json:"report"`
+	}
+	if err := json.Unmarshal(blocks[0][1], &data); err != nil {
+		t.Fatalf("report.html: the data block is not JSON: %v", err)
+	}
+	// The page holds the report as report.json writes it, with <, > and &
+	// escaped so nothing in it can end the data block.
+	var compact, want bytes.Buffer
+	if err := json.Compact(&compact, readWritten(t, out.written, ".json")); err != nil {
+		t.Fatal(err)
+	}
+	json.HTMLEscape(&want, compact.Bytes())
+	if !bytes.Equal(data.Report, want.Bytes()) {
+		t.Error("report.html does not carry report.json's report")
+	}
+	shown, refused := schema.ParseReport(data.Report, out.at)
+	if len(refused) > 0 {
+		t.Fatalf("report.html: the report in the page does not read back: %+v", refused)
+	}
+	names := make(map[string]string, len(shown.Agents))
+	for _, a := range shown.Agents {
+		names[a.ID] = a.Name
+	}
+	for _, a := range out.report.Agents {
+		if name, ok := names[a.ID]; !ok || name != a.Name {
+			t.Errorf("report.html does not name agent %s, %q", a.ID, a.Name)
+		}
+	}
+	// Each name a record gives the agent's machine is on the page: as the one
+	// name shown for the machine, or as another name of it.
+	records := make(map[string]schema.Observation, len(out.report.Observations))
+	for _, o := range out.report.Observations {
+		records[o.ContentSHA256()] = o
+	}
+	for _, a := range out.report.Agents {
+		for _, id := range a.Observations {
+			name := schema.MachineOf(records[id].Source)
+			if name != "" && !slices.Contains(a.Devices, name) && !slices.Contains(data.Page.Aliases[a.ID], name) {
+				t.Errorf("report.html: %s is on %v, also named %v: %s is missing", a.Name, a.Devices, data.Page.Aliases[a.ID], name)
+			}
 		}
 	}
 }

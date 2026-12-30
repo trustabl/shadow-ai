@@ -122,7 +122,7 @@ func spec() connector.Spec {
 			"Either an app registration in the tenant with a client secret, given these Microsoft Graph application permissions by an admin: Directory.Read.All, Application.Read.All, User.Read.All and AuditLog.Read.All.",
 			"Or a Microsoft Graph access token, such as the one az account get-access-token --resource-type ms-graph prints. It carries only the signed-in person's own rights, so the pass reads only what that person may, and it expires within the hour.",
 			"Sign-in logs need Microsoft Entra ID P1 or P2. Without either, grants are still read and the report names sign-ins as not read.",
-			"Graph's v1.0 sign-in log holds interactive sign-ins only, and a first pass reads the last 7 days.",
+			"Graph's v1.0 sign-in log holds interactive sign-ins only, and a run reads the last 7 days.",
 		},
 		Permissions: []string{"Directory.Read.All", "Application.Read.All", "User.Read.All", "AuditLog.Read.All"},
 	}
@@ -430,7 +430,9 @@ func (p *pass) observeGrants(ctx context.Context) {
 		x := idkit.Extra{App: a.match.Agent.Name}
 		if k.person == "" {
 			// An admin's consent for everyone: the agent as the tenant holds it.
+			// It names nobody, and the pass does not read who owns the app.
 			o.Fingerprint = "platform:entra:" + k.appID
+			p.out.OwnerNotRead = append(p.out.OwnerNotRead, o.Fingerprint)
 			o.Name = a.match.Agent.Name + " (admin consent for everyone)"
 			x.AdminConsent = true
 		} else {
@@ -508,20 +510,25 @@ func (p *pass) person(ctx context.Context, id string) string {
 	return address
 }
 
-// observeSignIns reads the interactive sign-ins since the last pass, oldest
-// first, and keeps the successful ones to known agents: one observation per
-// person and app, at their latest sign-in.
+// observeSignIns reads the interactive sign-ins and keeps the successful ones
+// to known agents: one observation per person and app, at their latest
+// sign-in. Given a cursor, it reads on from it, oldest first. Without one, it
+// reads the last 7 days in Graph's own order, newest first, so a pass that
+// stops at its budget leaves out the oldest sign-ins, never the newest.
 func (p *pass) observeSignIns(ctx context.Context) {
 	var cur cursor
 	_ = json.Unmarshal([]byte(p.in.Cursor), &cur)
 	since := p.in.Now.Add(-signInLookback)
+	resumed := false
 	if t, err := time.Parse(time.RFC3339, cur.SignInsSince); err == nil && t.After(since) {
-		since = t
+		since, resumed = t, true
 	}
 	q := url.Values{
-		"$filter":  {"createdDateTime ge " + since.UTC().Format(time.RFC3339)},
-		"$orderby": {"createdDateTime asc"},
-		"$top":     {"1000"},
+		"$filter": {"createdDateTime ge " + since.UTC().Format(time.RFC3339)},
+		"$top":    {"1000"},
+	}
+	if resumed {
+		q.Set("$orderby", "createdDateTime asc")
 	}
 	next := p.graph + "/auditLogs/signIns?" + q.Encode()
 	type key struct{ appID, person string }
@@ -588,16 +595,32 @@ func (p *pass) observeSignIns(ctx context.Context) {
 		p.out.Read++
 	}
 	if more {
-		p.gap(GapSignInsBacklog, connector.CodeLimitReached, "Entra holds more sign-ins than one pass reads. The next pass goes on from where this one stopped.")
-	} else if !failed {
-		// Read to the end: the next pass reads back as far as a sign-in can
-		// arrive late, even past the newest one this pass saw, since one older
-		// than that may not have reached the log yet. What it reads twice it
-		// stores once.
+		left := "the oldest are not seen"
+		if resumed {
+			left = "the rest are not seen"
+		}
+		p.gap(GapSignInsBacklog, connector.CodeLimitReached, "Entra holds more sign-ins than one pass reads, so "+left+".")
+	}
+	switch {
+	case resumed && (more || failed):
+		// Read oldest first from the cursor: the next pass goes on from the
+		// newest sign-in this one read.
+	case failed:
+		// Read newest first and stopped before the oldest: the next pass reads
+		// the 7 days again.
+		p.out.Cursor = p.in.Cursor
+		newest = time.Time{}
+	default:
+		// Read to the end, or newest first up to the budget: the next pass
+		// reads back as far as a sign-in can arrive late, even past the newest
+		// one this pass saw, since one older than that may not have reached
+		// the log yet. What it reads twice it stores once.
 		newest = p.in.Now.Add(-signInLatency).UTC().Truncate(time.Second)
 	}
-	b, _ := json.Marshal(cursor{SignInsSince: newest.UTC().Format(time.RFC3339)})
-	p.out.Cursor = string(b)
+	if !newest.IsZero() {
+		b, _ := json.Marshal(cursor{SignInsSince: newest.UTC().Format(time.RFC3339)})
+		p.out.Cursor = string(b)
+	}
 	keys := make([]key, 0, len(gathered))
 	for k := range gathered {
 		keys = append(keys, k)

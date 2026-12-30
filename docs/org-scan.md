@@ -60,14 +60,16 @@ GitHub Actions gives each job its own `GITHUB_TOKEN`. That token sees only the r
 
 ## What a run does
 
-1. It lists the organization's repos. It skips archived and disabled repos and empty ones. An empty repo holds no files. GitHub repos are never judged empty by their size, since GitHub fills the size in late. Forks are kept.
-2. For each repo it lists the file paths and reads up to 10 manifests (such as `requirements.txt`, `package.json` or `pom.xml`) through the host's API. It looks for the packages of known agent frameworks, and for files and folders that agent tools use, such as `.claude`, `.codex`, `.gemini` and `.mcp.json`.
+1. It lists the organization's repos. It skips archived and disabled repos and empty ones. An empty repo holds no files. GitHub repos are never judged empty by their size, since GitHub fills the size in late. A Bitbucket repo counts as empty only when it reports a size of 0 and its main branch has no commit. Forks are kept.
+2. For each repo it lists the file paths and reads up to 10 manifests (such as `requirements.txt`, `package.json` or `pom.xml`) and up to 10 GitHub Actions workflow files through the host's API. It looks for the packages of known agent frameworks, for known AI actions, and for files and folders that agent tools use, such as `.claude`, `.codex`, `.gemini` and `.mcp.json`.
 3. It clones only the repos that may hold an agent, one at a time, at depth 1 (only the default branch, no history).
 4. It scans the clone, then deletes it.
 
-Missing data never drops a repo. When a file listing is cut short, a manifest cannot be read, or there are more than 10 manifests, the repo is cloned.
+Missing data never drops a repo. When a file listing is cut short, a manifest or a workflow file cannot be read, or there are more than 10 of either, the repo is cloned.
 
-The tool does not use the host's code search. It does not read imports before it clones, so a repo with an agent and no manifest or marker may be skipped.
+The tool does not use the host's code search. It does not read imports before it clones, so a repo with an agent and no manifest, AI action or marker may be skipped.
+
+On github.com it also reads two things about the organization itself: the AI apps installed on it, and whether a key of an AI provider was leaked in a repo. Each needs one more permission. Without it the rest of the run is the same, and the report says what was not checked. See [GitHub organization repos](connectors/github.md#installed-ai-apps).
 
 A run over a large organization can take a long time. Allow hours, not minutes. The run waits when the host's rate limit is nearly spent and starts again when it resets.
 
@@ -87,20 +89,25 @@ Nothing from git, the host or your credential is written to the report or the lo
 
 ## Gaps in the report
 
-A gap says what the run could not see. The first three are listed on every run, because they are always true. `archived-repos` is listed on every run for GitHub, GitLab and Azure DevOps. The rest appear only when they happen.
+A gap says what the run could not see. The first three are listed on every run, because they are always true. `archived-repos` is listed on every run for GitHub, GitLab and Azure DevOps, and `setup_parts_not_read` and `workflow_scripts_not_read` on every run for all four. The rest appear only when they happen.
 
 | Gap | What it means |
 |---|---|
 | `default-branch-only` | Only the default branch was read. Other branches were not. |
-| `repos-prefiltered` | Some repos were skipped on their manifests and paths alone, without reading their imports. |
+| `repos-prefiltered` | Some repos were skipped on their manifests, workflow files and paths alone, without reading their imports. |
 | `committers-not-read` | Clones are shallow, so the people who committed are not known. |
 | `archived-repos` | Archived or disabled repos were skipped. |
+| `setup_parts_not_read` | The code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read. |
+| `workflow_scripts_not_read` | Of a GitHub Actions workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found. |
+| `workflow_files_not_read` | Some workflow files could not be read in full, so an agent that one of them starts may be missing. |
+| `installed-apps-not-checked` | GitHub only. The AI apps installed on an organization were not checked, or not all of them. |
+| `leaked-keys-not-checked` | GitHub only. Not every repo was checked for leaked keys of AI providers. |
 | `repos-not-listed` | The list of repos was cut short, for example by an error on a later page. The reason says why. |
 | `repos-not-scanned` | Some repos that should have been scanned were not. A clone failed, the scan failed, a repo had no usable name, or time ran out. The reason says which: `missing_permission` (the credential cannot read it), `unreachable`, `timeout`, `provider_error`, `credential_refused`, `rate_limited`, `budget_spent` or `limit_reached`, and `partial` for a repo with no usable name. |
 | `repos-over-limit` | There were more candidate repos than `max_repos`. |
 | `repos-too-large` | Some repos were over 1 GiB and were not cloned. |
 
-A gap the code scan reports about a repo is added as it is, with the reason `partial`.
+A gap the code scan reports about a repo is added as it is, with the reason `partial`. The gaps that are listed on every run do not make the source partial, and neither do `workflow_files_not_read`, `installed-apps-not-checked` and `leaked-keys-not-checked`: they leave what is known of every other agent as it is. Every other gap does.
 
 An organization with no repos, or only archived and empty ones, is a good run. It reads as used and clones nothing.
 

@@ -40,7 +40,7 @@ Each report is one line of JSON, in version 2 of the [report schema](report-sche
 | `machine` | The device name. Machine scan only. |
 | `tool` | The tool's name and version, and the date of its detection data (`signatures`). |
 | `run` | The run's id. Code scan only. |
-| `sources` | One entry per source: its `status` (`used`, or `partial` when part of it was not read or not checked), whether it was `tested` against a real account, how many `observations` it made, and its `gaps`. |
+| `sources` | One entry per source: its `status` (`used`, or `partial` when part of it was not read or not checked; a gap that leaves what is known of the listed agents as it is, such as `setup_parts_not_read`, is in `gaps` but does not make it partial), whether it was `tested` against a real account, how many `observations` it made, and its `gaps`. |
 | `not_covered` | What the scan knows it could not see. |
 | `observations` | What the scan found. |
 
@@ -58,7 +58,7 @@ Each observation has:
 
 - `name`: what it is called.
 - `agent_type`, on agents and leads: what kind of agent it is, such as `coding_agent` on a machine or `code_agent` in code.
-- `evidence`: how it was found. Its `kind`, such as `installed_app`, `process`, `ide_extension`, `file` or `repo_file`, and the fields of that kind, such as `path` or `version`.
+- `evidence`: how it was found. Its `kind`, such as `installed_app`, `process`, `ide_extension`, `browser_extension`, `file` or `repo_file`, and the fields of that kind, such as `path` or `version`.
 - `person`: the person it is tied to, when one is known. [deploying-to-employees.md](deploying-to-employees.md) says where the address comes from.
 - `confidence`: how sure the scan is, from 0 to 100.
 - `source`: where it was seen, `device:<name>` or `repo:<host/path>`.

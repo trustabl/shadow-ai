@@ -134,15 +134,46 @@ func TestBitbucket_NextLinkOffHostIsNotFollowed(t *testing.T) {
 	}
 }
 
-func TestBitbucket_SkipsEmpty(t *testing.T) {
+func TestBitbucket_SkipsRepoWithNoMainBranch(t *testing.T) {
 	f := bitbucketFake(t)
-	f.Workspaces["acme"] = []fakeRepo{{Name: "full"}, {Name: "hollow", Empty: true}}
+	f.Workspaces["acme"] = []fakeRepo{{Name: "full"}, {Name: "hollow", NoMain: true}}
 	got, err := bitbucketHost(t, f).repos(context.Background(), "acme")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Records != 2 || len(got.Repos) != 1 || got.Repos[0].Name != "bitbucket.org/acme/full" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// An empty repo is listed with a main branch and a size of 0, and its tree is
+// a 404. It counts as a repo with no paths, read in full.
+func TestBitbucket_EmptyRepoTreeIsComplete(t *testing.T) {
+	f := bitbucketFake(t)
+	f.Workspaces["acme"] = []fakeRepo{{Name: "blank", Empty: true}}
+	h := bitbucketHost(t, f)
+	l, err := h.repos(context.Background(), "acme")
+	if err != nil || len(l.Repos) != 1 || l.Repos[0].Bytes != 0 || l.Repos[0].Branch != "main" {
+		t.Fatalf("listing = %+v, %v", l, err)
+	}
+	paths, complete, err := h.paths(context.Background(), l.Repos[0])
+	if err != nil || !complete || len(paths) != 0 {
+		t.Fatalf("paths = %v, %v, %v", paths, complete, err)
+	}
+	if calls := f.Calls(); len(calls) != 2 || calls[1] != "GET /repositories/{workspace}/{repo}/src/{ref}/" {
+		t.Fatalf("calls = %v", calls)
+	}
+}
+
+// A 404 for a repo that reports a size is not an empty repo. It stays an
+// error, so the repo is cloned and a real problem shows up there.
+func TestBitbucket_TreeNotFoundOnAFilledRepoIsAnError(t *testing.T) {
+	f := bitbucketFake(t)
+	f.Workspaces["acme"] = []fakeRepo{{Name: "small", Files: map[string]string{"agent.py": "x"}}}
+	h := bitbucketHost(t, f)
+	paths, complete, err := h.paths(context.Background(), orgRepo{Branch: "gone", Bytes: 1024, ref: "acme/small"})
+	if err == nil || complete || len(paths) != 0 {
+		t.Fatalf("paths = %v, %v, %v", paths, complete, err)
 	}
 }
 

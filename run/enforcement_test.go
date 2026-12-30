@@ -41,6 +41,20 @@ func TestEnforcementPoint(t *testing.T) {
 	}
 }
 
+func TestEnforcementPoint_Workflow(t *testing.T) {
+	b := embeddedBundle(t)
+	for action, want := range map[string]bool{
+		"anthropics/claude-code-action": true,
+		"getsentry/warden":              false,
+		"acme/no-such-action":           false,
+	} {
+		agents := []code.Agent{{SDK: action, Workflow: &code.Workflow{Action: action}}}
+		if got := enforcementPoint(b, correlate.Record{AgentType: "code_agent"}, agents); got != want {
+			t.Errorf("%s: got %v, want %v", action, got, want)
+		}
+	}
+}
+
 // The agent only Fleet lists is third-party only; Claude Code, which the
 // machine scan found, is not.
 func TestBuild_ThirdPartyOnly(t *testing.T) {
@@ -77,5 +91,41 @@ func TestBuild_EnforcementPointMovesToConstrain(t *testing.T) {
 	a := agentOf(t, built.Report, "ChatGPT")
 	if a.Action != risk.ActionMoveToConstrain {
 		t.Fatalf("action = %q", a.Action)
+	}
+}
+
+// Only an agent that is a browser or an extension of one is held to its
+// browser. OpenClaw runs on its own, so it can be isolated, and so does an MCP
+// server that has more than its extension.
+func TestInBrowser(t *testing.T) {
+	b := embeddedBundle(t)
+	dev := "@dev_0123456789abcdef"
+	seen := []schema.Observation{
+		{Evidence: schema.Evidence{"kind": "browser_extension"}},
+		{Evidence: schema.Evidence{"kind": "npm_package"}},
+		{Evidence: schema.Evidence{"kind": "platform_record", "platform": "chrome-enterprise"}},
+		{Evidence: schema.Evidence{"kind": "platform_record", "platform": "agent-365"}},
+	}
+	for _, tc := range []struct {
+		name string
+		rec  correlate.Record
+		want bool
+	}{
+		{"extension", correlate.Record{AgentType: "personal_agent", Keys: []string{"sig:nanobrowser" + dev}}, true},
+		{"AI browser", correlate.Record{AgentType: "personal_agent", Keys: []string{"sig:comet-browser" + dev}}, true},
+		{"agent of its own", correlate.Record{AgentType: "personal_agent", Keys: []string{"sig:openclaw" + dev}}, false},
+		{"MCP server found as an extension", correlate.Record{AgentType: "mcp_server", Members: []int{0}}, true},
+		{"MCP server found as a package too", correlate.Record{AgentType: "mcp_server", Members: []int{0, 1}}, false},
+		{"found as an extension and in Chrome's record", correlate.Record{AgentType: "mcp_server", Members: []int{0, 2}}, true},
+		{"known from Chrome's record alone", correlate.Record{AgentType: "personal_agent", Members: []int{2}}, true},
+		{"known from another platform's record", correlate.Record{AgentType: "personal_agent", Members: []int{3}}, false},
+		{"known from a grant", correlate.Record{AgentType: "personal_agent", Name: "Perplexity", Keys: []string{"oauth-client:okta:0oa1example"}}, false},
+	} {
+		if got := inBrowser(b, tc.rec, seen); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if inBrowser(nil, correlate.Record{AgentType: "personal_agent"}, nil) {
+		t.Error("no bundle: got true")
 	}
 }

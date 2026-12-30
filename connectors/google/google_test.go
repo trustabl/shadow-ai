@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -545,17 +546,78 @@ func TestSync_TheBudgetRunsOutInTheSweep(t *testing.T) {
 	}
 }
 
-// A week of the audit log that fails keeps the weeks read before it.
+// grantActivity is a token audit activity: who authorized which client, ago
+// before the pass.
+func grantActivity(id, who, client, app string, ago time.Duration) map[string]any {
+	return map[string]any{"kind": "admin#reports#activity",
+		"id":    map[string]any{"time": connectortest.Now.Add(-ago).UTC().Format("2006-01-02T15:04:05.000Z"), "uniqueQualifier": id, "applicationName": "token"},
+		"actor": map[string]any{"email": who},
+		"events": []any{map[string]any{"type": "auth", "name": "authorize", "parameters": []any{
+			map[string]any{"name": "client_id", "value": client},
+			map[string]any{"name": "app_name", "value": app},
+		}}}}
+}
+
+// A pass with no cursor reads the newest week of the audit log first. When it
+// stops at its page budget, what it leaves out is the oldest weeks, so the
+// newest grant is read.
+func TestSync_ReadsTheNewestWeekFirst(t *testing.T) {
+	s := newSetup(t, func(g *googletest.Fake) {
+		g.PageSize = 1
+		g.Activities = nil
+		for i := range 200 {
+			g.Activities = append(g.Activities, grantActivity(fmt.Sprintf("old-%d", i), "dana@corp.test", googletest.GrokClient, "Grok", 100*24*time.Hour+time.Duration(i)*time.Hour))
+		}
+		g.Activities = append(g.Activities, grantActivity("newest", "sam@corp.test", googletest.GrokClient, "Grok", time.Hour))
+	})
+	out := sync(t, s.in)
+	if _, ok := agents(out.Observations)["oauth:"+googletest.GrokClient+":sam@corp.test granted"]; !ok {
+		t.Errorf("the newest grant was not read: %v", kinds(out.Observations))
+	}
+	if g := gapCodes(out); g[google.GapBacklog] != connector.CodeLimitReached {
+		t.Errorf("gaps %v", out.Gaps)
+	}
+}
+
+// A week of the audit log that fails keeps the weeks read before it. A pass
+// with no cursor reads the newest week first, and leaves no cursor: the next
+// pass reads the 180 days again.
 func TestSync_ALaterWeekOfTheAuditLogFails(t *testing.T) {
 	s := newSetup(t, func(g *googletest.Fake) {
-		old := connectortest.Now.Add(-20 * 24 * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
-		g.AddActivity(map[string]any{"kind": "admin#reports#activity", "id": map[string]any{"time": old, "uniqueQualifier": "9", "applicationName": "token"},
-			"actor": map[string]any{"email": "dana@corp.test"},
-			"events": []any{map[string]any{"type": "auth", "name": "authorize", "parameters": []any{
-				map[string]any{"name": "client_id", "value": googletest.GrokClient},
-				map[string]any{"name": "app_name", "value": "Grok"},
-			}}}})
+		g.AddActivity(grantActivity("9", "dana@corp.test", googletest.GrokClient, "Grok", 20*24*time.Hour))
 	})
+	cut := connectortest.Now.Add(-8 * 24 * time.Hour)
+	withFailure(t, s, http.StatusInternalServerError, func(r *http.Request) bool {
+		if !strings.HasPrefix(r.URL.Path, "/admin/reports/") {
+			return false
+		}
+		start, err := time.Parse(time.RFC3339, r.URL.Query().Get("startTime"))
+		return err == nil && start.Before(cut)
+	})
+	out := sync(t, s.in)
+	if gaps := gapCodes(out); len(gaps) != 1 || gaps[google.GapReports] != connector.CodeProviderError {
+		t.Fatalf("gaps %v", out.Gaps)
+	}
+	if _, ok := agents(out.Observations)["oauth:"+googletest.GrokClient+":sam@corp.test granted"]; !ok {
+		t.Fatalf("the newest week's grant is missing: %v", kinds(out.Observations))
+	}
+	var st map[string]string
+	_ = json.Unmarshal([]byte(out.Cursor), &st)
+	if st["reports_since"] != "" {
+		t.Errorf("cursor %v, want no reports_since", st)
+	}
+	if st := runnerStatus(t, s); st != connector.StatusPartial {
+		t.Errorf("runner status %s", st)
+	}
+}
+
+// Given a cursor, a pass reads on from it, oldest week first. A week that
+// fails keeps the weeks read before it, and the next pass goes on from it.
+func TestSync_ALaterWeekOfTheAuditLogFailsAfterACursor(t *testing.T) {
+	s := newSetup(t, func(g *googletest.Fake) {
+		g.AddActivity(grantActivity("9", "dana@corp.test", googletest.GrokClient, "Grok", 20*24*time.Hour))
+	})
+	s.in.Cursor = `{"reports_since":"` + connectortest.Now.Add(-30*24*time.Hour).UTC().Format(time.RFC3339) + `"}`
 	cut := connectortest.Now.Add(-6 * 24 * time.Hour)
 	withFailure(t, s, http.StatusInternalServerError, func(r *http.Request) bool {
 		if !strings.HasPrefix(r.URL.Path, "/admin/reports/") {
@@ -571,8 +633,10 @@ func TestSync_ALaterWeekOfTheAuditLogFails(t *testing.T) {
 	if _, ok := agents(out.Observations)["oauth:"+googletest.GrokClient+":dana@corp.test granted"]; !ok {
 		t.Fatalf("the earlier week's grant is missing: %v", kinds(out.Observations))
 	}
-	if st := runnerStatus(t, s); st != connector.StatusPartial {
-		t.Errorf("runner status %s", st)
+	var st map[string]string
+	_ = json.Unmarshal([]byte(out.Cursor), &st)
+	if want := connectortest.Now.Add(-2 * 24 * time.Hour).UTC().Format(time.RFC3339); st["reports_since"] != want {
+		t.Errorf("cursor %v, want reports_since %s", st, want)
 	}
 }
 

@@ -107,6 +107,10 @@ func TestInfo_IsValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	info := New().Info()
+	// It reads who owns an agent, not what the agent touches.
+	if !slices.Equal(info.Roles, []connector.Role{connector.RoleFound, connector.RoleIdentity}) {
+		t.Errorf("roles %v", info.Roles)
+	}
 	equal(t, "needs", info.Needs, []string{connector.NeedPlatform("copilot-studio")})
 	if len(info.Gaps) != 0 {
 		t.Errorf("gaps %v", info.Gaps)
@@ -843,6 +847,24 @@ func TestReconcile_ASecondIdentityStandsInForAMissingFirst(t *testing.T) {
 	p.reconcile(pkgs(), []*identity{lone}, tl)
 	if lone.linked {
 		t.Error("an identity no package names was linked")
+	}
+}
+
+// An agent with more people than one record keeps gives up sponsors before an
+// owner, whatever their addresses.
+func TestObservations_OwnersAreKeptFirst(t *testing.T) {
+	people := map[string]map[string]bool{"zoe@corp.test": {"owner": true}}
+	for i := range maxPeople {
+		people[string(rune('a'+i))+"@corp.test"] = map[string]bool{"sponsor": true}
+	}
+	a := &agent{fingerprint: "platform:" + PlatformIdentity + ":" + a3t.SampleOrphanIdentity, platform: PlatformIdentity,
+		agentID: a3t.SampleOrphanIdentity, name: "Planner", identity: &identity{people: people}}
+	obs, dropped := a.observations(time.Now())
+	if len(obs) != maxPeople || dropped != 1 {
+		t.Fatalf("%d observations, %d dropped, want %d and 1", len(obs), dropped, maxPeople)
+	}
+	if last := obs[len(obs)-1]; last.Person != "zoe@corp.test" {
+		t.Errorf("last person %q, want the owner", last.Person)
 	}
 }
 

@@ -67,6 +67,7 @@ func (*Connector) Info() connector.Info {
 		Roles:    []connector.Role{connector.RoleFound},
 		Category: connector.CategoryCloud,
 		Mode:     connector.ModeSnapshot,
+		Tested:   connector.Tested{Date: "2026-12-17", Tenant: connector.TenantSelfHosted},
 		Spec: connector.Spec{
 			Settings: []connector.Field{
 				{Name: "name", Check: checkName},
@@ -121,8 +122,9 @@ type pod struct {
 	} `json:"metadata"`
 	Spec struct {
 		Containers []struct {
-			Name string `json:"name"`
-			Env  []struct {
+			Name  string `json:"name"`
+			Image string `json:"image"`
+			Env   []struct {
 				Name string `json:"name"`
 			} `json:"env"`
 		} `json:"containers"`
@@ -131,6 +133,7 @@ type pod struct {
 		Phase             string `json:"phase"`
 		ContainerStatuses []struct {
 			Name    string `json:"name"`
+			Image   string `json:"image"`
 			ImageID string `json:"imageID"`
 		} `json:"containerStatuses"`
 	} `json:"status"`
@@ -245,8 +248,26 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	var sightings []workloads.Sighting
 	for _, p := range pods {
 		workload := workloadOf(p, cronOf)
+		if len(p.Status.ContainerStatuses) == 0 {
+			// A pod that has not started, such as one not yet scheduled, has no
+			// image id to name an agent by. One that shows a sign of an agent
+			// is a gap, not dropped unseen.
+			for _, ct := range p.Spec.Containers {
+				if agent, _ := signsOf(p, ct.Name).Agent(); agent {
+					out.AddGap(workloads.GapImagesWithoutDigest, connector.CodeNotVisible)
+					break
+				}
+			}
+			continue
+		}
 		for _, cs := range p.Status.ContainerStatuses {
 			ref, ok := ociimage.ParseRef(cs.ImageID)
+			if !ok {
+				// An image loaded onto the node rather than pulled has a bare
+				// digest for its id: the runtime's name for the image, else
+				// the pod's, names it.
+				ref, ok = ociimage.LocalRef(cs.ImageID, cs.Image, specImage(p, cs.Name))
+			}
 			if !ok {
 				out.AddGap(workloads.GapImagesWithoutDigest, connector.CodeNotVisible)
 				continue
@@ -255,15 +276,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 			if seen[key] {
 				continue // another replica
 			}
-			signs := workloads.Signs{Declared: workloads.Declared(p.Metadata.Annotations[workloads.AgentMark], cs.Name)}
-			for _, ct := range p.Spec.Containers {
-				if ct.Name != cs.Name {
-					continue
-				}
-				for _, e := range ct.Env {
-					signs.ProviderKey = signs.ProviderKey || workloads.ProviderKey(e.Name)
-				}
-			}
+			signs := signsOf(p, cs.Name)
 			// Labels are read only from the registries the setting names: with
 			// none named, nothing is read and nothing is unread. The gap is for
 			// an image outside the named registries, or a read that failed.
@@ -292,7 +305,8 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 			sightings = append(sightings, workloads.Sighting{
 				Source:  "cluster:" + name,
 				Cluster: name, Namespace: p.Metadata.Namespace, Workload: workload, Name: nameOf(workload),
-				Image: ref, SourceRepo: source,
+				Resource: workloads.Resource("kubernetes", name, p.Metadata.Namespace, workload, cs.Name),
+				Image:    ref, SourceRepo: source,
 				AgentType:  workloads.AgentType(p.Metadata.Annotations[workloads.AgentTypeMark]),
 				Confidence: confidence,
 			})
@@ -382,4 +396,30 @@ func list(ctx context.Context, client *connector.Client, base *url.URL, bearer, 
 		next = page.Metadata.Continue
 	}
 	return false, nil
+}
+
+// signsOf is what the pod says of one of its containers: declared an agent by
+// the annotation, or given a model provider's key by an environment variable's
+// name.
+func signsOf(p pod, container string) workloads.Signs {
+	signs := workloads.Signs{Declared: workloads.Declared(p.Metadata.Annotations[workloads.AgentMark], container)}
+	for _, ct := range p.Spec.Containers {
+		if ct.Name != container {
+			continue
+		}
+		for _, e := range ct.Env {
+			signs.ProviderKey = signs.ProviderKey || workloads.ProviderKey(e.Name)
+		}
+	}
+	return signs
+}
+
+// specImage is the image the pod's spec gives a container, or "".
+func specImage(p pod, container string) string {
+	for _, ct := range p.Spec.Containers {
+		if ct.Name == container {
+			return ct.Image
+		}
+	}
+	return ""
 }

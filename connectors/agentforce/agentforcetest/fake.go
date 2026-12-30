@@ -1,7 +1,8 @@
 // Package agentforcetest is a fake of the Salesforce APIs the Agentforce connector
 // reads, for tests and for a demo with no org: the client credentials token
 // endpoint on My Domain, and SOQL through the REST API and the Tooling API, on one
-// server. Its shapes are Salesforce's documented ones; no real org has been read.
+// server. Its shapes are Salesforce's documented ones, except where a Developer
+// Edition org showed otherwise (see the planner below).
 //
 // It behaves as Salesforce documents where that matters to the connector: each object
 // is served by the API that documents it and refused by the other with INVALID_TYPE,
@@ -10,6 +11,12 @@
 // a lapsed token is 401 INVALID_SESSION_ID. GenAiPluginDefinition, which Salesforce
 // does not document, is served through the Tooling API with the fields an action's
 // PluginId suggests: a guess, for the connector's sake, that no org has confirmed.
+//
+// GenAiPlannerDefinition is served by both APIs, as the Developer Edition org served
+// it, and only the REST API has its LinkedBotVersionId: the Tooling API answers that
+// column with INVALID_FIELD. An action's Metadata is answered for one row of a query
+// only, and an action made in the Agentforce Builder has a record id for its
+// InvocationTarget, as the org had, with the name in its Metadata.
 package agentforcetest
 
 import (
@@ -19,6 +26,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +45,9 @@ type Fixture struct {
 	// lacks the object (INVALID_TYPE) or whose run-as user may not read it
 	// (INSUFFICIENT_ACCESS) does, through both APIs.
 	Refuse map[string]string
+	// RefuseMetadata answers a query that selects an object's Metadata with this error
+	// code, as a run-as user who may not read it gets (INSUFFICIENT_ACCESS).
+	RefuseMetadata string
 	// OnREST serves an object through the REST API instead of the Tooling API, for
 	// an object Salesforce documents in neither (GenAiPluginDefinition).
 	OnREST map[string]bool
@@ -57,8 +68,19 @@ type Fixture struct {
 // with the API version each arrived in.
 type object struct {
 	tooling bool
-	fields  map[string]int
+	// both serves the object through the REST API and the Tooling API alike; restOnly
+	// are the fields only the REST API has, which the Tooling API refuses.
+	both     bool
+	restOnly map[string]bool
+	// relations are the lookups a query may follow with a dotted field, such as
+	// NamedCredentialReference.DeveloperName, by the relationship's name.
+	relations map[string]relation
+	fields    map[string]int
 }
+
+// relation is a lookup: the field holding the related record's id, and the related
+// object.
+type relation struct{ via, object string }
 
 // objects are the documented fields of the objects the connector reads (Salesforce's
 // Object Reference and Tooling API reference), and the version each arrived in where
@@ -73,12 +95,13 @@ var objects = map[string]object{
 		"Id": 0, "BotDefinitionId": 0, "DeveloperName": 0, "VersionNumber": 0, "Status": 0,
 		"CopilotPrimaryLanguage": 60, "ToneType": 60,
 	}},
-	"GenAiPlannerDefinition": {tooling: true, fields: map[string]int{
+	"GenAiPlannerDefinition": {both: true, restOnly: map[string]bool{"LinkedBotVersionId": true}, fields: map[string]int{
 		"Id": 0, "DeveloperName": 0, "MasterLabel": 0, "Description": 0, "PlannerType": 0, "LinkedBotVersionId": 0,
 	}},
 	"GenAiFunctionDefinition": {tooling: true, fields: map[string]int{
 		"Id": 0, "DeveloperName": 0, "MasterLabel": 0, "Description": 0, "InvocationTarget": 0,
 		"InvocationTargetType": 0, "IsConfirmationRequired": 0, "ParentId": 62, "PlannerId": 65, "PluginId": 65,
+		"Metadata": 0,
 	}},
 	"GenAiPluginDefinition": {tooling: true, fields: map[string]int{
 		"Id": 0, "DeveloperName": 0, "MasterLabel": 0, "Description": 0, "PlannerId": 0,
@@ -86,6 +109,8 @@ var objects = map[string]object{
 	"ExternalServiceRegistration": {tooling: true, fields: map[string]int{
 		"Id": 0, "DeveloperName": 0, "MasterLabel": 0, "Description": 0, "ServiceName": 63, "Status": 0,
 		"RegistrationProviderType": 0, "NamedCredential": 0, "NamedCredentialReferenceId": 0,
+	}, relations: map[string]relation{
+		"NamedCredentialReference": {via: "NamedCredentialReferenceId", object: "NamedCredential"},
 	}},
 	"NamedCredential": {tooling: true, fields: map[string]int{
 		"Id": 0, "DeveloperName": 0, "MasterLabel": 0, "NamedCredentialType": 0, "CalloutStatus": 58, "PrincipalType": 0,
@@ -272,15 +297,29 @@ func (s *Server) query(w http.ResponseWriter, soql string, tooling bool, version
 		sfError(w, http.StatusBadRequest, code, "sObject type '"+name+"' is not supported.")
 		return
 	}
-	if !known || (obj.tooling && !s.fixture.OnREST[name]) != tooling {
+	if !known || (!obj.both && (obj.tooling && !s.fixture.OnREST[name]) != tooling) {
 		sfError(w, http.StatusBadRequest, "INVALID_TYPE", "sObject type '"+name+"' is not supported.")
 		return
 	}
-	var fields []string
+	var fields, dotted []string
 	for _, f := range strings.Split(m[1], ",") {
 		f = strings.TrimSpace(f)
+		if name, field, isDotted := strings.Cut(f, "."); isDotted {
+			rel, known := obj.relations[name]
+			since, has := objects[rel.object].fields[field]
+			if !known || !has || since > version {
+				sfError(w, http.StatusBadRequest, "INVALID_FIELD", "No such column '"+f+"' on entity '"+name+"'.")
+				return
+			}
+			dotted = append(dotted, f)
+			continue
+		}
 		since, ok := obj.fields[f]
-		if !ok || since > version {
+		if ok && f == "Metadata" && s.fixture.RefuseMetadata != "" {
+			sfError(w, http.StatusBadRequest, s.fixture.RefuseMetadata, "insufficient access rights on object id")
+			return
+		}
+		if !ok || since > version || (tooling && obj.restOnly[f]) {
 			sfError(w, http.StatusBadRequest, "INVALID_FIELD", "No such column '"+f+"' on entity '"+name+"'.")
 			return
 		}
@@ -312,9 +351,47 @@ func (s *Server) query(w http.ResponseWriter, soql string, tooling bool, version
 		for _, f := range fields {
 			out[f] = row[f]
 		}
+		for _, f := range dotted {
+			name, field, _ := strings.Cut(f, ".")
+			rel := obj.relations[name]
+			target := s.relatedRow(rel, row)
+			if target == nil {
+				out[name] = nil
+				continue
+			}
+			related, ok := out[name].(map[string]any)
+			if !ok {
+				related = map[string]any{"attributes": map[string]string{
+					"type": rel.object,
+					"url":  fmt.Sprintf("/services/data/v%d.0/%ssobjects/%s/%v", version, toolingPath(tooling), rel.object, target["Id"]),
+				}}
+				out[name] = related
+			}
+			related[field] = target[field]
+		}
 		rows = append(rows, out)
 	}
+	// The Tooling API answers Metadata for one row of a query only.
+	if slices.Contains(fields, "Metadata") && len(rows) > 1 {
+		sfError(w, http.StatusBadRequest, "MALFORMED_QUERY", fmt.Sprintf(
+			"When retrieving results with Metadata or FullName fields, the query qualifications must specify no more than one row for retrieval. Result size: %d", len(rows)))
+		return
+	}
 	s.page(w, rows, tooling, version)
+}
+
+// relatedRow is the record a lookup of row points to, or nil when it points to none.
+func (s *Server) relatedRow(rel relation, row map[string]any) map[string]any {
+	id, _ := row[rel.via].(string)
+	if id == "" {
+		return nil
+	}
+	for _, r := range s.fixture.Objects[rel.object] {
+		if r["Id"] == id {
+			return r
+		}
+	}
+	return nil
 }
 
 // matches applies conditions of field, operator, quoted value, null.

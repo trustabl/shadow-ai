@@ -30,6 +30,10 @@ func TestInfo_AllPassCheckInfo(t *testing.T) {
 		if len(info.Gaps) == 0 || len(info.Probes) == 0 || len(info.Spec.Settings) == 0 {
 			t.Errorf("%s: the provider's spec, probes or gaps are missing", info.ID)
 		}
+		// Every pass runs the code scan, so every pass lists its standing limit.
+		if !slices.Contains(info.Gaps, GapSetupPartsNotRead) {
+			t.Errorf("%s: gaps %v lack %s", info.ID, info.Gaps, GapSetupPartsNotRead)
+		}
 	}
 	if want := []string{"azure-devops", "bitbucket", "github", "gitlab"}; !slices.Equal(ids, want) {
 		t.Fatalf("ids = %v, want %v", ids, want)

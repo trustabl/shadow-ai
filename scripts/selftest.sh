@@ -12,7 +12,7 @@ die() { echo "selftest: FAIL: $*" >&2; exit 1; }
 # expect_ok NAME CMD...  /  expect_fail NAME CMD...  (output goes to $work/out)
 expect_ok() { local n=$1; shift; "$@" >"$work/out" 2>&1 || die "$n (exit $?): $(cat "$work/out")"; pass; }
 expect_fail() { local n=$1; shift; if "$@" >"$work/out" 2>&1; then die "$n: expected failure"; fi; pass; }
-no_secret() { if grep -q "s3cr3t-value" "$work/out" "$work/gho" "$work/footer" 2>/dev/null; then die "$1: a secret value was printed"; fi; pass; }
+no_secret() { if grep -q "s3cr3t-value" "$work/out" "$work/gho" "$work/notes" 2>/dev/null; then die "$1: a secret value was printed"; fi; pass; }
 
 # (a) pin checker
 pins="$work/pins"
@@ -31,15 +31,33 @@ expect_fail "pins: no version comment" bash "$here/check-action-pins.sh" "$pins/
 expect_fail "pins: no workflow files" bash "$here/check-action-pins.sh" "$pins/empty"
 expect_fail "pins: no such directory" bash "$here/check-action-pins.sh" "$pins/missing"
 
-# (b) preflight, run with a clean environment plus only the named settings
+# (b) preflight, run in a scratch repo with a clean environment plus only the
+# named settings
 MAC="MACOS_SIGN_P12=x MACOS_SIGN_PASSWORD=s3cr3t-value MACOS_NOTARY_ISSUER_ID=x MACOS_NOTARY_KEY_ID=x MACOS_NOTARY_KEY=x"
 WIN="WINDOWS_SIGN_STORETYPE=x WINDOWS_SIGN_KEYSTORE=x WINDOWS_SIGN_ALIAS=x"
-pre() { # pre TAG SETTINGS...  (writes $work/gho and $work/footer)
+repo="$work/repo"
+mkdir -p "$repo/docs/release-notes"
+for t in v1.2.3 v1.2.3-rc.1; do printf '# Notes for %s\n\nWhat is new.\n' "$t" > "$repo/docs/release-notes/$t.md"; done
+printf ' \n\n' > "$repo/docs/release-notes/v1.2.5.md"
+printf 'Notes.\n\n## Verify this release\n' > "$repo/docs/release-notes/v1.2.6.md"
+pre() { # pre TAG SETTINGS...  (writes $work/gho and $work/notes)
   local tag=$1; shift
-  : > "$work/gho"; rm -f "$work/footer"
-  env -i PATH="$PATH" GITHUB_REF_NAME="$tag" GITHUB_OUTPUT="$work/gho" "$@" \
-    bash "$here/release-preflight.sh" "$work/footer"
+  : > "$work/gho"; rm -f "$work/notes"
+  (cd "$repo" && env -i PATH="$PATH" GITHUB_REF_NAME="$tag" GITHUB_OUTPUT="$work/gho" "$@" \
+    bash "$here/release-preflight.sh" "$work/notes")
 }
+expect_ok "preflight: release notes" pre v1.2.3 TAP_PAT=s3cr3t-value
+want=$(printf '# Notes for v1.2.3\n\nWhat is new.\n\n## Verify this release')
+[ "$(head -n 5 "$work/notes")" = "$want" ] || die "notes are not the tag's file, a blank line, then the verify section"; pass
+[ "$(grep -c '^## Verify this release$' "$work/notes")" -eq 1 ] || die "verify section missing or repeated"; pass
+grep -q 'trustabl/shadow-ai/.github/workflows/release.yml' "$work/notes" || die "verify commands"; pass
+expect_fail "preflight: no notes for the tag" pre v1.2.4 TAP_PAT=s3cr3t-value
+grep -q 'docs/release-notes/v1.2.4.md' "$work/out" || die "missing notes file not named"; pass
+[ ! -e "$work/notes" ] || die "notes written for a tag with no notes file"; pass
+expect_fail "preflight: empty notes" pre v1.2.5 TAP_PAT=s3cr3t-value
+grep -q 'v1.2.5.md is empty' "$work/out" || die "empty notes not reported"; pass
+expect_fail "preflight: notes with a verify section" pre v1.2.6 TAP_PAT=s3cr3t-value
+grep -q 'v1.2.6.md has a verify section' "$work/out" || die "verify section in the notes not reported"; pass
 expect_fail "preflight: bad tag" pre v1.2 TAP_PAT=s3cr3t-value
 expect_fail "preflight: bad tag word" pre latest TAP_PAT=s3cr3t-value
 expect_fail "preflight: full release without TAP_PAT" pre v1.2.3
@@ -48,8 +66,8 @@ grep -q '^prerelease=true$' "$work/gho" || die "prerelease output"; pass
 expect_ok "preflight: nothing signed" pre v1.2.3 TAP_PAT=s3cr3t-value
 grep -q '^macos_signed=false$' "$work/gho" && grep -q '^windows_signed=false$' "$work/gho" || die "unsigned outputs"; pass
 grep -q '^prerelease=false$' "$work/gho" || die "full release output"; pass
-grep -q 'checksummed and attested' "$work/footer" || die "footer wording"; pass
-if grep -q 'is signed' "$work/footer"; then die "footer says signed"; fi; pass
+grep -q 'checksummed and attested' "$work/notes" || die "verify section wording"; pass
+if grep -q 'is signed' "$work/notes"; then die "verify section says signed"; fi; pass
 expect_ok "preflight: macOS all set" pre v1.2.3 TAP_PAT=s3cr3t-value $MAC
 grep -q '^macos_signed=true$' "$work/gho" || die "macos_signed"; pass
 no_secret "preflight: macOS all set"
@@ -82,5 +100,13 @@ if grep -q "s3cr3t-value" "$work/args"; then die "password on the command line";
 # shellcheck disable=SC2086
 expect_fail "sign-windows: missing alias" sign JSIGN_JAR=jsign.jar WINDOWS_SIGN_STORETYPE=x WINDOWS_SIGN_KEYSTORE=ks
 grep -q 'WINDOWS_SIGN_ALIAS' "$work/out" || die "sign-windows: missing name not reported"; pass
+
+# (d) every notes file in the repo passes the preflight, so a bad one fails in
+# the pull request that adds it and not after its tag is pushed
+for f in "$here"/../docs/release-notes/*.md; do
+  [ -f "$f" ] || die "no files in docs/release-notes"
+  t=$(basename "$f" .md)
+  expect_ok "release notes $t" bash -c 'cd "$1/.." && env -i PATH="$PATH" GITHUB_REF_NAME="$2" TAP_PAT=x bash scripts/release-preflight.sh "$3"' _ "$here" "$t" "$work/repo-notes"
+done
 
 echo "selftest: $count checks passed"

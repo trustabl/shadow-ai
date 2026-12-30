@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +23,7 @@ import (
 type githubSeen struct {
 	Call   string
 	Path   string
+	Query  url.Values
 	Header http.Header
 	Body   string
 }
@@ -44,6 +47,20 @@ type fakeGitHub struct {
 	Truncated map[string]bool
 	// FailPage maps an org to a listing page that answers 500.
 	FailPage map[string]int
+	// Installed maps an organization to the apps installed on it, each as GitHub
+	// writes the record. An organization that is not here answers 403, as it does
+	// for a credential without the permission.
+	Installed map[string][]string
+	// Alerts maps an organization to its secret scanning alerts, whatever their
+	// state and kind, so a test sees what the source itself leaves out. Without
+	// hide_secret each one comes with fakeLeakedSecret, as on GitHub. An
+	// organization that is not here answers 404.
+	Alerts map[string][]fakeAlert
+	// Refuse maps a call to the status it answers instead.
+	Refuse map[string]int
+	// Holds are the permissions of the app's own installations, besides the two
+	// every App has. A token asked for any other is refused, as GitHub does.
+	Holds map[string]string
 
 	clock *fakeClock
 
@@ -53,6 +70,12 @@ type fakeGitHub struct {
 	mints          int
 	prefixStripped bool
 }
+
+// fakeAlert is one secret scanning alert.
+type fakeAlert struct{ Repo, State, Type, Validity string }
+
+// fakeLeakedSecret is the secret of every alert.
+var fakeLeakedSecret = "leaked" + "-key-" + strings.Repeat("9z", 10)
 
 func newFakeGitHub(t *testing.T, clock *fakeClock) *fakeGitHub {
 	t.Helper()
@@ -113,7 +136,8 @@ func (f *fakeGitHub) validLocked(token string) bool {
 	return ok && f.clock.Now().Before(exp)
 }
 
-func (f *fakeGitHub) record(call string, r *http.Request, path string) {
+// record notes a request and gives its body.
+func (f *fakeGitHub) record(call string, r *http.Request, path string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var body string
@@ -121,7 +145,8 @@ func (f *fakeGitHub) record(call string, r *http.Request, path string) {
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
 		body = string(b)
 	}
-	f.seen = append(f.seen, githubSeen{Call: call, Path: path, Header: r.Header.Clone(), Body: body})
+	f.seen = append(f.seen, githubSeen{Call: call, Path: path, Query: r.URL.Query(), Header: r.Header.Clone(), Body: body})
+	return body
 }
 
 func (f *fakeGitHub) fail(w http.ResponseWriter, status int) {
@@ -152,8 +177,14 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		f.record("GET /orgs/{org}/installation", r, p)
 		f.installation(w, token, parts[1])
 	case r.Method == http.MethodPost && len(parts) == 4 && parts[0] == "app" && parts[1] == "installations" && parts[3] == "access_tokens":
-		f.record("POST /app/installations/{id}/access_tokens", r, p)
-		f.mint(w, token, parts[2])
+		body := f.record("POST /app/installations/{id}/access_tokens", r, p)
+		f.mint(w, token, parts[2], body)
+	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "orgs" && parts[2] == "installations":
+		f.record("GET /orgs/{org}/installations", r, p)
+		f.userRoute(w, token, func() { f.installed(w, r, parts[1], token) })
+	case r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "orgs" && parts[2] == "secret-scanning" && parts[3] == "alerts":
+		f.record("GET /orgs/{org}/secret-scanning/alerts", r, p)
+		f.userRoute(w, token, func() { f.alerts(w, r, parts[1], token) })
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "orgs" && parts[2] == "repos":
 		f.record("GET /orgs/{org}/repos", r, p)
 		f.userRoute(w, token, func() { f.listRepos(w, r, parts[1]) })
@@ -237,10 +268,73 @@ func (f *fakeGitHub) installation(w http.ResponseWriter, token, org string) {
 		f.fail(w, http.StatusNotFound)
 		return
 	}
-	fmt.Fprintf(w, `{"id": %d}`, id)
+	holds := map[string]string{"contents": "read", "metadata": "read"}
+	maps.Copy(holds, f.Holds)
+	json.NewEncoder(w).Encode(map[string]any{"id": id, "permissions": holds})
 }
 
-func (f *fakeGitHub) mint(w http.ResponseWriter, token, id string) {
+// installed lists the apps installed on org, PageSize at a time.
+func (f *fakeGitHub) installed(w http.ResponseWriter, r *http.Request, org, token string) {
+	list, ok := f.Installed[org]
+	if status := f.Refuse["GET /orgs/{org}/installations"]; status != 0 {
+		f.fail(w, status)
+		return
+	}
+	if !ok || strings.HasPrefix(token, "ghs_") && f.Holds["organization_administration"] == "" {
+		f.fail(w, http.StatusForbidden)
+		return
+	}
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	page = max(page, 1)
+	size := f.PageSize
+	if size <= 0 {
+		size = 100
+	}
+	lo := min((page-1)*size, len(list))
+	hi := min(lo+size, len(list))
+	if hi < len(list) {
+		w.Header().Set("Link", fmt.Sprintf(`<https://%s%s?per_page=100&page=%d>; rel="next"`, r.Host, r.URL.Path, page+1))
+	}
+	fmt.Fprintf(w, `{"total_count": %d, "installations": [%s]}`, len(list), strings.Join(list[lo:hi], ","))
+}
+
+// alerts lists the alerts of org by cursor, PageSize at a time. The link to the
+// next page names no filter.
+func (f *fakeGitHub) alerts(w http.ResponseWriter, r *http.Request, org, token string) {
+	list, ok := f.Alerts[org]
+	if status := f.Refuse["GET /orgs/{org}/secret-scanning/alerts"]; status != 0 {
+		f.fail(w, status)
+		return
+	}
+	if !ok || strings.HasPrefix(token, "ghs_") && f.Holds["secret_scanning_alerts"] == "" {
+		f.fail(w, http.StatusNotFound)
+		return
+	}
+	size := f.PageSize
+	if size <= 0 {
+		size = 100
+	}
+	lo, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Query().Get("after"), "cursor-"))
+	hi := min(lo+size, len(list))
+	if hi < len(list) {
+		w.Header().Set("Link", fmt.Sprintf(`<https://%s%s?after=cursor-%d>; rel="next"`, r.Host, r.URL.Path, hi))
+	}
+	out := []map[string]any{}
+	for i, a := range list[lo:hi] {
+		rec := map[string]any{
+			"number": lo + i + 1, "state": a.State, "secret_type": a.Type, "validity": a.Validity,
+			"html_url":           "https://github.com/" + org + "/" + a.Repo + "/security/secret-scanning/1",
+			"resolution_comment": "see payroll", "repository": map[string]any{"id": 1, "full_name": org + "/" + a.Repo, "private": true},
+		}
+		if r.URL.Query().Get("hide_secret") != "true" {
+			rec["secret"] = fakeLeakedSecret
+		}
+		out = append(out, rec)
+	}
+	json.NewEncoder(w).Encode(out)
+}
+
+func (f *fakeGitHub) mint(w http.ResponseWriter, token, id, body string) {
 	if !f.jwtOK(token) {
 		f.fail(w, http.StatusUnauthorized)
 		return
@@ -249,6 +343,17 @@ func (f *fakeGitHub) mint(w http.ResponseWriter, token, id string) {
 	if n < 100 || n >= 100+len(f.Orgs) {
 		f.fail(w, http.StatusNotFound)
 		return
+	}
+	var ask struct{ Permissions map[string]string }
+	if json.Unmarshal([]byte(body), &ask) != nil || len(ask.Permissions) == 0 {
+		f.fail(w, http.StatusUnprocessableEntity)
+		return
+	}
+	for p := range ask.Permissions {
+		if p != "contents" && p != "metadata" && f.Holds[p] == "" {
+			f.fail(w, http.StatusUnprocessableEntity)
+			return
+		}
 	}
 	life := f.TokenLife
 	if life == 0 {
@@ -313,6 +418,7 @@ func (f *fakeGitHub) listRepos(w http.ResponseWriter, r *http.Request, org strin
 		Archived      bool   `json:"archived"`
 		Disabled      bool   `json:"disabled"`
 		Size          int64  `json:"size"`
+		Security      any    `json:"security_and_analysis"`
 	}
 	out := []rec{}
 	for _, rp := range repos[lo:hi] {
@@ -320,7 +426,12 @@ func (f *fakeGitHub) listRepos(w http.ResponseWriter, r *http.Request, org strin
 		if rp.Empty || rp.SizeZero {
 			kib = 0
 		}
-		out = append(out, rec{githubFullName(key, rp), githubBranch(rp), rp.Archived, rp.Disabled, kib})
+		var security any
+		if rp.SecretScanning != "" {
+			security = map[string]any{"secret_scanning": map[string]string{"status": rp.SecretScanning},
+				"secret_scanning_push_protection": map[string]string{"status": "enabled"}}
+		}
+		out = append(out, rec{githubFullName(key, rp), githubBranch(rp), rp.Archived, rp.Disabled, kib, security})
 	}
 	json.NewEncoder(w).Encode(out)
 }

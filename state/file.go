@@ -253,6 +253,9 @@ func prepareFolder(dir string) error {
 // deleted, so a crashed run leaves nothing stale behind.
 func openLock(root *os.Root, dir string) (*os.File, error) {
 	f, err := root.OpenFile(lockName, os.O_RDWR|os.O_CREATE, 0o600)
+	if sentAway(dir, err) {
+		return nil, fmt.Errorf("%w: %s", ErrPackaged, dir)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("state: cannot open %s in %s: %w", lockName, dir, err)
 	}

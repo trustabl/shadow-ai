@@ -84,6 +84,8 @@ type Recommendation struct {
 
 // Agent is one agent the run found, with what is known about it. Its
 // Observations are the ContentSHA256 of the observations it was built from.
+// Its Devices are the machines it is on, each by one name, also when sources
+// name a machine differently.
 type Agent struct {
 	ID           string   `json:"id"`
 	Aliases      []string `json:"aliases,omitempty"`
@@ -585,12 +587,19 @@ func readRecommendation(r reader) Recommendation {
 	}
 }
 
+// touchKinds are the sorts of thing an agent reaches.
+var touchKinds = []string{"mcp_server", "oauth_scope", "credential", "host", "cloud_resource", "tool"}
+
+// checkTouchValue is the check of a touch of one kind. A tool is named as a
+// platform record's evidence names it, so its name may hold spaces.
 func checkTouchValue(kind string) func(string) string {
 	switch kind {
 	case "oauth_scope":
 		return checkScope
 	case "host":
 		return checkHost
+	case "tool":
+		return checkShortLabel
 	}
 	return checkToken
 }
@@ -626,7 +635,7 @@ func readAgent(r reader) Agent {
 	}
 	for _, t := range r.list("touches", maxEntryItems) {
 		t.only("kind", "value")
-		kind := t.str("kind", true, oneOf("mcp_server", "oauth_scope", "credential", "host", "cloud_resource", "tool"))
+		kind := t.str("kind", true, oneOf(touchKinds...))
 		a.Touches = append(a.Touches, Touch{Kind: kind, Value: t.str("value", true, checkTouchValue(kind))})
 	}
 	for _, x := range r.list("risks", maxEntryItems) {

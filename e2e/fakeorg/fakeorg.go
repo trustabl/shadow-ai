@@ -1,6 +1,7 @@
 // Package fakeorg starts a stand-in organization for end-to-end tests: every
 // built-in connector that has a fake is connected and pointed at it. All the
 // servers listen on the loopback address only, so nothing leaves the machine.
+// The OpenTelemetry source reads a folder with a trace file in it instead.
 //
 // Left out on purpose: openai-frontier (it can never connect) and the four
 // repo connectors (azure-devops, bitbucket, github, gitlab).
@@ -34,6 +35,10 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agentcore/agentcoretest"
 	"github.com/trustabl/shadow-ai/connectors/agentforce"
 	"github.com/trustabl/shadow-ai/connectors/agentforce/agentforcetest"
+	"github.com/trustabl/shadow-ai/connectors/chromeenterprise"
+	"github.com/trustabl/shadow-ai/connectors/chromeenterprise/chrometest"
+	"github.com/trustabl/shadow-ai/connectors/contextforge"
+	"github.com/trustabl/shadow-ai/connectors/contextforge/contextforgetest"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio"
 	"github.com/trustabl/shadow-ai/connectors/copilotstudio/copilotstudiotest"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
@@ -45,11 +50,17 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/google/googletest"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes/kubetest"
+	"github.com/trustabl/shadow-ai/connectors/litellm"
+	"github.com/trustabl/shadow-ai/connectors/litellm/litellmtest"
 	"github.com/trustabl/shadow-ai/connectors/m365"
 	"github.com/trustabl/shadow-ai/connectors/n8n"
 	"github.com/trustabl/shadow-ai/connectors/n8n/n8ntest"
 	"github.com/trustabl/shadow-ai/connectors/okta"
 	"github.com/trustabl/shadow-ai/connectors/okta/oktatest"
+	"github.com/trustabl/shadow-ai/connectors/onepassword"
+	"github.com/trustabl/shadow-ai/connectors/onepassword/onepasswordtest"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry"
+	"github.com/trustabl/shadow-ai/connectors/opentelemetry/opentelemetrytest"
 	"github.com/trustabl/shadow-ai/connectors/slack"
 	"github.com/trustabl/shadow-ai/connectors/slack/slacktest"
 )
@@ -126,13 +137,33 @@ func Start(t testing.TB, now time.Time) *Org {
 		map[string]string{"my_domain_url": force.URL, "client_id": agentforcetest.SampleClientID},
 		map[string]string{"client_secret": agentforcetest.SampleClientSecret})
 
-	// bedrock-agentcore and cloud-ecs read with an access key, one endpoint name each.
+	// bedrock-agentcore, and cloud-ecs below, read with an access key, one endpoint name each.
 	core := agentcoretest.NewServer(agentcoretest.Sample())
 	t.Cleanup(core.Close)
 	org.Endpoints["agentcore"] = core.URL
 	add(agentcore.New(),
 		map[string]string{"regions": agentcoretest.SampleRegion},
 		map[string]string{"access_key_id": agentcoretest.SampleAccessKeyID, "secret_access_key": agentcoretest.SampleSecretAccessKey})
+
+	// chrome-enterprise and google-workspace sign in as one service account, so
+	// one token endpoint serves both. Its key is made now, never a real one.
+	keyJSON, pub := googletest.ServiceAccountKey(t)
+	googleSettings := func() map[string]string { return map[string]string{"admin_email": googletest.Admin} }
+	googleCred := func() map[string]string { return map[string]string{"service_account_key": keyJSON} }
+	workspace := googletest.Demo(pub, now)
+	workspace.Delegated = append(workspace.Delegated, chrometest.Scopes...)
+	workspaceSrv := serve(workspace.Handler())
+	org.Endpoints["google-oauth"] = workspaceSrv.URL
+	org.Endpoints["google-admin"] = workspaceSrv.URL
+	chrome := chrometest.For(workspace.Issuer, now)
+	for name, records := range chrome.Records {
+		// Without the machine and the profile that report nothing, which are
+		// gaps by design.
+		chrome.Records[name] = records[:2]
+	}
+	org.Endpoints["chrome-management"] = serve(chrome.Handler()).URL
+	add(chromeenterprise.New(), googleSettings(), googleCred())
+
 	ecsFake := ecstest.NewServer(withDigests(ecstest.Sample()))
 	t.Cleanup(ecsFake.Close)
 	org.Endpoints["ecs"] = ecsFake.URL
@@ -155,6 +186,10 @@ func Start(t testing.TB, now time.Time) *Org {
 	}
 	add(kubernetes.New(),
 		map[string]string{"name": "lab", "api_url": kube.URL, "ca_file": caFile, "token_file": tokenFile}, nil)
+
+	// contextforge: the gateway's address is a setting.
+	forge := serve(contextforgetest.Handler(contextforgetest.Sample()))
+	add(contextforge.New(), map[string]string{"url": forge.URL}, map[string]string{"token": contextforgetest.SampleToken})
 
 	// copilot-studio: the studio fake's own settings and credential.
 	studioSettings := studio.Settings()
@@ -186,12 +221,11 @@ func Start(t testing.TB, now time.Time) *Org {
 	fleetSrv := connectortest.NewServer(t, rec)
 	add(fleet.New(), map[string]string{"url": fleetSrv.URL}, map[string]string{"token": rec.Token})
 
-	// google-workspace: a service account key made now, never a real one.
-	keyJSON, pub := googletest.ServiceAccountKey(t)
-	gfake := serve(googletest.Demo(pub, now).Handler())
-	org.Endpoints["google-oauth"] = gfake.URL
-	org.Endpoints["google-admin"] = gfake.URL
-	add(google.New(), map[string]string{"admin_email": googletest.Admin}, map[string]string{"service_account_key": keyJSON})
+	add(google.New(), googleSettings(), googleCred())
+
+	// litellm: the gateway's address is a setting.
+	llm := serve(litellmtest.Handler(litellmtest.Sample()))
+	add(litellm.New(), map[string]string{"url": llm.URL}, map[string]string{"api_key": litellmtest.SampleAPIKey})
 
 	add(m365.New(), entraSettings(), entraSecretCred())
 
@@ -214,6 +248,20 @@ func Start(t testing.TB, now time.Time) *Org {
 	add(okta.New(),
 		map[string]string{"domain": "acme.okta.com", "client_id": oktatest.DemoClientID},
 		map[string]string{"private_key": oktaPEM})
+
+	// onepassword: sam's machine is the one Fleet's recording holds. The key is
+	// built in pieces so no key-shaped string sits in a file.
+	usageKey := "k2sk" + "_v1_" + "fixturefixture0123456789"
+	org.Endpoints["onepassword"] = serve(onepasswordtest.Demo(usageKey, now).Handler()).URL
+	add(onepassword.New(), map[string]string{}, map[string]string{"api_key": usageKey})
+
+	// opentelemetry: a folder with one trace file. Its agent Support runs in the
+	// deployment of the cluster above.
+	traces := t.TempDir()
+	if err := os.WriteFile(filepath.Join(traces, "traces.jsonl"), []byte(opentelemetrytest.File(now)), 0o600); err != nil {
+		t.Fatalf("fakeorg: %v", err)
+	}
+	add(opentelemetry.New(), map[string]string{"path": traces}, nil)
 
 	// slack: the token is built in pieces so no token-shaped string sits in a file.
 	token := "xox" + "p-1234567890-fixture-owner-token-abcdef"

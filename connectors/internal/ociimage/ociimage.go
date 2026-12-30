@@ -45,13 +45,47 @@ var (
 )
 
 // Ref is an image by digest: its registry as the image names it (docker.io for
-// none), its path there, and its digest.
+// none), its path there, and its digest. A Local ref's digest is the image's
+// id on the node that runs it, for an image loaded there rather than pulled: no
+// registry serves that digest, and its name, when known, is only what the
+// runtime or the pod calls the image.
 type Ref struct {
 	Registry, Path, Digest string
+	Local                  bool
 }
 
-// String is the reference as registry/path@digest.
-func (r Ref) String() string { return r.Registry + "/" + r.Path + "@" + r.Digest }
+// String is the reference as registry/path@digest, or the digest alone for a
+// local image with no name.
+func (r Ref) String() string {
+	if r.Path == "" {
+		return r.Digest
+	}
+	return r.Registry + "/" + r.Path + "@" + r.Digest
+}
+
+// LocalRef reads an image id that is a bare digest, as a runtime writes it for
+// an image loaded onto the node rather than pulled from a registry (kind load,
+// an air-gapped import, a local build): sha256:..., or docker://sha256:...
+// under cri-dockerd. The first of names that reads as an image name names it;
+// a name that is itself a digest is skipped, and with none the ref is the
+// digest alone. The ref is Local.
+func LocalRef(id string, names ...string) (Ref, bool) {
+	d := strings.TrimPrefix(strings.TrimSpace(id), "docker://")
+	if !digestShape.MatchString(d) {
+		return Ref{}, false
+	}
+	for _, n := range names {
+		n, _, _ = strings.Cut(strings.TrimSpace(n), "@")
+		if n == "" || digestShape.MatchString(n) {
+			continue
+		}
+		if ref, ok := ParseRef(n + "@" + d); ok {
+			ref.Local = true
+			return ref, true
+		}
+	}
+	return Ref{Digest: d, Local: true}, true
+}
 
 // ParseRef reads a reference with a digest, as a running container's image id
 // is written: registry.example.com:5000/team/agent@sha256:..., busybox@sha256:...
@@ -132,15 +166,22 @@ func NewReader(c *connector.Client, registries []string) (*Reader, error) {
 	return r, nil
 }
 
-// Allowed reports whether the reader reads ref's registry.
-func (r *Reader) Allowed(ref Ref) bool { _, ok := r.registries[ref.Registry]; return ok }
+// Allowed reports whether the reader reads ref's registry. It never reads a
+// local image: no registry serves the digest a node gave it.
+func (r *Reader) Allowed(ref Ref) bool {
+	if ref.Local {
+		return false
+	}
+	_, ok := r.registries[ref.Registry]
+	return ok
+}
 
 // SourceRepo is the repo that built the image, as host/path, or "" when its
 // labels name none a repo fingerprint could spell. A digest names one build, so
 // an answer is kept for the life of the reader.
 func (r *Reader) SourceRepo(ctx context.Context, ref Ref) (string, error) {
 	base, ok := r.registries[ref.Registry]
-	if !ok {
+	if !ok || ref.Local {
 		return "", ErrNotAllowed
 	}
 	r.mu.Lock()

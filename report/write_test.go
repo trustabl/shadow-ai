@@ -17,6 +17,8 @@ func TestParseFormats(t *testing.T) {
 		{"json,sarif", []Format{FormatJSON, FormatSARIF}},
 		{" sarif , json,json", []Format{FormatJSON, FormatSARIF}},
 		{"sarif", []Format{FormatSARIF}},
+		{"html, json", []Format{FormatJSON, FormatHTML}},
+		{"html,sarif,json", []Format{FormatJSON, FormatSARIF, FormatHTML}},
 	} {
 		got, err := ParseFormats(tc.in)
 		if err != nil {
@@ -27,14 +29,14 @@ func TestParseFormats(t *testing.T) {
 			t.Errorf("ParseFormats(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
-	for _, tc := range []struct{ in, word string }{{"", `""`}, {"html", "html"}, {"json,xml", "xml"}} {
+	for _, tc := range []struct{ in, word string }{{"", `""`}, {"pdf", "pdf"}, {"json,xml", "xml"}} {
 		_, err := ParseFormats(tc.in)
 		if err == nil {
 			t.Errorf("ParseFormats(%q) gave no error", tc.in)
 			continue
 		}
-		if !strings.Contains(err.Error(), tc.word) || !strings.Contains(err.Error(), "json and sarif") {
-			t.Errorf("ParseFormats(%q) error %q should name %s and json and sarif", tc.in, err, tc.word)
+		if !strings.Contains(err.Error(), tc.word) || !strings.Contains(err.Error(), "json, sarif and html") {
+			t.Errorf("ParseFormats(%q) error %q should name %s and json, sarif and html", tc.in, err, tc.word)
 		}
 	}
 }
@@ -55,7 +57,7 @@ func TestWrite_WritesEachFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPaths := []string{filepath.Join(dir, FileJSON), filepath.Join(dir, FileSARIF)}
+	wantPaths := []string{filepath.Join(dir, FileJSON), filepath.Join(dir, FileSARIF), filepath.Join(dir, FileHTML)}
 	if !reflect.DeepEqual(w.Paths, wantPaths) {
 		t.Fatalf("Paths = %v, want %v", w.Paths, wantPaths)
 	}
@@ -72,6 +74,35 @@ func TestWrite_WritesEachFormat(t *testing.T) {
 	}
 	if !bytes.Equal(mustRead(t, w.Paths[1]), wantSARIF) {
 		t.Error("report.sarif does not equal SARIF(r)")
+	}
+	wantHTML, err := HTML(r, Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(mustRead(t, w.Paths[2]), wantHTML) {
+		t.Error("report.html does not equal HTML(r)")
+	}
+}
+
+// The HTML report shows the version 2 report and the page it is given, also
+// when the JSON file is written in the version 1 form.
+func TestWrite_HTMLShowsVersion2(t *testing.T) {
+	r := sampleReport()
+	dir := t.TempDir()
+	page := Page{RunBy: "dana@corp.test", Push: &PagePush{To: "console.corp.test", Outcome: PushSending}}
+	w, err := Write(r, Options{Dir: dir, Formats: []Format{FormatHTML, FormatJSON}, Schema: 1, Now: fixedNow, Page: page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.Paths) != 2 || filepath.Base(w.Paths[1]) != FileHTML {
+		t.Fatalf("Paths = %v, want report.json then report.html", w.Paths)
+	}
+	want, err := HTML(r, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(mustRead(t, w.Paths[1]), want) {
+		t.Error("report.html does not equal HTML(r, page)")
 	}
 }
 
@@ -135,7 +166,7 @@ func TestWrite_ReplacesOldFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() != FileJSON && e.Name() != FileSARIF {
+		if e.Name() != FileJSON && e.Name() != FileSARIF && e.Name() != FileHTML {
 			t.Errorf("unexpected file left in the folder: %s", e.Name())
 		}
 	}

@@ -20,8 +20,6 @@ import (
 	"github.com/trustabl/shadow-ai/schema"
 )
 
-const htmlNotBuilt = "HTML is not in this build yet; use --format json,sarif"
-
 // runRule says when an unattended run uses a credential borrowed from the
 // machine: under --yes or in CI, for a source named with --only or --org. It
 // ends the --yes help and the CI line, so the two cannot differ. Doctor has no
@@ -48,7 +46,7 @@ type discoverFlags struct {
 func addDiscoverFlags(cmd *cobra.Command, f *discoverFlags) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.out, "out", report.DefaultDir, "write the report files to folder `DIR`")
-	fl.StringVar(&f.format, "format", "json,sarif", "report files to write, as a comma list of `FORMATS`: json, sarif")
+	fl.StringVar(&f.format, "format", "json,sarif,html", "report files to write, as a comma list of `FORMATS`: json, sarif, html")
 	fl.IntVar(&f.schema, "schema", 2, "JSON schema version `N` to write, 1 or 2")
 	fl.StringArrayVar(&f.repos, "repo", nil, "scan the local repo at `PATH` (repeatable; default: the current folder when it is in a git work tree)")
 	fl.StringArrayVar(&f.orgs, "org", nil, "scan every repo of an organization, as `PROVIDER:NAME` such as github:acme (repeatable)")
@@ -69,11 +67,6 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	stdout, stderr := cmd.OutOrStdout(), cmd.ErrOrStderr()
 
 	// 1. Every flag, before anything is read or written.
-	for _, word := range strings.Split(f.format, ",") {
-		if strings.EqualFold(strings.TrimSpace(word), "html") {
-			return usageError(htmlNotBuilt)
-		}
-	}
 	formats, err := report.ParseFormats(f.format)
 	if err != nil {
 		return usageError("--format: %v", err)
@@ -132,7 +125,9 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		target.sleep = d.sleep
 	}
 
-	// 2. Signatures, state and detection.
+	// 2. Signatures, state and detection. The HTML report says how long the
+	// run took from here, on the real clock.
+	runStart := time.Now()
 	bundle, err := loadSignatures(cmd)
 	if err != nil {
 		return err
@@ -195,7 +190,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 		Client: clientOpts, Endpoints: d.endpoints, Hosts: d.hosts,
 		MachineDeadline: d.machineDeadline, MachineClock: d.machineClock,
 		NoAnalyze: f.noAnalyze, AnalyzerPath: d.analyzer,
-		ForGate: f.failOn != "", Repos: local,
+		ForGate: f.failOn != "", Repos: local, Interactive: plan.Interactive,
 	}
 	if !f.noEndpoint && f.src.scanLeftOut(endpointID) == "" {
 		env, err := d.endpoint()
@@ -241,12 +236,25 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	}
 
 	// 4. Write, summarize and send.
-	written, err := report.Write(final, report.Options{Dir: f.out, Formats: formats, Schema: f.schema, Now: at})
+	page := pageFacts{
+		res: res, plan: plan, catalog: opts.Catalog, bundle: bundle, env: opts.Machine,
+		took: time.Since(runStart), push: f.push,
+	}.page()
+	written, err := report.Write(final, report.Options{Dir: f.out, Formats: formats, Schema: f.schema, Now: at, Page: page})
 	if err != nil {
 		return usageError("the report could not be written: %v", err)
 	}
 	if err := report.Summary(stdout, final, written, opts.Catalog); err != nil {
 		return err
+	}
+	for _, line := range countLines(res.Passes) {
+		fmt.Fprintln(stdout, line)
+	}
+	for _, line := range plan.NotAllowed() {
+		fmt.Fprintln(stderr, "note: "+line)
+	}
+	for _, note := range passNotes(res.Passes) {
+		fmt.Fprintln(stderr, note)
 	}
 	if res.Code != nil {
 		for _, note := range stderrNotes(res.Code, f.noAnalyze) {
@@ -276,6 +284,17 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 			fmt.Fprintln(stderr, err)
 		} else {
 			fmt.Fprintln(stdout, line)
+		}
+		// The HTML report was written before the push ended: it now says how
+		// the push went. Only that file is written again.
+		if slices.Contains(formats, report.FormatHTML) && page.Push != nil {
+			page.Push.Outcome = report.PushSent
+			if pushFailed {
+				page.Push.Outcome = report.PushFailed
+			}
+			if _, err := report.Write(final, report.Options{Dir: f.out, Formats: []report.Format{report.FormatHTML}, Now: at, Page: page}); err != nil {
+				fmt.Fprintf(stderr, "warning: the HTML report could not say how the push went: %v\n", err)
+			}
 		}
 	}
 
@@ -418,6 +437,49 @@ func withOrgs(m detect.Machine, orgs map[string][]string) detect.Machine {
 	return m
 }
 
+// countLines says how much of what each source read it could use, for the
+// sources that count it.
+func countLines(passes []connector.Result) []string {
+	var out []string
+	for _, pass := range passes {
+		if pass.Output == nil || len(pass.Output.Counts) == 0 {
+			continue
+		}
+		var parts []string
+		for _, c := range pass.Output.Counts {
+			parts = append(parts, fmt.Sprintf("%s %d", c.What, c.N))
+		}
+		out = append(out, "Read by "+pass.ID+": "+strings.Join(parts, ", "))
+	}
+	return out
+}
+
+// passNotes are what the sources have to say to the person at the terminal, in
+// their own words: why each one that was tried could not be read, such as which role
+// to use, and what one that ran could not use, such as a file. A report never holds
+// them, only a code. A Problem's message is safe to show, and the runner made the
+// notes of an Output safe. A source with no host to read was not tried, and its pass
+// has no Interactions.
+func passNotes(passes []connector.Result) []string {
+	var out []string
+	for _, pass := range passes {
+		switch {
+		case pass.Problem == nil || pass.Interactions == nil:
+		case pass.Status == connector.StatusNotConnected:
+			out = append(out, "note: "+pass.ID+" is not connected: "+pass.Problem.Message)
+		case pass.Status == connector.StatusFailed:
+			out = append(out, "note: "+pass.ID+" failed: "+pass.Problem.Message)
+		}
+		if pass.Output == nil {
+			continue
+		}
+		for _, note := range pass.Output.Notes {
+			out = append(out, "note: "+pass.ID+": "+note)
+		}
+	}
+	return out
+}
+
 // planSkips turns the sources detection did not connect into the entries the
 // report shows for them.
 func planSkips(p *detect.Plan) []discover.Skip {
@@ -428,6 +490,9 @@ func planSkips(p *detect.Plan) []discover.Skip {
 		case detect.StatusMissing, detect.StatusIncomplete:
 			out = append(out, discover.Skip{ID: s.ID, Status: connector.StatusNotConnected,
 				Problem: connector.Problemf(connector.CodeNotConnected, "no credential or setting is set for this source")})
+		case detect.StatusNotAllowed:
+			out = append(out, discover.Skip{ID: s.ID, Status: connector.StatusNotConnected,
+				Problem: connector.Problemf(connector.CodeNotConnected, "this source was given a credential it does not use")})
 		case detect.StatusRefused:
 			out = append(out, discover.Skip{ID: s.ID, Status: connector.StatusFailed,
 				Problem: connector.Problemf(connector.CodeCredentialRefused, "the provider refused the credential")})

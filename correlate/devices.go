@@ -1,8 +1,10 @@
 package correlate
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +20,8 @@ import (
 type device struct {
 	ID      string
 	Aliases []string
-	Names   []string // sorted set of non-empty device names
+	Name    string   // the one name the report shows for it, or ""
+	Others  []string // the other names its sources give it, sorted
 	Owner   string   // smallest address among the owner attributes of its device inputs, or ""
 	Weak    bool
 }
@@ -80,6 +83,33 @@ func deviceName(obs schema.Observation) string {
 		}
 	}
 	return best
+}
+
+// machineScan is the source that runs on the machine itself.
+const machineScan = "endpoint"
+
+// namesOf picks the one name the report shows for a machine, and gives its
+// other names in order. by holds the sources that give each name: they can name
+// one machine differently, and every name would read as a machine of its own.
+// The name its own scan gives comes first. Then the name the fewest machines
+// have, as on counts them, because many machines keep the name they came with.
+// Then the name most sources give, then the first in order.
+func namesOf(by map[string][]string, on map[string]int) (string, []string) {
+	names := slices.Sorted(maps.Keys(by))
+	if len(names) == 0 {
+		return "", nil
+	}
+	scanned := func(name string) int {
+		if slices.Contains(by[name], machineScan) {
+			return 1
+		}
+		return 0
+	}
+	first := slices.MaxFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(scanned(a), scanned(b)), cmp.Compare(on[b], on[a]),
+			cmp.Compare(len(sortedSet(by[a])), len(sortedSet(by[b]))))
+	})
+	return first, slices.DeleteFunc(names, func(name string) bool { return name == first })
 }
 
 // validDeviceName reports whether the schema accepts name as a device name.
@@ -258,15 +288,31 @@ func resolveDevices(inputs []Input, b *signatures.Bundle, st *state.State, at ti
 		})
 	}
 	// Names, then sort the devices by ID and remap.
+	named := make([]map[string][]string, len(devices))
+	for i := range named {
+		named[i] = map[string][]string{}
+	}
 	for ci, members := range jr.comps {
-		d := &devices[compDevice[ci]]
+		by := named[compDevice[ci]]
 		for _, m := range members {
-			if units[m].name != "" {
-				d.Names = append(d.Names, units[m].name)
+			if name := units[m].name; name != "" {
+				by[name] = append(by[name], units[m].connector)
 			}
 		}
-		slices.Sort(d.Names)
-		d.Names = slices.Compact(d.Names)
+	}
+	// A device with no strong key can be one of the others, seen by a source
+	// that knows only its name, so it is no second machine of that name.
+	on := map[string]int{}
+	for i, by := range named {
+		if devices[i].Weak {
+			continue
+		}
+		for name := range by {
+			on[name]++
+		}
+	}
+	for i := range devices {
+		devices[i].Name, devices[i].Others = namesOf(named[i], on)
 	}
 	for i, in := range inputs {
 		if unitOf[i] < 0 || in.Observation.Kind != schema.KindDevice {

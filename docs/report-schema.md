@@ -22,6 +22,8 @@ cd schema/testdata/v2 && sha256sum -c digests.txt && sha256sum digests.txt
 
 The last line is the digest of the set. It must match the digest pinned in the tests of the `schema` package.
 
+The HTML report holds the version 2 report beside page data with its own version. See [html-report.md](html-report.md).
+
 ## Later additions
 
 A version is frozen when a release first writes it. After that, its golden set and its digest never change.

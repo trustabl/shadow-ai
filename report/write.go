@@ -22,6 +22,8 @@ const (
 	FormatJSON Format = "json"
 	// FormatSARIF is the SARIF 2.1.0 file.
 	FormatSARIF Format = "sarif"
+	// FormatHTML is the Agent Exposure Report, one self-contained page.
+	FormatHTML Format = "html"
 )
 
 // The default report folder and the file name of each format.
@@ -32,11 +34,13 @@ const (
 	FileJSON = "report.json"
 	// FileSARIF is the name of the SARIF report file.
 	FileSARIF = "report.sarif"
+	// FileHTML is the name of the HTML report file.
+	FileHTML = "report.html"
 )
 
 // DefaultFormats returns the formats written when none are asked for.
 func DefaultFormats() []Format {
-	return []Format{FormatJSON, FormatSARIF}
+	return []Format{FormatJSON, FormatSARIF, FormatHTML}
 }
 
 // ParseFormats reads a comma separated list of formats. Blanks around a name
@@ -48,8 +52,8 @@ func ParseFormats(list string) ([]Format, error) {
 	for _, word := range strings.Split(list, ",") {
 		word = strings.TrimSpace(word)
 		f := Format(word)
-		if f != FormatJSON && f != FormatSARIF {
-			return nil, fmt.Errorf("report: unknown format %q, use json and sarif", word)
+		if !slices.Contains(DefaultFormats(), f) {
+			return nil, fmt.Errorf("report: unknown format %q, use json, sarif and html", word)
 		}
 		seen[f] = true
 	}
@@ -73,6 +77,9 @@ type Options struct {
 	// Now is the time the version 1 form is checked against. Zero means the
 	// current time.
 	Now time.Time
+	// Page is what the HTML report shows of the run beyond the report. The
+	// HTML report always shows the version 2 report, whatever Schema is.
+	Page Page
 }
 
 // Written tells what Write did.
@@ -106,8 +113,9 @@ func Write(r *schema.Report, opts Options) (Written, error) {
 	if len(formats) == 0 {
 		formats = DefaultFormats()
 	} else {
-		// Repeats are dropped and the order is the fixed one, json then
-		// sarif. A format this build does not know is kept, so it is refused.
+		// Repeats are dropped and the order is the fixed one, json, sarif
+		// then html. A format this build does not know is kept, so it is
+		// refused.
 		var ordered []Format
 		for _, f := range DefaultFormats() {
 			if slices.Contains(formats, f) {
@@ -154,6 +162,9 @@ func Write(r *schema.Report, opts Options) (Written, error) {
 		case FormatSARIF:
 			name = FileSARIF
 			data, err = SARIF(r)
+		case FormatHTML:
+			name = FileHTML
+			data, err = HTML(r, opts.Page)
 		default:
 			return Written{}, fmt.Errorf("report: unknown format %q", string(f))
 		}

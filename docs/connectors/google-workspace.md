@@ -44,13 +44,13 @@ The connector asks for nothing broader and sends only reads. Whether Google trea
 | Call | How many per run | Notes |
 |---|---|---|
 | `POST /token` | 2 | One for the user and token scopes, one for the audit scope. A refusal is not retried except a busy answer. |
-| `GET /admin/directory/v1/users` | 1 to 2 | Pages of up to 500 until 1,000 people are read or the list ends, more if Google sends fewer per page. One more if a stored page token is refused. |
+| `GET /admin/directory/v1/users` | 1 to 2 | Pages of up to 500 until 1,000 people are read or the list ends, more if Google sends fewer per page. |
 | `GET /admin/directory/v1/users/{id}/tokens` | up to 1,000 | One per person who is not suspended, in the first 1,000 read (suspended people count toward the 1,000). |
-| `GET /admin/reports/v1/activity/users/all/applications/token` | 1 to 200 | At least one per 7-day window (a first run has about 26 windows), 1,000 events per page, 200 pages at most per run. |
+| `GET /admin/reports/v1/activity/users/all/applications/token` | 1 to 200 | At least one per 7-day window (about 26 in a run), 1,000 events per page, 200 pages at most per run. |
 
-Total: `2 + user pages + people + report pages`, so at most about 1,204 requests with the caps and full pages (one more if a stored page token is refused). A busy answer that is tried again counts as a request. The request budgets are 10 for the API `google-oauth` and 1,500 for `google-admin` per pass. The caps that stop a large domain: 1,000 people per run and 200 report pages per run.
+Total: `2 + user pages + people + report pages`, so at most about 1,204 requests with the caps and full pages. A busy answer that is tried again counts as a request. The request budgets are 10 for the API `google-oauth` and 1,500 for `google-admin` per pass. The caps that stop a large domain: 1,000 people per run and 200 report pages per run.
 
-First run: the audit log is read from 180 days back (as far as Google answers), one 7-day window at a time, oldest first. After a run that reaches now, it stores a start time 6 hours before now, because a token event can reach the log late, and the next run reads from there. If a run stops at the page cap, it stores the week where it stopped and goes on from there. The people sweep keeps Google's page token: a later run goes on from where the last stopped, and starts over when it reaches the end or when Google refuses the stored token.
+Each run reads the last 180 days of the audit log (as far as Google answers), one 7-day window at a time, newest first, and reads people from the top of the list, in email order. The program keeps no cursor between runs (see [state.md](../state.md)), so every run reads the same 180 days and starts with the same people. In a domain of more than 1,000 people, every run reads the same first 1,000, and the grants of the rest are seen only through the audit log.
 
 ## Audit events
 
@@ -59,10 +59,10 @@ The connector requests access tokens as the admin it acts as, lists users, reads
 ## What it cannot see
 
 - `google-workspace-tokens`: the service account cannot read people's tokens. Grant delegation of the user and security scopes, and act as an admin who may read users' security settings. Also named when the Admin SDK API is not enabled.
-- `google-workspace-tokens-partial`: some people's tokens were not read, because the admin may not read them (a super admin's, say), because of a read failure, or because the request budget ran out. The next run tries again.
-- `google-workspace-token-sweep`: grants are read for 1,000 people a run, and this run did not reach everyone. The next run goes on.
+- `google-workspace-tokens-partial`: some people's tokens were not read, because the admin may not read them (a super admin's, say), because of a read failure, or because the request budget ran out. The next run reads the list again from the top.
+- `google-workspace-token-sweep`: grants are read for 1,000 people a run, and this run did not reach everyone. The next run starts again from the top of the list, so it leaves out the same people.
 - `google-workspace-reports`: the token audit log could not be read. Grant delegation of the audit scope, and act as an admin who may read reports.
-- `google-workspace-reports-backlog`: the audit log holds more grants than one run reads. The next run goes on from the week where this one stopped.
+- `google-workspace-reports-backlog`: the audit log holds more grants than one run reads. A run reads the newest week first and keeps no cursor, so the oldest weeks are not seen, and the next run stops the same way.
 - `values-left-out`: some scopes of a grant were left out because the report does not take them.
 
 ## Feedback

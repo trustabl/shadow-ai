@@ -14,7 +14,7 @@ The report is written as files, not printed. The terminal gets a short summary a
 
 1. **Checks the flags.** A bad flag stops the run before anything is read or written.
 2. **Loads the detection data** and opens the [state](state.md) folder. A second run on the same folder stops with exit code 2.
-3. **Finds your sources.** It looks for credentials the way `doctor` does: environment variables, the OS keychain and a few tools you are already signed in to. In a terminal it tells you once about each new source it finds, and asks for a credential when a source it found has none, or has one the service refused. `--yes` turns every prompt off. Under `--yes` or in CI, a credential borrowed from another tool is used only for a source named with `--only`, or for the code host of an organization named with `--org`. A source it finds without a credential is listed as not connected, and one it cannot find is listed as skipped. None is left out.
+3. **Finds your sources.** It looks for credentials the way `doctor` does: environment variables, the OS keychain and a few tools you are already signed in to. In a terminal it tells you once about each new source it finds, and asks for a credential when a source it found has none, or has one the service refused. For an AWS source it asks whether to use the role or profile the machine has, not for a key. `--yes` turns every prompt off. Under `--yes` or in CI, a credential borrowed from another tool is used only for a source named with `--only`, or for the code host of an organization named with `--org`. A source it finds without a credential is listed as not connected, and one it cannot find is listed as skipped. None is left out.
 4. **Reads the connected sources.** Each connector makes read-only calls to its service. The repos of an organization named with `--org` are read by its code host's connector, in the same pass.
 5. **Scans this machine,** as `endpoint` does. `--no-endpoint` or `--skip endpoint` skips it.
 6. **Scans your local repos,** as `code` does, with the Analyzer when it is installed. `--skip code` skips it.
@@ -22,7 +22,7 @@ The report is written as files, not printed. The terminal gets a short summary a
 8. **Writes the report files and the summary.**
 9. **Sends the report** when `--push` is given, saves the state and exits.
 
-Every source is listed in the report with a status: used, partial, failed, not connected or skipped. A source that could not be read never makes the report look clean. See [report-schema.md](report-schema.md).
+Every source is listed in the report with a status: used, partial, failed, not connected or skipped. A source that could not be read never makes the report look clean. The report gives the reason as a code, and the run also prints it in words on stderr, such as which role to use. See [report-schema.md](report-schema.md).
 
 A source can also be skipped on purpose. A connector that reads hosts, such as the A2A agent cards, is skipped when no host is set and no other source named one.
 
@@ -30,15 +30,53 @@ A source can also be skipped on purpose. A connector that reads hosts, such as t
 
 Each column of an agent's score is filled by the source that can see it. A column no source in this run could read stays "not checked", and the score reads "at least".
 
-- **Touches and reach.** For a coding agent on the scanned machine, the MCP servers its client declares in its config files and plugins. For an agent in code, the tools and hosted tools the Analyzer found, and its MCP server classes (the Analyzer gives classes, not server names, so a server is named by its class). For a personal agent, every scope of an OAuth grant tied to it. Reach is found when an MCP server or an OAuth grant is found. It reads "none found" only when the source that sees them read the agent in full and found none. Vault items and cloud resources have no source in this build, so they never add reach.
-- **Privileged access.** In code, a shell or code tool. On a machine, settings that let the client run any shell command without asking, or that turn approvals or the sandbox off, as the client applies them. For a grant, a write or admin scope. A grant reads "none found" only when every scope is a sign-in scope or one that only reads; a scope this build does not know leaves it "not checked". A plain install is not privileged.
-- **Still not checked.** Known vulnerabilities and departed owners have no source in this build, so active risk is checked only from the Analyzer's findings, for agents in code. Builder platforms and cloud workloads give no touches yet.
+- **Touches and reach.** For a coding agent on the scanned machine, the MCP servers its client declares in its config files and plugins. For an agent in code, the tools and hosted tools the Analyzer found, and its MCP server classes (the Analyzer gives classes, not server names, so a server is named by its class). For an agent a GitHub workflow starts, the write permissions its file gives it, also when the rest of the code scan was read in part. For a personal agent, every scope of an OAuth grant tied to it, and for an app installed on a GitHub organization, its permissions. For an agent on a builder platform, the tools and connections the platform lists (see [below](#agents-on-builder-platforms)). For an agent behind an AI or MCP gateway, the tools and MCP servers the gateway lists for it (see [below](#agents-behind-a-gateway)). For any agent seen in [OpenTelemetry traces](connectors/opentelemetry.md), the tools and MCP servers it was seen using, on top of what the other sources say. Traces hold only what ran while they were recorded, so they never make a column read "none found". For an app 1Password lists, the MCP servers set up in it, also on top of what the other sources say. Reach is found when an MCP server, an OAuth grant or a cloud resource is found. It reads "none found" only when the source that sees them read the agent in full and found none. Vault items have no source in this build, so they never add reach.
+- **Privileged access.** In code, a shell or code tool. In a GitHub workflow, a write permission other than `id-token`, which only lets the job sign in to other services; a file that gives none leaves it "not checked", because the repo's settings or another credential can. On a machine, settings that let the client run any shell command without asking, or that turn approvals or the sandbox off, as the client applies them. For a grant, a write or admin scope. A grant reads "none found" only when every scope is a sign-in scope or one that only reads; a scope this build does not know leaves it "not checked". A plain install is not privileged.
+- **Active risk.** For agents in code only, from two sources: the Analyzer's findings, and a key of an AI provider that GitHub's secret scanning found in the agent's repo (see [Leaked AI keys](connectors/github.md#leaked-ai-keys)). The risks of an agent in code read "none found" only when its findings were read, and those of an agent in a GitHub workflow, which the Analyzer does not read, only when its repo was checked for leaked keys. The score still reads "at least" then, because other kinds of risk were not checked.
+- **Control.** For a coding agent on the scanned machine, its managed settings and the programs that enforce policy on it. For an agent behind a gateway, a limit the gateway holds it to. The controls of any other agent are not read, so its stage stays "not checked", and its score counts it as an agent with no control.
+- **Still not checked.** Known vulnerabilities and departed owners have no source in this build. What an agent on a builder platform or behind a gateway is allowed to do with its tools is not checked either. Cloud workloads, and the code an AgentCore runtime runs, give no touches of their own yet, only those their traces show.
 
-The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. An agent with none keeps "Propose isolation". A coding agent on a machine is never sent to isolation: it is controlled where it runs.
+### Agents on builder platforms
+
+n8n, Agentforce, Copilot Studio and AgentCore gateways list what an agent is built to use. The run turns each entry into a touch, by name only:
+
+| What the platform lists | Touch | Counts as reach |
+|---|---|---|
+| A tool or action | tool | no |
+| An MCP server (`mcp:`) | MCP server | yes |
+| A host an HTTP tool calls (`http:`) | host | no |
+| A credential the platform applies (`credential:`, `named-credential:`) | credential | no |
+| A Lambda function, an AgentCore runtime or an API Gateway API (`lambda:`, `agentcore-runtime:`, `api-gateway:`) | cloud resource | yes |
+| A Copilot Studio connector, such as `shared_office365` | cloud resource | yes |
+
+- **A credential is not reach.** The platform uses it for the agent and lists only its kind or name, and most agents hold one just for their model.
+- **Any Copilot Studio connector counts,** as any MCP server does. Its name does not say how sensitive the service is.
+- **Left out of the touches:** the model (`model:`), knowledge sources, another agent (`n8n-agent:`), an external service known only by its name (`external-service:`), and a target that names only its kind (such as `openapi` or `smithy`). The agent's page still lists them under "What the platform lists".
+- **What was found counts even when the source was read in part.** An agent with nothing found reads "none found" for its touches only when the source was read in full and nothing was left out as above, the model aside. Reach needs more: an agent with a tool, host or credential and no reach found stays "not checked", because a platform names a tool, not everything the tool calls.
+- **A Copilot Studio agent never reads "none found",** because its topics are not read and a topic can call a connector.
+
+### Agents behind a gateway
+
+LiteLLM and IBM ContextForge sit between agents and the models and tools they use. LiteLLM lists what each agent may use through it. ContextForge lists what each of its MCP servers offers, not what its agents use, so the touches of those agents stay "not checked". The run turns each entry into a touch, by name only:
+
+| What the gateway lists | Touch | Counts as reach |
+|---|---|---|
+| A tool | tool | no |
+| An MCP server (`mcp:`) | MCP server | yes |
+
+- **It is what an agent may use, not what it used.** An agent can also hold another key, or reach a server without the gateway, so its touches and its reach never read "none found".
+- **Left out of the touches:** models (`model:`) and other agents (`a2a-agent:`). The agent's page still lists them.
+- **A key is not an agent.** What a key may use counts for the agent it names. A key that names no agent shows who holds it: a person is a lead, and a team or a service is a record of its own. None of these counts as an agent.
+- **A limit is a control.** When LiteLLM holds an agent to a limit with every live key it has, such as a budget or a list of models, the agent is Constrained. The limits of ContextForge are not read, so its agents get no control.
+- **The gateway is an MCP server too.** It is one record, with everything it serves.
+
+### The next step
+
+The next step follows the detection data. When it names an enforcement point for the agent's product, its personal agent or the SDK its code uses, the agent moves to Constrain, or to Manage in Trustabl once a control is in place, unless it scores 70 or more. A gateway is an enforcement point for what goes through it: its own MCP servers, and each agent that may use something there or that it holds to a limit. It is none for an agent that it only calls. 1Password is one for every app it lists, because an admin can turn on a 1Password check that blocks rejected apps. An agent with no enforcement point keeps "Propose isolation". A coding agent on a machine is never sent to isolation, and neither is an AI browser or an agent found only as a browser extension: each is controlled where it runs. That holds for a coding agent 1Password saw a person use, also when it does not say on which machine.
 
 Two more fields say how far a record can be trusted:
 
-- `third_party_only` is true for an agent seen on a machine that the machine scan did not find, also when the scan did not run. In this build that is an agent only Fleet lists.
+- `third_party_only` is true for an agent seen on a machine that the machine scan did not find, also when the scan did not run. In this build that is an agent only Fleet, Chrome Enterprise or 1Password lists.
 - `parts` lists what a coding agent is made of, such as its settings, skills and hooks. `parts_read` is false when none were read and no scan of the machine laid out its client's parts in full.
 
 The hints at the end of the summary name a source for a blank column only when that source can fill it for one of the agents that are blank in it. Code sources are named for agents in code and the machine scan for agents on a machine. Any other source is named only for the agents it found itself, so it shows up under Fix, when it was partly read or failed.
@@ -48,6 +86,7 @@ The hints at the end of the summary name a source for a blank column only when t
 - **Connected sources** are called over the network, read-only. One connector's pass may run for up to 10 minutes. The pass that reads every repo of an organization may run for up to 6 hours. See [credentials.md](credentials.md) and [org-scan.md](org-scan.md).
 - **This machine** is read with no network call, for up to 5 minutes. It reads what [endpoint.md](endpoint.md) lists. The run passes no `--person` or `--person-domain`. If no home on the machine can be read, the machine is listed as failed, and the run goes on.
 - **Local repos** are read with no network call, as [code-scan.md](code-scan.md) says.
+- **Trace files** are read from the path you set, with no network call, for up to 10 minutes. See [opentelemetry](connectors/opentelemetry.md).
 
 The only call to anything Trustabl is the push, and only when you ask for it. See [security-model.md](security-model.md).
 
@@ -56,7 +95,7 @@ The only call to anything Trustabl is the push, and only when you ask for it. Se
 | Flag | What it does |
 |---|---|
 | `--out DIR` | The folder for the report files. The default is `trustabl-discover-report`. |
-| `--format FORMATS` | A comma list of `json` and `sarif`. The default is both. HTML is not in this build: a list with `html` exits 2 and writes nothing. |
+| `--format FORMATS` | A comma list of `json`, `sarif` and `html`. The default is all three. |
 | `--schema N` | The JSON schema version to write, 1 or 2. The default is 2. |
 | `--repo PATH` | Scan the local repo at `PATH`. Repeat it for more. With none, the run scans the current folder when it is in a git work tree, and otherwise does no code scan. |
 | `--org PROVIDER:NAME` | Scan every repo of an organization, such as `github:acme`. Repeat it for more. See [org-scan.md](org-scan.md). |
@@ -75,7 +114,7 @@ The only call to anything Trustabl is the push, and only when you ask for it. Se
 
 ## Files
 
-The run writes `report.json` and `report.sarif` into the `--out` folder. Each file is readable by you only: mode 0600 on Linux and macOS, an access list with only your user on Windows. A folder the tool makes is private the same way (mode 0700). A folder that already exists keeps its permissions, and on Linux and macOS one that other users can write to is refused. A report names people and devices, so keep it where only the people who need it can read it. If the folder is inside a git work tree, the tool warns you, so the report does not get committed by mistake.
+The run writes `report.json`, `report.sarif` and `report.html` into the `--out` folder. `report.html` is the Agent Exposure Report, one page that opens in a browser with no network: see [html-report.md](html-report.md). With `--push`, the run writes `report.html` again once the push ends, so it says how the push went. Each file is readable by you only: mode 0600 on Linux and macOS, an access list with only your user on Windows. A folder the tool makes is private the same way (mode 0700). A folder that already exists keeps its permissions, and on Linux and macOS one that other users can write to is refused. A report names people and devices, so keep it where only the people who need it can read it. If the folder is inside a git work tree, the tool warns you, so the report does not get committed by mistake.
 
 A local report with more than 1,000 observations is one file. A push sends it in parts, as [push.md](push.md) says. For timing and size at a large scale, see [run-size.md](run-size.md).
 
@@ -114,8 +153,8 @@ trustabl-discover --fail-on high --base origin/main --no-endpoint
 - **A base that cannot be scanned in full.** If the Analyzer ran on the work tree but could not run on the base, every agent in that repo counts, and the run says so on stderr. The same holds for a base too large to read: the tool leaves out the folders the code scan never enters (such as `vendor` and `node_modules`) and files over its size limit, and when what remains is still past its caps, every agent in that repo counts.
 - **The score.** For the check, a score leaves out the time an agent has gone without governance. An agent is judged by what it is, not by how long it has been there. So the check's score can be lower than the report's: an agent the report scores 65, with 5 points for its time without governance, shows score 60 on the check's line, and an agent the report puts in a band can miss that band in the check.
 
-`REF` must be a branch, a tag or a commit. A value that looks like an option, holds a space or a control character, or names nothing is refused with exit 2.
+`REF` must be a branch, a tag or a commit. A value that looks like an option, holds a space, a control character or `@{`, or names nothing is refused with exit 2.
 
 ## State
 
-The run keeps a small amount of state between runs, in the folder `--state-dir` names or in your user config folder. It holds when each agent was first seen and when each source was last read in full, and no credentials or observations. The report writes the second as `last_ok`. The state is saved after sources are found, and again at the end of a run that wrote its report. The record of what each connector sent, which `feedback` reads, is kept there too. See [state.md](state.md). In CI, cache the `--state-dir` folder to keep first-seen dates between runs.
+The run keeps a small amount of state between runs, in the folder `--state-dir` names or in your user config folder. It holds when each agent was first seen and when each source was last read in full, and no credentials, observations or cursors, so every run reads each source in full. The report writes the second as `last_ok`. The state is saved after sources are found, and again at the end of a run that wrote its report. The record of what each connector sent, which `feedback` reads, is kept there too. See [state.md](state.md). In CI, cache the `--state-dir` folder to keep first-seen dates between runs.
