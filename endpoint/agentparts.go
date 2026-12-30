@@ -22,11 +22,11 @@ type Part struct {
 	Attrs    schema.Attributes // part_type, client, scope, name, then the optional fields
 }
 
-// Control is a control a managed policy proves (spec 5.8). Its mode is
-// always "enforce".
+// Control is a control a managed policy proves (spec 5.8).
 type Control struct {
 	Client, Mechanism, Target, Evidence string
 	Strength                            int
+	LogsOnly                            bool // it stops nothing: its mode is "observe"
 }
 
 // Setup is the effective view of one client for one home, or for the machine

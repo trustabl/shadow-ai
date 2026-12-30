@@ -17,7 +17,7 @@ func codeScanInfo() connector.Info {
 	return connector.Info{
 		ID:       code.ConnectorID,
 		Name:     "Code scan",
-		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk},
+		Roles:    []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk, connector.RoleControl},
 		Category: connector.CategoryCode,
 		Free:     true,
 		Mode:     connector.ModeSnapshot,

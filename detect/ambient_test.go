@@ -11,19 +11,22 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/agentcore"
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
+	"github.com/trustabl/shadow-ai/connectors/jaeger"
+	"github.com/trustabl/shadow-ai/connectors/tempo"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 )
 
-// The AWS sources are the ones that can read with no credential given: the
-// AWS default credential chain finds one. These tests use the real ECS source,
-// so its own Detect and Spec are what is checked.
+// The AWS sources can read with no credential given: the AWS default credential
+// chain finds one. These tests use the real ECS source, so its own Detect and Spec
+// are what is checked. A trace store with no sign-in needs none either.
 
 const (
 	ecsRegions = "TRUSTABL_CLOUD_ECS_REGIONS"
 	ecsKeyID   = "TRUSTABL_CLOUD_ECS_ACCESS_KEY_ID"
 	ecsSecret  = "TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY"
 	awsChain   = "AWS default credential chain"
+	openStore  = "open access of a store with no sign-in"
 	exampleKey = "AKIAEXAMPLE000000001"
 )
 
@@ -186,19 +189,57 @@ func TestSurvey_AWSSaysWhatToSet(t *testing.T) {
 	}
 }
 
-// Both AWS sources, and only they, may run with no credential.
-func TestAmbient_OnlyTheAWSSources(t *testing.T) {
+// Only the AWS sources and the trace stores may run with no credential.
+func TestAmbient_OnlySourcesThatNeedNoKey(t *testing.T) {
 	reg, err := all.Registry()
 	if err != nil {
 		t.Fatal(err)
 	}
+	want := map[string]string{ecs.ID: awsChain, agentcore.ID: awsChain, jaeger.ID: openStore, tempo.ID: openStore}
 	for _, c := range reg.All() {
-		want := ""
-		if id := c.Info().ID; id == ecs.ID || id == agentcore.ID {
-			want = awsChain
+		if info := c.Info(); info.Spec.Ambient != want[info.ID] {
+			t.Errorf("%s: Ambient = %q, want %q", info.ID, info.Spec.Ambient, want[info.ID])
 		}
-		if got := c.Info().Spec.Ambient; got != want {
-			t.Errorf("%s: Ambient = %q, want %q", c.Info().ID, got, want)
+	}
+}
+
+// A trace store is read with no key once its address is given, also when nobody can be
+// asked. Nothing on a machine gives one away, so nobody is asked about it.
+func TestSurvey_TraceStores(t *testing.T) {
+	const url, days, token, user, password = "TRUSTABL_JAEGER_URL", "TRUSTABL_JAEGER_DAYS", "TRUSTABL_JAEGER_TOKEN", "TRUSTABL_JAEGER_USER", "TRUSTABL_JAEGER_PASSWORD"
+	const address = "https://jaeger.corp.test"
+	for _, c := range []struct {
+		name   string
+		vars   map[string]string
+		status string
+		origin detect.Origin // of a source that is read
+		why    string        // a word of what is wrong with another
+	}{
+		{"nothing", nil, detect.StatusNotDetected, "", ""},
+		{"the address", map[string]string{url: address}, detect.StatusReady, detect.OriginAmbient, ""},
+		{"a token", map[string]string{url: address, token: "x"}, detect.StatusReady, detect.OriginEnv, ""},
+		{"a user and a password", map[string]string{url: address, user: "dana", password: "x"}, detect.StatusReady, detect.OriginEnv, ""},
+		{"a user and no password", map[string]string{url: address, user: "dana"}, detect.StatusIncomplete, "", "credential.password"},
+		{"a token and a user", map[string]string{url: address, token: "x", user: "dana", password: "x"}, detect.StatusIncomplete, "", "credential."},
+		{"a token and no address", map[string]string{token: "x"}, detect.StatusIncomplete, "", "settings.url"},
+		{"no address", map[string]string{days: "3"}, detect.StatusMissing, "", url},
+		{"an address in the clear", map[string]string{url: "http://jaeger.corp.test"}, detect.StatusIncomplete, "", "https://"},
+		{"too many days", map[string]string{url: address, days: "31"}, detect.StatusIncomplete, "", "from 1 to 30"},
+	} {
+		for _, yes := range []bool{false, true} {
+			o := opts(t, registry(t, jaeger.New()), detecttest.Machine{GOOS: "linux", Home: "/home/dana", Vars: c.vars})
+			o.Yes = yes
+			p, err := detect.Survey(context.Background(), o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := find(t, p, jaeger.ID)
+			if s.Status != c.status || !strings.Contains(s.Why, c.why) || s.Detected {
+				t.Errorf("%s (yes %v): status %q (%s), detected %v; want %q (%s)", c.name, yes, s.Status, s.Why, s.Detected, c.status, c.why)
+			}
+			if s.Status == detect.StatusReady && (s.Origin != c.origin || s.Borrowed() || len(p.Jobs()) != 1) {
+				t.Errorf("%s (yes %v): origin %q and %d jobs, want %q and one", c.name, yes, s.Origin, len(p.Jobs()), c.origin)
+			}
 		}
 	}
 }

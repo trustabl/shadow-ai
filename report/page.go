@@ -48,6 +48,9 @@ type Page struct {
 	// Names are the display names of the signature ids the report holds,
 	// such as a setup's coding agent or a hook's program.
 	Names map[string]string
+	// BlockingEvents are the hook events that can stop a call, by the
+	// signature id of the coding agent.
+	BlockingEvents map[string][]string
 	// DeviceAliases are the other names of an agent's machines, by agent id:
 	// the report has one name for a machine.
 	DeviceAliases map[string][]string
@@ -93,7 +96,9 @@ type pageData struct {
 	Push    *pushData             `json:"push,omitempty"`
 	Sources map[string]pageSource `json:"sources,omitempty"`
 	Names   map[string]string     `json:"names,omitempty"`
-	Aliases map[string][]string   `json:"device_aliases,omitempty"`
+	// BlockingEvents are the hook events that can stop a call, by coding agent.
+	BlockingEvents map[string][]string `json:"blocking_events,omitempty"`
+	Aliases        map[string][]string `json:"device_aliases,omitempty"`
 	// Members are, for each agent entry in order, the indexes of its
 	// observations in the report's observations.
 	Members [][]int `json:"members"`
@@ -118,14 +123,15 @@ type pageSource struct {
 // dataOf builds the page data of the sorted report s.
 func dataOf(s *schema.Report, p Page) pageData {
 	d := pageData{
-		Version:  PageVersion,
-		Machine:  machineOf(s),
-		RunBy:    p.RunBy,
-		Org:      orgOf(p.RunBy),
-		Names:    p.Names,
-		Aliases:  p.DeviceAliases,
-		Members:  membersOf(s),
-		Unlisted: Unlisted(s),
+		Version:        PageVersion,
+		Machine:        machineOf(s),
+		RunBy:          p.RunBy,
+		Org:            orgOf(p.RunBy),
+		Names:          p.Names,
+		BlockingEvents: p.BlockingEvents,
+		Aliases:        p.DeviceAliases,
+		Members:        membersOf(s),
+		Unlisted:       Unlisted(s),
 	}
 	if d.Unlisted == nil {
 		d.Unlisted = []int{}

@@ -191,7 +191,7 @@ const OV_GAPS = {
   'host-software': 'Some hosts listed no software, so nothing on them could be matched.',
   // OpenTelemetry traces
   'agents-not-instrumented': 'An agent that sends no traces is not seen.',
-  'spans-sampled-out': 'What a sampler dropped before the file was written is not known.',
+  'spans-sampled-out': 'What a sampler dropped before the traces were kept is not known.',
   'log-only-tools': 'Tools that send only log records, as some coding agents do, are not seen.',
   'mcp-servers-not-named': 'An MCP server on the agent’s own machine often has no name in a trace, so only its tools are shown.',
   'no-spans': 'There was no span to read, so nothing is known about agents here.',
@@ -209,6 +209,12 @@ const OV_GAPS = {
   'lines-unreadable': 'Some lines could not be understood.',
   'older-traces-not-read': 'There were more traces than one run reads, so the oldest were left out.',
   'agents-left-out': 'There are more agents than one run reports, so those seen longest ago were left out.',
+  // The trace stores, Jaeger and Grafana Tempo
+  'traces-before-window': 'It reads only as many days back as its days setting says, so an agent that last ran before that is not seen.',
+  'traces-unreadable': 'Some traces could not be read, or only a part of one.',
+  'services-not-read': 'Some services were not asked about, so agents may be missing.',
+  'traces-without-agent-not-read': 'Only traces that name an agent or mark its run are asked for, so a call to a model outside of one is not seen.',
+  'agents-not-looked-for': 'Some agents were not looked for, so they may be missing.',
   'workloads-not-joined': 'Some workloads run more than one agent, so what another source says of the workload is not tied to any of them.',
   // Any source
   'pass-timeout': 'It reached its time limit before it finished.',
@@ -285,7 +291,7 @@ const OV_VIA = {
 
 // The words for what holds an agent in place.
 const OV_MECH = {
-  agt: 'An agent control',
+  agt: 'A policy toolkit',
   hooks: 'A managed hook',
   'mcp-gateway': 'A gateway',
   openshell: 'A sandbox',
@@ -297,7 +303,7 @@ const OV_MECH = {
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
 // The sources that keep a credential: trustabl-discover connect <id> asks for it.
-const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'litellm', 'n8n', 'okta', 'onepassword', 'slack'];
+const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'jaeger', 'litellm', 'n8n', 'okta', 'onepassword', 'slack', 'tempo'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
   found: 'it finds agents the run did not see',
@@ -747,8 +753,9 @@ function ovTouches(x) {
 function ovStage(a) {
   if (!a.stage || notChecked(a, 'stage')) return h('td', { class: 'c3' }, NOT_CHECKED);
   const good = stageGood(a);
+  const by = a.control && a.control.mechanism;
   let hint = '';
-  if (good && a.control && a.control.mechanism) hint = OV_MECH[a.control.mechanism] || capital(a.control.mechanism);
+  if (by) hint = (OV_MECH[by] || capital(by)) + (good ? '' : ', not seen to block');
   else if (notChecked(a, 'server_managed_policy')) hint = 'Server policy not visible';
   return h('td', null, h('span', { class: ['badge', good ? 'badge-success' : 'badge-neutral'] }, stageWord(a)),
     hint ? h('div', { class: 'hint' }, hint) : null);
@@ -954,17 +961,19 @@ SCREENS.overview = () => ({
 // ovPhrases count what a source's records hold.
 function ovRead(src) {
   const obs = OBS.filter((o) => o.connector === src.id);
-  const n = { agent: {}, lead: 0, part: 0, control: 0, grant: 0, principal: 0, device: 0 };
+  const n = { agent: {}, lead: 0, part: 0, control: 0, observed: 0, grant: 0, principal: 0, device: 0 };
   obs.forEach((o) => {
     // Chrome writes a second record for each extension on a machine.
     if (src.id === 'chrome-enterprise' && /^device:/.test(o.source) && (o.evidence || {}).kind === 'platform_record') return;
     if (o.kind === 'agent') n.agent[o.agent_type] = (n.agent[o.agent_type] || 0) + 1;
+    else if (src.id === 'endpoint' && o.kind === 'control' && (o.attributes || {}).mode === 'observe') n.observed++;
     else if (n[o.kind] != null) n[o.kind]++;
   });
   const out = [];
   if (n.device) out.push(plural(n.device, 'machine', 'machines'));
   const gate = isGateway(src.id);
-  const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'], opentelemetry: ['agent in the traces', 'agents in the traces'] }[src.id];
+  const noun = { 'a2a-cards': ['agent card', 'agent cards'], 'agent-365': ['registry agent', 'registry agents'], n8n: ['workflow with an AI agent', 'workflows with an AI agent'] }[src.id] ||
+    (readsTraces(src.id) ? ['agent in the traces', 'agents in the traces'] : null);
   Object.keys(n.agent).sort((p, q) => KIND_ORDER.indexOf(p) - KIND_ORDER.indexOf(q)).forEach((k) => {
     const c = n.agent[k];
     if (gate && k === 'workload') out.push(plural(c, 'registered agent', 'registered agents'));
@@ -975,7 +984,12 @@ function ovRead(src) {
       : plural(n.lead, 'installed app that may be an agent', 'installed apps that may be agents'));
   }
   if (n.part) out.push(plural(n.part, 'part of an agent setup', 'parts of agent setups'));
-  if (n.control) out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit') : plural(n.control, 'managed control', 'managed controls'));
+  if (n.control) {
+    out.push(gate ? plural(n.control, 'agent or key holder with a limit', 'agents and key holders with a limit')
+      : src.id === 'endpoint' ? plural(n.control, 'managed control', 'managed controls')
+        : 'a policy toolkit in the code of ' + plural(n.control, 'agent', 'agents'));
+  }
+  if (n.observed) out.push(plural(n.observed, 'managed control not seen to block', 'managed controls not seen to block'));
   if (n.grant) out.push(plural(n.grant, 'app grant', 'app grants'));
   if (n.principal) {
     out.push(src.id === 'contextforge' ? plural(n.principal, 'team that owns some of them', 'teams that own them')
@@ -996,7 +1010,8 @@ function ovHint(src) {
   if (src.status === 'skipped' || src.status === 'not_connected') {
     return src.id === 'openai-frontier' ? 'Nothing to connect' : 'Not set up';
   }
-  const origin = f.origin ? (ORIGIN[f.origin] || f.origin) : (src.id === 'endpoint' || src.id === 'code' ? 'Built in' : 'No credential');
+  let origin = f.origin ? (ORIGIN[f.origin] || f.origin) : (src.id === 'endpoint' || src.id === 'code' ? 'Built in' : 'No credential');
+  if (f.origin === 'ambient' && readsTraces(src.id)) origin = 'No sign-in';
   let where = f.where || '';
   if (src.id === 'endpoint') where = PAGE.machine || '';
   if (src.id === 'code') {
@@ -1021,6 +1036,9 @@ function ovSetupText(src) {
   }
   if (src.id === 'opentelemetry') {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' reads the trace files an OpenTelemetry Collector wrote.');
+  }
+  if (readsTraces(src.id)) {
+    return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its address, and the sign-in if it has one, in your keychain.');
   }
   if (c) return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its read-only credential in your keychain.');
   return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, 'trustabl-discover doctor'), ' shows what it needs.');

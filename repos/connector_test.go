@@ -20,7 +20,7 @@ func TestInfo_AllPassCheckInfo(t *testing.T) {
 		if info.Category != connector.CategoryCode || !info.Free || info.Mode != connector.ModeSnapshot {
 			t.Errorf("%s: category %q, free %v, mode %q", info.ID, info.Category, info.Free, info.Mode)
 		}
-		want := []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk}
+		want := []connector.Role{connector.RoleFound, connector.RoleIdentity, connector.RoleAccess, connector.RoleRisk, connector.RoleControl}
 		if !slices.Equal(info.Roles, want) {
 			t.Errorf("%s: roles = %v", info.ID, info.Roles)
 		}

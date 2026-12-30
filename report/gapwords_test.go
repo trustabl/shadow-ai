@@ -67,6 +67,9 @@ func jsKeys(t *testing.T, js, name string) map[string]bool {
 	}
 	keys := map[string]bool{}
 	for _, m := range jsKey.FindAllStringSubmatch(js[start:start+end], -1) {
+		if keys[m[1]+m[2]] {
+			t.Errorf("%s in overview.js has %s twice, and the page uses only the last", name, m[1]+m[2])
+		}
 		keys[m[1]+m[2]] = true
 	}
 	if len(keys) == 0 {

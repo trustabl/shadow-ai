@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connectors/internal/traces"
 )
 
 // limits bound one run. The newest traces are read first, so what a limit leaves
@@ -30,9 +31,8 @@ type limits struct {
 	line    int   // the length of a line
 	values  int   // in a line, because a forged one can take far more room here than in its file
 	entries int   // files and folders listed under the path
-	spans   int
-	sayings int // different things that spans say, each of which is kept once
-	agents  int
+	// What is kept of them, as in traces.Limits.
+	spans, sayings, agents int
 }
 
 // maxBadLines is how many lines of a file may make no sense, with none that
@@ -45,7 +45,7 @@ type reader struct {
 	out    *connector.Output
 	// take keeps the spans of one line of a file that was written last at written.
 	// It returns false when no more fit.
-	take func(spans []resourceSpans, written time.Time) bool
+	take func(spans []traces.ResourceSpans, written time.Time) bool
 
 	// refused holds the files that were not read, by the gap that says why.
 	refused map[string][]string
@@ -262,17 +262,17 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 	}
 
 	good, bad, more := 0, 0, true
-	var block [][]resourceSpans // what the lines of a block hold, the oldest first
+	var block [][]traces.ResourceSpans // what the lines of a block hold, the oldest first
 	one := func(line []byte, ended bool) bool {
 		line = bytes.TrimSpace(bytes.TrimPrefix(line, utf8Mark))
 		if len(line) == 0 {
 			return true
 		}
-		if crowded(line, r.limits.values) {
+		if traces.Crowded(line, r.limits.values) {
 			r.gap(GapLinesTooLong, connector.CodeLimitReached)
 			return true
 		}
-		b, ok := parse(line)
+		b, ok := traces.Parse(line)
 		switch {
 		case ok:
 			good++
@@ -320,44 +320,6 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 	}
 	r.out.Read++
 	return read, more
-}
-
-// crowded tells whether a line holds more than most values. A list in a forged
-// line can have an item for each two bytes, and each takes a hundred once it is
-// read. Its commas give it away before that, outside of text.
-func crowded(line []byte, most int) bool {
-	if len(line) < 2*most {
-		return false
-	}
-	for i := 0; i < len(line); i++ {
-		switch line[i] {
-		case ',':
-			if most--; most < 0 {
-				return true
-			}
-		case '"':
-			for i++; i < len(line) && line[i] != '"'; i++ {
-				if line[i] == '\\' {
-					i++
-				}
-			}
-		}
-	}
-	return false
-}
-
-// parse reads one line. It returns false for one that is not a batch of
-// OpenTelemetry data.
-func parse(line []byte) (batch, bool) {
-	var b batch
-	err := json.Unmarshal(line, &b)
-	// A field of the wrong type costs that field only.
-	var wrongType *json.UnmarshalTypeError
-	if err != nil && !errors.As(err, &wrongType) {
-		return batch{}, false
-	}
-	ok := b.Spans != nil || bool(b.Logs || b.Metrics || b.Profiles) || string(line) == "{}"
-	return b, ok
 }
 
 // lines hands do each line of f that begins at start or later and before end, and

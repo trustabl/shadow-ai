@@ -65,7 +65,8 @@ type Result struct {
 	NotChecked []string
 	// Stage is empty when the stage was not checked (or the agent is retired).
 	Stage string
-	// Control is nil when no control is in force.
+	// Control is the strongest control a source shows, also one that is only
+	// observed. It is nil when none does.
 	Control *schema.Control
 	// Isolation is nil only for a retired agent.
 	Isolation *schema.Isolation

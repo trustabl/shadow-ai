@@ -1,6 +1,6 @@
 # GitLab group repos
 
-Source id `gitlab`. Fills: found, identity, access, risk. Mode: snapshot.
+Source id `gitlab`. Fills: found, identity, access, risk, control. Mode: snapshot.
 
 **Live-tested on 2026-12-17 against a free GitLab group on gitlab.com.** The live check scanned a group with one subgroup, with a personal access token of the group's owner. The group held six projects: two with agents, a project in the subgroup with only a Claude Code subagent, one with no agents, an archived one with an agent, and an empty one. It found two agents, built with the OpenAI Agents SDK and the Claude Agent SDK, with their owner from CODEOWNERS, their tools and their risks, and read the two subagents as parts. It cloned the private projects with the token, skipped the project with no agents on its manifests and paths, and skipped the archived and the empty ones. Its requests matched the Footprint table below. A second run with `max_repos` set to 1 cloned one project, named the `repos-over-limit` gap and read the pass as partial. It covered the personal token on gitlab.com Free only: a self-managed server, a group or project access token (Free cannot create one), an account below the owner (the Reporter role was not tried) and projects over 1 GiB were not run. The GitLab CI recipe was not run either. Its tests also run against a fake server built from the vendor's documented API. If you run it on another plan or host, please [send feedback](#feedback).
 

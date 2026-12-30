@@ -1,12 +1,12 @@
-package opentelemetry
+package traces
 
 import (
 	"maps"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/connector/connectortest"
 )
 
 func modelCall(id, parent, model string) testSpan {
@@ -143,17 +143,12 @@ func TestAgents_WhatIsLost(t *testing.T) {
 	}
 }
 
-func TestAgents_AcrossFilesAndServices(t *testing.T) {
-	dir := t.TempDir()
+func TestAgents_AcrossBatchesAndServices(t *testing.T) {
 	call := toolCall("b", "a", "create_issue")
 	call.kind, call.attrs["mcp.method.name"] = 3, "tools/call"
 	served := toolCall("c", "b", "create_issue")
 	served.kind, served.attrs["mcp.method.name"] = 2, "tools/call"
-	// Each program's Collector wrote its own file.
-	write(t, dir, "server.json", line(service("github-mcp"), served, modelCall("d", "c", "gpt-5-mini")), 0)
-	write(t, dir, "bot.json", line(service("bot"), call, agentRun("a", "", "Triage")), time.Hour)
-
-	out := run(t, defaultLimits, dir)
+	out := runLines(t, line(service("github-mcp"), served, modelCall("d", "c", "gpt-5-mini")), line(service("bot"), call, agentRun("a", "", "Triage")))
 	wantAgents(t, out, map[string][]string{"bot/Triage": {"create_issue", "mcp:github-mcp", "model:gpt-5-mini"}})
 	wantGaps(t, out)
 }
@@ -297,22 +292,26 @@ func hexOf(i int) string {
 	return out
 }
 
-// A retry and a copied file repeat spans, which count once.
+// A retry, a copied file and a store that gives a trace for each service in it
+// repeat spans, which count once.
 func TestAgents_TheSameSpanTwice(t *testing.T) {
-	dir := t.TempDir()
 	one := oneAgent("1", "Triage", "search")
-	write(t, dir, "data.json", one+one, 0)
-	write(t, dir, "data-2026-01-15T09-00-00.000.json", one, time.Hour)
-	out := run(t, defaultLimits, dir)
+	out := runLines(t, one, one, one)
 	wantAgents(t, out, map[string][]string{"bot/Triage": {"search"}})
 	if n := counted(out, "spans read"); n != 2 {
 		t.Errorf("spans read = %d, want 2", n)
 	}
 
 	// Within the limit too: the copies take no room.
-	small := defaultLimits
-	small.spans = 2
-	wantGaps(t, run(t, small, dir))
+	small := DefaultLimits
+	small.Spans = 2
+	spans := New(small)
+	b, _ := Parse([]byte(one))
+	for range 3 {
+		if !spans.Add(b.Spans, connectortest.Now) {
+			t.Error("a copy took room")
+		}
+	}
 }
 
 // Spans nobody here knows never read as "no agents".

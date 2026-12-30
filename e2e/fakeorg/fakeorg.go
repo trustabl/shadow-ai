@@ -48,6 +48,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/fleet"
 	"github.com/trustabl/shadow-ai/connectors/google"
 	"github.com/trustabl/shadow-ai/connectors/google/googletest"
+	"github.com/trustabl/shadow-ai/connectors/jaeger"
+	"github.com/trustabl/shadow-ai/connectors/jaeger/jaegertest"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes"
 	"github.com/trustabl/shadow-ai/connectors/kubernetes/kubetest"
 	"github.com/trustabl/shadow-ai/connectors/litellm"
@@ -63,6 +65,8 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/opentelemetry/opentelemetrytest"
 	"github.com/trustabl/shadow-ai/connectors/slack"
 	"github.com/trustabl/shadow-ai/connectors/slack/slacktest"
+	"github.com/trustabl/shadow-ai/connectors/tempo"
+	"github.com/trustabl/shadow-ai/connectors/tempo/tempotest"
 )
 
 //go:embed testdata/fleet.json
@@ -223,6 +227,12 @@ func Start(t testing.TB, now time.Time) *Org {
 
 	add(google.New(), googleSettings(), googleCred())
 
+	// jaeger, and tempo below: the store's address is a setting.
+	const jaegerToken = "fixture-jaeger-token-0001"
+	jaegerSrv := jaegertest.Demo(jaegerToken, now)
+	t.Cleanup(jaegerSrv.Close)
+	add(jaeger.New(), map[string]string{"url": jaegerSrv.URL}, map[string]string{"token": jaegerToken})
+
 	// litellm: the gateway's address is a setting.
 	llm := serve(litellmtest.Handler(litellmtest.Sample()))
 	add(litellm.New(), map[string]string{"url": llm.URL}, map[string]string{"api_key": litellmtest.SampleAPIKey})
@@ -269,6 +279,12 @@ func Start(t testing.TB, now time.Time) *Org {
 	org.Endpoints["slack-api"] = slackSrv.URL
 	org.Endpoints["slack-audit"] = slackSrv.URL
 	add(slack.New(), map[string]string{}, map[string]string{"token": token})
+
+	const tempoUser, tempoPassword, tempoTenant = "fixture-tempo-user-0001", "fixture-tempo-password-0001", "analytics"
+	tempoSrv := tempotest.Demo(tempoUser, tempoPassword, tempoTenant, now)
+	t.Cleanup(tempoSrv.Close)
+	add(tempo.New(), map[string]string{"url": tempoSrv.URL, "tenant": tempoTenant},
+		map[string]string{"user": tempoUser, "password": tempoPassword})
 
 	return org
 }

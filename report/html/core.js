@@ -282,6 +282,14 @@ function isGateway(id) {
   return GATEWAYS.indexOf(id) >= 0;
 }
 
+// TRACE_SOURCES read the traces agents send. Their records hold what an agent was
+// seen using, not what it is set up with.
+const TRACE_SOURCES = ['jaeger', 'opentelemetry', 'tempo'];
+
+function readsTraces(id) {
+  return TRACE_SOURCES.indexOf(id) >= 0;
+}
+
 // throughGateway is true for an agent that a gateway lists.
 function throughGateway(a) {
   return (a.sources || []).some(isGateway);

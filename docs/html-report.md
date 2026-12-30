@@ -19,6 +19,8 @@ A machine has one name in the whole report, also when your sources name it diffe
 
 The page uses the same three states as the report. A column that no source could check reads "Not checked", never empty or zero. A score with something unchecked reads "at least", and the agent's page names what was not checked. The score is Discover's own, from what this run saw, and the page says so.
 
+A control that is not seen to block a call, such as a policy that only logs, shows as Observed, and the page never says that it enforces anything. For each control read from a file, the agent's page names that file.
+
 ## Safe to open
 
 - **Nothing loads and nothing is sent.** The style and the script are inside the page. Its content security policy allows that one style and that one script by their hashes, and nothing else: no request of any kind, not even a font or an image. The page reads no cookie and keeps nothing in the browser.
@@ -48,8 +50,9 @@ The page holds one JSON block, `<script type="application/json" id="report-data"
 | `run_by` | Who ran the command: the git email set in the home folder that ran it, as the machine scan found it, or else that home's account name. Left out when the machine was not scanned. With `--pseudonymize`, a stand-in with no domain. |
 | `org` | The domain of `run_by`, when `run_by` is an address. |
 | `push` | `to`, the host the report was sent to, and `outcome`: `sending`, `sent` or `failed`. Left out when the run did not push. |
-| `sources` | For each source id: `name`, its display name; `origin`, where its credential came from (`env`, `keychain`, `prompt`, `found`, `ambient` for a role or profile with no key given, or `built_in` for this machine and the code scan); `where`, the domain, tenant, region or host its calls go to, from the source's address settings; `ms`, the time spent reading it; `counts`, for a source that says how much of what it read it could use, a list of `what` it counted, in plain words, and `n`, how many; and `setup`, a sentence that says what a source that was not read needs, for one that `connect` cannot set up here: it takes no credential, or the OS keychain cannot be used. |
-| `names` | The display name of each signature id the report uses for a coding agent or a hook's program, such as `claude` for Claude Code. |
+| `sources` | For each source id: `name`, its display name; `origin`, where its credential came from (`env`, `keychain`, `prompt`, `found`, `ambient` for no key given: an AWS role or profile, or a trace store with no sign-in, or `built_in` for this machine and the code scan); `where`, the domain, tenant, region or host its calls go to, from the source's address settings; `ms`, the time spent reading it; `counts`, for a source that says how much of what it read it could use, a list of `what` it counted, in plain words, and `n`, how many; and `setup`, a sentence that says what a source that was not read needs, for one that `connect` cannot set up here: it takes no credential, or the OS keychain cannot be used. |
+| `names` | The display name of each signature id the report uses for a coding agent, a hook's program or a control, such as `claude` for Claude Code. |
+| `blocking_events` | For each coding agent whose parts the report holds, the hook events that can stop a call. A hook on any other event is not shown as a control. |
 | `device_aliases` | For each agent id whose machine has other names too: those names, as your sources give them. The report's `devices` hold one name for a machine. Left out when there are none. |
 | `members` | For each entry of the report's `agents`, in order, the indexes of its observations in the report's `observations`. |
 | `unlisted` | The indexes of agent observations that no agent entry names: records with low confidence and no id. |

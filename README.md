@@ -38,7 +38,7 @@ The run reads the services below with their connectors. Fleet, Kubernetes, n8n a
 - **Identity and SaaS:** Okta (live 2026-12-18, free); Microsoft Entra ID, Microsoft 365, Google Workspace and Slack (Untested)
 - **Agent platforms and cloud:** Microsoft Agent 365, Microsoft Copilot Studio, OpenAI Frontier, Amazon Bedrock AgentCore and Amazon ECS (Untested), Salesforce Agentforce (live 2026-12-17, developer), Kubernetes and A2A agent cards (live 2026-12-17, self-hosted), and n8n (live 2026-12-18, self-hosted)
 - **AI and MCP gateways:** LiteLLM and IBM ContextForge (Untested)
-- **What agents did:** the trace files of an OpenTelemetry Collector (Untested), which show the tools, MCP servers, models and data sources each instrumented agent used. Prompts, answers and what a tool was given or gave back are never kept
+- **What agents did:** traces, from the files of an OpenTelemetry Collector, Jaeger or Grafana Tempo (Untested), which show the tools, MCP servers, models and data sources each instrumented agent used. Prompts, answers and what a tool was given or gave back are never kept
 
 ## Quick start
 
@@ -113,7 +113,7 @@ The run exits 0 when it wrote the report and read a source in full, 2 on bad fla
 
 ## How it keeps your data safe
 
-- **Read only.** Discover only reads. On a machine it reads names and settings, never the contents of your files. In a repo it reads manifests, configs and import lines. When installed, the Analyzer reads the repo's source files to list its agents. From its output the report keeps a fixed set of facts, such as each agent's name, file, line, framework and language, and the tools and permission counts of coding-agent setups. Reports hold no file contents.
+- **Read only.** Discover only reads. On a machine it reads names and settings, never the contents of your files. In a repo it reads manifests, configs, import lines, and the calls and policy files of a policy toolkit it knows. When installed, the Analyzer reads the repo's source files to list its agents. From its output the report keeps a fixed set of facts, such as each agent's name, file, line, framework and language, and the tools and permission counts of coding-agent setups. Reports hold no file contents.
 - **Installs nothing.** Discover is one program that runs, writes or prints its report, and exits. Only `mcp` stays up, for as long as the coding agent that started it. The machine scan runs no helper program. The code scan runs `git` with its network protocols turned off, and the Analyzer when it is installed (`--no-analyze` skips it).
 - **Nothing goes to Trustabl unless you push it.** The discovery run calls the connected services with read-only calls, while the machine and code scans make no network call, and the code scan runs the Analyzer with rule updates and telemetry off. The run writes reports to files only you can read, and `endpoint` and `code` print theirs on stdout. Only `push`, or `--push`, sends a report, and only to the Trustabl Console address you give, over https (plain http goes only to this machine).
 - **No secrets in reports.** Discover never keeps a process's command line or environment, an MCP server's environment values, headers or arguments other than the package it launches or the host it connects to, or API keys and tokens. Code scans keep MCP server names only, and credentials are removed from git remote URLs.

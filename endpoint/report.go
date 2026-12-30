@@ -314,6 +314,9 @@ func (b *builder) collect() {
 		o := b.base(schema.KindControl, schema.RoleControl, 90, b.deviceKeys)
 		o.Evidence = fileEvidence(c.Evidence)
 		o.Attributes = schema.Attributes{"mechanism": c.Mechanism, "strength": c.Strength, "mode": "enforce"}
+		if c.LogsOnly {
+			o.Attributes["mode"] = "observe"
+		}
 		if c.Target != "" {
 			o.Attributes["target"] = c.Target
 		}

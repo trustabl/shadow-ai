@@ -4,7 +4,7 @@ This page is for people who read, check or extend the detection data of Trustabl
 
 ## What the bundle is
 
-One data file, `signatures/signatures.json`, holds everything the tool recognizes: coding agents and other products, the agents people sign in to, agent frameworks and MCP SDKs, where MCP servers are configured, AI provider hosts, the GitHub actions that start an agent, the kinds of AI provider keys GitHub can find, programs that enforce policy, and the settings that decide when two observations are one. It is built into the binary. No detection list lives in Go code.
+One data file, `signatures/signatures.json`, holds everything the tool recognizes: coding agents and other products, the agents people sign in to, agent frameworks and MCP SDKs, where MCP servers are configured, AI provider hosts, the GitHub actions that start an agent, the kinds of AI provider keys GitHub can find, programs and toolkits that enforce policy, and the settings that decide when two observations are one. It is built into the binary. No detection list lives in Go code.
 
 The tool never checks for updates and makes no network call to read the bundle. To use newer data without a new binary, pass `--signatures FILE` (see below).
 
@@ -26,7 +26,7 @@ Terms used below:
 | `format` | integer, must be 1 |
 | `version` | the bundle's date, `YYYY-MM-DD`, a real date |
 | `products` | required, at least one |
-| `personal_agents`, `frameworks`, `mcp_configs`, `ai_hosts`, `workflow_actions`, `secret_types`, `enforcement_programs`, `owner_fields` | optional lists |
+| `personal_agents`, `frameworks`, `mcp_configs`, `ai_hosts`, `workflow_actions`, `secret_types`, `enforcement_programs`, `policy_toolkits`, `owner_fields` | optional lists |
 | `correlation` | required |
 
 ### Products
@@ -66,9 +66,30 @@ A layout has `part` (`settings`, `skill`, `subagent`, `plugins`, `marketplaces`)
 - `ai_hosts`: `host` (lowercase; at most one `*`, inside one label, never in the last two labels; unique), `provider`, `sources`.
 - `workflow_actions`: `id` (not the id of a framework), `name`, `vendor`, `actions` (the actions that start the agent, as `owner/repo` or `owner/repo/path` without a version; unique across entries, compared in lowercase), `job` (the id of the one job in which the action starts the agent, for a generated workflow that uses it in other jobs too), `enforcement`, `sources`, `note`. List an action only when it runs an agent, not when it only asks a model for text.
 - `secret_types`: `type` (the name GitHub's secret scanning has for a kind of key, unique), `provider`, `sources`. List a kind only when its keys are for an AI provider.
-- `enforcement_programs`: `id`, `name`, `vendor`, `trustabl` (true for the project's own policy program), `programs` (1 to 8 program names, unique across all entries), `agents` (product ids), `sources`.
+- `enforcement_programs`: `id`, `name`, `vendor`, `trustabl` (true for the project's own policy program), `programs` (program names), `scripts` (for a program that `node` runs, the ends of its scripts' paths, such as `folder/hook.mjs`), `agents` (product ids), `sources`. An entry has 1 to 8 programs and scripts together, each unique across all entries.
+- `policy_toolkits`: toolkits that hold an agent to a policy from the inside (below).
 - `correlation`: `junk_values` (placeholder values that never identify a machine) and `key_cap` (1 to 1000). It has no sources because it holds settings.
 - `owner_fields`: `id`, `files` (1 to 4 path templates under `~/`), `format` (`gitconfig`), `key`, `sources`.
+
+### Policy toolkits
+
+A policy toolkit is a package that a team calls in an agent's code, or adds to a coding agent, to hold the agent to a policy. That an agent could be held by one is the `enforcement` list of its framework. That it is held by one is what this list finds. The package alone never counts, so its packages and imports stay in `frameworks`.
+
+| Field | Rule |
+|---|---|
+| `mechanism` | the control it is in a report: `agt`; unique |
+| `framework` | the id of its entry in `frameworks`, whose packages and imports show that a project has it |
+| `calls` | lines of code that call it (below) |
+| `policies` | its policy files (below) |
+| `clients` | how it runs in a coding agent (below) |
+
+It needs at least one call, policy or client.
+
+- A call has `language` (one the framework entry has imports for), `effect`, `pattern` (compared with one line of a file that imports the toolkit, without its comments and the text in its strings, which only a `logs` pattern sees) and `sources`. The `effect` is `blocks` for a call that stops what the policy denies, `decides` for one that only returns the answer, and `logs` for a mode that stops nothing.
+- A policy has `key` (the top-level key that marks the file), `values` (what the key holds; empty means anything) and `sources`. To judge what the policy does it also has `rules_key` (the list of rules), `default_key` (what happens when no rule matches; a policy without it denies), `action_keys` (where a rule keeps its action; the first one a rule has counts, and a rule with none denies), `passes` (the actions that let a call through), `limit_key` (a rule's rate limit), `enabled_key` (false turns a rule off) and `extends_key` (other policies it adds to).
+- A client has `client` (a product id, once per toolkit), `program` (the id of the enforcement program its hooks run), `plugin` (as `plugin@marketplace`), `policy` (the policy file, a path template under `~/`), `policy_env` (the variable that names another one), `mode_key` and `log_modes` (the policy file's mode, and the modes that stop nothing) and `sources`. It needs a `program` or a `plugin`.
+
+What counts as a control is in [code-scan.md](code-scan.md#controls-in-the-code) for an agent in code, and in [endpoint.md](endpoint.md#controls-on-claude-code) for a coding agent on a machine.
 
 ## How a row is matched and its version read
 
@@ -141,5 +162,5 @@ The `version` is the bundle's date. `trustabl-discover version` prints it with i
 
 1. Find a public `https` source for every fact and put it in `sources`.
 2. Add the entry to `signatures/signatures.json`, keeping the two-space indent and the field order of the tables above.
-3. Add a fixture to `signatures/testdata/rows.json`: a row as a reader sees it on a real machine (normalized path, real version) for a product, a grant for a personal agent, also for a GitHub App, a package name or import line for a framework, a host, a step's `uses` value for a workflow action, or a hook command. A kind of key needs none, because GitHub does the matching.
+3. Add a fixture to `signatures/testdata/rows.json`: a row as a reader sees it on a real machine (normalized path, real version) for a product, a grant for a personal agent, also for a GitHub App, a package name or import line for a framework, a host, a step's `uses` value for a workflow action, a hook command, or lines of code for a toolkit's calls. A kind of key needs none, because GitHub does the matching.
 4. Run `go test ./signatures/`. The tests refuse a bundle that breaks any rule on this page. They also check that every entry and every pattern matches a fixture, that no product row matches two products, and that no detection data has crept into Go code.

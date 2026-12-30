@@ -49,6 +49,9 @@ const AD_FLAG_SENTENCE = {
 };
 const AD_MODE = { bypasspermissions: 'bypassPermissions', acceptedits: 'acceptEdits', plan: 'plan', default: 'default', dontask: 'dontAsk' };
 
+// The controls that a coding agent's own managed settings are.
+const AD_MANAGED = ['hooks', 'vendor-policy'];
+
 const AD_LEVELS = [
   { n: 1, label: 'Found' },
   { n: 2, label: 'Runtime known' },
@@ -209,7 +212,7 @@ function adPartsOf(a, obs) {
     seen.add(o);
     const at = o.attributes || {};
     list.push({
-      type: at.part_type, name: at.name, scope: at.scope, plugin: at.plugin, tools: at.tools, flags: at.flags,
+      type: at.part_type, client: at.client, name: at.name, scope: at.scope, plugin: at.plugin, tools: at.tools, flags: at.flags,
       marketplace: at.marketplace, marketplace_source: at.marketplace_source, version: at.version,
       enabled: at.enabled, event: at.event, matcher: at.matcher, program: at.program,
       managed_source: at.managed_source, rules: at.rules, default_mode: at.default_mode,
@@ -233,6 +236,21 @@ function adPartsOf(a, obs) {
     }
   });
   return list;
+}
+
+// adControls are the records of what holds an agent. A control on a machine is a
+// record of the machine, and names the agent it holds.
+function adControls(a, obs) {
+  const devs = (a.devices || []).concat(otherNames(a)).map((d) => 'device:' + d);
+  return OBS.filter((o) => o.kind === 'control' && (obs.indexOf(o) >= 0
+    || (devs.indexOf(o.source) >= 0 && (a.keys || []).indexOf((o.attributes || {}).target) >= 0)));
+}
+
+// adManaged says which parts of an agent its managed settings hold.
+function adManaged(m) {
+  const kinds = m.parts.filter((p) => p.scope === 'managed')
+    .map((p) => (p.type === 'hook' ? 'a managed hook' : p.type === 'settings' ? 'managed settings' : 'a managed ' + p.type));
+  return kinds.filter((w, i) => kinds.indexOf(w) === i);
 }
 
 // adPartsGaps names the parts a source says it did not read for this agent.
@@ -298,6 +316,8 @@ function adModel(x) {
   m.sig = adSignature(a);
   m.parts = adPartsOf(a, obs);
   m.partsGaps = adPartsGaps(a);
+  m.controls = adControls(a, obs);
+  m.managed = adManaged(m);
   m.touches = a.touches || [];
   m.tools = m.touches.filter((t) => t.kind === 'tool').map((t) => t.value);
   m.mcps = m.touches.filter((t) => t.kind === 'mcp_server').map((t) => t.value);
@@ -414,8 +434,8 @@ function adDescription(m) {
     const where = adFrags([adFirstEvidence(m.obs, 'environment') ? adMono(adFirstEvidence(m.obs, 'environment')) : '',
       adFirstEvidence(m.obs, 'cluster') ? 'cluster ' + adFirstEvidence(m.obs, 'cluster') : '',
       adFirstEvidence(m.obs, 'workload') ? adMono(adFirstEvidence(m.obs, 'workload')) : '']);
-    const what = m.obs.every(adIsTrace) ? 'An agent seen running in ' : 'A cloud workload found through ';
-    return h('p', { class: 'ad-desc' }, what + names, where.length ? [', in '].concat(where) : '', '.');
+    const what = m.obs.every(adIsTrace) ? 'An agent' : 'A cloud workload';
+    return h('p', { class: 'ad-desc' }, what + ' found through ' + names, where.length ? [', in '].concat(where) : '', '.');
   }
   if (a.agent_type === 'builder_agent') {
     const env = adFirstEvidence(m.obs, 'environment');
@@ -521,22 +541,20 @@ function adRiskCard(m) {
 function adStageCard(m) {
   const a = m.a;
   if (!a.stage || notChecked(a, 'stage')) {
-    return [NOT_CHECKED, a.agent_type === 'coding_agent' ? 'No source read its controls'
-      : throughGateway(a) ? 'No limit read from its gateway' : 'Read only for coding agents on a machine and agents behind a gateway'];
+    return [NOT_CHECKED, a.agent_type === 'coding_agent' || m.workflow ? 'No source read its controls'
+      : throughGateway(a) ? 'No limit read from its gateway'
+        : a.agent_type === 'code_agent' ? 'No control found in its code'
+          : 'Read only for agents in code, coding agents on a machine and agents behind a gateway'];
   }
-  const managed = m.parts.filter((p) => p.scope === 'managed');
+  const by = a.control ? a.control.mechanism : '';
   let hint = '';
-  if (a.stage === 'constrained') {
-    if (managed.length) {
-      const kinds = [];
-      managed.forEach((p) => {
-        const w = p.type === 'hook' ? 'a managed hook' : p.type === 'settings' ? 'managed settings' : 'a managed ' + p.type;
-        if (kinds.indexOf(w) < 0) kinds.push(w);
-      });
-      hint = capital(list(kinds));
-    } else if (a.control) hint = 'Enforced by ' + (a.control.mechanism === 'mcp-gateway' ? 'its gateway' : a.control.mechanism);
+  if (a.stage === 'constrained' && by) {
+    hint = m.managed.length && AD_MANAGED.indexOf(by) >= 0 ? capital(list(m.managed))
+      : 'Enforced by ' + (by === 'mcp-gateway' ? 'its gateway' : displayName(by));
+  } else if (a.stage === 'observed' && by) {
+    hint = displayName(by) + ', not seen to block a call';
   } else if (a.stage === 'unconstrained') {
-    hint = 'No managed hook or setting found';
+    hint = m.managed.length ? 'Nothing in its managed settings blocks a call' : 'No managed hook or setting found';
   }
   return [stageWord(a), hint];
 }
@@ -573,21 +591,20 @@ function adFlagWords(m) {
 
 function adControlWords(m) {
   const a = m.a;
-  const managed = m.parts.filter((p) => p.scope === 'managed');
-  const src = managed.map((p) => p.managed_source).filter(Boolean)[0];
-  if (managed.length) {
-    const kinds = [];
-    managed.forEach((p) => {
-      const w = p.type === 'hook' ? 'a managed hook' : p.type === 'settings' ? 'managed settings' : 'a managed ' + p.type;
-      if (kinds.indexOf(w) < 0) kinds.push(w);
-    });
-    return capital(list(kinds)) + (src ? ', set by ' + (src === 'mdm' ? 'MDM' : src) + ',' : '') + ' enforce a policy';
+  if (!a.control) {
+    if (throughGateway(a)) return 'No limit read from its gateway';
+    if (!notChecked(a, 'stage')) return 'Nothing constrains it';
+    return 'Not checked: ' + (a.agent_type === 'code_agent' && !m.workflow ? 'no control found in its code' : 'no source connected to it reads its controls') + ', so it counts as having none';
   }
-  if (a.control && a.control.mechanism === 'mcp-gateway') return 'Its gateway enforces limits on it';
-  if (a.control) return 'A control enforces a policy: ' + a.control.mechanism;
-  if (throughGateway(a)) return 'No limit read from its gateway';
-  if (notChecked(a, 'stage')) return 'Not checked: no source connected to it reads its controls, so it counts as having none';
-  return 'Nothing constrains it';
+  const by = a.control.mechanism;
+  // Strength 1 is a control that is only observed: it stops nothing.
+  if (a.control.strength === 1) return displayName(by) + ' is set up for it, and nothing read shows that it blocks a call';
+  if (m.managed.length && AD_MANAGED.indexOf(by) >= 0) {
+    const src = m.parts.filter((p) => p.scope === 'managed').map((p) => p.managed_source).filter(Boolean)[0];
+    return capital(list(m.managed)) + (src ? ', set by ' + (src === 'mdm' ? 'MDM' : src) + ',' : '') + ' enforce a policy';
+  }
+  if (by === 'mcp-gateway') return 'Its gateway enforces limits on it';
+  return 'A control enforces a policy: ' + displayName(by);
 }
 
 function adFactorText(m, f) {
@@ -815,7 +832,7 @@ const AD_PLATFORM_KEYS = [
 // adIsTrace is true for a record made from an agent's traces: what it was seen
 // using, not what a platform says it is built with.
 function adIsTrace(o) {
-  return (o.evidence || {}).platform === 'opentelemetry';
+  return readsTraces((o.evidence || {}).platform);
 }
 
 const AD_TRACE_KINDS = [['mcp:', 'MCP servers'], ['model:', 'Models'], ['data-source:', 'Data sources']];
@@ -951,17 +968,28 @@ function adPartsBody(m) {
   }
   const hooks = P('hook');
   if (hooks.length) {
-    const ctl = hooks.filter((p) => p.scope === 'managed').length;
+    // A program that is a control of its own counts as that one, and any other
+    // hook as the managed hooks. A plugin's hook counts when the managed settings
+    // turn the plugin on, which they need not where they run its program themselves.
+    const modes = {};
+    m.controls.forEach((o) => { modes[(o.attributes || {}).mechanism] = (o.attributes || {}).mode; });
+    const held = (p) => p.scope === 'managed' || (p.scope === 'plugin' && !!own(modes, p.program)
+      && !hooks.some((x) => x.scope === 'managed' && x.program === p.program));
+    const events = (p) => own(PAGE.blocking_events, p.client) || [];
+    const blocks = (p) => held(p) && events(p).indexOf(p.event) >= 0 && (own(modes, p.program) || own(modes, 'hooks')) === 'enforce';
+    const why = (p) => (!held(p) ? 'The user can change it'
+      : events(p).length && events(p).indexOf(p.event) < 0 ? 'Its event cannot block a call' : 'Nothing shows that it blocks a call');
+    const ctl = hooks.filter(blocks).length;
     const who = m.a.owner && m.a.owner.person ? m.a.owner.person.split('@')[0] : 'The user';
-    cards.push(adSection('Hooks', hooks.length + (ctl ? ', and ' + (ctl === 1 ? 'it counts' : ctl + ' count') + ' as a control' : ''),
+    cards.push(adSection('Hooks', hooks.length + (ctl ? ', and ' + (ctl > 1 ? ctl + ' count' : hooks.length > 1 ? 'one counts' : 'it counts') + ' as a control' : ''),
       adTable([{ label: 'Event' }, { label: 'Matcher' }, { label: 'Set by' }, { label: 'Program' }, { label: 'Control' }], hooks.map((p) => [
         h('span', { class: 'tok ad-nowrap' }, p.event || p.name || NOT_CHECKED),
         p.matcher ? h('span', { class: 'tok' }, p.matcher) : h('span', { class: 'c3' }, 'Any'),
         h('span', { class: 'c2' }, adSetBy(p)),
         p.program ? h('span', { class: 'tok' }, displayName(p.program)) : h('span', { class: 'c3' }, NOT_CHECKED),
-        p.scope === 'managed'
-          ? h('div', null, adBadge('Yes', 'badge-success'), h('div', { class: 'hint' }, who + ' cannot change it'))
-          : h('div', null, adBadge('No', 'badge-neutral'), h('div', { class: 'hint' }, 'The user can change it')),
+        blocks(p)
+          ? h('div', null, adBadge('Yes', 'badge-success'), h('div', { class: 'hint' }, p.scope === 'managed' ? who + ' cannot change it' : 'Its managed settings turn it on'))
+          : h('div', null, adBadge('No', 'badge-neutral'), h('div', { class: 'hint' }, why(p))),
       ])), 'h3'));
   }
   const sets = P('settings');
@@ -1022,7 +1050,7 @@ function adNextCard(m) {
   const scoreWord = 'Its score' + (a.score_partial ? ' so far' : '') + (a.score == null ? '' : under ? ' is under 70' : ' is ' + (a.score_partial ? 'at least ' : '') + a.score);
   const host = adHost(m);
   const place = host ? 'the ' + host + ' it runs in' + (host.includes(' ') ? ' are' : ' is')
-    : a.agent_type === 'code_agent' ? (adSdkWord(m.sdk) || 'its framework') + ' is'
+    : a.agent_type === 'code_agent' ? (a.control ? 'the ' + displayName(a.control.mechanism) + ' in its code' : adSdkWord(m.sdk) || 'its framework') + ' is'
       : a.agent_type === 'personal_agent' ? (installed(a) ? 'the machine it runs on' : adUse(m) ? sourceName('onepassword') : 'the grant in ' + list((a.sources || []).map(sourceName))) + ' is'
         : a.agent_type === 'coding_agent' ? 'its hooks and settings are'
           : throughGateway(a) ? 'the gateway it goes through is'
@@ -1032,7 +1060,7 @@ function adNextCard(m) {
   } else if (a.action === 'manage_in_trustabl' && a.control && a.control.mechanism === 'mcp-gateway') {
     paras.push('Its gateway already enforces limits on it. Manage it in Trustabl from here.');
   } else if (a.action === 'manage_in_trustabl') {
-    paras.push('A control already enforces it: ' + adControlWords(m).replace(/,? enforce a policy$/, '').replace(/^A control enforces a policy: /, 'a ').replace(/^A /, 'a ').replace(/^Managed/, 'managed') + '. Manage it in Trustabl from here.');
+    paras.push('A control already enforces it: ' + adControlWords(m).replace(/,? enforce a policy$/, '').replace(/^A control enforces a policy: /, '').replace(/^A /, 'a ').replace(/^Managed/, 'managed') + '. Manage it in Trustabl from here.');
   } else if (a.action === 'propose_isolation') {
     paras.push(scoreWord + ', and it runs where a sandbox can hold it, so the next step is to run it in one.');
   } else {
@@ -1117,12 +1145,13 @@ function adIsolationCard(m) {
 function adEvidence(o) {
   const e = o.evidence || {};
   const items = [];
+  if (o.kind === 'control' && e.path) return adFrags(['Control file', adMono(e.path)], ' ');
   switch (e.kind) {
     case 'repo_file':
       items.push(e.path ? adMono(e.path + (e.start_line ? ' line ' + e.start_line : '')) : '', adSdkWord(e.sdk));
       break;
     case 'file':
-      return adFrags([o.kind === 'control' ? 'Control file' : 'File', adMono(e.path || '')], ' ');
+      return adFrags(['File', adMono(e.path || '')], ' ');
     case 'process':
       items.push('Process ' + [e.process, e.version].filter(Boolean).join(' '), e.path ? adMono(e.path) : '');
       break;
@@ -1174,7 +1203,7 @@ function adEvidence(o) {
 function adFoundCard(m) {
   const a = m.a;
   const groups = [];
-  m.obs.concat(m.parts.length ? [] : []).forEach((o) => {
+  m.obs.concat(m.controls.filter((o) => m.obs.indexOf(o) < 0)).forEach((o) => {
     let g = groups.find((x) => x.id === o.connector);
     if (!g) { g = { id: o.connector, at: '', lines: [], keys: new Set(), parts: [] }; groups.push(g); }
     if (o.observed_at && o.observed_at > g.at) g.at = o.observed_at;
@@ -1231,10 +1260,11 @@ function adKeyWord(k) {
   return [AD_KEY[t] || t.replace(/-/g, ' '), ' ', h('span', { class: 'mono' }, k.slice(i + 1))];
 }
 
-// adSharedKeys: the keys that at least two of the agent's records hold.
+// adSharedKeys: the keys that at least two of the agent's records hold. A
+// control is no record of the agent, so what it shares joins nothing.
 function adSharedKeys(m) {
   const count = {};
-  m.obs.filter((o) => o.kind !== 'part').forEach((o) => {
+  m.obs.filter((o) => o.kind !== 'part' && o.kind !== 'control').forEach((o) => {
     (o.keys || []).forEach((k) => { count[k] = (count[k] || 0) + 1; });
   });
   return Object.keys(count).filter((k) => count[k] > 1).map((k) => ({ key: k, n: count[k], label: adKeyWord(k) }));

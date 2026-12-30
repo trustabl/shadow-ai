@@ -17,6 +17,8 @@ For each source, Discover takes the first of these that has a credential:
 3. What the source's own connector finds, such as an existing CLI session.
 4. For the two AWS sources, `cloud-ecs` and `bedrock-agentcore`, the IAM role of the task, pod or instance they run on. See [Roles on AWS](#roles-on-aws).
 
+The trace stores, `jaeger` and `tempo`, need no credential where the server asks for none. Their address alone sets them up, by variable or with `connect`.
+
 A credential comes whole from one place. If a variable sets only part of a credential, the source shows as incomplete and names the missing field. Discover does not fill the gap from the keychain.
 
 Settings, such as a domain, are merged field by field in the same order. A stored credential is used only if the address it was stored for (a domain or tenant) matches the one in use. If not, run `connect` again.
