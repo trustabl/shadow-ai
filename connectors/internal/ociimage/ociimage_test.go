@@ -255,6 +255,27 @@ func TestSourceRepo_OnlyRegistriesNamed(t *testing.T) {
 	}
 }
 
+// Setup asks CheckRegistry and a pass asks NewReader, so the two take the same entries.
+func TestCheckRegistry(t *testing.T) {
+	for want, entries := range map[bool][]string{
+		// The one with http is for a client that allows it, as here:
+		// connector.Client.CheckAddresses refuses it for everyone else.
+		true: {"ghcr.io", " GHCR.io ", "docker.io", "localhost:5000", "registry.corp.example:5000",
+			"https://registry.corp.example", "http://registry.corp.example"},
+		false: {"ghcr.io/acme", "https://ghcr.io/acme", "ghcr.io/", "ghcr.io:port", "dana@ghcr.io",
+			"ftp://ghcr.io", "not a host!", ""},
+	} {
+		for _, entry := range entries {
+			if why := CheckRegistry(entry); (why == "") != want {
+				t.Errorf("CheckRegistry(%q) = %q", entry, why)
+			}
+			if _, err := NewReader(connectortest.Client(), []string{entry}); (err == nil) != want {
+				t.Errorf("NewReader with %q: %v", entry, err)
+			}
+		}
+	}
+}
+
 // A read that failed is not tried again for a while.
 func TestSourceRepo_AFailureStandsForAWhile(t *testing.T) {
 	r := newRegistry(t, map[string]string{"org.opencontainers.image.source": "https://github.com/acme/agent"})

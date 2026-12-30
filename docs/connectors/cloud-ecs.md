@@ -29,7 +29,7 @@ You need an AWS account with ECS clusters, and an IAM role with the permissions 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
 | regions | `TRUSTABL_CLOUD_ECS_REGIONS` | yes | Comma-separated AWS regions, for example `us-east-1`. Sign-in goes to the first one. |
-| registries | `TRUSTABL_CLOUD_ECS_REGISTRIES` | no | Registries whose image labels may be read, for example `ghcr.io`. With none, no label is read. |
+| registries | `TRUSTABL_CLOUD_ECS_REGISTRIES` | no | Comma-separated registries whose image labels may be read, each by its host with no path: `ghcr.io`, not `ghcr.io/acme`. With none, no label is read. |
 | role_arn | `TRUSTABL_CLOUD_ECS_ROLE_ARN` | no | Another IAM role to assume. |
 | external_id | `TRUSTABL_CLOUD_ECS_EXTERNAL_ID` | no | The external id that role requires. |
 

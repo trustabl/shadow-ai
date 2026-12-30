@@ -80,7 +80,7 @@ func (c *Connector) Info() connector.Info {
 		Category: connector.CategoryCloud,
 		Mode:     connector.ModeSnapshot,
 		Spec: connector.Spec{
-			Settings:    append(awsread.Settings(), connector.Field{Name: SettingRegistries, List: true}),
+			Settings:    append(awsread.Settings(), connector.Field{Name: SettingRegistries, List: true, Check: ociimage.CheckRegistry}),
 			Credentials: awsread.CredentialForms(),
 			Ambient:     awsread.Ambient,
 			Requirements: []string{

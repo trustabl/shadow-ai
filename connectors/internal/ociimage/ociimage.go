@@ -137,6 +137,28 @@ const retryAfter = 10 * time.Minute
 // ErrRecentlyFailed is a digest whose read failed a short while ago.
 var ErrRecentlyFailed = errors.New("the image's labels could not be read a short while ago")
 
+// splitEntry reads an entry of a list of registries: how its API is read, and the
+// registry as images name it. ok is false for an entry that is not a registry host,
+// such as one with a path.
+func splitEntry(entry string) (scheme, name string, ok bool) {
+	scheme, name = "https", strings.ToLower(strings.TrimSpace(entry))
+	if rest, plain := strings.CutPrefix(name, "http://"); plain {
+		scheme, name = "http", rest
+	}
+	name = strings.TrimPrefix(name, "https://")
+	return scheme, name, hostShape.MatchString(name)
+}
+
+// CheckRegistry says what is wrong with an entry NewReader would refuse, or "". It
+// lets plain http pass, for the stand-in registries of tests:
+// connector.Client.CheckAddresses refuses that for everyone else.
+func CheckRegistry(entry string) string {
+	if _, _, ok := splitEntry(entry); !ok {
+		return "must hold registry hosts such as ghcr.io, with no path"
+	}
+	return ""
+}
+
 // NewReader returns a reader of the registries named, each as images name it
 // (ghcr.io, docker.io, registry.corp.example:5000). An entry written
 // http://name is read over plain HTTP, which only a client that allows it will
@@ -145,12 +167,8 @@ func NewReader(c *connector.Client, registries []string) (*Reader, error) {
 	r := &Reader{client: c, plain: platform.PlainAllowed(c), registries: map[string]string{},
 		cache: map[string]string{}, failed: map[string]time.Time{}, now: time.Now}
 	for _, entry := range registries {
-		scheme, name := "https", strings.ToLower(strings.TrimSpace(entry))
-		if rest, ok := strings.CutPrefix(name, "http://"); ok {
-			scheme, name = "http", rest
-		}
-		name = strings.TrimPrefix(name, "https://")
-		if !hostShape.MatchString(name) {
+		scheme, name, ok := splitEntry(entry)
+		if !ok {
 			return nil, errors.New("ociimage: an entry is not a registry host")
 		}
 		host := name
