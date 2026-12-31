@@ -2,23 +2,26 @@
 
 Source id `endpoint`, the endpoint scan. Fills: found, identity, access, control. Mode: snapshot.
 
-**Live-tested on 2026-12-16 on Windows 11 and on Ubuntu 22.04 under WSL2.** Both were the project's own machines, never a customer's. **Untested, use at your own risk on macOS.** The scan has not run on a real Mac yet, so there `doctor`, `sources` and the report all say untested. Its tests also run on fixture folder trees. If you run it, please [send feedback](#feedback).
+**Live-tested on 2026-12-16 on Windows 11 and on Ubuntu 22.04 under WSL2, and on 2026-12-31 on macOS 27.** All three were the project's own machines, never a customer's. On any other system it is marked **Untested, use at your own risk**. Its tests also run on fixture folder trees. If you run it, please [send feedback](#feedback).
 
-Some readers are newer. This is what was checked by 2026-12-30:
+Some readers are newer. This is what was checked by 2026-12-31:
 
 | Reader | Checked on |
 |---|---|
-| [The agents it knows](../endpoint.md#which-agents-it-knows) | Windows 11: Claude Code, Claude for Chrome, the Claude desktop app, Cline, Cursor, OpenClaw and OpenCode. Ubuntu 22.04: Claude Code, GitHub Copilot and NemoClaw. The names of the others are confirmed by their makers, package lists or stores, and were tried on made-up data only. |
-| MCP server lists | Windows 11, with the servers of Claude Code and the extensions of the Claude desktop app in a real account. For the other clients, made-up files laid out as each maker shows. |
+| [The agents it knows](../endpoint.md#which-agents-it-knows) | Windows 11: Claude Code, Claude for Chrome, the Claude desktop app, Cline, Cursor, OpenClaw and OpenCode. Ubuntu 22.04: Claude Code, GitHub Copilot and NemoClaw. macOS 27: Claude Code, the Claude desktop app, Codex, Cursor, Gemini CLI and GitHub Copilot, and in Firefox Glean and Kilo Code. The names of the others are confirmed by their makers, package lists or stores, and were tried on made-up data only. |
+| MCP server lists | Windows 11, with the servers of Claude Code and the extensions of the Claude desktop app in a real account. macOS 27, with the server of a Claude Code plugin and the extension of the Claude desktop app in a real account, and with settings files of Codex and Gemini CLI written for the check. For the other clients, made-up files laid out as each maker shows. |
 | MSIX packages and WSL distributions | Windows 11, with the lists of a real account. |
 | rpm packages | Real databases from CentOS, Fedora, SUSE and other systems, in all three forms. Not yet on a machine that uses rpm. |
 | snaps | Ubuntu 22.04, with real snaps, none of them an AI app. The AI apps were made-up folders. |
 | Flatpak apps | Made-up folders only. |
-| Browsers | Windows 11, with the Chrome, Edge and Firefox folders of a real account. On Ubuntu, made-up folders only. |
+| Browsers | Windows 11, with the Chrome, Edge and Firefox folders of a real account. macOS 27, with the Chrome folder of a real account and a Firefox set up for the check. On Ubuntu, made-up folders only. |
 | JetBrains editors | Made-up folders only. |
-| What Claude Code runs with | Windows 11 and Ubuntu 22.04, with real accounts. |
-| What Codex, Cursor, Gemini CLI and GitHub Copilot run with | Made-up folders only, and the VS Code settings of a real account on Windows 11. |
+| What Claude Code runs with | Windows 11, Ubuntu 22.04 and macOS 27, with real accounts. |
+| What Codex, Cursor, Gemini CLI and GitHub Copilot run with | Made-up folders, the VS Code settings of a real account on Windows 11, and on macOS 27 Codex and Gemini CLI, set up for the check with an MCP server and an instruction file each. |
 | Who can change a managed file | Files of the system itself only, on Windows, Linux and macOS. |
+| Folders that macOS keeps from a program | macOS 27, in a Terminal without Full Disk Access, as a person and as root. |
+
+Not tried on a Mac yet: a machine with a second person account, settings that an organization manages, Full Disk Access given by a management profile, JetBrains editors, GitHub Copilot's command line tool, and a rollout through a device management tool.
 
 It scans the machine it runs on for AI agents and prints one report. The discovery run does the same scan (see [run.md](../run.md)). It makes no network call unless you send the report with `--push`, and installs nothing. It reads names and settings, never the contents of your files. For detail, see [The endpoint command](../endpoint.md).
 

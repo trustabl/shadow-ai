@@ -30,12 +30,14 @@ func codeScanInfo() connector.Info {
 var hostOS = runtime.GOOS
 
 // endpointTested is the live check of the endpoint scan on goos, a runtime.GOOS
-// value. The scan has run on real Windows and Linux machines and never on a
-// Mac, so it reads untested on any other system.
+// value. The scan has run on real Windows, Linux and macOS machines, so it reads
+// untested on any other system.
 func endpointTested(goos string) connector.Tested {
 	switch goos {
 	case "windows", "linux":
 		return connector.Tested{Date: "2026-12-16", Tenant: connector.TenantOwn}
+	case "darwin":
+		return connector.Tested{Date: "2026-12-31", Tenant: connector.TenantOwn}
 	}
 	return connector.Tested{}
 }
