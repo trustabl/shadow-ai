@@ -405,6 +405,11 @@ func (r *Reader) pullToken(ctx context.Context, challenge, path string) (string,
 	if connector.PrivateAddress(realm.Hostname()) && realm.Scheme == "https" {
 		return "", errors.New("the registry's token realm is a private address")
 	}
+	// BaseURL drops a slash at the end. AWS's public registry answers the address
+	// without it with a redirect.
+	if strings.HasSuffix(values["realm"], "/") {
+		realm.Path += "/"
+	}
 	q := url.Values{"scope": {"repository:" + path + ":pull"}}
 	if values["service"] != "" {
 		q.Set("service", values["service"])
