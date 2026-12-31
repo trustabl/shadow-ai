@@ -26,6 +26,9 @@ const (
 	GapTeamsConsents         = "m365-teams-consents"
 	GapTeamsPartial          = "m365-teams-partial"
 	GapTeamsBacklog          = "m365-teams-backlog"
+	// GapChatAndUserConsents: a Teams app can also get consent in one chat and
+	// for one person, and this reads only a team's. Every run has it.
+	GapChatAndUserConsents = "chat-and-user-consents"
 )
 
 const (
@@ -59,6 +62,7 @@ func (*Connector) Info() connector.Info {
 		Free:     true,
 		Mode:     connector.ModeSnapshot,
 		Spec:     spec(),
+		Gaps:     []string{GapChatAndUserConsents},
 		Probes: []connector.Probe{
 			{Kind: connector.ProbeCommand, Name: "az"},
 			{Kind: connector.ProbeFile, Name: "~/.azure/azureProfile.json"},

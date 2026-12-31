@@ -1,0 +1,36 @@
+{
+  "id": "P_6a9c3d4e-researcher",
+  "displayName": "Researcher",
+  "type": "microsoft",
+  "shortDescription": "PLANTED-SHORT-DESCRIPTION researches across work data and the web",
+  "catalogStatus": "available",
+  "isBlocked": false,
+  "supportedHosts": [
+    "Copilot"
+  ],
+  "lastModifiedDateTime": "2026-09-30T12:00:00Z",
+  "publisher": "Microsoft Corporation",
+  "availableTo": "all",
+  "deployedTo": "all",
+  "elementTypes": [
+    "declarativeAgent"
+  ],
+  "version": "2.0.0",
+  "manifestVersion": "1.19",
+  "manifestId": "researcher",
+  "appId": "eeeeeeee-1111-2222-3333-ffffffffffff",
+  "assetId": "asset-00007",
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#copilot/admin/catalog/packages/$entity",
+  "owners": [],
+  "elementDetails": [
+    {
+      "elementType": "declarativeAgent",
+      "elements": [
+        {
+          "id": "dcp-001",
+          "definition": "{\"id\": \"dcp-001\", \"name\": \"Researcher\", \"instructions\": \"PLANTED-INSTRUCTIONS\"}"
+        }
+      ]
+    }
+  ]
+}

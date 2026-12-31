@@ -7,6 +7,7 @@
       "displayName": "HR helper",
       "type": "shared",
       "shortDescription": "PLANTED-SHORT-DESCRIPTION answers questions about HR policy",
+      "catalogStatus": "draft",
       "isBlocked": false,
       "supportedHosts": [
         "Copilot"
@@ -30,6 +31,7 @@
       "displayName": "HR helper",
       "type": "custom",
       "shortDescription": "PLANTED-SHORT-DESCRIPTION answers questions about HR policy",
+      "catalogStatus": "available",
       "isBlocked": false,
       "supportedHosts": [
         "Copilot",
@@ -55,6 +57,7 @@
       "displayName": "Acme Sales Agent",
       "type": "custom",
       "shortDescription": "PLANTED-SHORT-DESCRIPTION drafts quotes",
+      "catalogStatus": "available",
       "isBlocked": false,
       "supportedHosts": [
         "teams",

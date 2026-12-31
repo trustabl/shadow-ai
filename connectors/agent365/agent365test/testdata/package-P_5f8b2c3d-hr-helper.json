@@ -3,6 +3,13 @@
   "displayName": "HR helper",
   "type": "custom",
   "shortDescription": "PLANTED-SHORT-DESCRIPTION answers questions about HR policy",
+  "catalogStatus": "available",
+  "owners": [
+    {
+      "resourceId": "ce4770b3-70b2-4a38-a242-76631e9f7408",
+      "resourceType": "user"
+    }
+  ],
   "isBlocked": false,
   "supportedHosts": [
     "Copilot",

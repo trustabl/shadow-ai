@@ -1,7 +1,7 @@
 // Package agent365test is a fake of the Microsoft Graph calls the Agent 365
 // connector makes, for its tests: Microsoft Entra ID's token
-// endpoint, the Agent 365 registry's packages and their details, and Entra Agent ID's
-// agent identities with their owners and sponsors. It serves recorded responses
+// endpoint, the Agent 365 registry's packages and their details, Entra Agent ID's
+// agent identities with their owners and sponsors, and users by their id. It serves recorded responses
 // shaped from the examples on Microsoft Learn (testdata), for a sample tenant whose
 // HR helper is the Copilot Studio sample's. Nothing here is a real tenant's.
 package agent365test
@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 )
@@ -50,6 +51,9 @@ type Fake struct {
 	RegistryFail   bool
 	// DetailsForbidden refuses every package's details.
 	DetailsForbidden bool
+	// UsersForbidden is an app without User.ReadBasic.All: owners and sponsors
+	// come with no mail or user name, and a user is refused.
+	UsersForbidden bool
 	// OwnersGone answers 404 for every identity's owners, as for identities deleted
 	// since the list was read.
 	OwnersGone bool
@@ -88,12 +92,47 @@ func graphError(w http.ResponseWriter, status int, code, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
 
+// users are the registry owners the sample names, by id.
+var users = map[string]string{
+	"ce4770b3-70b2-4a38-a242-76631e9f7408": "hr.owner@corp.test",
+	"c8e256da-843d-4005-acdd-74ede0a23b01": "sam@corp.test",
+}
+
+// hideUsers gives each user of a list of owners or sponsors with no mail and no
+// user name, as Graph does to an app that may not read users.
+func hideUsers(raw []byte) []byte {
+	var list struct {
+		Context string           `json:"@odata.context"`
+		Value   []map[string]any `json:"value"`
+	}
+	if json.Unmarshal(raw, &list) != nil {
+		return raw
+	}
+	for _, o := range list.Value {
+		if o["@odata.type"] == "#microsoft.graph.user" {
+			o["mail"], o["userPrincipalName"] = nil, nil
+		}
+	}
+	out, _ := json.Marshal(list)
+	return out
+}
+
+// newStatus are the catalog statuses added after unknownFutureValue, which
+// Graph names only to a request that asks for them.
+var newStatus = regexp.MustCompile(`"(catalogStatus": ?)"(blocked|notActivated)"`)
+
 // serve writes a recording, its Graph addresses turned into the fake's own.
-func serve(w http.ResponseWriter, r *http.Request, name string) {
+func serve(w http.ResponseWriter, r *http.Request, name string, change ...func([]byte) []byte) {
 	raw, err := recorded.ReadFile("testdata/" + name)
 	if err != nil {
 		graphError(w, http.StatusNotFound, "Request_ResourceNotFound", "Resource does not exist.")
 		return
+	}
+	for _, c := range change {
+		raw = c(raw)
+	}
+	if r.Header.Get("Prefer") != "include-unknown-enum-members" {
+		raw = newStatus.ReplaceAll(raw, []byte(`"${1}"unknownFutureValue"`))
 	}
 	body := strings.ReplaceAll(string(raw), "https://graph.microsoft.com", "http://"+r.Host)
 	w.Header().Set("Content-Type", "application/json")
@@ -183,7 +222,23 @@ func Handler(f *Fake) http.Handler {
 				_, _ = w.Write([]byte(`{"value":[]}`))
 				return
 			}
+			if f.UsersForbidden {
+				serve(w, r, role+"-"+id+".json", hideUsers)
+				return
+			}
 			serve(w, r, role+"-"+id+".json")
+		case strings.HasPrefix(p, "/v1.0/users/"):
+			id := strings.TrimPrefix(p, "/v1.0/users/")
+			mail, ok := users[id]
+			switch {
+			case f.UsersForbidden:
+				graphError(w, http.StatusForbidden, "Authorization_RequestDenied", "Insufficient privileges to complete the operation.")
+			case !ok:
+				graphError(w, http.StatusNotFound, "Request_ResourceNotFound", "Resource does not exist.")
+			default:
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "mail": mail, "userPrincipalName": mail})
+			}
 		default:
 			graphError(w, http.StatusNotFound, "Request_ResourceNotFound", "Resource does not exist.")
 		}

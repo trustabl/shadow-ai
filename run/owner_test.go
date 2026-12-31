@@ -185,10 +185,11 @@ func TestDiscover_Agent365Owner(t *testing.T) {
 		return &schema.Owner{Person: person, Via: "registry", Strength: "strong"}
 	}
 	for _, tc := range []struct {
-		name    string
-		answers map[string]string // path: what Graph answers instead of the sample
-		status  string
-		owners  map[string]*schema.Owner // nil: nobody is named
+		name       string
+		answers    map[string]string // path: what Graph answers instead of the sample
+		status     string
+		owners     map[string]*schema.Owner // nil: nobody is named
+		notChecked bool                     // the owners left nil are not checked, though read in full
 	}{
 		{
 			name:   "read in part",
@@ -212,6 +213,19 @@ func TestDiscover_Agent365Owner(t *testing.T) {
 			owners: map[string]*schema.Owner{
 				hr: registry("hr.owner@corp.test"), sales: registry("kim@corp.test"), orphan: nil,
 			},
+		},
+		{
+			// A group owns it, which the report has no place for.
+			name: "owned by a group",
+			answers: map[string]string{
+				packages: `{"value":[{"id":"P_g","displayName":"Team bot","manifestId":"team-bot","elementTypes":["declarativeAgent"],` +
+					`"owners":[{"resourceId":"g","resourceType":"group"}]}]}`,
+				packages + "/P_g": `{}`,
+				"/v1.0/servicePrincipals/microsoft.graph.agentIdentity": `{"value":[]}`,
+			},
+			status:     connector.StatusUsed,
+			owners:     map[string]*schema.Owner{"Team bot": nil},
+			notChecked: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -243,7 +257,7 @@ func TestDiscover_Agent365Owner(t *testing.T) {
 			if len(r.Report.Agents) != len(tc.owners) {
 				t.Errorf("%d agents, want %d", len(r.Report.Agents), len(tc.owners))
 			}
-			full := tc.status == connector.StatusUsed
+			full := tc.status == connector.StatusUsed && !tc.notChecked
 			for _, a := range r.Report.Agents {
 				want, ok := tc.owners[a.Name]
 				if !ok {

@@ -74,12 +74,12 @@ func TestRun_FixtureOrg(t *testing.T) {
 }
 
 // fixturePartly are the sources the fixture org reads in part, each with the
-// gaps it must give. agent-365's sample keeps agents with no Entra identity, so
-// Graph can name no owner for them. In opentelemetry's, one coding agent leaves out
+// gaps it must give. agent-365's sample keeps agents with no Entra identity and no
+// owner in the registry. In opentelemetry's, one coding agent leaves out
 // the names of its MCP servers and one names no person; the other gaps are what
 // traces and log records never say.
 var fixturePartly = map[string][]string{
-	"agent-365": {"agents-without-identity"},
+	"agent-365": {"agents-without-identity", "registry-tools"},
 	"opentelemetry": {opentelemetry.GapAgentParts, opentelemetry.GapNotInstrumented, opentelemetry.GapWithoutMachine, opentelemetry.GapWithoutPerson, opentelemetry.GapLogOnlyTools,
 		opentelemetry.GapServerNamesOff, opentelemetry.GapServersNotNamed, opentelemetry.GapPeopleNotListed, opentelemetry.GapPeopleNotNamed, opentelemetry.GapSampledOut},
 }

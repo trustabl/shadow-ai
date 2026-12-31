@@ -3,6 +3,8 @@
   "displayName": "Northwind Traders Account Lookup",
   "type": "external",
   "shortDescription": "Look up customer account details in Outlook and add them to email",
+  "catalogStatus": "blocked",
+  "owners": [],
   "isBlocked": true,
   "supportedHosts": [
     "Outlook"

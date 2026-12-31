@@ -13,8 +13,8 @@ import (
 )
 
 // byDesign lists the gaps the sample of a connector keeps, which make its pass
-// partial. Microsoft's own agents (and an add-in) in the Agent 365 sample have no
-// Entra agent identity, so Graph can name no owner for them. In the log records of
+// partial. Some agents in the Agent 365 sample have no
+// Entra agent identity and no owner in the registry. In the log records of
 // the OpenTelemetry sample, one coding agent leaves out the names of its MCP
 // servers, and one names no person. Nothing else may be missing.
 var byDesign = map[string][]string{

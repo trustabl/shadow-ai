@@ -98,6 +98,9 @@ func TestInfo(t *testing.T) {
 	if !slices.Equal(info.Spec.Permissions, []string{"Application.Read.All", "Team.ReadBasic.All", "TeamsAppInstallation.ReadForTeam.All"}) {
 		t.Errorf("permissions %v", info.Spec.Permissions)
 	}
+	if !slices.Equal(info.Gaps, []string{m365.GapChatAndUserConsents}) {
+		t.Errorf("gaps %v", info.Gaps)
+	}
 	if len(info.Spec.Credentials) != 2 {
 		t.Errorf("credential forms %d", len(info.Spec.Credentials))
 	}
@@ -316,6 +319,10 @@ func TestRunner(t *testing.T) {
 	r := res[0]
 	if r.Status != connector.StatusUsed {
 		t.Fatalf("status %s, problem %v", r.Status, r.Problem)
+	}
+	// The consents not read are said on every run, and do not make it partial.
+	if !slices.Equal(r.Gaps, []connector.Gap{{Name: m365.GapChatAndUserConsents, Reason: connector.CodeNotVisible}}) {
+		t.Errorf("gaps %v", r.Gaps)
 	}
 	if len(r.Output.Observations) != 4 {
 		t.Fatalf("observations %d", len(r.Output.Observations))
