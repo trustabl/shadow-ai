@@ -253,6 +253,6 @@ func (s *scanner) geminiExtension(w where, dir string, off map[string]bool, r cl
 	w.scope = "plugin"
 	s.namedInstructions(w, dir, x.ContextFiles, on != nil, out)
 	if on == nil {
-		s.pluginServers(w, x.MCP, out)
+		s.pluginServers(w, x.MCP, !x.MoreMCP, out)
 	}
 }

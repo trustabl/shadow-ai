@@ -17,29 +17,29 @@ func TestMCPServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := MCPServers(doc, "mcpServers"); len(got) != 1 || got[0].Name != "a" || got[0].Package != "pkg-a" {
+	if got, _ := MCPServers(doc, "mcpServers"); len(got) != 1 || got[0].Name != "a" || got[0].Package != "pkg-a" {
 		t.Fatalf("%+v", got)
 	}
-	if got := MCPServers(doc, "projects.*.mcpServers"); len(got) != 1 || got[0].Name != "b" || got[0].Host != "b.corp.test" {
+	if got, _ := MCPServers(doc, "projects.*.mcpServers"); len(got) != 1 || got[0].Name != "b" || got[0].Host != "b.corp.test" {
 		t.Fatalf("%+v", got)
 	}
 	toml, err := tomlish.Parse([]byte("[mcp_servers.docs]\ncommand = \"uvx\"\nargs = [\"mcp-docs\"]\n[mcp_servers.web]\nurl = \"https://web.corp.test/mcp\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := MCPServers(toml, "mcp_servers.*")
+	got, _ := MCPServers(toml, "mcp_servers.*")
 	if len(got) != 2 || got[0].Name != "docs" || got[0].Package != "mcp-docs" || got[1].Host != "web.corp.test" {
 		t.Fatalf("%+v", got)
 	}
 	cont, _ := jsonc.Decode([]byte(`{"mcpServers":[{"name":"c","command":"docker","args":["run","img/x"]},{"command":"x"}]}`))
-	if got := MCPServers(cont, "mcpServers"); len(got) != 1 || got[0].Name != "c" || got[0].Package != "img/x" {
+	if got, _ := MCPServers(cont, "mcpServers"); len(got) != 1 || got[0].Name != "c" || got[0].Package != "img/x" {
 		t.Fatalf("%+v", got)
 	}
 	vs, _ := jsonc.Decode([]byte(`{"servers":{"v":{"command":"pipx","args":["run","mcp-server-git"]}}}`))
-	if got := MCPServers(vs, "servers"); len(got) != 1 || got[0].Package != "mcp-server-git" {
+	if got, _ := MCPServers(vs, "servers"); len(got) != 1 || got[0].Package != "mcp-server-git" {
 		t.Fatalf("%+v", got)
 	}
-	if got := MCPServers(doc, "nope.*"); got != nil {
+	if got, _ := MCPServers(doc, "nope.*"); got != nil {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -121,14 +121,14 @@ headers = { "Authorization" = "PLANTED" }
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		if got := MCPServers(doc, c.key, c.types...); !reflect.DeepEqual(got, c.want) {
+		if got, _ := MCPServers(doc, c.key, c.types...); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
 }
 
 // Something in another form is no server, and there can be one behind it.
-func TestMCPServersAt_Whole(t *testing.T) {
+func TestMCPServers_Whole(t *testing.T) {
 	for _, c := range []struct {
 		name, format, text, key string
 		types                   []string
@@ -140,6 +140,8 @@ func TestMCPServersAt_Whole(t *testing.T) {
 		{"no such key", "json", `{"other":1}`, "mcpServers", nil, 0, true},
 		{"nothing in the file", "json", "\n", "mcpServers", nil, 0, true},
 		{"nothing at the key", "yaml", "mcpServers:\n", "mcpServers", nil, 0, true},
+		{"a null at the key", "yaml", "mcpServers: ~\n", "mcpServers", nil, 0, true},
+		{"a null before the key", "yaml", "mcp: null\n", "mcp.servers", nil, 0, true},
 		{"a text", "json", `{"mcpServers":"a"}`, "mcpServers", nil, 0, false},
 		{"a text before the key", "jsonc", `{"mcp":"a"}`, "mcp.servers", nil, 0, false},
 		{"a text for one", "json", `{"mcpServers":{"a":{},"b":"c"}}`, "mcpServers", nil, 1, false},
@@ -151,7 +153,7 @@ func TestMCPServersAt_Whole(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		if got, whole := MCPServersAt(doc, c.key, c.types...); len(got) != c.want || whole != c.whole {
+		if got, whole := MCPServers(doc, c.key, c.types...); len(got) != c.want || whole != c.whole {
 			t.Errorf("%s: %+v, whole %v", c.name, got, whole)
 		}
 	}

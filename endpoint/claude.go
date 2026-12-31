@@ -612,9 +612,10 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 				s.fs.Count(GapUnparsed, 1)
 				continue
 			}
-			s.pluginServers(w, parts.MCPServers(doc, c.Key, c.Types...), out)
+			servers, whole := parts.MCPServers(doc, c.Key, c.Types...)
+			s.pluginServers(w, servers, whole, out)
 		}
-		s.pluginServers(w, man.InlineMCP, out)
+		s.pluginServers(w, man.InlineMCP, !man.MoreMCP, out)
 		break
 	}
 }
