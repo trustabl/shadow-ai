@@ -501,8 +501,8 @@ func checkNote(loc, s string) error {
 }
 
 func checkSources(loc string, list []string) error {
-	if len(list) < 1 || len(list) > 8 {
-		return perr(loc, "needs 1 to 8 sources")
+	if len(list) < 1 || len(list) > 12 {
+		return perr(loc, "needs 1 to 12 sources")
 	}
 	seen := map[string]bool{}
 	for i, s := range list {

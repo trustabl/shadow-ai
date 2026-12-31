@@ -10,6 +10,10 @@ import (
 
 var procToken = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._:/@+-]{0,127}$`)
 
+// cutName is how much of a long program name Linux keeps for a process, in
+// bytes. macOS keeps one more.
+const cutName = 15
+
 // Machine-wide program folders: a process path under one holds no person's
 // name, so it may stay in the evidence.
 var unixProgramRoots = []string{"/usr", "/opt", "/bin", "/sbin", "/snap", "/nix", "/Applications", "/System", "/Library"}
@@ -74,8 +78,12 @@ func (s *scanner) processes() []Finding {
 	seen := map[string]bool{}
 	for _, pr := range list {
 		name := pr.Name
-		if name == "" && pr.Path != "" {
-			name = appBase(pr.Path)
+		if pr.Path != "" {
+			file := appBase(pr.Path)
+			cut := len(name) >= cutName && strings.HasPrefix(file, name)
+			if name == "" || cut && procToken.MatchString(file) {
+				name = file
+			}
 		}
 		if !procToken.MatchString(name) {
 			continue

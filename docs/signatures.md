@@ -15,7 +15,7 @@ The file is JSON. A key that is not in the format is refused, and so is a key th
 Terms used below:
 
 - A **label** is 1 to 128 printable ASCII characters without `<`.
-- **Sources** is 1 to 8 distinct `https` URLs with a host, each at most 512 characters. It is required on every entry that has it.
+- **Sources** is 1 to 12 distinct `https` URLs with a host, each at most 512 characters. It is required on every entry that has it.
 - A **pattern** is a Go (RE2) regular expression, 1 to 512 characters, always matched case-insensitively and compiled once at load. It may have at most one capture group, may not set its own flags, and may not name a group (`(?:` is the only `(?` allowed).
 - A **path template** is 1 to 256 printable ASCII characters with forward slashes, no `//`, no trailing `/`, no `.` or `..` segment, and `*` inside a segment (never `**`). Its root follows its scope: `user` starts with `~/`; `project` and `local` are relative; `managed` starts with `/`, `%ProgramFiles%/` or `%ProgramData%/`.
 
