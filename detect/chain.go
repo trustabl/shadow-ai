@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"cmp"
 	"errors"
 	"maps"
 	"net/url"
@@ -390,6 +391,20 @@ func (r resolved) named(info connector.Info) resolved {
 	return r
 }
 
+// readBy names what a source with no credential reads by, where it knows more than one
+// way (connector.Spec.Ways): the variables that name it, else what was found.
+func readBy(id string, spec connector.Spec, byVar map[string]bool, found string) string {
+	var names []string
+	for _, w := range spec.Ways {
+		for _, name := range w.Needs {
+			if byVar[name] {
+				names = append(names, VarName(id, name))
+			}
+		}
+	}
+	return cmp.Or(strings.Join(names, ", "), found)
+}
+
 // resolve runs the chain for one connector: variables, then the keychain
 // item, then what Detect found. A credential comes whole from the first link
 // that has any of its fields, and an incomplete one is reported, never
@@ -537,7 +552,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	case !found.Detected && len(own) == 0:
 		r.status = StatusNotDetected
 	case len(spec.Credentials) == 0:
-		r.status = StatusIncomplete
+		r.status, r.from = StatusIncomplete, readBy(id, spec, r.byVar, found.From)
 		switch field, why := connector.CheckSettings(spec, merged, nil); {
 		case why == "":
 			r.status = StatusReady

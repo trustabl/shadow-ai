@@ -507,6 +507,60 @@ func TestSurvey_Refused(t *testing.T) {
 	}
 }
 
+// A login that was found, and that detection met a problem with, keeps its name and the
+// problem, so that somebody can be told where to renew it. One that was not found has none.
+func TestSurvey_KeepsWhatItMetWithALogin(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		from         string
+		err          error
+		status, code string
+		origin       detect.Origin
+	}{
+		{"refused", "okta-cli", connector.Problemf(connector.CodeCredentialRefused, "no"), detect.StatusRefused, connector.CodeCredentialRefused, detect.OriginFound},
+		{"no answer", "okta-cli", connector.Problemf(connector.CodeUnreachable, "no"), detect.StatusFailed, connector.CodeUnreachable, detect.OriginFound},
+		{"another error", "okta-cli", errors.New("no"), detect.StatusFailed, connector.CodeProviderError, detect.OriginFound},
+		{"nothing found", "", connector.Problemf(connector.CodeUnreachable, "no"), detect.StatusFailed, connector.CodeUnreachable, ""},
+	} {
+		f := fake("okta")
+		f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+			return connector.Availability{Detected: c.from != "", From: c.from}, c.err
+		}
+		p, err := detect.Survey(t.Context(), opts(t, registry(t, f), detecttest.Machine{GOOS: "linux"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := find(t, p, "okta")
+		if s.Status != c.status || s.From != c.from || s.Origin != c.origin || s.Problem == nil || s.Problem.Code != c.code || s.Credential != nil {
+			t.Errorf("%s: %s, origin %q, from %q, problem %v", c.name, s.Status, s.Origin, s.From, s.Problem)
+		}
+	}
+}
+
+// A source with no credential says what it reads by, where it knows more than one way.
+func TestSurvey_SaysWhatASourceReadsBy(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		vars  map[string]string
+		found connector.Availability
+		want  string
+	}{
+		{"found", nil, connector.Availability{Detected: true, From: "~/.cluster/config", Settings: map[string]string{"config": "/home/dana/.cluster/config"}}, "~/.cluster/config"},
+		{"named by a variable", map[string]string{"TRUSTABL_CLUSTER_CONFIG": "/srv/config"},
+			connector.Availability{Detected: true, From: "~/.cluster/config", Settings: map[string]string{"config": "/home/dana/.cluster/config"}}, "TRUSTABL_CLUSTER_CONFIG"},
+	} {
+		f := clusterFake("")
+		f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) { return c.found, nil }
+		p, err := detect.Survey(t.Context(), opts(t, registry(t, f), detecttest.Machine{GOOS: "linux", Vars: c.vars}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := find(t, p, "cluster"); s.Status != detect.StatusReady || s.From != c.want || s.Borrowed() {
+			t.Errorf("%s: %s (%s), from %q", c.name, s.Status, s.Why, s.From)
+		}
+	}
+}
+
 // A login that was found and refused, and a look for one that failed, stay the reason
 // for a source that was given an address and no credential.
 func TestSurvey_HalfSetUpWithABadLogin(t *testing.T) {
