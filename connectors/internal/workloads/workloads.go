@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -128,10 +129,10 @@ func (s Signs) Agent() (bool, int) {
 	return false, 0
 }
 
-// Sighting is one image a workload runs, as an agent.
+// Sighting is one container a workload runs, as an agent.
 type Sighting struct {
-	Source                             string
-	Cluster, Namespace, Workload, Name string
+	Source                                        string
+	Cluster, Namespace, Workload, Name, Container string
 	// Resource is the agent's own id, as Resource makes it: the container
 	// that runs the agent, in its workload. It names the agent, so a new
 	// image for that container is the same agent.
@@ -176,6 +177,35 @@ func (s Sighting) Keys() (keys []string, leftOut int) {
 	return keys, leftOut
 }
 
+// Observations are the sightings in an order that does not depend on the
+// platform's, with how many keys were left out. Where a workload runs more than
+// one agent, the container's name is added to each name, to tell them apart, or
+// stands alone where the two together are no name the schema takes.
+func Observations(sightings []Sighting, now time.Time) (observations []schema.Observation, leftOut int) {
+	workload := func(s Sighting) string { return s.Source + s.Cluster + "/" + s.Namespace + "/" + s.Workload }
+	containers := map[string]map[string]bool{}
+	for _, s := range sightings {
+		if containers[workload(s)] == nil {
+			containers[workload(s)] = map[string]bool{}
+		}
+		containers[workload(s)][s.Container] = true
+	}
+	sort.Slice(sightings, func(i, j int) bool {
+		a, b := sightings[i], sightings[j]
+		return workload(a)+"/"+a.Image.Digest+"/"+a.Container < workload(b)+"/"+b.Image.Digest+"/"+b.Container
+	})
+	for _, s := range sightings {
+		o := s.Observation(now)
+		if len(containers[workload(s)]) > 1 {
+			o.Name = schema.NameOr(o.Name, s.Name+"/"+s.Container, s.Container)
+		}
+		_, dropped := s.Keys()
+		leftOut += dropped
+		observations = append(observations, o)
+	}
+	return observations, leftOut
+}
+
 // Observation is the sighting as the schema's object, at layer 2: what runs.
 // The runner sets the schema version and the connector, and the report writer
 // the collector.
@@ -197,7 +227,7 @@ func (s Sighting) Observation(now time.Time) schema.Observation {
 		ObservedAt:  now.UTC().Format(time.RFC3339),
 		Layer:       2,
 		AgentType:   s.AgentType,
-		Name:        schema.NameOr(s.Workload, s.Name),
+		Name:        schema.NameOr(Clip(s.Workload), s.Name),
 		Fingerprint: "image:" + s.Image.Digest,
 		Confidence:  s.Confidence,
 		Evidence:    evidence,

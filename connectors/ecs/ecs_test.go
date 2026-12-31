@@ -240,6 +240,42 @@ func TestSync_AnOverrideOfAnotherContainerIsNoSign(t *testing.T) {
 	}
 }
 
+// Two containers of a task that run one image are two agents, and a container
+// with no sign beside them is none.
+func TestSync_ContainersThatShareAnImageAreTwoAgents(t *testing.T) {
+	f := ecstest.Sample()
+	r := f.Regions[ecstest.SampleRegion]
+	def := "arn:aws:ecs:us-east-1:" + ecstest.SampleAccount + ":task-definition/crew:1"
+	container := func(name string) map[string]any {
+		return map[string]any{"name": name, "image": ecstest.SampleAgentImage + ":3", "imageDigest": ecstest.SampleAgentDigest, "lastStatus": "RUNNING"}
+	}
+	labels := map[string]any{"trustabl.ai/agent": "planner,writer"}
+	r.Definitions[def] = map[string]any{"family": "crew", "revision": 1, "containerDefinitions": []any{
+		map[string]any{"name": "planner", "dockerLabels": labels}, map[string]any{"name": "writer", "dockerLabels": labels},
+		map[string]any{"name": "helper", "dockerLabels": labels}}}
+	for _, id := range []string{"5a1b2c3d4e5f60718293a4b5c6d7e8f9", "6a1b2c3d4e5f60718293a4b5c6d7e8f9"} {
+		r.Clusters[ecstest.SampleCluster] = append(r.Clusters[ecstest.SampleCluster], map[string]any{
+			"taskArn": "arn:aws:ecs:us-east-1:" + ecstest.SampleAccount + ":task/agents/" + id, "clusterArn": ecstest.SampleCluster,
+			"group": "service:crew", "taskDefinitionArn": def, "lastStatus": "RUNNING", "desiredStatus": "RUNNING",
+			"containers": []map[string]any{container("writer"), container("helper"), container("planner")}})
+	}
+	s := ecstest.NewServer(f)
+	defer s.Close()
+	var keys, names []string
+	for _, o := range syncWith(t, s, settings(), nil).Observations {
+		if o.Evidence["workload"] == "service/crew" {
+			keys, names = append(keys, o.Keys[1]), append(names, o.Name)
+		}
+	}
+	crew := "resource:aws-ecs:" + ecstest.SampleAccount + "/us-east-1/agents/service/crew/"
+	if !slices.Equal(keys, []string{crew + "planner", crew + "writer"}) {
+		t.Errorf("keys = %v", keys)
+	}
+	if !slices.Equal(names, []string{"crew/planner", "crew/writer"}) {
+		t.Errorf("names = %v", names)
+	}
+}
+
 // An image the task definition pins by digest is still read by its digest.
 func TestSync_APinnedImageKeepsItsDigest(t *testing.T) {
 	f := ecstest.Sample()

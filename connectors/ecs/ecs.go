@@ -13,7 +13,6 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -255,16 +254,8 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		return nil, connector.Problemf(connector.CodeProviderError, "nothing could be read from ECS")
 	}
 
-	sort.Slice(p.sightings, func(i, j int) bool {
-		a, b := p.sightings[i], p.sightings[j]
-		return a.Source+a.Cluster+"/"+a.Workload+"/"+a.Image.Digest < b.Source+b.Cluster+"/"+b.Workload+"/"+b.Image.Digest
-	})
-	leftOut := 0
-	for _, s := range p.sightings {
-		_, dropped := s.Keys()
-		leftOut += dropped
-		p.out.Observations = append(p.out.Observations, s.Observation(in.Now))
-	}
+	observations, leftOut := workloads.Observations(p.sightings, in.Now)
+	p.out.Observations = append(p.out.Observations, observations...)
 	for _, g := range []string{workloads.GapImageLabelsUnread, workloads.GapImagesWithoutDigest} {
 		if p.gaps[g] {
 			p.out.AddGap(g, connector.CodeNotVisible)
@@ -366,7 +357,8 @@ func (p *pass) task(ctx context.Context, r *awsread.Client, account, cluster str
 			p.gaps[workloads.GapImagesWithoutDigest] = true
 			continue
 		}
-		key := account + "/" + r.Region + "/" + cluster + "/" + workload + "/" + ref.Digest
+		resource := workloads.Resource("aws-ecs", account, r.Region, cluster, workload, ct.Name)
+		key := resource + "@" + ref.Digest
 		if p.seen[key] {
 			continue // another task of the service
 		}
@@ -410,8 +402,8 @@ func (p *pass) task(ctx context.Context, r *awsread.Client, account, cluster str
 		_, short, _ := strings.Cut(workload, "/")
 		p.sightings = append(p.sightings, workloads.Sighting{
 			Source:  "aws-ecs:" + account + "/" + r.Region,
-			Cluster: cluster, Workload: workload, Name: short,
-			Resource: workloads.Resource("aws-ecs", account, r.Region, cluster, workload, ct.Name),
+			Cluster: cluster, Workload: workload, Name: short, Container: ct.Name,
+			Resource: resource,
 			Image:    ref, SourceRepo: source,
 			AgentType:  workloads.AgentType(def.DockerLabels[workloads.AgentTypeMark]),
 			Confidence: confidence,

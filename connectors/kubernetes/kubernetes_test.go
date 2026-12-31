@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -185,6 +186,44 @@ func TestSync_ReportsTheClustersAgents(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(gapNames(out), ","), "placeholder-not-a-key") {
 		t.Error("a key's value is read")
+	}
+}
+
+// Two containers of a pod that run one image are two agents, and a container
+// with no sign beside them is none.
+func TestSync_ContainersThatShareAnImageAreTwoAgents(t *testing.T) {
+	f := kubetest.Sample()
+	for _, p := range f.Pods {
+		meta := p["metadata"].(map[string]any)
+		if !strings.HasPrefix(meta["name"].(string), "support-agent") {
+			continue
+		}
+		meta["annotations"] = map[string]any{"trustabl.ai/agent": "planner,writer"}
+		status := p["status"].(map[string]any)
+		first := status["containerStatuses"].([]any)[0].(map[string]any)
+		var specs, statuses []any
+		for _, name := range []string{"writer", "helper", "planner"} {
+			specs = append(specs, map[string]any{"name": name, "image": first["image"]})
+			ct := maps.Clone(first)
+			ct["name"] = name
+			statuses = append(statuses, ct)
+		}
+		p["spec"].(map[string]any)["containers"], status["containerStatuses"] = specs, statuses
+	}
+	s := kubetest.NewServer(f)
+	defer s.Close()
+	var keys, names []string
+	for _, o := range mustSync(t, explicit(t, s), nil).Observations {
+		if o.Evidence["workload"] == "deployment/support-agent" {
+			keys, names = append(keys, o.Keys[1]), append(names, o.Name)
+		}
+	}
+	crew := "resource:kubernetes:lab/agents/deployment/support-agent/"
+	if !slices.Equal(keys, []string{crew + "planner", crew + "writer"}) {
+		t.Errorf("keys = %v", keys)
+	}
+	if !slices.Equal(names, []string{"support-agent/planner", "support-agent/writer"}) {
+		t.Errorf("names = %v", names)
 	}
 }
 

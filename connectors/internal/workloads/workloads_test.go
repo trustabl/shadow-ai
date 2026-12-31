@@ -106,6 +106,42 @@ func TestObservation_KeysAndRole(t *testing.T) {
 	}
 }
 
+// Agents of one workload are told apart by their container's name, and every
+// name is one the schema takes, however long the workload's own is.
+func TestObservations_Names(t *testing.T) {
+	info := connector.Info{ID: "cluster-kubernetes", Name: "K", Roles: []connector.Role{connector.RoleFound}, Category: connector.CategoryCloud, Mode: connector.ModeSnapshot}
+	long, longer := strings.Repeat("ab-", 65)+"c", strings.Repeat("ab-", 83)+"c"
+	for _, tc := range []struct {
+		workload   string
+		containers []string
+		want       []string
+	}{
+		{"triage", []string{"agent"}, []string{"triage"}},
+		{"triage", []string{"writer", "planner"}, []string{"triage/planner", "triage/writer"}},
+		{long, []string{"agent"}, []string{long}},
+		{long, []string{"writer", "planner"}, []string{"planner", "writer"}},
+		{longer, []string{"agent"}, []string{Clip("deployment/" + longer)}},
+		{longer, []string{"writer", "planner"}, []string{"planner", "writer"}},
+	} {
+		var sightings []Sighting
+		for _, c := range tc.containers {
+			s := sighting("")
+			s.Workload, s.Name, s.Container = "deployment/"+tc.workload, tc.workload, c
+			s.Resource = Resource("kubernetes", "prod", "support", s.Workload, c)
+			sightings = append(sightings, s)
+		}
+		observations, _ := Observations(sightings, connectortest.Now)
+		var names []string
+		for _, o := range observations {
+			names = append(names, o.Name)
+		}
+		if !slices.Equal(names, tc.want) {
+			t.Errorf("a name of %d characters, %d agents: names = %v, want %v", len(tc.workload), len(tc.containers), names, tc.want)
+		}
+		connectortest.Check(t, info, &connector.Output{Observations: observations, Read: 1})
+	}
+}
+
 // The resource key is what names a workload agent: the image is a link, and
 // the repo a candidate. One the schema does not take is left out and counted,
 // so the agent is listed as unnamed rather than named by a bad key.
