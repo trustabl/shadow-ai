@@ -274,13 +274,10 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	for _, p := range pods {
 		workload := workloadOf(p, cronOf)
 		if len(p.Status.ContainerStatuses) == 0 {
-			// A pod that has not started, such as one not yet scheduled, has no
-			// image id to name an agent by. One that shows a sign of an agent
-			// is a gap, not dropped unseen.
+			// A pod not yet scheduled has no image id to name an agent by.
 			for _, ct := range p.Spec.Containers {
-				if agent, _ := signsOf(p, ct.Name).Agent(); agent {
-					out.AddGap(workloads.GapImagesWithoutDigest, connector.CodeNotVisible)
-					break
+				if gap := workloads.NotStarted(signsOf(p, ct.Name), labels); gap != "" {
+					out.AddGap(gap, connector.CodeNotVisible)
 				}
 			}
 			continue
@@ -294,7 +291,14 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 				ref, ok = ociimage.LocalRef(cs.ImageID, cs.Image, specImage(p, cs.Name))
 			}
 			if !ok {
-				out.AddGap(workloads.GapImagesWithoutDigest, connector.CodeNotVisible)
+				gap := workloads.GapImagesWithoutDigest
+				if cs.ImageID == "" {
+					// It waits, such as for an image that cannot be pulled.
+					gap = workloads.NotStarted(signsOf(p, cs.Name), labels)
+				}
+				if gap != "" {
+					out.AddGap(gap, connector.CodeNotVisible)
+				}
 				continue
 			}
 			resource := workloads.Resource("kubernetes", name, p.Metadata.Namespace, workload, cs.Name)

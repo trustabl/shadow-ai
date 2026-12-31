@@ -33,11 +33,10 @@ func Sample() Fixture {
 			"lastStatus": "RUNNING", "desiredStatus": "RUNNING", "containers": containers}
 	}
 	container := func(name, image, digest string) map[string]any {
-		c := map[string]any{"name": name, "image": image, "lastStatus": "RUNNING"}
-		if digest != "" {
-			c["imageDigest"] = digest
+		if digest == "" {
+			return map[string]any{"name": name, "image": image, "lastStatus": "PENDING"}
 		}
-		return c
+		return map[string]any{"name": name, "image": image, "lastStatus": "RUNNING", "imageDigest": digest}
 	}
 	return Fixture{
 		AccessKeyID: SampleAccessKeyID, SecretAccessKey: SampleSecretAccessKey,
