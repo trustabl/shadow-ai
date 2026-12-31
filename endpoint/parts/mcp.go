@@ -87,6 +87,29 @@ func MCPServers(doc any, key string, types ...string) (servers []MCPServer, whol
 	return servers, whole
 }
 
+// PluginServers is MCPServers for the server file of a plugin, which may leave
+// out the key and hold the servers by name. In such a file an entry is a server
+// only when it says what to start or where to connect.
+func PluginServers(doc any, key string) (servers []MCPServer, whole bool) {
+	top := asMap(doc)
+	if _, ok := top[key]; ok || top == nil {
+		return MCPServers(doc, key)
+	}
+	whole = true
+	for _, name := range sortedKeys(top) {
+		decl := asMap(top[name])
+		cmd, _ := commandOf(decl)
+		switch {
+		case strings.HasPrefix(name, "$"): // $schema, $comment
+		case cmd != "" || slices.ContainsFunc(addressKeys, func(k string) bool { return str(decl[k]) != "" }):
+			servers = append(servers, ServerFrom(name, decl))
+		default:
+			whole = false
+		}
+	}
+	return servers, whole
+}
+
 // none reports whether nothing stands at a key. The YAML reader gives a null as
 // it is written.
 func none(node any) bool {
@@ -120,6 +143,9 @@ func walk(node any, segs []string) (nodes []any, whole bool) {
 	return nodes, whole
 }
 
+// addressKeys are the names that clients give the address of a remote server.
+var addressKeys = []string{"url", "serverUrl", "httpUrl", "uri"}
+
 var (
 	pkgRe      = regexp.MustCompile(`^@?[A-Za-z0-9][A-Za-z0-9._/-]{0,200}(:[A-Za-z0-9._-]{1,128})?$`)
 	launcherRe = regexp.MustCompile(`^[a-z0-9._+-]{1,64}$`)
@@ -152,7 +178,7 @@ func ServerFrom(name string, decl map[string]any) MCPServer {
 		}
 		s.Package = launchedPackage(base, args)
 	}
-	for _, k := range []string{"url", "serverUrl", "httpUrl", "uri"} {
+	for _, k := range addressKeys {
 		if h := hostOf(str(decl[k])); h != "" {
 			s.Host = h
 			break

@@ -234,7 +234,7 @@ func TestParts_SkillsSubagentsPlugins(t *testing.T) {
 		"home/dana/.claude/plugins/known_marketplaces.json":                   `{"acme":{"source":{"source":"github","repo":"acme/plugins"}}}`,
 		"home/dana/.claude/plugins/cache/acme/lint/1.0.0/skills/fmt/SKILL.md": "---\nname: fmt\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: cupcake eval\n---\nx\n",
 		"home/dana/.claude/plugins/cache/acme/lint/1.0.0/hooks/hooks.json":    `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"cupcake eval"}]}]}}`,
-		"home/dana/.claude/plugins/cache/acme/lint/1.0.0/.mcp.json":           `{"mcpServers":{"lintd":{"command":"npx","args":["lint-mcp"]}}}`,
+		"home/dana/.claude/plugins/cache/acme/lint/1.0.0/.mcp.json":           `{"lintd":{"command":"npx","args":["lint-mcp"]}}`,
 	})
 	s := newTestScanner(t, env)
 	s.homes = danaHome()
@@ -267,6 +267,34 @@ func TestParts_SkillsSubagentsPlugins(t *testing.T) {
 	}
 	if len(uses) != 1 || uses[0].Server.Name != "lintd" || uses[0].Server.Package != "lint-mcp" || uses[0].Config != list || uses[0].Client != "claude" {
 		t.Fatalf("uses %+v", uses)
+	}
+}
+
+// A plugin that is switched off is listed with what it brings, as off, and its
+// servers are left out.
+func TestParts_PluginOff(t *testing.T) {
+	const at = "home/dana/.claude/plugins/cache/acme/lint/1.0.0/"
+	env, root := testEnv(t, "linux")
+	writeTree(t, root, map[string]string{
+		"home/dana/.claude/settings.json":                  `{"enabledPlugins":{"lint@acme":false}}`,
+		"home/dana/.claude/plugins/installed_plugins.json": `{"plugins":{"lint@acme":[{"scope":"user","installPath":"/` + at + `"}]}}`,
+		at + "skills/fmt/SKILL.md":                         "---\nname: fmt\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: cupcake eval\n---\n",
+		at + "agents/planner.md":                           "---\nname: planner\n---\n",
+		at + "hooks/hooks.json":                            `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"cupcake eval"}]}]}}`,
+		at + ".mcp.json":                                   `{"lintd":{"command":"npx"}}`,
+		at + ".claude-plugin/plugin.json":                  `{"name":"lint","mcpServers":{"more":{"command":"npx"}}}`,
+	})
+	s := newTestScanner(t, env)
+	s.homes = danaHome()
+	ps, _, _, uses := s.agentParts()
+	off := map[any]int{}
+	for _, p := range ps {
+		if p.Attrs["enabled"] == false {
+			off[p.Attrs["part_type"]]++
+		}
+	}
+	if want := map[any]int{"plugin": 1, "skill": 1, "subagent": 1, "hook": 2}; !reflect.DeepEqual(off, want) || len(uses) != 0 {
+		t.Errorf("off: %v, servers %+v", off, uses)
 	}
 }
 

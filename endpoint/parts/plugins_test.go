@@ -2,6 +2,7 @@ package parts
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -98,11 +99,30 @@ func TestReadPluginManifest_Fields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(m.MCP, []string{"m.json"}) || len(m.InlineMCP) != 2 || m.InlineMCP[0].Name != "gh" || m.InlineMCP[1].Host != "wiki.acme.test" {
+	if !reflect.DeepEqual(m.MCP, []string{"m.json"}) || len(m.InlineMCP) != 2 || m.InlineMCP[0].Name != "gh" || m.InlineMCP[1].Host != "wiki.acme.test" || !m.MoreMCP {
 		t.Errorf("servers: %+v", m)
 	}
 	if !m.Sets("skills") || !m.Sets("mcpServers") || m.Sets("hooks") || m.Sets("agents") {
 		t.Errorf("fields: %+v", m)
+	}
+}
+
+// A server that comes packaged, or from outside the plugin, is not read.
+func TestReadPluginManifest_ServersNotRead(t *testing.T) {
+	for v, more := range map[string]bool{
+		`"./servers/db.mcpb"`: true, `["a.json","b.DXT"]`: true, `"https://acme.test/db.mcpb"`: true,
+		`"../db.json"`: true, `7`: true, `{"db":"npx db"}`: true,
+		`"./db.json"`: false, `null`: false, `""`: false, `{}`: false, `{"db":{"command":"x"}}`: false,
+	} {
+		m, err := ReadPluginManifest([]byte(`{"name":"lint","mcpServers":`+v+`}`), nil)
+		if err != nil || m.MoreMCP != more {
+			t.Errorf("%s: more %v, files %v, %v", v, m.MoreMCP, m.MCP, err)
+		}
+		for _, f := range m.MCP {
+			if !strings.HasSuffix(f, ".json") {
+				t.Errorf("%s: file %s", v, f)
+			}
+		}
 	}
 }
 

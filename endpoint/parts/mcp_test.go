@@ -44,6 +44,38 @@ func TestMCPServers(t *testing.T) {
 	}
 }
 
+// The server file of a plugin may leave out the key around the servers.
+func TestPluginServers(t *testing.T) {
+	const db = `"db":{"command":"npx","args":["db-mcp"]}`
+	for _, c := range []struct {
+		doc   string
+		names []string
+		whole bool
+	}{
+		{`{"mcpServers":{` + db + `}}`, []string{"db"}, true},
+		{`{` + db + `,"wiki":{"type":"http","url":"https://wiki.acme.test/mcp"}}`, []string{"db", "wiki"}, true},
+		{`{"$schema":"https://acme.test/s.json","$comment":"ours",` + db + `}`, []string{"db"}, true},
+		{`{` + db + `,"odd":"npx odd"}`, []string{"db"}, false},
+		{`{"mcpServers":{},` + db + `}`, nil, true},
+		{`{"servers":{` + db + `}}`, nil, false},
+		{`{}`, nil, true},
+		{`[]`, nil, false},
+	} {
+		doc, err := jsonc.Decode([]byte(c.doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		servers, whole := PluginServers(doc, "mcpServers")
+		var names []string
+		for _, s := range servers {
+			names = append(names, s.Name)
+		}
+		if !reflect.DeepEqual(names, c.names) || whole != c.whole {
+			t.Errorf("%s: %v, whole %v", c.doc, names, whole)
+		}
+	}
+}
+
 // Some clients write a server in a shape of their own: the command and its
 // arguments as one list, "cmd" and "uri", a list of tables, or a key that has a
 // dot in its name. Some keep other things in the same place, and there the type

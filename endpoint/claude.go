@@ -348,15 +348,15 @@ func (s *scanner) claudeHome(p *signatures.Product, h *Home, machine []claudeSrc
 	managedRead := machineOK && (policyOK || eff.ManagedFrom != "")
 	out.setups = append(out.setups, Setup{Client: p.ID, Home: h, Claude: &eff, ManagedRead: managedRead, Unseen: !userOK})
 
-	hooksOff := eff.UserHooksOff
+	w := where{p: p, h: h, scope: "user", class: classConfig}
 	for _, l := range s.layouts(p, "skill", "user") {
 		for _, fp := range s.glob(s.homePath(*h, l.Path), classConfig) {
-			s.addSkill(p, h, fp, "user", "", reportPath(fp, h), classConfig, hooksOff, out)
+			s.skillPart(w.at(fp), fp, clientRules{hooksOff: eff.UserHooksOff}, false, out)
 		}
 	}
 	for _, l := range s.layouts(p, "subagent", "user") {
 		for _, fp := range s.glob(s.homePath(*h, l.Path), classConfig) {
-			s.addSubagent(p, h, fp, "user", "", reportPath(fp, h), classConfig, out)
+			s.subagentPart(w.at(fp), fp, clientRules{agentTools: true}, false, out)
 		}
 	}
 	s.claudePlugins(p, h, all, eff, out)
@@ -387,16 +387,6 @@ func opensFrontmatter(data []byte) bool {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	line, _, _ := bytes.Cut(data, []byte("\n"))
 	return string(bytes.TrimRight(line, " \t\r")) == "---"
-}
-
-func (s *scanner) addSkill(p *signatures.Product, h *Home, fp, scope, plugin, evidence, class string, hooksOff bool, out *agentOut) {
-	w := where{p: p, h: h, scope: scope, plugin: plugin, evidence: evidence, class: class}
-	s.skillPart(w, fp, clientRules{hooksOff: hooksOff}, false, out)
-}
-
-func (s *scanner) addSubagent(p *signatures.Product, h *Home, fp, scope, plugin, evidence, class string, out *agentOut) {
-	w := where{p: p, h: h, scope: scope, plugin: plugin, evidence: evidence, class: class}
-	s.subagentPart(w, fp, clientRules{agentTools: true}, false, out)
 }
 
 // pluginEnabled finds a plugin's enabled flag: the winning managed source
@@ -506,8 +496,9 @@ func (s *scanner) claudePlugins(p *signatures.Product, h *Home, all []claudeSrc,
 		}
 		s.addPart(where{p: p, h: h, evidence: evidence}, a, out)
 		if ip.InstallPath != "" {
-			off := eff.HooksOff || eff.UserHooksOff && !pluginForced(all, eff, key) || (en != nil && !*en)
-			s.pluginComponents(p, h, ip, strings.TrimRight(strings.ReplaceAll(ip.InstallPath, `\`, "/"), "/"), evidence, off, out)
+			off := en != nil && !*en
+			hooksOff := off || eff.HooksOff || eff.UserHooksOff && !pluginForced(all, eff, key)
+			s.pluginComponents(p, h, ip, strings.TrimRight(strings.ReplaceAll(ip.InstallPath, `\`, "/"), "/"), evidence, off, hooksOff, out)
 		}
 	}
 }
@@ -527,10 +518,10 @@ func uniqueSorted(in []string) []string {
 }
 
 // pluginComponents reads what one installed plugin bundles: skills,
-// subagents, hooks and MCP servers.
-func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.InstalledPlugin, root, evidence string, off bool, out *agentOut) {
+// subagents, hooks and MCP servers. off is true when the plugin itself is off.
+func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.InstalledPlugin, root, evidence string, off, hooksOff bool, out *agentOut) {
 	prog := s.pluginPrograms(p, ip)
-	w := where{p: p, h: h, evidence: evidence}
+	w := where{p: p, h: h, scope: "plugin", plugin: ip.Name, evidence: evidence, class: classPlugins}
 	var man parts.PluginManifest
 	if data, st := s.readBytes(root+"/.claude-plugin/plugin.json", classPlugins); st == readOK {
 		m, err := parts.ReadPluginManifest(data, prog)
@@ -550,7 +541,7 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 		skills = append(skills, s.glob(pat, classPlugins)...)
 	}
 	for _, fp := range uniqueSorted(skills) {
-		s.addSkill(p, h, fp, "plugin", ip.Name, evidence, classPlugins, off, out)
+		s.skillPart(w, fp, clientRules{hooksOff: hooksOff}, off, out)
 	}
 
 	agentPats := []string{root + "/agents/*.md"}
@@ -566,7 +557,7 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 		agents = append(agents, s.glob(pat, classPlugins)...)
 	}
 	for _, fp := range uniqueSorted(agents) {
-		s.addSubagent(p, h, fp, "plugin", ip.Name, evidence, classPlugins, out)
+		s.subagentPart(w, fp, clientRules{agentTools: true}, off, out)
 	}
 
 	hookFiles := []string{root + "/hooks/hooks.json"}
@@ -587,9 +578,12 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 		hooks = append(hooks, hs...)
 	}
 	for _, hk := range hooks {
-		if a, ok := s.hookPart(p.ID, hk, "plugin", "", "", ip.Name, off); ok {
+		if a, ok := s.hookPart(p.ID, hk, "plugin", "", "", ip.Name, hooksOff); ok {
 			s.addPart(w, a, out)
 		}
+	}
+	if off {
+		return
 	}
 
 	// MCP servers: the client's project-scope config location, under the
@@ -612,7 +606,7 @@ func (s *scanner) pluginComponents(p *signatures.Product, h *Home, ip parts.Inst
 				s.fs.Count(GapUnparsed, 1)
 				continue
 			}
-			servers, whole := parts.MCPServers(doc, c.Key, c.Types...)
+			servers, whole := parts.PluginServers(doc, c.Key)
 			s.pluginServers(w, servers, whole, out)
 		}
 		s.pluginServers(w, man.InlineMCP, !man.MoreMCP, out)
