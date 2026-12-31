@@ -6,8 +6,8 @@ trustabl-discover:
   script:
     - apk add --no-cache curl coreutils git
     - D=$(mktemp -d)
-    - V=1.0.0-alpha.3
-    - S=1dab24205c302c0b92d2e7ce7fac9879fea32a23bc330b780aa052128438d4af
+    - V=1.0.0-alpha.4
+    - S=37f84ddbfd049dc9788f856fab0ed3e9e3f3f65f001acf87350a9644e14d712b
     - AV=0.1.19
     - AS=88b7b6bf877e898dc3fd7ef9acb46a7706035c7ad16a83b251fff067b47240e5
     - R=https://github.com/trustabl
