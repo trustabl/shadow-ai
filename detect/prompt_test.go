@@ -11,6 +11,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
+	"github.com/trustabl/shadow-ai/state"
 )
 
 func oktaFake() *connectortest.Fake {
@@ -225,13 +226,33 @@ func TestPrepare_NotInteractiveNeverAsks(t *testing.T) {
 	}
 }
 
+// Over SSH a run asks for no credential that is stored and locked away, and takes no
+// Enter for a wish to leave the source out from now on.
+func TestPrepare_LockedCredentialIsNotAskedFor(t *testing.T) {
+	o := opts(t, registry(t, oktaFake()), oktaMachine(nil))
+	o.Keyring = detecttest.LockedKeyring("okta")
+	term := detecttest.NewTerminal(t)
+	s := find(t, prep(t, o, term), "okta")
+	if term.Transcript() != announce || o.Store.Skipped("okta") {
+		t.Errorf("skipped %v, transcript:\n%s", o.Store.Skipped("okta"), term.Transcript())
+	}
+	if s.Status != detect.StatusMissing || !s.Locked || !s.Asked {
+		t.Errorf("source: %s, locked %v, asked %v", s.Status, s.Locked, s.Asked)
+	}
+	// A source with nothing in the keychain is asked about as before.
+	o.Store, o.Keyring = state.New(), detecttest.LockedKeyring("github")
+	if term = detecttest.NewTerminal(t).Secret(""); find(t, prep(t, o, term), "okta").Locked || !strings.Contains(term.Transcript(), firstLine) {
+		t.Errorf("transcript:\n%s", term.Transcript())
+	}
+}
+
 func TestPrepare_NoKeychainUsesForThisRun(t *testing.T) {
 	o := opts(t, registry(t, oktaFake()), oktaMachine(nil))
 	o.Keyring = detecttest.BrokenKeyring(t, errors.New("down"))
 	tok := planted()
 	term := detecttest.NewTerminal(t).Secret(tok).Line("acme.okta.com")
 	p := prep(t, o, term)
-	line := "There is no OS keychain here, so it is used for this run only. Set TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN to keep it.\n"
+	line := "The OS keychain cannot be used here, so it is used for this run only. Set TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN to keep it.\n"
 	if !strings.HasSuffix(term.Transcript(), line) {
 		t.Fatalf("transcript:\n%s", term.Transcript())
 	}

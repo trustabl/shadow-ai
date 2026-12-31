@@ -141,6 +141,18 @@ func TestResolve_KeychainDidNotAnswer(t *testing.T) {
 	}
 }
 
+// Somebody stored a credential for this source, so the run says why it is not read, also
+// when nothing else shows the source.
+func TestResolve_KeychainLocked(t *testing.T) {
+	r := resolve(oktaInfo(), vars("TRUSTABL_OKTA_DOMAIN", "acme.okta.com"), nil, ErrKeychainLocked, connector.Availability{})
+	if !hasNote(r, `what was stored for it is in the OS keychain, which is locked; to open it, run "security unlock-keychain"`) || r.status != StatusMissing || r.why != "" || !r.given {
+		t.Errorf("status %q why %q notes %v given %v", r.status, r.why, r.notes, r.given)
+	}
+	if r = resolve(oktaInfo(), vars(), nil, ErrKeychainLocked, connector.Availability{}); !r.given {
+		t.Error("the source is taken for one that nobody set up")
+	}
+}
+
 func TestResolve_NoCredentialForm(t *testing.T) {
 	info := connector.Info{ID: "plain", Name: "Plain"}
 	r := resolve(info, vars(), nil, nil, connector.Availability{Detected: true})

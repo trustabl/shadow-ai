@@ -82,7 +82,10 @@ type Source struct {
 	Access connector.Access
 	// Skipped is true when the person chose to skip this source before.
 	Skipped bool
-	Notes   []string
+	// Locked is true when something was stored for this source in the OS keychain,
+	// which is locked, with nobody to open it. A note says so.
+	Locked bool
+	Notes  []string
 }
 
 // Borrowed is true when the credential in use is one Detect found on this
@@ -356,10 +359,12 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 	plan.CI = CIVariable(m.Getenv)
 	plan.Unattended = o.Yes || plan.CI != ""
 	plan.Interactive = !plan.Unattended && o.Terminal != nil && o.Terminal.Interactive()
+	locked := false // a locked keychain still says which sources have an item in it
 	if o.Keyring == nil {
 		plan.KeychainWhy = "no keychain was given"
 	} else {
 		plan.Keychain, plan.KeychainWhy = o.Keyring.Available()
+		locked = !plan.Keychain && o.Keyring.Locked()
 	}
 
 	ids := reg.IDs()
@@ -421,12 +426,13 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 
 		var item *Item
 		var itemErr error
-		if plan.Keychain {
+		if plan.Keychain || locked {
 			it, err := o.Keyring.Get(id)
 			if err == nil {
 				item = &it
 			}
 			itemErr = err
+			src.Locked = errors.Is(err, ErrKeychainLocked)
 		}
 		if o.Store != nil {
 			src.Skipped = o.Store.Skipped(id)

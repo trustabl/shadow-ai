@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"sync"
@@ -24,6 +25,7 @@ const (
 	maxDecodeBytes = 8 << 10
 	defaultTimeout = 10 * time.Second
 	availAccount   = "availability-check"
+	openLocked     = `; to open it, run "security unlock-keychain"`
 )
 
 var (
@@ -31,6 +33,9 @@ var (
 	ErrNotStored = errors.New("detect: nothing is stored for this connector")
 	// ErrNoKeychain means the OS keychain cannot be used. Use variables.
 	ErrNoKeychain = errors.New("detect: the OS keychain is not available, so use variables instead")
+	// ErrKeychainLocked means the keychain holds something for the connector, and is
+	// locked with nobody to open it.
+	ErrKeychainLocked = fmt.Errorf("detect: the OS keychain is locked: %w", ErrNoKeychain)
 	// ErrItemTooLarge means the credential does not fit in a keychain item.
 	ErrItemTooLarge = errors.New("detect: the credential is too large for the OS keychain")
 	// ErrItemDamaged means a stored item is not one this tool wrote.
@@ -54,6 +59,10 @@ type Keyring interface {
 	// Available reports whether the keychain can be used. When it cannot,
 	// the string is a short reason. It never holds a value.
 	Available() (bool, string)
+	// Locked reports whether the keychain is there but locked, and nobody can open
+	// it from here, as on a Mac over SSH. It then still says what it does not hold
+	// (ErrNotStored), but gives no item (ErrKeychainLocked) and takes none.
+	Locked() bool
 	Get(id string) (Item, error)
 	Set(id string, item Item) error
 	Delete(id string) error
@@ -68,6 +77,9 @@ type KeyringOptions struct {
 	// Bus says whether the OS keychain can be reached. Nil checks for a
 	// D-Bus session where that matters and says yes elsewhere.
 	Bus func() (bool, string)
+	// Locked says whether the OS keychain is locked with nobody to open it. Nil asks
+	// the OS. It is called once, and only when an answer depends on it.
+	Locked func() bool
 }
 
 // Seams for tests.
@@ -80,6 +92,7 @@ var (
 type osKeyring struct {
 	timeout time.Duration
 	bus     func() (bool, string)
+	locked  func() bool
 
 	mu   sync.Mutex
 	down bool
@@ -94,6 +107,10 @@ func NewKeyring(o KeyringOptions) Keyring {
 	if k.bus == nil {
 		k.bus = defaultBus
 	}
+	if o.Locked == nil {
+		o.Locked = keychainLocked
+	}
+	k.locked = sync.OnceValue(o.Locked)
 	return k
 }
 
@@ -147,7 +164,7 @@ func (k *osKeyring) call(fn func() (string, error)) (string, error) {
 }
 
 // mapErr turns a go-keyring error into one of ours. Its text is dropped.
-func mapErr(err error) error {
+func (k *osKeyring) mapErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
@@ -157,9 +174,19 @@ func mapErr(err error) error {
 		return ErrNotStored
 	case errors.Is(err, keyring.ErrSetDataTooBig):
 		return ErrItemTooLarge
+	case !errors.Is(err, ErrNoKeychain) && k.locked():
+		return ErrKeychainLocked
 	default:
 		return ErrNoKeychain
 	}
+}
+
+func (k *osKeyring) Locked() bool {
+	if k.isDown() {
+		return false
+	}
+	up, _ := k.bus()
+	return up && k.locked()
 }
 
 func (k *osKeyring) Available() (bool, string) {
@@ -172,6 +199,8 @@ func (k *osKeyring) Available() (bool, string) {
 	get := getFn // read here, so a call left running never reads the variable
 	_, err := k.call(func() (string, error) { return get(Service, availAccount) })
 	switch {
+	case err != nil && k.Locked():
+		return false, "it is locked" + openLocked // it says too that it holds no such item
 	case err == nil, errors.Is(err, keyring.ErrNotFound):
 		return true, ""
 	case errors.Is(err, ErrKeychainTimeout):
@@ -185,7 +214,7 @@ func (k *osKeyring) Get(id string) (Item, error) {
 	get := getFn
 	val, err := k.call(func() (string, error) { return get(Service, id) })
 	if err != nil {
-		return Item{}, mapErr(err)
+		return Item{}, k.mapErr(err)
 	}
 	return decodeItem([]byte(val))
 }
@@ -197,13 +226,13 @@ func (k *osKeyring) Set(id string, item Item) error {
 	}
 	set := setFn
 	_, err = k.call(func() (string, error) { return "", set(Service, id, string(b)) })
-	return mapErr(err)
+	return k.mapErr(err)
 }
 
 func (k *osKeyring) Delete(id string) error {
 	del := deleteFn
 	_, err := k.call(func() (string, error) { return "", del(Service, id) })
-	return mapErr(err)
+	return k.mapErr(err)
 }
 
 var (

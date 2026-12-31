@@ -61,7 +61,7 @@ Read access to the files it reads. On a Mac, the app that runs it also needs [Fu
 | Call | How many per run | Notes |
 |---|---|---|
 | Network requests | 0 | The endpoint scan makes none. `--push` sends the report, see [push.md](../push.md). |
-| Local programs | 0 | This build runs no helper program. |
+| Local programs | 0 | The scan runs no helper program. On a Mac, `--pseudonymize` runs the programs of macOS that [reach the keychain](../security-model.md#where-data-is-kept), for its key. |
 
 The scan stops after 5 minutes and reports what it had (`scan_deadline`). Per file it allows 16 MiB and 2 seconds; per account 256 MiB read, 200,000 entries and 16 folders deep. Links are not followed.
 

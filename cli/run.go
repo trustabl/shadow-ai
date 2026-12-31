@@ -622,27 +622,40 @@ func passNotes(passes []connector.Result) []string {
 // planNotes say in words why the run did not try a source: one that failed
 // while it was detected, and one that is not connected though somebody asked for
 // it, or though it is set up here in a way its connector does not read with. A tool
-// that is only installed has no note, so a run with nothing set up stays quiet.
-// Neither a Why nor a note of a source holds a value.
+// that is only installed has no note, so a run with nothing set up stays quiet. They
+// say too why a source reads with a credential it found, and not with the one that
+// somebody stored for it.
 func planNotes(p *detect.Plan) []string {
 	var out []string
 	for _, s := range p.Sources {
+		why := whyNot(s)
 		switch s.Status {
-		case detect.StatusRefused:
-			out = append(out, "note: "+s.ID+" failed: "+s.Why)
-		case detect.StatusFailed:
-			out = append(out, "note: "+s.ID+" failed: detection failed ("+s.Why+")")
-		case detect.StatusIncomplete, detect.StatusMissing, detect.StatusNotDetected:
-			why := s.Notes
-			if s.Why != "" {
-				why = append(slices.Clone(why), s.Why)
+		case detect.StatusRefused, detect.StatusFailed:
+			out = append(out, "note: "+s.ID+" failed: "+why)
+		case detect.StatusIncomplete, detect.StatusMissing, detect.StatusNotDetected, detect.StatusNotNamed:
+			if (s.Asked || s.Unusable) && why != "" {
+				out = append(out, "note: "+s.ID+" is not connected: "+why)
 			}
-			if (s.Asked || s.Unusable) && len(why) > 0 {
-				out = append(out, "note: "+s.ID+" is not connected: "+strings.Join(why, "; "))
+		case detect.StatusReady:
+			if s.Borrowed() && why != "" {
+				out = append(out, "note: "+s.ID+": "+why)
 			}
 		}
 	}
 	return out
+}
+
+// whyNot joins the notes of a source and its Why. Neither holds a value.
+func whyNot(s detect.Source) string {
+	why := slices.Clone(s.Notes)
+	switch {
+	case s.Why == "":
+	case s.Status == detect.StatusFailed:
+		why = append(why, "detection failed ("+s.Why+")")
+	default:
+		why = append(why, s.Why)
+	}
+	return strings.Join(why, "; ")
 }
 
 // planSkips turns the sources detection did not connect into the entries the

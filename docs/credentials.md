@@ -45,7 +45,7 @@ None of this works in the Docker image. Outside it, such as on your own machine 
 - Prefer a role or a profile over a long-lived key. `role_arn` works on top of each.
 - A key is whole or left out, and a session token belongs to a key. Half a key is refused, never completed from the chain.
 - A profile that runs a `credential_process` is refused. Export its credentials with `aws configure export-credentials --format env`.
-- `connect` stores the regions in the keychain, with a key or with none. If that entry cannot be read, the source does not run, and `doctor` says so.
+- `connect` stores the regions in the keychain, with a key or with none. If that entry cannot be read, the source does not run, unless variables give it a key. `doctor` says so.
 - A key in the variables of other AWS tools counts as borrowed: `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, or the older `AWS_ACCESS_KEY` with `AWS_SECRET_KEY`. Under `--yes` or in CI it is used only for a source you name with `--only`.
 - Detection takes the profile from `AWS_PROFILE` and that profile's region from `~/.aws/config`. It also notices `~/.aws/credentials`.
 - With a key and no `role_arn`, STS is not asked, so the source's `GetCallerIdentity` call is left out.
@@ -55,6 +55,10 @@ None of this works in the Docker image. Outside it, such as on your own machine 
 Each source has one item, with service `trustabl-discover` and the source id as the account. It uses the macOS Keychain, the Windows Credential Manager, or the Linux Secret Service. There is no plaintext fallback. One more item, `pseudonym-key`, holds the key of [`--pseudonymize`](pseudonymize.md). An item is kept under 2,000 bytes, and a credential that does not fit is refused.
 
 On Linux, the keychain is used only when a D-Bus session exists. Without one, and in most CI, credentials come from variables only. If the keychain does not answer or refuses, Discover carries on with variables and `doctor` says why.
+
+On a Mac, Discover reaches the keychain through Apple's own program, `/usr/bin/security`. Over SSH the login keychain is locked, and macOS asks nobody to open it. The run then names each source that misses its stored credential, and so does `doctor`. Open the keychain with `security unlock-keychain`, or give the credential by variable. While it is locked, `connect` stores nothing, `disconnect` removes nothing, and the run does not ask again for a credential you stored.
+
+A keychain keeps a credential from the other accounts of the machine, not from the programs you run. While it is open, any program that runs as you can read these items. On a Mac no question shows, because macOS trusts the program that stored an item, and that is `/usr/bin/security`. Give Discover a credential that can only read, as each source's page describes.
 
 ## Prompts
 

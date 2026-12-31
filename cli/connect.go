@@ -70,7 +70,7 @@ func newConnectCommand(d deps) *cobra.Command {
 			}
 			kr := d.keyring(true)
 			if ok, why := kr.Available(); !ok {
-				return fmt.Errorf("there is no OS keychain here (%s), so nothing can be stored. Set %s instead", why, formVars(info, chosen))
+				return fmt.Errorf("the OS keychain cannot be used here (%s), so nothing can be stored. Set %s instead", why, formVars(info, chosen))
 			}
 			if formName == "" && len(spec.Credentials) > 1 {
 				chosen, err = askForm(term, info)
@@ -144,7 +144,7 @@ func newConnectCommand(d deps) *cobra.Command {
 			case errors.Is(err, detect.ErrKeychainTimeout):
 				return errors.New(`the OS keychain did not answer in time, so the credential may not be stored. Run "trustabl-discover doctor" to check`)
 			case errors.Is(err, detect.ErrNoKeychain):
-				return fmt.Errorf("there is no OS keychain here, so nothing can be stored. Set %s instead", formVars(info, chosen))
+				return fmt.Errorf("the OS keychain cannot be used here, so nothing was stored. Set %s instead", formVars(info, chosen))
 			default:
 				return errors.New("the OS keychain would not take the credential, so nothing was stored")
 			}
@@ -179,7 +179,7 @@ func newDisconnectCommand(d deps) *cobra.Command {
 			_, known := reg.Get(id)
 			kr := d.keyring(true)
 			if ok, why := kr.Available(); !ok {
-				return fmt.Errorf("there is no OS keychain here (%s), so there is nothing to remove", why)
+				return fmt.Errorf("the OS keychain cannot be used here (%s), so nothing was removed", why)
 			}
 			out := cmd.OutOrStdout()
 			switch err := kr.Delete(id); {

@@ -95,7 +95,8 @@ func (p *prompter) run(ctx context.Context) {
 				_ = p.o.Store.MarkAnnounced(src.ID)
 			}
 		}
-		asked := src.Status == StatusMissing || src.Status == StatusRefused
+		// Nobody is asked again for what is stored and locked away.
+		asked := (src.Status == StatusMissing || src.Status == StatusRefused) && !src.Locked
 		if !asked || src.Skipped || p.ended {
 			continue
 		}
@@ -283,7 +284,7 @@ func (p *prompter) keep(src *Source, form connector.CredentialForm, settings, ty
 		}
 		p.term.Say("Could not store it in the OS keychain, so it is used for this run only.")
 	} else {
-		p.term.Say("There is no OS keychain here, so it is used for this run only. Set " +
+		p.term.Say("The OS keychain cannot be used here, so it is used for this run only. Set " +
 			toKeep + " to keep it.")
 	}
 	src.Status, src.Why = StatusReady, ""

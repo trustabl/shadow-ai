@@ -238,7 +238,7 @@ func TestPrepare_AWSRolesOnlyOffersTheRole(t *testing.T) {
 	o.Keyring = detecttest.BrokenKeyring(t, errors.New("down"))
 	term := detecttest.NewTerminal(t).Line("y").Line("")
 	p := prep(t, o, term)
-	want := head + "  Use it? [y/N]: y\n  regions [us-east-1]: \nThere is no OS keychain here, so it is used for this run only. Set " + ecsRegions + " to keep it.\n"
+	want := head + "  Use it? [y/N]: y\n  regions [us-east-1]: \nThe OS keychain cannot be used here, so it is used for this run only. Set " + ecsRegions + " to keep it.\n"
 	if got := term.Transcript(); got != want {
 		t.Errorf("transcript:\n%s\nwant:\n%s", got, want)
 	}

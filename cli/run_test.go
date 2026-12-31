@@ -794,6 +794,8 @@ func TestDiscover_OrgWithNoCredential(t *testing.T) {
 }
 
 // damagedKeyring holds an item for every source, and none can be read.
+const storedIsLocked = `what was stored for it is in the OS keychain, which is locked; to open it, run "security unlock-keychain"`
+
 type damagedKeyring struct{ detect.Keyring }
 
 func (damagedKeyring) Get(string) (detect.Item, error) { return detect.Item{}, detect.ErrItemDamaged }
@@ -824,34 +826,42 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 	for _, c := range []struct {
 		name          string
 		vars          map[string]string
-		damaged       bool
+		keyring       detect.Keyring
 		detect        func(context.Context, connector.Env) (connector.Availability, error)
 		args          []string
 		summary, note string
 	}{
-		{"an address over plain http", map[string]string{"TRUSTABL_ACME_URL": "http://acme.corp.test", "TRUSTABL_ACME_KEY": planted()}, false, nil, nil,
+		{"an address over plain http", map[string]string{"TRUSTABL_ACME_URL": "http://acme.corp.test", "TRUSTABL_ACME_KEY": planted()}, nil, nil, nil,
 			"Sources not connected: acme\n", "note: acme is not connected: TRUSTABL_ACME_URL must start with https://, because a credential is never sent over plain http\n"},
-		{"a setting that is missing", map[string]string{"TRUSTABL_ACME_KEY": planted()}, false, nil, nil,
+		{"a setting that is missing", map[string]string{"TRUSTABL_ACME_KEY": planted()}, nil, nil, nil,
 			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_URL\n"},
-		{"a credential that is missing", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, false, nil, nil,
+		{"a credential that is missing", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, nil, nil, nil,
 			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_KEY\n"},
-		{"a credential that is missing for a tool that is here", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, false, here, nil,
+		{"a credential that is missing for a tool that is here", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, nil, here, nil,
 			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_KEY\n"},
-		{"a credential that is missing, and a login for another address", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, false, at("https://other.corp.test"), nil,
+		{"a credential that is missing, and a login for another address", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, nil, at("https://other.corp.test"), nil,
 			"Sources not connected: acme\n", "note: acme is not connected: the credential found on this machine was given for another url; set TRUSTABL_ACME_KEY\n"},
-		{"a credential, and a login over plain http", map[string]string{"TRUSTABL_ACME_KEY": planted()}, false, at("http://acme.corp.test"), nil,
+		{"a credential, and a login over plain http", map[string]string{"TRUSTABL_ACME_KEY": planted()}, nil, at("http://acme.corp.test"), nil,
 			"Sources not connected: acme\n", "note: acme is not connected: the url found on this machine must start with https://, because a credential is never sent over plain http\n"},
-		{"a tool that is only here", nil, false, here, nil, "Sources not connected: acme\n", ""},
-		{"a stored credential that cannot be read", nil, true, nil, nil,
+		{"a tool that is only here", nil, nil, here, nil, "Sources not connected: acme\n", ""},
+		{"a stored credential that cannot be read", nil, damagedKeyring{detecttest.MockKeyring(t)}, nil, nil,
 			"Sources skipped: ", "note: acme is not connected: the stored credential cannot be read; run \"trustabl-discover connect acme\" again\n"},
-		{"a found credential that was refused", nil, false, found(connector.CodeCredentialRefused), nil,
+		{"a stored credential in a locked keychain", nil, detecttest.LockedKeyring("acme"), nil, nil,
+			"Sources skipped: ", "note: acme is not connected: " + storedIsLocked + "\n"},
+		{"a stored credential in a locked keychain, and a login here", nil, detecttest.LockedKeyring("acme"), at("https://acme.corp.test"), nil,
+			"", "note: acme: " + storedIsLocked + "\n"},
+		{"the same with --yes, which borrows nothing by itself", nil, detecttest.LockedKeyring("acme"), at("https://acme.corp.test"), []string{"--yes"},
+			"", "note: acme is not connected: " + storedIsLocked + "; a borrowed credential runs under --yes or in CI only for a source named with --only\n"},
+		{"the same with the variables set", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test", "TRUSTABL_ACME_KEY": planted()}, detecttest.LockedKeyring("acme"), nil, nil, "", ""},
+		{"a locked keychain that holds nothing for it", nil, detecttest.LockedKeyring(), nil, nil, "Sources skipped: ", ""},
+		{"a found credential that was refused", nil, nil, found(connector.CodeCredentialRefused), nil,
 			"Sources failed: acme (credential_refused)\n", "note: acme failed: the credential found for this source was refused\n"},
-		{"a detection that failed", nil, false, found(connector.CodeUnreachable), nil,
+		{"a detection that failed", nil, nil, found(connector.CodeUnreachable), nil,
 			"Sources failed: acme (provider_error)\n", "note: acme failed: detection failed (unreachable)\n"},
-		{"a found credential, named", nil, false, found(""), []string{"--only", "acme"},
+		{"a found credential, named", nil, nil, found(""), []string{"--only", "acme"},
 			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_URL\n"},
-		{"a found credential, not named", nil, false, found(""), nil, "Sources not connected: acme\n", ""},
-		{"nothing here", nil, false, nil, nil, "Sources skipped: ", ""},
+		{"a found credential, not named", nil, nil, found(""), nil, "Sources not connected: acme\n", ""},
+		{"nothing here", nil, nil, nil, nil, "Sources skipped: ", ""},
 	} {
 		f := connectortest.NewFake("acme")
 		f.Meta.Spec = connector.Spec{
@@ -863,8 +873,8 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 		m := machine()
 		m.Vars = c.vars
 		d := testDeps(t, registryOf(t, f), m)
-		if c.damaged {
-			d.keyring = func(bool) detect.Keyring { return damagedKeyring{detecttest.MockKeyring(t)} }
+		if c.keyring != nil {
+			d.keyring = func(bool) detect.Keyring { return c.keyring }
 		}
 		code, stdout, stderr := runDeps(d, append(c.args, "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))...)
 		if !strings.Contains(stdout, c.summary) {
