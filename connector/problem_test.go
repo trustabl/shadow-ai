@@ -15,6 +15,18 @@ func TestProblem_ErrorIsTheMessage(t *testing.T) {
 	}
 }
 
+// fmt asks the nil Problem in a struct for its message. Without one of its own that is a
+// memory fault. Go recovers from it, but not on every Windows machine.
+func TestProblem_NilHasNoFault(t *testing.T) {
+	var p *Problem
+	if got := p.Error(); got != "<nil>" {
+		t.Errorf("Error() = %q", got)
+	}
+	if got := fmt.Sprintf("%+v", Result{}); !strings.Contains(got, "Problem:<nil>") {
+		t.Errorf("a result with no problem prints %s", got)
+	}
+}
+
 func TestIsProblemCode(t *testing.T) {
 	for _, c := range []string{CodeCredentialRefused, CodeUnreachable, CodeRateLimited, CodeProviderError, CodeTimeout, CodeMissingPermission, CodeNotLicensed} {
 		if !IsProblemCode(c) {

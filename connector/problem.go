@@ -15,8 +15,14 @@ type Problem struct {
 	Message string
 }
 
-// Error returns the message.
-func (p *Problem) Error() string { return p.Message }
+// Error returns the message. A nil Problem has none: a struct that holds one, such as a
+// Result, can be printed.
+func (p *Problem) Error() string {
+	if p == nil {
+		return "<nil>"
+	}
+	return p.Message
+}
 
 // Problemf makes a Problem.
 func Problemf(code, format string, args ...any) *Problem {
