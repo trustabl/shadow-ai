@@ -30,9 +30,11 @@ func TestView_ReposWithAgents(t *testing.T) {
 			agentObs("repo:github.com/acme/agents:src/other.py"),
 			agentObs("process:acme-cli"),
 			schema.Observation{Kind: schema.KindLead, Fingerprint: "repo:github.com/acme/lead:x.py"},
+			// An agent that a workflow starts runs in CI. No image holds it.
+			agentObs("repo:github.com/acme/site:.github/workflows/review.yml#agt_0a1b2c3d"),
 		),
-	}, nil)
-	wantStrings(t, v.ReposWithAgents(), []string{"github.com/acme/agents", "github.com/acme/tools"})
+	}, nil, []string{"github.com/acme/scanned", "github.com/acme/agents"})
+	wantStrings(t, v.ReposWithAgents(), []string{"github.com/acme/agents", "github.com/acme/scanned", "github.com/acme/tools"})
 }
 
 func TestView_PlatformIDs(t *testing.T) {
@@ -42,7 +44,7 @@ func TestView_PlatformIDs(t *testing.T) {
 			agentObs("", "platform:copilot-studio:bot-1", "platform:other:x-1"),
 			agentObs("platform:copilot-studio:bot-1"),
 		),
-	}, nil)
+	}, nil, nil)
 	wantStrings(t, v.PlatformIDs("copilot-studio"), []string{"bot-1", "bot-2"})
 	wantStrings(t, v.PlatformIDs("other"), []string{"x-1"})
 	wantStrings(t, v.PlatformIDs("none"), nil)
@@ -59,10 +61,10 @@ func TestView_HostsSeen(t *testing.T) {
 		all(CategoryIdentity), all(CategoryBuilder), all(CategoryCloud),
 		all(CategoryCode), all(CategoryEndpoint), all(CategoryDevice), all(CategorySaaS), all(CategorySecurity), all(CategoryTelemetry),
 		all(CategoryGateway),
-	}, nil)
+	}, nil, nil)
 	wantStrings(t, v.HostsSeen(), []string{"agents.corp.test", "api.corp.test", "tools.corp.test"})
 
-	onlyCode := newView([]viewSource{all(CategoryCode), all(CategoryEndpoint)}, nil)
+	onlyCode := newView([]viewSource{all(CategoryCode), all(CategoryEndpoint)}, nil, nil)
 	wantStrings(t, onlyCode.HostsSeen(), nil)
 
 	listed := newView([]viewSource{
@@ -70,7 +72,7 @@ func TestView_HostsSeen(t *testing.T) {
 	}, []string{
 		"https://Agents.Corp.Test:8443/x", "localhost", "not a host", "10.1.2.3", "[::1]:443",
 		"db.corp.test.", "  Web.Corp.Test  ", "host.corp.test:99", "-bad.corp.test",
-	})
+	}, nil)
 	wantStrings(t, listed.HostsSeen(), []string{"10.1.2.3", "::1", "agents.corp.test", "db.corp.test", "host.corp.test", "web.corp.test", "x.corp.test"})
 }
 
@@ -80,7 +82,7 @@ func TestView_Synced(t *testing.T) {
 		source("part", CategoryCode, StatusPartial),
 		source("bad", CategoryCode, StatusFailed),
 		source("none", CategoryCode, StatusNotConnected),
-	}, nil)
+	}, nil, nil)
 	for id, want := range map[string]bool{"used": true, "part": true, "bad": false, "none": false, "other": false} {
 		if got := v.Synced(id); got != want {
 			t.Errorf("Synced(%s) = %v, want %v", id, got, want)
@@ -95,7 +97,7 @@ func TestView_ReturnsCopies(t *testing.T) {
 			agentObs("platform:acme:one"),
 			hostObs("a.corp.test"),
 		),
-	}, nil)
+	}, nil, nil)
 	for name, list := range map[string]func() []string{
 		"repos":    v.ReposWithAgents,
 		"hosts":    v.HostsSeen,
@@ -121,7 +123,7 @@ func TestView_FailedPassesAddNothing(t *testing.T) {
 	v := newView([]viewSource{
 		source("a", CategoryIdentity, StatusFailed, obs...),
 		source("b", CategoryIdentity, StatusNotConnected, obs...),
-	}, nil)
+	}, nil, nil)
 	wantStrings(t, v.ReposWithAgents(), nil)
 	wantStrings(t, v.HostsSeen(), nil)
 	wantStrings(t, v.PlatformIDs("acme"), nil)
@@ -132,6 +134,6 @@ func TestView_EvidenceHostsDropPrivateAddresses(t *testing.T) {
 		hostObs("169.254.169.254"), hostObs("127.0.0.1"), hostObs("api.corp.test"),
 		connectorsObs([]string{"mcp:10.0.0.5", "http:169.254.169.254/latest", "mcp:tools.corp.test"}),
 	}
-	v := newView([]viewSource{source("a", CategoryCloud, StatusUsed, obs...)}, []string{"10.1.2.3"})
+	v := newView([]viewSource{source("a", CategoryCloud, StatusUsed, obs...)}, []string{"10.1.2.3"}, nil)
 	wantStrings(t, v.HostsSeen(), []string{"10.1.2.3", "api.corp.test", "tools.corp.test"})
 }

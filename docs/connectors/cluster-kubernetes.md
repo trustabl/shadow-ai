@@ -9,7 +9,7 @@ It lists the pods of one cluster through the cluster's API and reports each agen
 A container is reported as an agent when any of these is true:
 
 - Its pod has the annotation `trustabl.ai/agent` set to `true` or to a comma-separated list of container names (confidence 100). Known sidecars such as `istio-proxy` are not counted under `true`. The annotation `trustabl.ai/agent-type` set to `mcp_server` makes it an MCP server.
-- Its image was built from a repo the run found agents in (confidence 90). This needs the `registries` setting.
+- Its image was built from a repo with an agent in its code (confidence 90). The run finds the agent through a source such as GitHub, or in a repo you give it with `--repo`. An agent that a workflow of the repo starts does not count: it runs in CI and is not in the image. This needs the `registries` setting.
 - It is handed a model provider's key by name in an environment variable, from a fixed list of names such as `OPENAI_API_KEY` (confidence 70). The value is never read.
 
 ## What it reads

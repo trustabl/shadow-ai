@@ -440,7 +440,8 @@ const CodeNotConnected = "not_connected"
 
 // RunView is what phase 1 found, for a phase 2 connector to read.
 type RunView interface {
-	// ReposWithAgents lists the repositories where an agent was found.
+	// ReposWithAgents lists the repositories where an agent was found in the code. One
+	// that a workflow of the repository starts does not count.
 	ReposWithAgents() []string
 	// HostsSeen lists hosts that phase 1 saw agents talk to.
 	HostsSeen() []string

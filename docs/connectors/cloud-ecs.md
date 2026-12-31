@@ -9,7 +9,7 @@ It reads the running tasks of every ECS cluster in the regions you name, and rep
 A container is reported as an agent when any of these is true:
 
 - Its task definition has the label `trustabl.ai/agent` on the container (confidence 100). The value is `true` (which skips known sidecar containers such as `istio-proxy`) or a comma-separated list of container names. `trustabl.ai/agent-type` set to `mcp_server` makes it an MCP server.
-- Its image was built from a repo the run found agents in (confidence 90). This needs the `registries` setting.
+- Its image was built from a repo with an agent in its code (confidence 90). The run finds the agent through a source such as GitHub, or in a repo you give it with `--repo`. An agent that a workflow of the repo starts does not count: it runs in CI and is not in the image. This needs the `registries` setting.
 - It is handed a model provider's key by name, in an environment variable or a secret, from a fixed list of names such as `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (confidence 70). The variable or secret can be in the task definition, or the variable can be one that a running task was given when it started (an override of that container). The value is never read. Variables that come from a file in S3 (`environmentFiles`) are not seen, since no ECS answer names them.
 
 ## What it reads

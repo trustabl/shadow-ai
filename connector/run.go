@@ -60,6 +60,9 @@ type Runner struct {
 	Endpoints map[string]string
 	// Hosts are hosts known before any pass runs, added to what phase 2 sees.
 	Hosts []string
+	// Repos are the repos with an agent in their code that are known before any pass
+	// runs, added to what phase 2 sees.
+	Repos []string
 	// Signatures is given to every pass.
 	Signatures *signatures.Bundle
 	Log        *slog.Logger
@@ -129,7 +132,7 @@ func (r *Runner) Run(ctx context.Context, jobs []Job) ([]Result, error) {
 			sources[len(sources)-1].Observations = results[i].Output.Observations
 		}
 	}
-	r.phase(ctx, 2, two, jobs, infos, results, newView(sources, r.Hosts))
+	r.phase(ctx, 2, two, jobs, infos, results, newView(sources, r.Hosts, r.Repos))
 	return results, ctx.Err()
 }
 
