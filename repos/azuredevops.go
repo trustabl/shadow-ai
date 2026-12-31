@@ -89,6 +89,9 @@ func (h *adoHostState) header(accept string) http.Header {
 	hd := http.Header{}
 	hd.Set("Authorization", h.auth)
 	hd.Set("Accept", accept)
+	// Without this, a credential that Azure DevOps refuses gets a redirect to its
+	// sign-in page and not a 401. Microsoft's own clients send it too.
+	hd.Set("X-TFS-FedAuthRedirect", "Suppress")
 	return hd
 }
 
