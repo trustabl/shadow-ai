@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +27,12 @@ const (
 	GapApprovedApps = "slack-approved-apps"
 	GapAuditLogs    = "slack-audit-logs"
 	GapBacklog      = "slack-audit-logs-backlog"
+	// GapWorkspaceApprovals is every run's: only the approvals for the whole
+	// organization are read.
+	GapWorkspaceApprovals = "slack-workspace-approvals"
+	// GapAIActivity is every run's: nothing here says what AI apps and agents
+	// do inside Slack.
+	GapAIActivity = "slack-ai-activity"
 )
 
 const (
@@ -75,6 +82,7 @@ func (*Connector) Info() connector.Info {
 			{Kind: connector.ProbeApp, Name: "Slack"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_SLACK_TOKEN"},
 		},
+		Gaps:     []string{GapAIActivity, GapWorkspaceApprovals},
 		SideGaps: []string{connector.GapRecordsLeftOut},
 		Budgets:  []connector.Budget{{API: "slack-api", Requests: 100}, {API: "slack-audit", Requests: 100}},
 	}
@@ -229,53 +237,142 @@ type app struct {
 	Name string `json:"name"`
 }
 
+// enterpriseID is the id of the token's Enterprise organization, or "" when
+// Slack does not say: the approved apps are then listed without it. Only a
+// refused token, or the end of the pass, is an error.
+func (p *pass) enterpriseID(ctx context.Context) (string, error) {
+	var who struct {
+		EnterpriseID string `json:"enterprise_id"`
+	}
+	var env envelope
+	code, err := p.get(ctx, p.api+"/auth.test", "/auth.test", "slack-api", &who, &env)
+	switch {
+	case err != nil:
+		if connector.ProblemOf(err).Code == connector.CodeCredentialRefused || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return "", err
+		}
+		return "", nil
+	case authCodes[code]:
+		return "", p.refusal(code, GapApprovedApps, "")
+	case code != "":
+		return "", nil
+	}
+	return who.EnterpriseID, nil
+}
+
 // observeApproved reads the apps approved for the organization: each known
 // agent among them is the organization's, approved for people to install.
+// Slack leaves certified apps out of a listing unless it asks for them, and
+// then lists only those, so the list is read both ways.
 func (p *pass) observeApproved(ctx context.Context, sink *idkit.Sink) error {
 	const reason = "Slack's approved apps need the Enterprise plan (Enterprise Grid) and an org admin's token with admin.apps:read, installed on the whole organization."
-	cursor := ""
-	for i := 0; ; i++ {
-		if i == maxPages {
-			idkit.Gap(p.out, p.in.Log, GapApprovedApps, connector.CodeLimitReached, "The organization approved more apps than one pass reads; those past them are not seen.")
-			break
-		}
-		q := url.Values{"limit": {"1000"}}
-		if cursor != "" {
-			q.Set("cursor", cursor)
-		}
-		var page struct {
-			ApprovedApps []struct {
-				App app `json:"app"`
-			} `json:"approved_apps"`
-		}
-		var env envelope
-		code, err := p.get(ctx, p.api+"/admin.apps.approved.list?"+q.Encode(), "/admin.apps.approved.list", "slack-api", &page, &env)
-		if err != nil {
-			return p.failed(err, GapApprovedApps)
-		}
-		if code != "" {
-			return p.refusal(code, GapApprovedApps, reason)
-		}
-		p.out.Read += len(page.ApprovedApps)
-		for _, a := range page.ApprovedApps {
-			m, ok := p.bundle.MatchGrant(signatures.Grant{Provider: Provider, ClientID: a.App.ID, Name: a.App.Name})
-			if !ok || a.App.ID == "" {
-				continue
+	enterprise, err := p.enterpriseID(ctx)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	pages := 0
+listings:
+	for _, certified := range []bool{false, true} {
+		cursor := ""
+		for {
+			if pages == maxPages {
+				idkit.Gap(p.out, p.in.Log, GapApprovedApps, connector.CodeLimitReached, "The organization approved more apps than one pass reads; those past them are not seen.")
+				break listings
 			}
-			sink.Add(schema.Observation{
-				Kind: schema.KindAgent, Source: "saas:slack", ObservedAt: idkit.UTCSecond(p.in.Now), Layer: 4, AgentType: "personal_agent",
-				Name: m.Agent.Name + " (approved for the organization)", Fingerprint: "platform:slack:" + a.App.ID,
-				Confidence: m.Confidence,
-				Evidence:   schema.Evidence{"kind": "platform_record", "platform": "slack", "agent_id": a.App.ID, "environment": "approved"},
-			}, idkit.Extra{App: m.Agent.Name})
-		}
-		cursor = env.ResponseMetadata.NextCursor
-		if cursor == "" {
-			break
+			pages++
+			q := url.Values{"limit": {"1000"}}
+			if enterprise != "" {
+				q.Set("enterprise_id", enterprise)
+			}
+			if certified {
+				q.Set("certified", "true")
+			}
+			if cursor != "" {
+				q.Set("cursor", cursor)
+			}
+			var page struct {
+				ApprovedApps []struct {
+					App app `json:"app"`
+				} `json:"approved_apps"`
+			}
+			var env envelope
+			code, err := p.get(ctx, p.api+"/admin.apps.approved.list?"+q.Encode(), "/admin.apps.approved.list", "slack-api", &page, &env)
+			if err != nil {
+				return p.failed(err, GapApprovedApps)
+			}
+			if code != "" {
+				return p.refusal(code, GapApprovedApps, reason)
+			}
+			p.out.Read += len(page.ApprovedApps)
+			for _, a := range page.ApprovedApps {
+				m, ok := p.bundle.MatchGrant(signatures.Grant{Provider: Provider, ClientID: a.App.ID, Name: a.App.Name})
+				if !ok || a.App.ID == "" || seen[a.App.ID] {
+					continue
+				}
+				seen[a.App.ID] = true
+				sink.Add(schema.Observation{
+					Kind: schema.KindAgent, Source: "saas:slack", ObservedAt: idkit.UTCSecond(p.in.Now), Layer: 4, AgentType: "personal_agent",
+					Name: m.Agent.Name + " (approved for the organization)", Fingerprint: "platform:slack:" + a.App.ID,
+					Confidence: m.Confidence,
+					Evidence:   schema.Evidence{"kind": "platform_record", "platform": "slack", "agent_id": a.App.ID, "environment": "approved"},
+				}, idkit.Extra{App: m.Agent.Name})
+			}
+			cursor = env.ResponseMetadata.NextCursor
+			if cursor == "" {
+				break
+			}
 		}
 	}
 	p.out.Read++
 	return nil
+}
+
+// location is where an audit entry's action happened: a workspace, or the
+// whole Enterprise organization.
+type location struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+// workspace is the workspace's id, or "" when the location is not one.
+func (l location) workspace() string {
+	if l.Type == "workspace" {
+		return l.ID
+	}
+	return ""
+}
+
+// uninstalls holds the time of the latest uninstall of each app: anywhere, of
+// the whole organization, and of each workspace.
+type uninstalls struct {
+	anywhere, everywhere map[string]int64
+	workspace            map[[2]string]int64
+}
+
+func (u uninstalls) add(e entry) {
+	app, ws := e.Entity.App.ID, e.Context.Location.workspace()
+	u.anywhere[app] = max(u.anywhere[app], e.DateCreate)
+	if ws == "" { // the organization's, or one that does not say where
+		u.everywhere[app] = max(u.everywhere[app], e.DateCreate)
+		return
+	}
+	k := [2]string{app, ws}
+	u.workspace[k] = max(u.workspace[k], e.DateCreate)
+}
+
+// follow reports whether an uninstall came after the install and took it away.
+// An uninstall in one workspace leaves another workspace's install in place. An
+// install that does not say where it was made is taken away by any of them.
+func (u uninstalls) follow(e entry) bool {
+	app, at := e.Entity.App.ID, e.Context.Location
+	switch ws := at.workspace(); {
+	case ws != "":
+		return max(u.everywhere[app], u.workspace[[2]string{app, ws}]) > e.DateCreate
+	case at.Type == "enterprise":
+		return u.everywhere[app] > e.DateCreate
+	}
+	return u.anywhere[app] > e.DateCreate
 }
 
 // entry is the part of an audit log entry the connector reads.
@@ -289,17 +386,22 @@ type entry struct {
 	} `json:"actor"`
 	Entity struct {
 		App struct {
-			ID     string   `json:"id"`
-			Name   string   `json:"name"`
-			Scopes []string `json:"scopes"`
+			ID        string   `json:"id"`
+			Name      string   `json:"name"`
+			Scopes    []string `json:"scopes"`
+			BotScopes []string `json:"bot_scopes"`
 		} `json:"app"`
 	} `json:"entity"`
+	Context struct {
+		Location location `json:"location"`
+	} `json:"context"`
 }
 
 // observeAudit reads the app installs since the last pass: one observation per
 // install of a known agent, its installer's, at its own time, so reading it
 // again adds nothing new. An install the app's uninstall followed in what this
-// pass read is left out: it is not in place.
+// pass read is left out: it is not in place. See uninstalls for which uninstall
+// follows which install.
 func (p *pass) observeAudit(ctx context.Context, st state, sink *idkit.Sink) (state, error) {
 	const reason = "Slack audit logs need the Enterprise plan (Enterprise Grid) and an org Owner's token with auditlogs:read, installed on the whole organization."
 	oldest := p.in.Now.Add(-auditLookback).Unix()
@@ -307,7 +409,7 @@ func (p *pass) observeAudit(ctx context.Context, st state, sink *idkit.Sink) (st
 		oldest = st.AuditOldest
 	}
 	var installs []entry
-	uninstalled := map[string]int64{}
+	uninstalled := uninstalls{anywhere: map[string]int64{}, everywhere: map[string]int64{}, workspace: map[[2]string]int64{}}
 	cursor := ""
 	complete := false
 	for i := 0; i < maxPages; i++ {
@@ -329,7 +431,7 @@ func (p *pass) observeAudit(ctx context.Context, st state, sink *idkit.Sink) (st
 		p.out.Read += len(page.Entries)
 		for _, e := range page.Entries {
 			if e.Action == "app_uninstalled" {
-				uninstalled[e.Entity.App.ID] = max(uninstalled[e.Entity.App.ID], e.DateCreate)
+				uninstalled.add(e)
 				continue
 			}
 			installs = append(installs, e)
@@ -353,7 +455,7 @@ func (p *pass) observeAudit(ctx context.Context, st state, sink *idkit.Sink) (st
 	for _, e := range installs {
 		a := e.Entity.App
 		m, ok := p.bundle.MatchGrant(signatures.Grant{Provider: Provider, ClientID: a.ID, Name: a.Name})
-		if !ok || a.ID == "" || uninstalled[a.ID] > e.DateCreate {
+		if !ok || a.ID == "" || uninstalled.follow(e) {
 			continue
 		}
 		person := strings.ToLower(e.Actor.User.Email)
@@ -363,7 +465,8 @@ func (p *pass) observeAudit(ctx context.Context, st state, sink *idkit.Sink) (st
 		}
 		when := idkit.UTCSecond(time.Unix(e.DateCreate, 0))
 		evidence := schema.Evidence{"kind": "oauth_grant", "provider": Provider, "client_id": a.ID, "granted_at": when}
-		scopes, dropped := schema.ValidScopes(a.Scopes)
+		// A bot, the usual form of an agent here, has scopes of its own.
+		scopes, dropped := schema.ValidScopes(slices.Concat(a.Scopes, a.BotScopes))
 		if dropped > 0 {
 			leftOut = true
 		}

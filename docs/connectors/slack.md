@@ -8,8 +8,9 @@ It reads a Slack Enterprise organization for personal agents. It adds to your ag
 
 ## What it reads
 
-- `GET /admin.apps.approved.list` on the Web API (1,000 per page): the app id and name of each approved app.
-- `GET /logs` on the Audit Logs API (1,000 per page): the actions `app_installed`, `app_scopes_expanded`, `app_resources_added` and `app_uninstalled`. It uses the time, the action, the actor's email, and the app's id, name and scopes.
+- `GET /auth.test` on the Web API: the id of your Enterprise organization, which the list of approved apps is asked for. If Slack names none, the list is asked for without it.
+- `GET /admin.apps.approved.list` on the Web API (1,000 per page): the app id and name of each app approved for the whole organization. It is read twice, because Slack leaves certified apps out unless they are asked for, and then lists only those (`certified=true`). An app that comes twice is reported once.
+- `GET /logs` on the Audit Logs API (1,000 per page): the actions `app_installed`, `app_scopes_expanded`, `app_resources_added` and `app_uninstalled`. It uses the time, the action, the actor's email, the app's id, name, scopes and bot scopes (reported together as its scopes), and the type and id of the place it happened (a workspace or the organization). An uninstall in one workspace removes the earlier installs in that workspace only. An uninstall of the organization, or one with no place, removes them everywhere.
 
 It keeps only apps the signatures bundle names as personal agents. An install with no usable person address is left out (`records-left-out`). It reads no messages, channels or files.
 
@@ -28,16 +29,17 @@ Detect finds nothing of its own, because no vendor variable or command line tool
 - `auditlogs:read`, for the audit log. It takes an org Owner's token.
 - `admin.apps:read`, for the approved apps. It takes an org admin's token.
 
-The connector needs nothing else. It does not refuse or warn on a token with more scopes, and it sends only reads.
+`auth.test` needs no scope. The connector needs nothing else. It does not refuse or warn on a token with more scopes, and it sends only reads.
 
 ## Footprint
 
 | Call | How many per run | Notes |
 |---|---|---|
-| `GET /admin.apps.approved.list` | 1 to 50 | One per 1,000 approved apps, 50 pages at most. |
+| `GET /auth.test` | 1 | The id of the organization. |
+| `GET /admin.apps.approved.list` | 1 to 50 | One per 1,000 apps, read without and with certified apps, so 2 at least when both answer. 50 pages at most for both together. |
 | `GET /logs` | 1 to 50 | One per 1,000 matching entries, 50 pages at most. |
 
-There is no token request and no whoami check. Total: `ceil(approved apps / 1000) + ceil(entries / 1000)`, at most 100. A busy answer that is tried again counts as a request. The request budget is 100 for the API `slack-api` and 100 for `slack-audit` per pass. The page cap of 50 per source stops a large organization.
+There is no token request. Total: 1, plus `ceil(apps / 1000)` for each of the two approved listings (at least 1 each), plus `ceil(entries / 1000)`, at most 101. A busy answer that is tried again counts as a request. The request budget is 100 for the API `slack-api` and 100 for `slack-audit` per pass. The page cap of 50 per source stops a large organization.
 
 Each run reads the last 180 days of the audit log, newest first, up to the page cap. The program keeps no cursor between runs (see [state.md](../state.md)), so every run reads the same 180 days again.
 
@@ -47,9 +49,11 @@ The connector lists approved apps and reads the audit log with the Owner's token
 
 ## What it cannot see
 
-- `slack-approved-apps`: the approved apps could not be read. It needs the Enterprise plan and an org admin's token with `admin.apps:read`, installed on the whole organization. It is also named when the organization approved more than 50,000 apps (50 pages).
+- `slack-approved-apps`: the approved apps could not be read. It needs the Enterprise plan and an org admin's token with `admin.apps:read`, installed on the whole organization. It is also named when the organization approved more apps than 50 pages of 1,000 hold, counting both listings.
 - `slack-audit-logs`: the audit log could not be read. It needs the Enterprise plan and an org Owner's token with `auditlogs:read`, installed on the whole organization.
 - `slack-audit-logs-backlog`: the audit log holds more app installs than one run reads, so the rest are not seen, and the next run stops the same way.
+- `slack-workspace-approvals`: apps that only one workspace approved, not the whole organization, are not read. Named by every run.
+- `slack-ai-activity`: what AI apps do through Slack's own MCP server, the MCP servers that Slack manages, and Agentforce agents in Slack are not read. Named by every run.
 - `records-left-out`: an install of an agent names no person with an address the report can use, so it is left out.
 - `values-left-out`: some scopes were left out because the report cannot hold them.
 
