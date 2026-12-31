@@ -17,6 +17,10 @@ const (
 	noteMissing = "note: agents in code come from the Analyzer (trustabl), the free open-source scanner; " +
 		"without it these repos are listed as candidates. " +
 		"Install it and fill its rule cache with \"trustabl rules pull\" to list each agent."
+	noteTooOld = "note: agents in code come from the Analyzer (trustabl), and the one on PATH is older than " + code.MinAnalyzerVersion +
+		", so these repos are listed as candidates. Update it, then scan again."
+	noteNoVersion = "note: the version of the trustabl program on PATH could not be read, so it did not run and these repos are listed as candidates. " +
+		"Check that it is the open-source Analyzer, then scan again."
 	noteNoAnalyze = "note: --no-analyze was set, so the Analyzer did not run and these repos are listed as candidates. " +
 		"Run again without it, so that the Analyzer can list each agent."
 	noteInTests    = "note: %s left out. To list those of a folder such as testdata, scan the folder itself with --repo."
@@ -142,13 +146,17 @@ func runCode(cmd *cobra.Command, now func() time.Time, d deps, n *names) error {
 
 // stderrNotes picks the notes printed after the report, each at most once.
 func stderrNotes(res *code.Result, noAnalyze bool) []string {
-	var missing, noCache, rulesSkipped, wrongBinary, noRemote bool
+	var missing, tooOld, noVersion, noCache, rulesSkipped, wrongBinary, noRemote bool
 	for _, r := range res.Repos {
 		if r.Candidate != nil && (r.Analyzer == code.AnalyzerUnavailable || r.Analyzer == code.AnalyzerSkipped) {
 			missing = true
 		}
 		for _, g := range r.Gaps {
 			switch g {
+			case code.GapAnalyzerTooOld:
+				tooOld = true
+			case code.GapAnalyzerVersionUnknown:
+				noVersion = true
 			case code.GapAnalyzerRulesNotCached:
 				noCache = true
 			case code.GapAnalyzerRulesSkipped:
@@ -167,12 +175,16 @@ func stderrNotes(res *code.Result, noAnalyze bool) []string {
 	case n > 1:
 		notes = append(notes, fmt.Sprintf(noteInTests, fmt.Sprintf("%d agents in test files were", n)))
 	}
-	if missing {
-		if noAnalyze {
-			notes = append(notes, noteNoAnalyze)
-		} else {
-			notes = append(notes, noteMissing)
-		}
+	switch {
+	case !missing:
+	case noAnalyze:
+		notes = append(notes, noteNoAnalyze)
+	case tooOld:
+		notes = append(notes, noteTooOld)
+	case noVersion:
+		notes = append(notes, noteNoVersion)
+	default:
+		notes = append(notes, noteMissing)
 	}
 	if noCache {
 		notes = append(notes, noteNoRuleCache)
