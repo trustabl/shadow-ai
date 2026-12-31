@@ -3,6 +3,7 @@ package detect
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -138,7 +139,7 @@ func (p *prompter) skip(src *Source) {
 	if spec := src.Info.Spec; !p.plan.Keychain || p.o.Keyring == nil {
 		later = ", set " + RequiredVars(src.ID, spec)
 		if spec.Ambient == "" {
-			later = ", set " + FormVars(src.ID, spec, spec.Credentials[0])
+			later = ", set " + FormVars(src.ID, spec, spec.Credentials[0], src.Settings)
 		}
 	}
 	p.term.Say("Skipped. To add it later" + later)
@@ -215,11 +216,12 @@ func (p *prompter) ask(src *Source) {
 			cred[f.Name] = a
 		}
 	}
-	p.keep(src, form, settings, typed, cred, FormVars(src.ID, spec, form))
+	p.keep(src, form, settings, typed, cred, FormVars(src.ID, spec, form, typed))
 }
 
 // askSettings asks for the settings a form needs. It returns them merged with
-// those the source has, and alone, and false once input ended.
+// those the source has, and alone, and false once input ended. An address that a
+// variable gives is not asked for, and is among those returned alone.
 func (p *prompter) askSettings(src *Source, form connector.CredentialForm) (settings, typed map[string]string, ok bool) {
 	settings = maps.Clone(src.Settings)
 	if settings == nil {
@@ -228,9 +230,16 @@ func (p *prompter) askSettings(src *Source, form connector.CredentialForm) (sett
 	typed = map[string]string{}
 	for _, f := range settingsToAsk(src.Info.Spec, form) {
 		if ev, ok := p.getenv(VarName(src.ID, f.Name)); ok && !blank(ev) {
+			// The credential is for this address, so it is kept with it.
+			if slices.Contains(src.Info.Spec.AddressSettings, f.Name) {
+				typed[f.Name] = strings.TrimSpace(ev)
+			}
 			continue
 		}
 		def := src.Settings[f.Name]
+		if def == "" {
+			def = f.Default
+		}
 		prompt := "  " + f.Name + ": "
 		if def != "" {
 			prompt = "  " + f.Name + " [" + def + "]: "

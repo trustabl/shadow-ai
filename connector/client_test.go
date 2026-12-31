@@ -620,6 +620,39 @@ func TestCheckAddresses_List(t *testing.T) {
 	}
 }
 
+// A client held to one address refuses every other before it sends anything, and
+// the client it came from does not.
+func TestClient_OnlyTo(t *testing.T) {
+	var asked []string
+	all := NewClient(ClientOptions{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		asked = append(asked, r.URL.String())
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+	})})
+	held := all.OnlyTo(" https://git.corp.test/ ")
+	const own, other = "https://git.corp.test/api/v3/rate_limit", "https://api.git.test/rate_limit"
+	for _, raw := range []string{other, "https://git.corp.test:8443/x", "https://git.corp.test.evil.test/x"} {
+		_, err := get(held, raw)
+		if p := wantProblem(t, err, CodeUnreachable); strings.Contains(p.Message, "test") {
+			t.Errorf("the reason names a host: %q", p.Message)
+		}
+	}
+	for c, raw := range map[*Client]string{held: own, all: other} {
+		if _, err := get(c, raw); err != nil {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+	if len(asked) != 2 || !strings.Contains(strings.Join(asked, " "), own) || !strings.Contains(strings.Join(asked, " "), other) {
+		t.Errorf("asked %v, want %s and %s", asked, own, other)
+	}
+	if _, err := get(all.OnlyTo(""), own); err == nil {
+		t.Error("a client held to no address sent a request")
+	}
+}
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestSameOrigin(t *testing.T) {
 	for next, want := range map[string]bool{
 		"https://a.corp.test/api/v1/logs?after=2":     true,

@@ -79,6 +79,7 @@ type Client struct {
 	maxBody        int64
 	heard          func(body []byte)
 	allowPlainHTTP bool
+	only           *string
 	shared         *sharedState
 	log            *slog.Logger
 	sleep          func(ctx context.Context, d time.Duration) error
@@ -236,6 +237,15 @@ func (c *Client) WithDialer(dial func(ctx context.Context, network, addr string)
 	t.DialContext = dial
 	cp := *c
 	cp.http = c.newHTTP(t)
+	return &cp
+}
+
+// OnlyTo returns a copy that sends requests to the scheme and host of address alone,
+// and refuses every other one before anything is sent.
+func (c *Client) OnlyTo(address string) *Client {
+	address = strings.TrimSpace(address)
+	cp := *c
+	cp.only = &address
 	return &cp
 }
 
@@ -478,6 +488,9 @@ func (c *Client) checkURL(raw string) error {
 		return Problemf(CodeUnreachable, "the request was not sent: plain http is not allowed")
 	default:
 		return Problemf(CodeUnreachable, "the request was not sent: the URL scheme is not allowed")
+	}
+	if c.only != nil && !SameOrigin(*c.only, raw) {
+		return Problemf(CodeUnreachable, "the request was not sent: it is for another address than the one that is set")
 	}
 	return nil
 }

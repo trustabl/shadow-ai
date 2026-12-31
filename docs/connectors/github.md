@@ -55,7 +55,7 @@ You need an organization on github.com (or GitHub Enterprise Server) and a crede
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
 | orgs | `TRUSTABL_GITHUB_ORGS` | yes | Organization names to scan. Each must be a GitHub organization name. |
-| url | `TRUSTABL_GITHUB_URL` | no | Your Enterprise Server address. https, no path. |
+| url | `TRUSTABL_GITHUB_URL` | no | Your Enterprise Server address. https, no path. Default `https://github.com`. |
 | max_repos | `TRUSTABL_GITHUB_MAX_REPOS` | no | Most repos to clone in one run, 1 to 100000. Default 1000. |
 | token | `TRUSTABL_GITHUB_TOKEN` | with form token | A token on one line, no spaces. |
 | private_key | `TRUSTABL_GITHUB_PRIVATE_KEY` | with form app | The GitHub App's RSA private key, in PEM. |
@@ -63,7 +63,21 @@ You need an organization on github.com (or GitHub Enterprise Server) and a crede
 
 Give either a token or an App key. The code reads the token first, so a token wins when both are set. Prefer the App: the connector asks GitHub for an installation token that can only read contents and metadata, renews it before it ends, and drops it after the run. With a token, you control what it can do.
 
-Detect looks for, in order, `GH_TOKEN` and `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server host), then the output of `gh auth token`. It checks the token with GitHub before use. Under `--yes` or in CI, a token borrowed from these variables or from `gh` is used only when you name the source with `--only`, or name a GitHub organization with `--org`. Run `trustabl-discover connect github` to store a credential in the OS keychain.
+Detect looks for, in order, `GH_TOKEN` and `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server host), then the output of `gh auth token`. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from these variables or from `gh` is used only when you name the source with `--only`, or name a GitHub organization with `--org`. Run `trustabl-discover connect github` to store a credential in the OS keychain.
+
+### Which server a credential is for
+
+A credential is sent only to the server it is for.
+
+- One that you give, by variable or with `connect`, is for the server in `url`, and for github.com when `url` is left out.
+- A token that is found on the machine is for the server in `GH_HOST`, and for github.com when that is not set. That server fills `url`. When `url` names another one, the token is not used.
+
+Sometimes a credential may be for another server than that. Then it is not used until you set `TRUSTABL_GITHUB_URL`, also when it is for github.com. `doctor` and the run say so.
+
+- **`GH_HOST` names an Enterprise Server.** A credential that you give needs its `url`.
+- **`connect` stored the `url` of an Enterprise Server.** A credential that you give by variable needs its own `url`, also when it is for that server.
+- **Another variable names another server.** This counts when `GH_HOST` is not set: `GITHUB_SERVER_URL` or `GITHUB_API_URL`, which GitHub sets in a job, or `GITHUB_BASE_URL`, `GITHUB_URL`, `GH_URL` or `GITHUB_HOST`, which other tools read. `GH_TOKEN` and `GITHUB_TOKEN` are not borrowed, and a credential that you give needs its `url`. The login that `gh` keeps for github.com is still used there.
+- **Something is stored for GitHub and cannot be read**, such as in a locked keychain. Nothing is borrowed, and a credential that you give by variable needs its `url` in a variable too.
 
 ## Least permissions
 

@@ -371,6 +371,8 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 	n := len(ids)
 	leftOut := make([]string, n)
 	signals := make([][]connector.Probe, n)
+	items := make([]*Item, n)
+	itemErrs := make([]error, n)
 	outcomes := make([]outcome, n)
 	pr := newProber(m)
 	for i, id := range ids {
@@ -383,6 +385,13 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		if leftOut[i] == "" {
 			c, _ := reg.Get(id)
 			signals[i] = pr.match(c.Info().Probes)
+			if plan.Keychain || locked {
+				it, err := o.Keyring.Get(id)
+				if err == nil {
+					items[i] = &it
+				}
+				itemErrs[i] = err
+			}
 		}
 	}
 
@@ -393,12 +402,13 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			continue
 		}
 		c, _ := reg.Get(id)
+		env := m.Env(id, clientFor(client, c.Info(), getenv, items[i], itemErrs[i]), log)
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			outcomes[i] = callDetect(ctx, c, m.Env(id, client, log), timeout)
+			outcomes[i] = callDetect(ctx, c, env, timeout)
 		}()
 	}
 	wg.Wait()
@@ -417,23 +427,22 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		failed := out.err != nil && !refused
 		found := cloneAvail(out.avail)
 		if out.err != nil {
-			wasFound := len(found.Credential) > 0 || found.Detected
-			found = connector.Availability{Detected: refused && wasFound}
+			// The address stays where a blank one means another, and so does the variable that
+			// names one: a credential given to this tool without it is not for this one (unsaid).
+			wasFound, settings := len(found.Credential) > 0 || found.Detected, map[string]string{}
+			for _, f := range info.Spec.Settings {
+				if v, ok := found.Settings[f.Name]; ok && f.Default != "" {
+					settings[f.Name] = v
+				}
+			}
+			found = connector.Availability{Detected: refused && wasFound, Settings: settings, Elsewhere: found.Elsewhere}
 		}
 		src.Signals = mergeSignals(signals[i], found.Signals)
 		src.Detected = len(signals[i]) > 0 || found.Detected || askedFor(info, getenv)
 		found.Detected = src.Detected
 
-		var item *Item
-		var itemErr error
-		if plan.Keychain || locked {
-			it, err := o.Keyring.Get(id)
-			if err == nil {
-				item = &it
-			}
-			itemErr = err
-			src.Locked = errors.Is(err, ErrKeychainLocked)
-		}
+		item, itemErr := items[i], itemErrs[i]
+		src.Locked = errors.Is(itemErr, ErrKeychainLocked)
 		if o.Store != nil {
 			src.Skipped = o.Store.Skipped(id)
 		}
@@ -497,6 +506,27 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 	}
 	settleHosts(plan.Sources, o.Hosts)
 	return plan, nil
+}
+
+// clientFor is the client a source is looked for with. Where this tool was given
+// another address than the one a blank setting means (connector.Field.Default), by
+// variable or with the stored credential, it is held to that address: a login that was
+// found may be one for it, and checking it anywhere else would give it away. Where the
+// stored address cannot be read, nothing is sent.
+func clientFor(client *connector.Client, info connector.Info, getenv func(string) (string, bool), item *Item, itemErr error) *connector.Client {
+	for _, f := range info.Spec.Settings {
+		if f.Default == "" {
+			continue
+		}
+		at, _ := getenv(VarName(info.ID, f.Name))
+		if blank(at) && item != nil {
+			at = item.Settings[f.Name]
+		}
+		if !blank(at) && !sameAddress(at, f.Default) || blank(at) && cannotRead(itemErr) {
+			client = client.OnlyTo(at)
+		}
+	}
+	return client
 }
 
 // askedFor is true for a source with no credential whose required settings are

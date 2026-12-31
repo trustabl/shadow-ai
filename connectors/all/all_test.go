@@ -48,11 +48,11 @@ func TestRegistry_VarNamesAreUnique(t *testing.T) {
 	}
 }
 
-// plain is an Info without its check functions, which cannot be compared.
+// plain is an Info without its functions, which cannot be compared.
 func plain(info connector.Info) connector.Info {
 	info.Spec.Settings = slices.Clone(info.Spec.Settings)
 	for i := range info.Spec.Settings {
-		info.Spec.Settings[i].Check = nil
+		info.Spec.Settings[i].Check, info.Spec.Settings[i].Here = nil, nil
 	}
 	info.Spec.Credentials = slices.Clone(info.Spec.Credentials)
 	for i, form := range info.Spec.Credentials {

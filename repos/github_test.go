@@ -380,6 +380,7 @@ func TestGitHub_Detect(t *testing.T) {
 		wantCode     string
 		wantPrefix   bool
 		refused      bool
+		wantNote     bool
 	}{
 		{
 			name:         "GH_TOKEN wins over GITHUB_TOKEN",
@@ -439,10 +440,52 @@ func TestGitHub_Detect(t *testing.T) {
 			name: "token with a space is ignored",
 			env:  connectortest.FakeEnv{Vars: map[string]string{"GH_TOKEN": "bad token", "GITHUB_TOKEN": ""}},
 		},
+		// Nothing is sent to an address that a run refuses. It is given as it is, so that is said.
 		{
-			name: "bad host is ignored",
-			env:  connectortest.FakeEnv{Vars: map[string]string{"GH_HOST": "evil.test/x", "GH_TOKEN": ghp}},
-			// A bad GH_HOST falls back to github.com.
+			name:         "a host with a path is not asked",
+			env:          connectortest.FakeEnv{Vars: map[string]string{"GH_HOST": "ghe.corp.test/x", "GH_ENTERPRISE_TOKEN": ent, "GH_TOKEN": ghp}},
+			accepted:     []string{ent, ghp},
+			wantDetected: true, wantFrom: "GH_ENTERPRISE_TOKEN", wantToken: ent,
+			wantSettings: map[string]string{"url": "https://ghe.corp.test/x"},
+		},
+		{
+			name: "a host with a path, and tokens of github.com",
+			env: connectortest.FakeEnv{
+				Vars:   map[string]string{"GH_HOST": "ghe.corp.test/x", "GH_TOKEN": ghp},
+				Path:   map[string]string{"gh": "/usr/bin/gh"},
+				Output: map[string][]byte{whoami: []byte(ghp + "\n"), "gh auth token --hostname ghe.corp.test/x": []byte(ghp)},
+			},
+			accepted:     []string{ghp},
+			wantSettings: map[string]string{"url": "https://ghe.corp.test/x"},
+		},
+		// In a job that another server runs, a token may be for that one.
+		{
+			name:     "a job on another server",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITHUB_TOKEN": ghp, "GITHUB_ACTIONS": "true", "GITHUB_SERVER_URL": "https://ghe.corp.test"}},
+			accepted: []string{ghp},
+			wantNote: true,
+		},
+		// The login that gh keeps for github.com is for that server, whoever runs the job.
+		{
+			name: "a job on another server, and gh",
+			env: connectortest.FakeEnv{
+				Vars:   map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_SERVER_URL": "https://ghe.corp.test"},
+				Path:   map[string]string{"gh": "/usr/bin/gh"},
+				Output: map[string][]byte{whoami: []byte(ghp + "\n")},
+			},
+			accepted:     []string{ghp},
+			wantDetected: true, wantFrom: "gh auth token", wantToken: ghp, wantValid: true,
+		},
+		// The server is given without a login too: a token somebody gives this tool may be for it.
+		{
+			name:         "a GH_HOST and no login",
+			env:          connectortest.FakeEnv{Vars: map[string]string{"GH_HOST": "ghe.corp.test"}},
+			wantSettings: map[string]string{"url": "https://ghe.corp.test"},
+		},
+		{
+			name: "a job on another server, and a GH_HOST that says github.com",
+			env: connectortest.FakeEnv{Vars: map[string]string{
+				"GH_TOKEN": ghp, "GITHUB_ACTIONS": "true", "GITHUB_SERVER_URL": "https://ghe.corp.test", "GH_HOST": "github.com"}},
 			accepted:     []string{ghp},
 			wantDetected: true, wantFrom: "GH_TOKEN", wantToken: ghp, wantValid: true,
 		},
@@ -470,6 +513,12 @@ func TestGitHub_Detect(t *testing.T) {
 			if av.Detected != tt.wantDetected || len(av.Signals) != 0 {
 				t.Fatalf("Detected = %v, Signals = %v", av.Detected, av.Signals)
 			}
+			if len(av.Settings) != len(tt.wantSettings) || av.Settings["url"] != tt.wantSettings["url"] {
+				t.Fatalf("settings = %v", av.Settings)
+			}
+			if (av.Note != "") != tt.wantNote || strings.Contains(av.Note, "corp") {
+				t.Fatalf("Note = %q, want one: %v", av.Note, tt.wantNote)
+			}
 			if !tt.wantDetected {
 				if av.Credential != nil || av.From != "" {
 					t.Fatalf("availability = %+v", av)
@@ -489,13 +538,21 @@ func TestGitHub_Detect(t *testing.T) {
 			if av.Validated != tt.wantValid {
 				t.Fatalf("Validated = %v", av.Validated)
 			}
-			if len(av.Settings) != len(tt.wantSettings) || av.Settings["url"] != tt.wantSettings["url"] {
-				t.Fatalf("settings = %v", av.Settings)
-			}
 			if f.PrefixStripped() != tt.wantPrefix {
 				t.Fatalf("api v3 prefix seen = %v", f.PrefixStripped())
 			}
 		})
+	}
+}
+
+// The address of github.com is no Enterprise Server's: its API is on a host of its own.
+func TestGitHub_PublicAddress(t *testing.T) {
+	for _, u := range []string{"", "https://github.com", " https://GitHub.com/ "} {
+		in := connector.Input{Settings: map[string]string{"url": u}, Client: connector.NewClient(connector.ClientOptions{})}
+		api, git, name, err := githubBases(in)
+		if err != nil || api != githubDefaultAPI || git != githubDefaultGit || name != githubDefaultHost {
+			t.Errorf("%q: %s, %s, %s, %v", u, api, git, name, err)
+		}
 	}
 }
 

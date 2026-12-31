@@ -264,7 +264,7 @@ func TestHelpers(t *testing.T) {
 	if f := maxReposField(); f.Name != "max_repos" || f.Required || f.Check == nil {
 		t.Errorf("maxReposField = %+v", f)
 	}
-	if f := urlField(); f.Name != "url" || f.Check == nil {
+	if f := urlField(githubDefaultGit, nil); f.Name != "url" || f.Check == nil || f.Default != githubDefaultGit {
 		t.Errorf("urlField = %+v", f)
 	}
 	if got := bearer("abc"); got != "Bearer abc" {
@@ -357,7 +357,7 @@ func (h sesHost) forget()                                               {}
 func TestProvider_OpensAHost(t *testing.T) {
 	p := provider{
 		id: "demo", name: "Demo",
-		spec:   connector.Spec{Settings: []connector.Field{orgsField(nil), maxReposField(), urlField()}},
+		spec:   connector.Spec{Settings: []connector.Field{orgsField(nil), maxReposField(), urlField("", nil)}},
 		probes: []connector.Probe{{Kind: "env", Name: "DEMO_TOKEN"}},
 		gaps:   []string{"archived-repos"},
 		detect: func(context.Context, connector.Env) (connector.Availability, error) {

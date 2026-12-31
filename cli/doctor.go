@@ -225,7 +225,7 @@ func sourceNotes(s detect.Source, keychain bool) []string {
 		if verb != "" {
 			how := "trustabl-discover connect " + s.ID
 			if forms := s.Info.Spec.Credentials; !keychain && len(forms) > 0 {
-				how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0])
+				how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0], s.Settings)
 			}
 			out = append(out, fmt.Sprintf("%s: this credential %s. Discover makes read-only calls only, but a read-only credential is safer: %s", s.ID, verb, how))
 		}
@@ -236,7 +236,7 @@ func sourceNotes(s detect.Source, keychain bool) []string {
 			out = append(out, fmt.Sprintf(`%s: run "trustabl-discover connect %s" to add a credential`, s.ID, s.ID))
 		case s.Why == "" || s.Info.Spec.Ambient != "":
 			// Any other Why names the variables already.
-			out = append(out, fmt.Sprintf("%s: set %s to add a credential", s.ID, detect.FormVars(s.ID, s.Info.Spec, forms[0])))
+			out = append(out, fmt.Sprintf("%s: set %s to add a credential", s.ID, detect.FormVars(s.ID, s.Info.Spec, forms[0], s.Settings)))
 		}
 	}
 	return out

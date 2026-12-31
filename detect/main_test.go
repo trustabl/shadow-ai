@@ -18,6 +18,9 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	case "print":
 		fmt.Print("hello\n")
+	case "folder":
+		wd, _ := os.Getwd()
+		fmt.Print(wd)
 	case "fail":
 		s := os.Getenv("DETECT_HELPER_SECRET")
 		fmt.Fprint(os.Stdout, s)

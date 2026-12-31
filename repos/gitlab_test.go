@@ -268,10 +268,11 @@ func TestGitLab_Detect(t *testing.T) {
 		wantSet  map[string]string
 		wantCode string
 		wantVal  bool
+		wantNote bool
 	}{
 		{name: "variable wins over the CLI",
 			env: connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok}, Path: map[string]string{"glab": "/bin/glab"},
-				Output: map[string][]byte{cliLine: []byte("other-token\n")}},
+				Output: map[string][]byte{"glab config get host": nil, cliLine: []byte("other-token\n")}},
 			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantVal: true},
 		{name: "CLI output when no variable",
 			env: connectortest.FakeEnv{Path: map[string]string{"glab": "/bin/glab"},
@@ -287,11 +288,69 @@ func TestGitLab_Detect(t *testing.T) {
 			env: connectortest.FakeEnv{Vars: map[string]string{"GITLAB_HOST": "gitlab.corp.test"}, Path: map[string]string{"glab": "/bin/glab"},
 				Output: map[string][]byte{"glab config get token --host gitlab.corp.test": []byte(tok)}},
 			wantCred: tok, wantFrom: "glab config get token", wantSet: map[string]string{"url": "https://gitlab.corp.test"}, wantVal: true},
+		{name: "CLI asked for a host with a port",
+			env: connectortest.FakeEnv{Vars: map[string]string{"GITLAB_HOST": "gitlab.corp.test:8443"}, Path: map[string]string{"glab": "/bin/glab"},
+				Output: map[string][]byte{"glab config get token --host gitlab.corp.test:8443": []byte(tok), "glab config get token --host gitlab.corp.test": []byte("other-token")}},
+			wantCred: tok, wantFrom: "glab config get token", wantSet: map[string]string{"url": "https://gitlab.corp.test:8443"}, wantVal: true},
 		{name: "gitlab.com in GITLAB_HOST sets no url",
 			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": "gitlab.com"}},
 			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantVal: true},
-		{name: "a plain http host is ignored",
+		{name: "any address of gitlab.com sets no url",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": "http://GitLab.com/acme"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantVal: true},
+		{name: "GITLAB_URI when GITLAB_HOST is empty",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": " ", "GITLAB_URI": "https://gitlab.corp.test", "GL_HOST": "other.corp.test"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantSet: map[string]string{"url": "https://gitlab.corp.test"}, wantVal: true},
+		{name: "GL_HOST last",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GL_HOST": "gitlab.corp.test"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantSet: map[string]string{"url": "https://gitlab.corp.test"}, wantVal: true},
+		{name: "a user and a query in the address are left out",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": "https://dana:pw@gitlab.corp.test/?a=b"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantSet: map[string]string{"url": "https://gitlab.corp.test"}, wantVal: true},
+		// Nothing is sent to an address that a run refuses. It is given as it is, so that is said.
+		{name: "a plain http host is not asked",
 			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": "http://gitlab.corp.test"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantSet: map[string]string{"url": "http://gitlab.corp.test"}},
+		{name: "a host with a path is not asked",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": "corp.test/gitlab/"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantSet: map[string]string{"url": "https://corp.test/gitlab"}},
+		{name: "the CLI's token for a plain http host",
+			env: connectortest.FakeEnv{Vars: map[string]string{"GITLAB_HOST": "http://gitlab.corp.test"}, Path: map[string]string{"glab": "/bin/glab"},
+				Output: map[string][]byte{"glab config get token --host gitlab.corp.test": []byte(tok), cliLine: []byte("other-token")}},
+			wantCred: tok, wantFrom: "glab config get token", wantSet: map[string]string{"url": "http://gitlab.corp.test"}},
+		{name: "a host that is none",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": "https://[::1"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantSet: map[string]string{"url": "https://"}},
+		{name: "a host that is none, and the CLI",
+			env: connectortest.FakeEnv{Vars: map[string]string{"GITLAB_HOST": "https://"}, Path: map[string]string{"glab": "/bin/glab"},
+				Output: map[string][]byte{cliLine: []byte(tok), "glab config get token --host ": []byte(tok)}},
+			wantSet: map[string]string{"url": "https://"}},
+		// The server is given without a login too: a token somebody gives this tool may be for it.
+		{name: "a host and no login",
+			env:     connectortest.FakeEnv{Vars: map[string]string{"GITLAB_HOST": "gitlab.corp.test"}},
+			wantSet: map[string]string{"url": "https://gitlab.corp.test"}},
+		// In a job that another server runs, a token may be for that one.
+		{name: "a job on another server",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_CI": "true", "CI_SERVER_URL": "https://gitlab.corp.test"}},
+			wantNote: true},
+		// The login that glab keeps for gitlab.com is for that server, whoever runs the job.
+		{name: "a job on another server, and the CLI",
+			env: connectortest.FakeEnv{Vars: map[string]string{"GITLAB_CI": "true", "CI_SERVER_URL": "https://gitlab.corp.test"}, Path: map[string]string{"glab": "/bin/glab"},
+				Output: map[string][]byte{cliLine: []byte(tok)}},
+			wantCred: tok, wantFrom: "glab config get token", wantVal: true},
+		{name: "a job on another server, and a host that says gitlab.com",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_CI": "true", "CI_SERVER_URL": "https://gitlab.corp.test", "GITLAB_HOST": "gitlab.com"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantVal: true},
+		// The CLI may be set up for another server. When it is here and cannot be asked, as in
+		// an elevated run, a token in a variable may be for that one.
+		{name: "a CLI that does not answer, and a variable",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok}, Path: map[string]string{"glab": "/bin/glab"}},
+			wantNote: true},
+		{name: "a CLI that does not answer, and a host that says gitlab.com",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_HOST": "gitlab.com"}, Path: map[string]string{"glab": "/bin/glab"}},
+			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantVal: true},
+		{name: "a CLI that does not answer, in a job of gitlab.com",
+			env:      connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok, "GITLAB_CI": "true", "CI_SERVER_URL": "https://gitlab.com"}, Path: map[string]string{"glab": "/bin/glab"}},
 			wantCred: tok, wantFrom: "GITLAB_TOKEN", wantVal: true},
 		{name: "401 is refused",
 			env:  connectortest.FakeEnv{Vars: map[string]string{"GITLAB_TOKEN": tok}},
@@ -349,6 +408,9 @@ func TestGitLab_Detect(t *testing.T) {
 			}
 			if !mapsEqual(av.Settings, tc.wantSet) {
 				t.Fatalf("Settings = %v, want %v", av.Settings, tc.wantSet)
+			}
+			if (av.Note != "") != tc.wantNote || strings.Contains(av.Note, "corp") {
+				t.Fatalf("Note = %q, want one: %v", av.Note, tc.wantNote)
 			}
 			if tc.wantFrom == "" && tc.wantCred == "" && len(av.Credential) != 0 {
 				t.Fatal("a credential was returned for nothing")

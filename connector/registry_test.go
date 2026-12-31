@@ -22,9 +22,28 @@ func TestValidID(t *testing.T) {
 	}
 }
 
+// withAddress gives an Info the setting url as its one address.
+func withAddress(i *Info, f Field) {
+	f.Name = "url"
+	i.Spec.Settings = append(i.Spec.Settings, f)
+	i.Spec.AddressSettings = []string{"url"}
+}
+
+func needsHTTPS(v string) string {
+	if !strings.HasPrefix(v, "https://") {
+		return "must start with https://"
+	}
+	return ""
+}
+
 func TestCheckInfo(t *testing.T) {
 	if err := CheckInfo(validInfo()); err != nil {
 		t.Fatalf("a valid Info was refused: %v", err)
+	}
+	hosted := validInfo()
+	withAddress(&hosted, Field{Default: "https://acme.test", Check: needsHTTPS})
+	if err := CheckInfo(hosted); err != nil {
+		t.Fatalf("an address with a default was refused: %v", err)
 	}
 	cases := map[string]struct {
 		field  string
@@ -51,12 +70,18 @@ func TestCheckInfo(t *testing.T) {
 		"credential twice": {"spec", func(i *Info) {
 			i.Spec.Credentials[0].Fields = append(i.Spec.Credentials[0].Fields, Field{Name: "private_key"})
 		}},
-		"form name":          {"spec", func(i *Info) { i.Spec.Credentials[0].Name = "Key" }},
-		"form twice":         {"spec", func(i *Info) { i.Spec.Credentials[1].Name = "private-key" }},
-		"form no fields":     {"spec", func(i *Info) { i.Spec.Credentials[0].Fields = nil }},
-		"form settings key":  {"spec", func(i *Info) { i.Spec.FormSettings = map[string][]string{"nope": {"client_id"}} }},
-		"form settings val":  {"spec", func(i *Info) { i.Spec.FormSettings = map[string][]string{"api-token": {"nope"}} }},
-		"address setting":    {"spec", func(i *Info) { i.Spec.AddressSettings = []string{"nope"} }},
+		"form name":         {"spec", func(i *Info) { i.Spec.Credentials[0].Name = "Key" }},
+		"form twice":        {"spec", func(i *Info) { i.Spec.Credentials[1].Name = "private-key" }},
+		"form no fields":    {"spec", func(i *Info) { i.Spec.Credentials[0].Fields = nil }},
+		"form settings key": {"spec", func(i *Info) { i.Spec.FormSettings = map[string][]string{"nope": {"client_id"}} }},
+		"form settings val": {"spec", func(i *Info) { i.Spec.FormSettings = map[string][]string{"api-token": {"nope"}} }},
+		"address setting":   {"spec", func(i *Info) { i.Spec.AddressSettings = []string{"nope"} }},
+		"default, required": {"spec", func(i *Info) { withAddress(i, Field{Required: true, Default: "https://acme.test"}) }},
+		"default, refused":  {"spec", func(i *Info) { withAddress(i, Field{Default: "acme.test", Check: needsHTTPS}) }},
+		"default, no address": {"spec", func(i *Info) {
+			withAddress(i, Field{Default: "https://acme.test"})
+			i.Spec.AddressSettings = nil
+		}},
 		"refused no reason":  {"spec", func(i *Info) { i.Spec.Refuses.Why = " " }},
 		"refused nothing":    {"spec", func(i *Info) { i.Spec.Refuses.Fields, i.Spec.Refuses.Signs = nil, nil }},
 		"refused field name": {"spec", func(i *Info) { i.Spec.Refuses.Fields = []string{"Password"} }},

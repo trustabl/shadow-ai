@@ -40,7 +40,10 @@ func gitlabProvider() provider {
 		spec: connector.Spec{
 			Settings: []connector.Field{
 				orgsField(gitlabCheckGroup),
-				urlField(),
+				urlField(gitlabDefaultBase, func(ctx context.Context, env connector.Env) string {
+					base, _, _ := gitlabServer(ctx, env)
+					return base
+				}),
 				maxReposField(),
 			},
 			Credentials: []connector.CredentialForm{
@@ -246,25 +249,45 @@ func (h *gitlabHost) gitAuth(context.Context, orgRepo) (string, error) {
 func (h *gitlabHost) forget() { h.token = "" }
 
 // gitlabDetect borrows a token from GITLAB_TOKEN or the glab CLI and asks
-// GitLab who it is.
+// GitLab who it is. The server is given also when there is no token.
 func gitlabDetect(ctx context.Context, env connector.Env) (connector.Availability, error) {
-	// The probes (glab, GITLAB_TOKEN) are checked by the caller, so only a
-	// token marks the source found here.
-	hostName, base := gitlabHostFromEnv(env)
-	token, from := firstVar(env, "GITLAB_TOKEN")
-	if token == "" {
-		if t, ok := commandToken(ctx, env, "glab", "config", "get", "token", "--host", hostName); ok {
-			token, from = t, "glab config get token"
-		}
-	}
-	if token == "" {
-		return connector.Availability{}, nil
-	}
-	av := connector.Availability{Detected: true, From: from}
-	if hostName != "gitlab.com" {
+	base, named, err := gitlabServer(ctx, env)
+	var av connector.Availability
+	if base != gitlabDefaultBase {
 		av.Settings = map[string]string{"url": base}
 	}
-	if env.Client == nil {
+	// since says why a token in a variable may be for another server than the one at base.
+	since := ""
+	if !named {
+		job, _ := env.Getenv("CI_SERVER_URL")
+		if av.Elsewhere = gitlabElsewhere(env, base); av.Elsewhere != "" {
+			since = "it may be for the server in " + av.Elsewhere
+		} else if err != nil && strings.TrimSpace(job) == "" {
+			since = "glab did not say which server it is for"
+		}
+	}
+	token, from := firstVar(env, "GITLAB_TOKEN")
+	variable := from
+	if _, name, _ := strings.Cut(base, "://"); token == "" && name != "" {
+		if t, ok := commandToken(ctx, env, "glab", "config", "get", "token", "--host", name); ok {
+			token, from = t, "glab config get token"
+			// glab prints the token of one of these before the login it keeps for the server.
+			if v, name := firstVar(env, "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"); v == t {
+				variable = name
+			}
+		}
+	}
+	if variable != "" && since != "" {
+		av.Note = notBorrowed(variable, since)
+		return av, nil
+	}
+	// The probes (glab, GITLAB_TOKEN) are checked by the caller, so only a
+	// token marks the source found here.
+	if token == "" {
+		return av, nil
+	}
+	av.Detected, av.From = true, from
+	if env.Client == nil || checkBaseURL(base) != "" {
 		av.Credential = map[string]string{"token": token}
 		return av, nil
 	}
@@ -294,29 +317,42 @@ func gitlabDetect(ctx context.Context, env connector.Env) (connector.Availabilit
 	return av, nil
 }
 
-// gitlabHostFromEnv reads GITLAB_HOST, a bare host or an https address, and
-// returns the host name and its base address. A value that does not fit means
-// gitlab.com.
-func gitlabHostFromEnv(env connector.Env) (name, base string) {
-	v, _ := env.Getenv("GITLAB_HOST")
-	v = strings.TrimSpace(v)
+// gitlabServer is the address of the server that a login found on this machine is for:
+// the one in the first variable that glab takes its server from, else the one in glab's
+// own settings, where the first login puts it, else gitlab.com. named is true when a
+// variable names it. An address that a run refuses, such as one with plain http, is
+// given as it is, so nothing is sent there and the reason is told. The error is not nil
+// when glab is here and did not answer, so its settings may name another one.
+func gitlabServer(ctx context.Context, env connector.Env) (base string, named bool, err error) {
+	var v string
+	for _, name := range []string{"GITLAB_HOST", "GITLAB_URI", "GL_HOST"} {
+		v, _ = env.Getenv(name)
+		if v = strings.TrimSpace(v); v != "" {
+			named = true
+			break
+		}
+	}
+	if !named {
+		v, err = commandLine(ctx, env, "glab", "config", "get", "host")
+	}
 	if v == "" {
-		return "gitlab.com", gitlabDefaultBase
+		return gitlabDefaultBase, false, err
 	}
-	if !strings.Contains(v, "://") {
-		v = "https://" + v
+	if base = addressOf(v); hostOf(base) == hostOf(gitlabDefaultBase) {
+		base = gitlabDefaultBase
 	}
-	u, err := url.Parse(v)
-	if err != nil || u.Scheme != "https" {
-		return "gitlab.com", gitlabDefaultBase
+	return base, named, nil
+}
+
+// gitlabElsewhere is the variable that names another server than the one at base for the
+// tokens that glab and other tools share, or "". It is CI_SERVER_URL in a job,
+// GITLAB_API_HOST and GITLAB_REPO for glab, GITLAB_BASE_URL for Terraform, and
+// GITLAB_URL and GL_URL for semantic-release.
+func gitlabElsewhere(env connector.Env, base string) string {
+	name := elsewhere(env, []string{hostOf(base)}, "CI_SERVER_URL", "GITLAB_API_HOST", "GITLAB_BASE_URL", "GITLAB_URL", "GL_URL")
+	// GITLAB_REPO holds OWNER/REPO, or the address of a repo.
+	if repo, _ := env.Getenv("GITLAB_REPO"); name == "" && strings.ContainsAny(repo, ":@") && remoteHost(strings.TrimSpace(repo)) != hostOf(base) {
+		name = "GITLAB_REPO"
 	}
-	base = "https://" + u.Host
-	if checkBaseURL(strings.TrimRight(v, "/")) != "" || u.Hostname() == "" {
-		return "gitlab.com", gitlabDefaultBase
-	}
-	name = strings.ToLower(u.Hostname())
-	if name == "gitlab.com" {
-		return name, gitlabDefaultBase
-	}
-	return name, base
+	return name
 }

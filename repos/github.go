@@ -47,7 +47,7 @@ func githubProvider() provider {
 		spec: connector.Spec{
 			Settings: []connector.Field{
 				orgsField(githubCheckOrg),
-				urlField(),
+				urlField(githubDefaultGit, func(_ context.Context, env connector.Env) string { return githubServer(env) }),
 				{Name: "app_id", Check: githubCheckAppID},
 				maxReposField(),
 			},
@@ -84,8 +84,10 @@ func githubBases(in connector.Input) (api, git, nameHost string, err error) {
 		if checkBaseURL(u) != "" {
 			return "", "", "", connector.Problemf(connector.CodeProviderError, "the GitHub address is not valid")
 		}
-		u = strings.TrimRight(u, "/")
-		api, git, nameHost = u+"/api/v3", u, hostOf(u)
+		if name := hostOf(u); name != githubDefaultHost {
+			u = strings.TrimRight(u, "/")
+			api, git, nameHost = u+"/api/v3", u, name
+		}
 	}
 	api = in.Endpoint("github-api", api)
 	git = in.Endpoint("github-git", git)
@@ -316,36 +318,57 @@ func (h *githubHost) forget() {
 	}
 }
 
-// githubDetect borrows a token from GitHub's own variables or the gh
-// program, and checks it with the rate limit call.
-func githubDetect(ctx context.Context, env connector.Env) (connector.Availability, error) {
-	hostName, api := githubDefaultHost, githubDefaultAPI
-	var settings map[string]string
-	vars := []string{"GH_TOKEN", "GITHUB_TOKEN"}
-	if gh, ok := env.Getenv("GH_HOST"); ok {
-		gh = strings.ToLower(strings.TrimSpace(gh))
-		if gh != "" && gh != githubDefaultHost && checkBaseURL("https://"+gh) == "" && hostOf("https://"+gh) == gh {
-			hostName, api = gh, "https://"+gh+"/api/v3"
-			settings = map[string]string{"url": "https://" + gh}
-			vars = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
-		}
+// githubServer is the address of the server in GH_HOST, or "" when that is not set. An
+// address that a run refuses, such as one with plain http, is given as it is, so nothing
+// is sent there and the reason is told.
+func githubServer(env connector.Env) string {
+	gh, _ := env.Getenv("GH_HOST")
+	if gh = strings.TrimSpace(gh); gh == "" {
+		return ""
 	}
+	server := addressOf(gh)
+	if hostOf(server) == githubDefaultHost {
+		return githubDefaultGit
+	}
+	return server
+}
+
+// githubDetect borrows a token from GitHub's own variables or the gh
+// program, and checks it with the rate limit call. The server is the one in GH_HOST,
+// else github.com. It is given also when there is no token.
+func githubDetect(ctx context.Context, env connector.Env) (connector.Availability, error) {
+	var av connector.Availability
+	server, api := githubServer(env), githubDefaultAPI
+	vars := []string{"GH_TOKEN", "GITHUB_TOKEN"}
+	switch server {
+	case githubDefaultGit:
+	case "":
+		server = githubDefaultGit
+		// A CI job, Terraform, semantic-release and hub take the server of the same tokens
+		// from these.
+		av.Elsewhere = elsewhere(env, []string{githubDefaultHost, hostOf(githubDefaultAPI)},
+			"GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_BASE_URL", "GITHUB_URL", "GH_URL", "GITHUB_HOST")
+	default:
+		api = server + "/api/v3"
+		av.Settings = map[string]string{"url": server}
+		vars = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+	}
+	usable := checkBaseURL(server) == ""
 	token, from := firstVar(env, vars...)
-	if token == "" {
-		if v, ok := commandToken(ctx, env, "gh", "auth", "token", "--hostname", hostName); ok {
+	if token != "" && av.Elsewhere != "" {
+		av.Note = notBorrowed(from, "it may be for the server in "+av.Elsewhere)
+		return av, nil
+	}
+	if token == "" && usable {
+		if v, ok := commandToken(ctx, env, "gh", "auth", "token", "--hostname", strings.TrimPrefix(server, "https://")); ok {
 			token, from = v, "gh auth token"
 		}
 	}
 	if token == "" {
-		return connector.Availability{}, nil
+		return av, nil
 	}
-	av := connector.Availability{
-		Detected:   true,
-		Credential: map[string]string{"token": token},
-		From:       from,
-		Settings:   settings,
-	}
-	if env.Client == nil {
+	av.Detected, av.Credential, av.From = true, map[string]string{"token": token}, from
+	if env.Client == nil || !usable {
 		return av, nil
 	}
 	_, err := env.Client.Do(ctx, func() (*connector.Request, error) {

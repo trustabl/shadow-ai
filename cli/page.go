@@ -162,7 +162,7 @@ func variableSetup(info connector.Info) string {
 	case info.Spec.Ambient != "":
 		return ambientSetup(info)
 	}
-	return "The OS keychain cannot be used here, so set " + detect.FormVars(info.ID, info.Spec, info.Spec.Credentials[0]) + "."
+	return "The OS keychain cannot be used here, so set " + detect.FormVars(info.ID, info.Spec, info.Spec.Credentials[0], nil) + "."
 }
 
 func infoFor(catalog []connector.Info, id string) connector.Info {

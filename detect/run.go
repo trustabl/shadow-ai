@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -64,6 +65,11 @@ func runProgram(ctx context.Context, name string, args ...string) ([]byte, error
 	cmd.Stdout = out
 	cmd.Stderr = nil
 	cmd.Env = childEnv(os.Environ())
+	if name == "glab" {
+		// Older versions also take the server from the settings of the repo they run in.
+		// That may be somebody else's, so glab runs where it is installed.
+		cmd.Dir = filepath.Dir(path)
+	}
 	cmd.WaitDelay = 2 * time.Second
 	runErr := cmd.Run()
 
@@ -84,7 +90,9 @@ func runProgram(ctx context.Context, name string, args ...string) ([]byte, error
 
 // childEnv drops every TRUSTABL_ entry, so a program found on PATH never sees
 // a source's credential or the collector token. It then adds the opt-outs for
-// update checks, prompts and telemetry after the rest, so they win.
+// update checks, prompts and telemetry after the rest, so they win. glab sends its
+// telemetry to its default server with the token in GITLAB_TOKEN, whichever server that
+// token is for.
 func childEnv(env []string) []string {
 	out := make([]string, 0, len(env)+12)
 	for _, e := range env {
@@ -96,6 +104,8 @@ func childEnv(env []string) []string {
 	return append(out,
 		"GH_NO_UPDATE_NOTIFIER=1",
 		"GH_PROMPT_DISABLED=1",
+		"GLAB_SEND_TELEMETRY=false",
+		"GLAB_CHECK_UPDATE=false",
 		"AZURE_CORE_COLLECT_TELEMETRY=false",
 		"CLOUDSDK_CORE_DISABLE_USAGE_REPORTING=true",
 		"CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK=true",

@@ -233,16 +233,16 @@ func bitbucketDetect(_ context.Context, env connector.Env) (connector.Availabili
 		if !ok || strings.TrimSpace(key) != "url" {
 			continue
 		}
-		if bitbucketRemoteHost(strings.TrimSpace(val)) == bitbucketHostName {
+		if remoteHost(strings.TrimSpace(val)) == bitbucketHostName {
 			return connector.Availability{Detected: true}, nil
 		}
 	}
 	return connector.Availability{}, nil
 }
 
-// bitbucketRemoteHost is the lowercase host of a git remote address, in the
+// remoteHost is the lowercase host of a git remote address, in the
 // URL form or the user@host:path form, or "".
-func bitbucketRemoteHost(v string) string {
+func remoteHost(v string) string {
 	rest := v
 	if _, after, ok := strings.Cut(v, "://"); ok {
 		rest = after
