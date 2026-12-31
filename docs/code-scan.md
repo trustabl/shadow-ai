@@ -36,7 +36,8 @@ starts, which the Analyzer does not read.
 
 A repo is worth a closer look when the finder sees any of these:
 
-- a framework package in a manifest, or a framework import in a source file;
+- a framework package in a manifest, or a framework import in a source file
+  (one in a [test file](#test-files) alone is not listed);
 - an MCP client config;
 - a coding-agent setup file;
 - an A2A agent card.
@@ -71,6 +72,25 @@ the scan still finishes.
 MCP configs keep server names only (at most 64 per file). They are read the way
 the [machine scan](endpoint.md) reads them, in JSON, JSON with comments, TOML
 and YAML.
+
+## Test files
+
+The sample agents of a repo's tests are not agents that a team runs, so they are
+not listed. An agent is left out when its file is one of these, much as the
+Analyzer keeps such files out of its score:
+
+- in a folder named `test`, `tests`, `testing`, `testdata`, `e2e`, `fixtures`,
+  `mocks`, `__tests__`, `__mocks__` or `__fixtures__`, at any depth;
+- named as its language names tests, such as `test_agent.py`, `agent_test.go`,
+  `agent.spec.ts`, `AgentTest.cs` or `conftest.py`.
+
+An agent framework or an A2A agent card that only such files show does not make
+the repo one that may hold agents either. The gap `test_files_left_out` says that
+something was left out. When the Analyzer finds agents there, the terminal and the
+HTML report say how many. An agent in a folder such as `examples` is listed.
+
+To list the agents of such a folder, scan the folder itself, for example with
+`--repo ./agents/testdata`. A file that is named as a test stays left out.
 
 ## GitHub workflow files
 
@@ -418,10 +438,10 @@ takes either claim. When no address is known, `person` is left out.
 
 A gap says what the scan could not see. Gaps are listed on the `code` source
 entry and in `not_covered`. The source has status `used` with no gaps, else
-`partial`. Three gaps on their own leave it `used`. `setup_parts_not_read` and
-`workflow_scripts_not_read` are limits of the scan, not failed reads. An agent
-that `workflow_files_not_read` hides is missing, which the gap says, and what
-is known of every other agent stays as it is.
+`partial`. Four gaps on their own leave it `used`. `setup_parts_not_read`,
+`workflow_scripts_not_read` and `test_files_left_out` are limits of the scan, not
+failed reads. An agent that `workflow_files_not_read` hides is missing, which the
+gap says, and what is known of every other agent stays as it is.
 
 | Gap | Meaning |
 | --- | --- |
@@ -443,6 +463,7 @@ is known of every other agent stays as it is.
 | `setup_parts_not_read` | A coding-agent setup was found but its parts were not read. Only Claude Code's parts are read. This gap alone does not make the source `partial`. |
 | `workflow_scripts_not_read` | The repo has GitHub workflow files, and only the actions their steps name are read. An agent started from a script, inside another action or by a workflow of another repo is not found. This gap alone does not make the source `partial`. |
 | `workflow_files_not_read` | Some GitHub workflow files could not be read in full, or the report had no room for their agents, so an agent that one of them starts may be missing. This gap alone does not make the source `partial`. |
+| `test_files_left_out` | What only test files show was left out, such as a sample agent (see [Test files](#test-files)). This gap alone does not make the source `partial`. |
 | `values_left_out` | The schema refused some values, and they were left out. For a workflow file, `workflow_files_not_read` says so instead. |
 | `skipped_cap` | A limit was hit, such as the finder's depth, entry or file size limit, the link keys, or 1000 observations. |
 | `scan_deadline` | The finder ran out of time. |

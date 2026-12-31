@@ -46,7 +46,12 @@ type Found struct {
 	Observations []schema.Observation
 	// Gaps are the names of what the scan could not see.
 	Gaps []string
+	// InTests is how many agents in test files the scan left out.
+	InTests int
 }
+
+// CountInTests are the words for how many agents in test files a scan left out.
+const CountInTests = "agents in test files (left out)"
 
 // ScanFunc scans one cloned repo. The caller supplies it, so this package
 // does not depend on the code scan.
@@ -80,6 +85,9 @@ const (
 	// workflow file it reads only the actions its steps name. It is a standing
 	// limit of every pass too.
 	GapWorkflowScriptsNotRead = "workflow_scripts_not_read"
+	// GapTestsLeftOut is the code scan's own gap of the same name: what only test
+	// files show is not listed. It is a standing limit of every pass too.
+	GapTestsLeftOut = "test_files_left_out"
 	// GapWorkflowFilesNotRead is the code scan's own gap of the same name: a
 	// workflow file, or a part of one, was not read. It leaves every agent the
 	// pass lists as it is, so it does not make the pass partial.

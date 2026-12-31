@@ -26,9 +26,12 @@ type Finding struct {
 	A2ACards       []string
 	LinkKeys       []string
 	CodeOwnersPath string
-	Files          int
-	SkippedDirs    int
-	Gaps           []string
+	// InTests is true when a test file shows an agent framework or an agent card.
+	// Frameworks and A2ACards leave out what only test files show.
+	InTests     bool
+	Files       int
+	SkippedDirs int
+	Gaps        []string
 
 	// WorkflowAgents are the agents the repo's workflow files start. They are
 	// read here in full, so they do not make the repo a candidate.
@@ -37,7 +40,8 @@ type Finding struct {
 	toolkits toolkitSigns
 }
 
-// FrameworkHit is an agent framework and the file with the smallest path that shows it.
+// FrameworkHit is an agent framework and the file with the smallest path that shows it,
+// of those that are not tests.
 type FrameworkHit struct {
 	ID, Kind, Path, Language string
 }
@@ -56,7 +60,7 @@ type SetupFiles struct {
 	Paths  []string
 }
 
-// Candidate reports whether the repo may hold agents.
+// Candidate reports whether the repo may hold agents outside its tests.
 func (f *Finding) Candidate() bool {
 	return len(f.Frameworks) > 0 || len(f.MCPConfigs) > 0 || len(f.Setups) > 0 || len(f.A2ACards) > 0
 }
@@ -201,6 +205,10 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 		setups[client][rel] = true
 	}
 	addFramework := func(fw *signatures.Framework, rel, lang string) {
+		if inTests(rel) {
+			f.InTests = true
+			return
+		}
 		if h, ok := frameworks[fw.ID]; !ok || rel < h.Path {
 			frameworks[fw.ID] = FrameworkHit{ID: fw.ID, Kind: fw.Kind, Path: rel, Language: lang}
 		}
@@ -213,7 +221,11 @@ func find(ctx context.Context, root string, b *signatures.Bundle, lim Limits) (*
 			}
 		}
 		if isA2ACard(rel) {
-			f.A2ACards = append(f.A2ACards, rel)
+			if inTests(rel) {
+				f.InTests = true
+			} else {
+				f.A2ACards = append(f.A2ACards, rel)
+			}
 		}
 		for _, l := range layouts {
 			if ok, _ := path.Match(l.pattern, rel); ok {

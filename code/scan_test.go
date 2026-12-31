@@ -158,6 +158,16 @@ func TestScan_AnalyzerMissing(t *testing.T) {
 		!reflect.DeepEqual(res.Gaps, []string{GapAnalyzerNotInstalled}) {
 		t.Fatalf("%+v gaps %v", r, res.Gaps)
 	}
+
+	// Nothing but the tests is left for the Analyzer.
+	tests := writeRepo(t, map[string]string{"testdata/desk.py": "from claude_agent_sdk import query\n"})
+	res, err = Scan(context.Background(), scanOpts(t, "", RepoInput{Path: tests, Name: "github.com/acme/desk"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Repos[0]; r.Analyzer != AnalyzerNotNeeded || r.Candidate != nil || !reflect.DeepEqual(res.Gaps, []string{GapTestsLeftOut}) {
+		t.Fatalf("only tests: %+v gaps %v", r, res.Gaps)
+	}
 }
 
 func TestScan_AnalyzerFailsInOneRepo(t *testing.T) {
@@ -220,6 +230,80 @@ func TestScan_NoAgentListed(t *testing.T) {
 				t.Errorf("Analyzer %q, %d agents, candidate %+v, want %+v", r.Analyzer, len(r.Agents), r.Candidate, tc.want)
 			}
 		})
+	}
+}
+
+// The sample agents of a repo's tests are not listed, and the report says how many there
+// are. What only a test file shows does not make the repo one that may hold agents.
+func TestScan_AgentsInTests(t *testing.T) {
+	const agents = `{"agents":[
+		{"sdk":"claude_agent_sdk","class":"ClaudeAgentOptions","name":"desk","language":"python","file_path":"src/desk.py","start_line":3,"end_line":9},
+		{"sdk":"claude_agent_sdk","class":"ClaudeAgentOptions","name":"desk","language":"python","file_path":"src/tests/helpers.py","start_line":3,"end_line":9},
+		{"sdk":"claude_agent_sdk","class":"ClaudeAgentOptions","name":"sample","language":"python","file_path":"testdata\\\\corpus\\\\agent.py","start_line":3,"end_line":9}]}`
+	const query = "from claude_agent_sdk import query\n"
+	desk := map[string]string{"src/desk.py": query, "testdata/corpus/agent.py": query}
+	onlyTests := map[string]string{"testdata/corpus/agent.py": query, "e2e/.well-known/agent-card.json": "{}"}
+	for name, tc := range map[string]struct {
+		answer    string // of the Analyzer; empty: it does not run
+		files     map[string]string
+		agents    []string
+		inTests   int
+		candidate string
+		gaps      []string
+	}{
+		"beside a real one": {agents, desk, []string{"src/desk.py"}, 2, "", []string{GapTestsLeftOut}},
+		"the only ones":     {strings.Replace(agents, "src/desk.py", "tests/desk.py", 1), onlyTests, nil, 3, "", []string{GapTestsLeftOut}},
+		// The Analyzer passes over the agent in src.
+		"and a framework in the code": {strings.Replace(agents, "src/desk.py", "tests/desk.py", 1), desk, nil, 3, "src/desk.py", []string{GapTestsLeftOut}},
+		"none listed":                 {`{"agents":null}`, onlyTests, nil, 0, "", []string{GapTestsLeftOut}},
+		// Nothing but the tests is left for the Analyzer.
+		"not analyzed":                  {"", onlyTests, nil, 0, "", []string{GapTestsLeftOut}},
+		"not analyzed, with a real one": {"", desk, nil, 0, "src/desk.py", []string{GapAnalyzerSkipped}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			answer := filepath.Join(t.TempDir(), "scan.json")
+			if err := os.WriteFile(answer, []byte(tc.answer), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			o := scanOpts(t, fakeAnalyzer(t, map[string]string{"CODE_FAKE_STDOUT_FILE": answer}),
+				RepoInput{Path: writeRepo(t, tc.files), Name: "github.com/acme/desk"})
+			o.NoAnalyze = tc.answer == ""
+			res, err := Scan(context.Background(), o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := res.Repos[0]
+			var agents []string
+			for _, a := range r.Agents {
+				agents = append(agents, a.Path)
+			}
+			candidate := ""
+			if r.Candidate != nil {
+				candidate = r.Candidate.Path
+			}
+			if !reflect.DeepEqual(agents, tc.agents) || r.InTests != tc.inTests || res.InTests() != tc.inTests || candidate != tc.candidate || !reflect.DeepEqual(res.Gaps, tc.gaps) {
+				t.Errorf("agents %v, %d in tests, candidate %q, gaps %v; want %v, %d, %q, %v",
+					agents, r.InTests, candidate, res.Gaps, tc.agents, tc.inTests, tc.candidate, tc.gaps)
+			}
+		})
+	}
+}
+
+func TestInTests(t *testing.T) {
+	for rel, want := range map[string]bool{
+		"tests/desk.py": true, "src/Tests/a/desk.py": true, "pkg/testdata/x/agent.go": true, "web/__tests__/a.ts": true, "web/__mocks__/a.ts": true,
+		"testing/a.py": true, "e2e/a.ts": true, "a/fixtures/b.py": true, "a/test/b.py": true,
+		"src/test_desk.py": true, "src/desk_test.py": true, "desk_test.go": true, "conftest.py": true, "app/tests.py": true,
+		"web/desk.test.ts": true, "web/desk.spec.tsx": true, "web/desk.test.mjs": true, "src/DeskTest.cs": true, "src/DeskTests.cs": true, "src/DeskTest.php": true,
+
+		"src/desk.py": false, "test.py": false, "src/latest.py": false, "src/contest.py": false, "src/Latest.cs": false, "contests/a.py": false,
+		"examples/desk.py": false, "demo/desk.py": false, "claude-settings-fixture/a.py": false, "test-utils/a.py": false, "spec/a.py": false,
+		// A path that is not one inside the repo says nothing of the repo.
+		"/home/dana/tests/repo/desk.py": false, "../tests/desk.py": false, "C:/tests/desk.py": false, "": false,
+	} {
+		if got := inTests(rel); got != want {
+			t.Errorf("%q: %v, want %v", rel, got, want)
+		}
 	}
 }
 

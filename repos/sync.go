@@ -24,6 +24,8 @@ type syncPass struct {
 	out     *connector.Output
 	// cloned counts the candidates that were cloned, to hold them to max.
 	cloned int
+	// inTests counts the agents in test files, which the scans left out.
+	inTests int
 	// orgsRead counts the organizations whose own records were read or refused.
 	orgsRead int
 	// listErr is the first listing error.
@@ -87,6 +89,9 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		for _, g := range h.orgGaps() {
 			p.out.AddGap(g, connector.CodePartial)
 		}
+	}
+	if p.inTests > 0 {
+		p.out.Counts = append(p.out.Counts, connector.Count{What: CountInTests, N: p.inTests})
 	}
 	if p.out.Read == 0 && p.listErr != nil {
 		return nil, p.listErr
@@ -250,6 +255,7 @@ func (p *syncPass) scanRepo(ctx context.Context, r orgRepo) string {
 	found, err := p.runScan(ctx, Target{Dir: d.repo, Repo: r.Name, Signatures: p.in.Signatures, Now: p.in.Now})
 	if found != nil {
 		p.out.Observations = append(p.out.Observations, found.Observations...)
+		p.inTests += found.InTests
 		for _, g := range found.Gaps {
 			if connector.ValidGapName(g) {
 				p.out.AddGap(g, connector.CodePartial)

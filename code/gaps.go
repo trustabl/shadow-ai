@@ -43,6 +43,9 @@ const (
 	// GapWorkflowFilesNotRead: a workflow file, or a part of one, was not read,
 	// or an agent of one is not in the report.
 	GapWorkflowFilesNotRead = "workflow_files_not_read"
+	// GapTestsLeftOut: what only test files show is not in the report, such as a
+	// sample agent in a folder named testdata.
+	GapTestsLeftOut = "test_files_left_out"
 	// GapValuesLeftOut: values the schema refuses were left out of the report.
 	GapValuesLeftOut = "values_left_out"
 )
@@ -53,8 +56,9 @@ const (
 // reads the parts of a Claude Code setup only, so any other client's setup
 // (a .mcp.json is GitHub Copilot's too) lists none. No agent's risks or touches
 // come from setup parts, so the limit leaves every agent's columns checkable.
-// workflow_scripts_not_read is the other: an agent it hides is not in the report.
-var standingLimits = map[string]bool{GapSetupPartsNotRead: true, GapWorkflowScriptsNotRead: true}
+// workflow_scripts_not_read is another: an agent it hides is not in the report. So is
+// test_files_left_out.
+var standingLimits = map[string]bool{GapSetupPartsNotRead: true, GapWorkflowScriptsNotRead: true, GapTestsLeftOut: true}
 
 // sideGaps say that a read failed, and leave the agents in the report as they
 // are. An agent in a workflow file that was not read is missing, which the gap

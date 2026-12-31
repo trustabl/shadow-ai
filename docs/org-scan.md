@@ -89,7 +89,7 @@ Nothing from git, the host or your credential is written to the report or the lo
 
 ## Gaps in the report
 
-A gap says what the run could not see. The first three are listed on every run, because they are always true. `archived-repos` is listed on every run for GitHub, GitLab and Azure DevOps, and `setup_parts_not_read` and `workflow_scripts_not_read` on every run for all four. The rest appear only when they happen.
+A gap says what the run could not see. The first three are listed on every run, because they are always true. `archived-repos` is listed on every run for GitHub, GitLab and Azure DevOps, and `setup_parts_not_read`, `workflow_scripts_not_read` and `test_files_left_out` on every run for all four. The rest appear only when they happen.
 
 | Gap | What it means |
 |---|---|
@@ -99,6 +99,7 @@ A gap says what the run could not see. The first three are listed on every run, 
 | `archived-repos` | Archived or disabled repos were skipped. |
 | `setup_parts_not_read` | The code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read. |
 | `workflow_scripts_not_read` | Of a GitHub Actions workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found. |
+| `test_files_left_out` | What only test files show is not listed, such as a sample agent in a folder named `tests` or `testdata`. When the Analyzer finds agents there, the terminal and the HTML report say how many. [Code scan](code-scan.md#test-files) has the rule. |
 | `workflow_files_not_read` | Some workflow files could not be read in full, so an agent that one of them starts may be missing. |
 | `installed-apps-not-checked` | GitHub only. The AI apps installed on an organization were not checked, or not all of them. |
 | `leaked-keys-not-checked` | GitHub only. Not every repo was checked for leaked keys of AI providers. |

@@ -19,6 +19,7 @@ const (
 		"Install it and fill its rule cache with \"trustabl rules pull\" to list each agent."
 	noteNoAnalyze = "note: --no-analyze was set, so the Analyzer did not run and these repos are listed as candidates. " +
 		"Run again without it, so that the Analyzer can list each agent."
+	noteInTests    = "note: %s left out. To list those of a folder such as testdata, scan the folder itself with --repo."
 	noteRepoUnused = "note: --repo was not used, because --only or --skip leaves out the code scan."
 
 	noteNoRuleCache = "note: the Analyzer has no rule cache; run \"trustabl rules pull\" once, then scan again."
@@ -160,6 +161,12 @@ func stderrNotes(res *code.Result, noAnalyze bool) []string {
 		}
 	}
 	var notes []string
+	switch n := res.InTests(); {
+	case n == 1:
+		notes = append(notes, fmt.Sprintf(noteInTests, "1 agent in a test file was"))
+	case n > 1:
+		notes = append(notes, fmt.Sprintf(noteInTests, fmt.Sprintf("%d agents in test files were", n)))
+	}
 	if missing {
 		if noAnalyze {
 			notes = append(notes, noteNoAnalyze)

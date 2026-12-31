@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,6 +176,8 @@ func TestStderrNotes(t *testing.T) {
 		want []string
 	}{
 		{"none", &code.Result{Repos: []code.RepoResult{repo(code.AnalyzerOK)}}, nil},
+		{"one in tests", &code.Result{Repos: []code.RepoResult{{InTests: 1}}}, []string{fmt.Sprintf(noteInTests, "1 agent in a test file was")}},
+		{"more in tests", &code.Result{Repos: []code.RepoResult{{InTests: 2}, {}, {InTests: 77}}}, []string{fmt.Sprintf(noteInTests, "79 agents in test files were")}},
 		{"rules not cached once", &code.Result{Repos: []code.RepoResult{
 			repo(code.AnalyzerFailed, code.GapAnalyzerRulesNotCached),
 			repo(code.AnalyzerFailed, code.GapAnalyzerRulesNotCached)}}, []string{noteNoRuleCache}},

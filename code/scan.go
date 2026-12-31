@@ -61,10 +61,13 @@ type RepoResult struct {
 	Finding    *Finding
 	Analyzer   string
 	Agents     []Agent
-	Setups     []RepoSetup
-	Candidate  *Candidate
-	LinkKeys   []string
-	Gaps       []string
+	// InTests is how many agents the Analyzer found in test files. They are not in
+	// Agents.
+	InTests   int
+	Setups    []RepoSetup
+	Candidate *Candidate
+	LinkKeys  []string
+	Gaps      []string
 }
 
 // Result is what the scan found in all repos. Gaps is the sorted union.
@@ -72,6 +75,15 @@ type Result struct {
 	Repos           []RepoResult
 	AnalyzerVersion string
 	Gaps            []string
+}
+
+// InTests is how many agents in test files the scan left out.
+func (r *Result) InTests() int {
+	n := 0
+	for _, rr := range r.Repos {
+		n += rr.InTests
+	}
+	return n
 }
 
 // analyzerState is the Analyzer, located at most once per scan.
@@ -195,9 +207,11 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		g.add(n)
 	}
 
+	// A repo whose tests alone show an agent framework is read in full without the
+	// Analyzer, which then only counts the agents that are left out.
 	var a *analysis
 	switch {
-	case !f.Candidate():
+	case !f.Candidate() && (!f.InTests || opt.NoAnalyze):
 		r.Analyzer = AnalyzerNotNeeded
 	case opt.NoAnalyze:
 		r.Analyzer = AnalyzerSkipped
@@ -206,6 +220,10 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		if !az.tried {
 			az.tried = true
 			az.a, az.gap = locateAnalyzer(ctx, opt.AnalyzerPath, opt.AnalyzerTimeout)
+		}
+		if az.gap != "" && !f.Candidate() {
+			r.Analyzer = AnalyzerNotNeeded
+			break
 		}
 		if az.gap != "" {
 			r.Analyzer = AnalyzerUnavailable
@@ -231,7 +249,7 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		r.Analyzer = AnalyzerOK
 	}
 
-	if !f.Candidate() && len(f.WorkflowAgents) == 0 {
+	if !f.Candidate() && !f.InTests && len(f.WorkflowAgents) == 0 {
 		r.Gaps = g.list()
 		return r, nil
 	}
@@ -240,7 +258,9 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		own.tell(opt.Heard)
 	}
 	if a != nil {
-		r.Agents = slices.Clone(a.Agents)
+		// The sample agents of a repo's tests are not agents that a team runs.
+		r.Agents = slices.DeleteFunc(slices.Clone(a.Agents), func(x Agent) bool { return inTests(x.Path) })
+		r.InTests = len(a.Agents) - len(r.Agents)
 		for i := range r.Agents {
 			r.Agents[i].Controls = f.controls(r.Agents[i].Path)
 			r.Agents[i].RulesRun = a.FilesSkipped == 0 && !a.RulesStale && a.RulesSkipped == 0
@@ -264,7 +284,7 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		p, fw, lang := f.candidateFile()
 		r.Candidate = &Candidate{Path: p, Framework: fw, Language: lang, Owner: own.claim(p)}
 	}
-	if a != nil && len(a.Agents) == 0 {
+	if a != nil && len(r.Agents) == 0 {
 		// The Analyzer does not know every way to make an agent, and says nothing of one it
 		// passes over.
 		if h, ok := f.agentFramework(); ok {
@@ -272,6 +292,9 @@ func scanRepo(ctx context.Context, opt Options, in RepoInput, az *analyzerState)
 		} else if len(f.A2ACards) > 0 {
 			r.Candidate = &Candidate{Path: f.A2ACards[0], Owner: own.claim(f.A2ACards[0])}
 		}
+	}
+	if r.InTests > 0 || f.InTests && len(r.Agents) == 0 && r.Candidate == nil {
+		g.add(GapTestsLeftOut)
 	}
 	// The agents of workflow files go last. There can be many, and the owner
 	// lookups of one repo are limited.
