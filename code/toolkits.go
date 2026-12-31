@@ -372,11 +372,15 @@ func afterValue(code []byte) bool {
 	return !beforeExpression.Match(code[max(0, len(code)-64):])
 }
 
+// expressionMax is the longest regular expression that is told from a division. A
+// file of slashes must not take long to read.
+const expressionMax = 1024
+
 // expression returns the length of the JavaScript regular expression that a
 // slash starts, or 0 when none ends on the line.
 func expression(s []byte) int {
 	class := false
-	for i := 1; i < len(s) && s[i] != '\n'; i++ {
+	for i := 1; i < min(len(s), expressionMax) && s[i] != '\n'; i++ {
 		switch s[i] {
 		case '\\':
 			i++

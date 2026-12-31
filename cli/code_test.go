@@ -170,6 +170,9 @@ func TestStderrNotes(t *testing.T) {
 	repo := func(analyzer string, gaps ...string) code.RepoResult {
 		return code.RepoResult{Analyzer: analyzer, Gaps: gaps}
 	}
+	without := func(gap string) code.RepoResult {
+		return code.RepoResult{Analyzer: code.AnalyzerUnavailable, Candidate: &code.Candidate{}, Gaps: []string{gap}}
+	}
 	cases := []struct {
 		name string
 		res  *code.Result
@@ -178,6 +181,9 @@ func TestStderrNotes(t *testing.T) {
 		{"none", &code.Result{Repos: []code.RepoResult{repo(code.AnalyzerOK)}}, nil},
 		{"one in tests", &code.Result{Repos: []code.RepoResult{{InTests: 1}}}, []string{fmt.Sprintf(noteInTests, "1 agent in a test file was")}},
 		{"more in tests", &code.Result{Repos: []code.RepoResult{{InTests: 2}, {}, {InTests: 77}}}, []string{fmt.Sprintf(noteInTests, "79 agents in test files were")}},
+		{"no Analyzer", &code.Result{Repos: []code.RepoResult{without(code.GapAnalyzerNotInstalled), without(code.GapAnalyzerNotInstalled)}}, []string{noteMissing}},
+		{"an old Analyzer", &code.Result{Repos: []code.RepoResult{without(code.GapAnalyzerTooOld)}}, []string{noteTooOld}},
+		{"an Analyzer without a version", &code.Result{Repos: []code.RepoResult{without(code.GapAnalyzerVersionUnknown)}}, []string{noteNoVersion}},
 		{"rules not cached once", &code.Result{Repos: []code.RepoResult{
 			repo(code.AnalyzerFailed, code.GapAnalyzerRulesNotCached),
 			repo(code.AnalyzerFailed, code.GapAnalyzerRulesNotCached)}}, []string{noteNoRuleCache}},
