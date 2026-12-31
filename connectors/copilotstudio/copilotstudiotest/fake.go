@@ -12,6 +12,7 @@ package copilotstudiotest
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -47,6 +48,12 @@ type Environment struct {
 	Bots                 []map[string]any
 	Components           []map[string]any
 	ConnectionReferences []map[string]any
+	// Collections are the component collections each agent uses, by bot id:
+	// Dataverse's bot_botcomponentcollection.
+	Collections map[string][]string
+	// RefuseCollections refuses the read of them, as Dataverse does for an
+	// application user with no right to read botcomponentcollection.
+	RefuseCollections bool
 }
 
 // Server is the fake.
@@ -247,8 +254,24 @@ func (s *Server) dataverse(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case table == "bots":
 		rows = e.Bots
+		switch expand := r.URL.Query().Get("$expand"); {
+		case expand == "":
+		case expand != "bot_botcomponentcollection($select=botcomponentcollectionid)":
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]string{"code": "0x80060888"}})
+			return
+		case e.RefuseCollections:
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]string{"code": "0x80040220", "message": "missing prvReadbotcomponentcollection privilege"}})
+			return
+		default:
+			rows = e.expandCollections(r)
+		}
 	case table == "botcomponents":
 		rows = e.Components
+		// A lookup comes only when it is selected.
+		const lookup = "_parentbotcomponentcollectionid_value"
+		if !strings.Contains(r.URL.Query().Get("$select"), lookup) {
+			rows = without(rows, lookup)
+		}
 		// The one filter the connector sends that narrows: a single agent's parts.
 		if f := r.URL.Query().Get("$filter"); strings.Contains(f, "_parentbotid_value eq ") {
 			id := strings.Fields(strings.SplitN(f, "_parentbotid_value eq ", 2)[1])[0]
@@ -277,4 +300,32 @@ func (s *Server) dataverse(w http.ResponseWriter, r *http.Request) {
 		res["@odata.nextLink"] = u.String()
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// expandCollections is the bots, each with the collections it uses. Dataverse
+// gives an expanded collection whole, with a link that names it.
+func (e Environment) expandCollections(r *http.Request) []map[string]any {
+	var out []map[string]any
+	for _, bot := range e.Bots {
+		row := maps.Clone(bot)
+		id := fmt.Sprint(bot["botid"])
+		used := []map[string]any{}
+		for _, c := range e.Collections[id] {
+			used = append(used, map[string]any{"botcomponentcollectionid": c})
+		}
+		row["bot_botcomponentcollection"] = used
+		row["bot_botcomponentcollection@odata.nextLink"] = "http://" + r.Host + r.URL.Path + "(" + id + ")/bot_botcomponentcollection?$select=botcomponentcollectionid"
+		out = append(out, row)
+	}
+	return out
+}
+
+// without is the rows with one column left out.
+func without(rows []map[string]any, column string) []map[string]any {
+	out := make([]map[string]any, len(rows))
+	for i, row := range rows {
+		out[i] = maps.Clone(row)
+		delete(out[i], column)
+	}
+	return out
 }

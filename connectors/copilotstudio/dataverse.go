@@ -18,7 +18,7 @@ import (
 // part's YAML (the same text Microsoft's VS Code extension writes to
 // *.mcs.yml). It takes the app's own token, by client credentials, from an
 // application user the environment's admin added with read access to bot,
-// botcomponent and connectionreference.
+// botcomponent, botcomponentcollection and connectionreference.
 const (
 	dataverseAPIPath = "/api/data/v9.2"
 	apiDataverse     = "dataverse"
@@ -50,6 +50,17 @@ type dvComponent struct {
 	ComponentType int    `json:"componenttype"`
 	Content       string `json:"content"`
 	ParentBotID   string `json:"_parentbotid_value"`
+	// CollectionID is set in place of ParentBotID for a component of a
+	// component collection.
+	CollectionID string `json:"_parentbotcomponentcollectionid_value"`
+}
+
+// dvBotCollections is one row of bot with the component collections it uses.
+type dvBotCollections struct {
+	BotID       string `json:"botid"`
+	Collections []struct {
+		ID string `json:"botcomponentcollectionid"`
+	} `json:"bot_botcomponentcollection"`
 }
 
 // dvConnectionReference is one row of connectionreference.
@@ -67,6 +78,7 @@ type componentYAML struct {
 	DisplayName         string
 	ModelDisplayName    string
 	ConnectionReference string
+	Operation           string
 	SourceKind          string
 	SourceSite          string
 }
@@ -117,7 +129,10 @@ func parseComponent(content string) (componentYAML, partState) {
 	c.Kind = field(root, "kind")
 	c.DisplayName = field(root, "displayName")
 	c.ModelDisplayName = field(root, "modelDisplayName")
-	c.ConnectionReference = field(sub(root, "action"), "connectionReference")
+	action := sub(root, "action")
+	c.ConnectionReference = field(action, "connectionReference")
+	// A connector's operation is on the action, an MCP server's in its details.
+	c.Operation = firstNonEmpty(field(action, "operationId"), field(sub(action, "operationDetails"), "operationId"))
 	c.SourceKind = field(sub(root, "source"), "kind")
 	c.SourceSite = field(sub(root, "source"), "site")
 	if c.Kind == "" {
@@ -126,13 +141,15 @@ func parseComponent(content string) (componentYAML, partState) {
 	return c, partRead
 }
 
-// part is what the inventory keeps of one component: the agent it belongs to
-// and what it adds, and nothing else of its content. An unreadable part keeps
-// only its agent, so the agent's tools are not taken for complete.
+// part is what the inventory keeps of one component: the agent or collection it
+// belongs to and what it adds, and nothing else of its content. An unreadable
+// part keeps only its owner, so the agent's tools are not taken for complete.
 type part struct {
 	botID      string
+	collection string
 	tool       string
 	connRef    string
+	operation  string // of connRef's connector, or "" where the tool is none
 	knowledge  string
 	unreadable bool
 }
@@ -140,7 +157,7 @@ type part struct {
 // partOf reads one component down to what the inventory keeps, and says
 // whether it was read, skipped or unreadable.
 func partOf(comp dvComponent) (part, partState) {
-	p := part{botID: strings.ToLower(comp.ParentBotID)}
+	p := part{botID: strings.ToLower(comp.ParentBotID), collection: strings.ToLower(comp.CollectionID)}
 	if comp.ComponentType == componentFileAttachment {
 		p.knowledge = "files"
 		return p, partRead
@@ -157,7 +174,7 @@ func partOf(comp dvComponent) (part, partState) {
 			p.unreadable = true
 			return p, partUnreadable
 		}
-		p.connRef = strings.ToLower(y.ConnectionReference)
+		p.connRef, p.operation = strings.ToLower(y.ConnectionReference), y.Operation
 		return p, partRead
 	case "KnowledgeSourceConfiguration":
 		if strings.TrimSpace(y.SourceKind) == "" && strings.TrimSpace(y.SourceSite) == "" {
@@ -246,24 +263,43 @@ func (c *dataverseClient) bots(ctx context.Context) ([]dvBot, error) {
 
 // parts lists what the inventory keeps of every agent's components, but those
 // deleted, reading each page's YAML and keeping none of it. A component that
-// cannot be read is kept as an unreadable part of its agent and counted.
+// cannot be read is kept as an unreadable part.
 func (c *dataverseClient) parts(ctx context.Context) ([]part, error) {
 	var out []part
 	err := each(ctx, c, "botcomponents", url.Values{
-		"$select": {"botcomponentid,name,schemaname,componenttype,content,_parentbotid_value"},
+		"$select": {"botcomponentid,name,schemaname,componenttype,content,_parentbotid_value,_parentbotcomponentcollectionid_value"},
 		"$filter": {"statecode eq 0 and componentstate eq 0"},
 	}, func(rows []dvComponent) {
 		for _, comp := range rows {
-			switch p, state := partOf(comp); state {
-			case partRead:
-				out = append(out, p)
-			case partUnreadable:
-				c.tally.unreadable++
+			if p, state := partOf(comp); state != partSkipped {
 				out = append(out, p)
 			}
 		}
 	})
 	return out, err
+}
+
+// collections lists the component collections each active agent uses, by the
+// agent's id. The expanded records come whole in each agent's row: Dataverse
+// does not page a single $expand.
+func (c *dataverseClient) collections(ctx context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	err := each(ctx, c, "bots", url.Values{
+		"$select": {"botid"},
+		"$filter": {"statecode eq 0"},
+		"$expand": {"bot_botcomponentcollection($select=botcomponentcollectionid)"},
+	}, func(rows []dvBotCollections) {
+		for _, b := range rows {
+			bot := strings.ToLower(b.BotID)
+			for _, coll := range b.Collections {
+				out[bot] = append(out[bot], strings.ToLower(coll.ID))
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // connectors maps each connection reference's logical name to its connector's

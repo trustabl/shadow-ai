@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -178,7 +179,7 @@ func TestSync_NamesTheInventorysLagAndItsLimits(t *testing.T) {
 		t.Errorf("reason %q", r)
 	}
 	info := copilotstudio.New().Info()
-	if !slices.Equal(info.Gaps, []string{"classic-agents", "unpublished-agents"}) {
+	if !slices.Equal(info.Gaps, []string{"classic-agents", "unpublished-changes"}) {
 		t.Errorf("Info gaps %v", info.Gaps)
 	}
 
@@ -285,9 +286,8 @@ func TestSync_MalformedComponentsAreUnread(t *testing.T) {
 	defer s.Close()
 	out := collect(t, inputFor(s, true, true))
 	hr := byFingerprint(out)[fingerprint(cst.SampleDefaultEnvironment, cst.SampleHRHelper)].Evidence
-	// A component that cannot be read keeps the inventory's tools for the agent
-	// and adds what Dataverse could read.
-	equal(t, "hr tools", hr["tools"], []string{"GitHub", "Send an email (V2)", "shared_office365/SendEmailV2"})
+	// The email tool is listed once, by the name Dataverse has for it.
+	equal(t, "hr tools", hr["tools"], []string{"GitHub", "Send an email (V2)"})
 	if gapReason(out, "components-unreadable") != connector.CodePartial {
 		t.Errorf("gaps %v", out.Gaps)
 	}
@@ -300,6 +300,40 @@ func TestSync_ReadableComponentsRaiseNoGap(t *testing.T) {
 	out := collect(t, inputFor(s, true, true))
 	if gapReason(out, "components-unreadable") != "" {
 		t.Errorf("gaps %v", out.Gaps)
+	}
+}
+
+// The inventory names a connector's tool by its operation, and Dataverse by its
+// name. One tool is listed once. An operation no part stands for stays when a
+// topic uses it, and else only while a part of the agent could not be read.
+func TestSync_KeepsTheOperationsDataverseDoesNotName(t *testing.T) {
+	op := func(id, usedAs string) map[string]any {
+		return map[string]any{"operationId": id, "usedAs": usedAs, "isEnabled": true}
+	}
+	for _, tc := range []struct {
+		name    string
+		content string // of one more component
+		want    []string
+	}{
+		{"all read", "kind: AdaptiveDialog\n", []string{"GitHub", "Send an email (V2)", "shared_office365/FlagEmail"}},
+		{"a part unread", "kind: &a TaskDialog\n", []string{"GitHub", "Send an email (V2)", "shared_office365/DeleteEmail", "shared_office365/FlagEmail"}},
+	} {
+		f := cst.Sample()
+		f.Agents[1]["properties"].(map[string]any)["powerPlatformConnectors"] = []any{
+			map[string]any{"connectorId": "shared_office365", "operations": []any{
+				op("SendEmailV2", "Tool"), op("sendemailv2", "Topic Tool"), op("FlagEmail", "Topic Tool"), op("DeleteEmail", "Tool"),
+			}},
+			map[string]any{"connectorId": "shared_github-mcp", "operations": []any{op("mcp_GitHub", "Tool")}},
+		}
+		env := f.Environments[cst.SampleDefaultEnvironment]
+		env.Components = append(env.Components, map[string]any{
+			"botcomponentid": "c0000002-0000-4000-8000-000000000001", "_parentbotid_value": cst.SampleHRHelper, "componenttype": 9, "name": "More", "content": tc.content,
+		})
+		f.Environments[cst.SampleDefaultEnvironment] = env
+		s := cst.NewServer(f)
+		hr := byFingerprint(collect(t, inputFor(s, true, true)))[fingerprint(cst.SampleDefaultEnvironment, cst.SampleHRHelper)].Evidence
+		s.Close()
+		equal(t, tc.name, hr["tools"], tc.want)
 	}
 }
 
@@ -715,7 +749,7 @@ func TestRunner_UsesTheTenant(t *testing.T) {
 		t.Fatalf("%d agents", len(res.Output.Observations))
 	}
 	connectortest.Check(t, copilotstudio.New().Info(), res.Output)
-	for _, g := range []string{"classic-agents", "unpublished-agents"} {
+	for _, g := range []string{"classic-agents", "unpublished-changes"} {
 		if !slices.Contains(res.Gaps, connector.Gap{Name: g, Reason: connector.CodeNotVisible}) {
 			t.Errorf("gap %s missing from %v", g, res.Gaps)
 		}
@@ -870,5 +904,165 @@ func TestDetect_RunsNoCommand(t *testing.T) {
 	}
 	if _, err := copilotstudio.New().Detect(context.Background(), env); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// sharedSample is the sample with a tool and a knowledge source in a component
+// collection that two agents use, and an unreadable part in one no agent uses.
+func sharedSample() cst.Fixture {
+	const shared, unused = "cc000000-0000-4000-8000-000000000001", "cc000000-0000-4000-8000-000000000002"
+	f := cst.Sample()
+	env := f.Environments[cst.SampleDefaultEnvironment]
+	env.Components = append(env.Components,
+		map[string]any{"botcomponentid": "c0000002-0000-4000-8000-000000000001", "_parentbotcomponentcollectionid_value": shared, "componenttype": 9,
+			"name": "Shared tool", "content": "kind: TaskDialog\nmodelDisplayName: Shared tool\naction:\n  kind: InvokeConnectorTaskAction\n  connectionReference: cr5e3_githubmcp_d4e5\n  operationId: SharedOp\n"},
+		map[string]any{"botcomponentid": "c0000002-0000-4000-8000-000000000002", "_parentbotcomponentcollectionid_value": shared, "componenttype": 16,
+			"name": "Shared site", "content": "kind: KnowledgeSourceConfiguration\nsource:\n  kind: PublicSiteSearchSource\n  site: https://shared.example.com\n"},
+		map[string]any{"botcomponentid": "c0000002-0000-4000-8000-000000000003", "_parentbotcomponentcollectionid_value": unused, "componenttype": 9,
+			"name": "Broken", "content": "kind: [TaskDialog"})
+	env.Collections = map[string][]string{cst.SampleHRHelper: {shared}, cst.SampleExpenseDraft: {shared}}
+	f.Environments[cst.SampleDefaultEnvironment] = env
+	hr := f.Agents[1]["properties"].(map[string]any)
+	hr["powerPlatformConnectors"] = append(hr["powerPlatformConnectors"].([]any), map[string]any{"connectorId": "shared_github-mcp", "operations": []any{
+		map[string]any{"operationId": "SharedOp", "usedAs": "Tool", "isEnabled": true},
+	}})
+	return f
+}
+
+func strs(v any) []string { l, _ := v.([]string); return l }
+
+// Every agent that uses a component collection has its parts, and a part of a
+// collection no agent uses is nobody's and no gap.
+func TestSync_GivesSharedComponentsToTheAgentsThatUseThem(t *testing.T) {
+	s := cst.NewServer(sharedSample())
+	defer s.Close()
+	out := collect(t, inputFor(s, true, true))
+
+	agents := byFingerprint(out)
+	for _, bot := range []string{cst.SampleHRHelper, cst.SampleExpenseDraft} {
+		e := agents[fingerprint(cst.SampleDefaultEnvironment, bot)].Evidence
+		if !slices.Contains(strs(e["tools"]), "Shared tool") || !slices.Contains(strs(e["knowledge"]), "public-site:shared.example.com") {
+			t.Errorf("%s: tools %v, knowledge %v", bot, e["tools"], e["knowledge"])
+		}
+		if !slices.Contains(strs(e["connectors"]), "shared_github-mcp") {
+			t.Errorf("%s: connectors %v", bot, e["connectors"])
+		}
+	}
+	classic := agents[fingerprint(cst.SampleDefaultEnvironment, cst.SampleClassicFAQ)].Evidence
+	if len(strs(classic["tools"])) != 0 {
+		t.Errorf("an agent with no collection has tools %v", classic["tools"])
+	}
+	if got := gapNames(out); !slices.Equal(got, []string{"environments-without-dataverse"}) {
+		t.Errorf("gaps %v", got)
+	}
+	// Two pages of bots, and two more with their collections.
+	if n := s.Requests["/dv/"+cst.SampleDefaultEnvironment+"/api/data/v9.2/bots"]; n != 4 {
+		t.Errorf("%d reads of bots, want 4", n)
+	}
+}
+
+// With no part in a collection, the collections are not asked for.
+func TestSync_ReadsCollectionsOnlyWhenAPartIsInOne(t *testing.T) {
+	f := cst.Sample()
+	env := f.Environments[cst.SampleDefaultEnvironment]
+	env.RefuseCollections = true
+	f.Environments[cst.SampleDefaultEnvironment] = env
+	s := cst.NewServer(f)
+	defer s.Close()
+	out := collect(t, inputFor(s, true, true))
+	if gapReason(out, "component-collections-unread") != "" {
+		t.Errorf("gaps %v", out.Gaps)
+	}
+	if n := s.Requests["/dv/"+cst.SampleDefaultEnvironment+"/api/data/v9.2/bots"]; n != 2 {
+		t.Errorf("%d reads of bots, want 2", n)
+	}
+}
+
+// A refused read of the collections is a gap: the environment is still read, and
+// a tool of a collection stays as the inventory named it.
+func TestSync_RefusedCollectionsAreAGapAndKeepTheInventorysTools(t *testing.T) {
+	f := sharedSample()
+	env := f.Environments[cst.SampleDefaultEnvironment]
+	env.RefuseCollections = true
+	f.Environments[cst.SampleDefaultEnvironment] = env
+	s := cst.NewServer(f)
+	defer s.Close()
+	out := collect(t, inputFor(s, true, true))
+
+	if r := gapReason(out, "component-collections-unread"); r == "" || r == connector.CodePartial {
+		t.Errorf("reason %q, gaps %v", r, out.Gaps)
+	}
+	if gapReason(out, "dataverse-unreadable") != "" {
+		t.Errorf("gaps %v", out.Gaps)
+	}
+	// Nobody knows whether the unused collection is unused.
+	if gapReason(out, "components-unreadable") == "" {
+		t.Errorf("gaps %v", out.Gaps)
+	}
+	agents := byFingerprint(out)
+	if len(agents) != 4 {
+		t.Fatalf("%d agents", len(agents))
+	}
+	equal(t, "hr tools", agents[fingerprint(cst.SampleDefaultEnvironment, cst.SampleHRHelper)].Evidence["tools"],
+		[]string{"GitHub", "Send an email (V2)", "shared_github-mcp/SharedOp"})
+}
+
+func TestSync_MarksAgentBuilderAgents(t *testing.T) {
+	f := cst.Sample()
+	f.Agents[1]["properties"].(map[string]any)["createdIn"] = "Microsoft Copilot Agent Builder"
+	s := cst.NewServer(f)
+	defer s.Close()
+	agents := byFingerprint(collect(t, inputFor(s, true, true)))
+	if got := agents[fingerprint(cst.SampleDefaultEnvironment, cst.SampleHRHelper)].Evidence["built_with"]; got != "microsoft-365-copilot-agent-builder" {
+		t.Errorf("Agent Builder agent: built_with %v", got)
+	}
+	if got, ok := agents[fingerprint(cst.SampleProductionEnvironment, cst.SampleCustomerSupport)].Evidence["built_with"]; ok {
+		t.Errorf("Copilot Studio agent: built_with %v", got)
+	}
+}
+
+// A list at the inventory's limit of 200 is a gap when it may be short, also
+// where Dataverse was read.
+func TestSync_NamesACutList(t *testing.T) {
+	many := func(connectors, operations int) []any {
+		var out []any
+		for c := range connectors {
+			var ops []any
+			for o := range operations {
+				ops = append(ops, map[string]any{"operationId": fmt.Sprintf("Op%d", o), "usedAs": "Tool", "isEnabled": false})
+			}
+			out = append(out, map[string]any{"connectorId": fmt.Sprintf("shared_c%d", c), "operations": ops})
+		}
+		return out
+	}
+	counts := func(connectors, operations int) map[string]any {
+		return map[string]any{"distinctPowerPlatformConnectors": connectors, "distinctPowerPlatformConnectorsOperations": operations}
+	}
+	const support, hr = 0, 1
+	for _, tc := range []struct {
+		name      string
+		agent     int
+		list      []any
+		counts    map[string]any
+		dataverse bool
+		cut       bool
+	}{
+		{"operations past the limit", support, many(1, 200), counts(1, 201), true, true},
+		{"connectors past the limit", support, many(200, 0), counts(250, 0), true, true},
+		{"no count", support, many(1, 200), nil, true, true},
+		{"exactly 200", support, many(1, 200), counts(1, 200), true, false},
+		{"under the limit", support, many(1, 199), counts(1, 300), true, false},
+		{"Dataverse read", hr, many(1, 200), counts(1, 201), true, true},
+		{"Dataverse not read", hr, many(1, 200), counts(1, 201), false, true},
+	} {
+		f := cst.Sample()
+		p := f.Agents[tc.agent]["properties"].(map[string]any)
+		p["powerPlatformConnectors"], p["capabilitiesCounts"] = tc.list, tc.counts
+		s := cst.NewServer(f)
+		out := collect(t, inputFor(s, true, tc.dataverse))
+		s.Close()
+		if got := gapReason(out, "connectors-cut") != ""; got != tc.cut {
+			t.Errorf("%s: cut %v, gaps %v", tc.name, got, out.Gaps)
+		}
 	}
 }
