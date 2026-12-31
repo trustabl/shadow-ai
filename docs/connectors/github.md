@@ -72,7 +72,7 @@ A credential is sent only to the server it is for.
 - One that you give, by variable or with `connect`, is for the server in `url`, and for github.com when `url` is left out.
 - A token that is found on the machine is for the server in `GH_HOST`, and for github.com when that is not set. That server fills `url`. When `url` names another one, the token is not used.
 
-Sometimes a credential may be for another server than that. Then it is not used until you set `TRUSTABL_GITHUB_URL`, also when it is for github.com. For one that `connect` stored with no `url`, run `connect` again. `doctor` and the run say so.
+Sometimes a credential may be for another server than that. Then it is not used until you set `TRUSTABL_GITHUB_URL`, also when it is for github.com. For one that `connect` stored with no `url`, run `connect` again. `connections` and the run say so.
 
 - **`GH_HOST` names another server than github.com.** A credential that you give needs its `url`.
 - **`connect` stored the `url` of another server than github.com.** A credential that you give by variable needs its own `url`, also when it is for that server.

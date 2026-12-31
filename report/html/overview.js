@@ -756,14 +756,14 @@ function ovFix(rec) {
   const lines = [];
   const cmds = [];
   const add = (c) => { if (c && cmds.indexOf(c) < 0) cmds.push(c); };
-  let fix = false;
+  const fix = {}; // what says more of a source that was not read in full
   (rec.connectors || []).map((id) => ({ id: id })).sort(ovByName).forEach((c) => {
     const id = c.id;
     const s = by[id];
     const name = sourceName(id);
     const adds = OV_ADDS[rec.column] || 'it adds what this run could not see';
     if (s && (s.status === 'partial' || s.status === 'failed')) {
-      fix = true;
+      fix[id === 'endpoint' || id === 'code' ? 'doctor' : 'connections'] = true;
       const why = s.status === 'failed' ? 'its last read failed' + (s.problem ? ' (' + ovNoDot(s.problem) + ')' : '') : 'it was only partly read';
       const gap = s.status === 'partial' ? ovGapPhrase(s) : '';
       lines.push('Fix ' + name + ': ' + why + (gap ? ', and ' + gap : '') + '.');
@@ -785,9 +785,13 @@ function ovFix(rec) {
     more = 'And ' + (lines.length - 3) + ' more. "discover sources" lists every source, what it fills and what it needs.';
     add('discover sources');
   }
-  if (fix) {
-    shown.push('Doctor shows what each source is missing.');
+  if (fix.doctor) {
+    shown.push('Doctor checks what Discover needs on this machine.');
     cmds.unshift('discover doctor');
+  }
+  if (fix.connections) {
+    shown.push('Connections tries each login and says which ones do not work.');
+    cmds.unshift('discover connections');
   }
   return { lines: shown, more: more, cmds: cmds.slice(0, 3) };
 }
@@ -1302,7 +1306,7 @@ function ovSetupText(src) {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its address, and the sign-in if it has one, in your keychain.');
   }
   if (c) return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its read-only credential in your keychain.');
-  return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, 'discover doctor'), ' shows what it needs.');
+  return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, 'discover connections ' + src.id), ' says what it needs.');
 }
 
 function ovFills(src) {

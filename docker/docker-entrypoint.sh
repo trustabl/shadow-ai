@@ -12,6 +12,8 @@ case "${1:-}" in
     set -- --no-endpoint "$@"
     ;;
   code) scan=yes ;;
+  # Doctor looks at the rules as they are, and asks nobody for newer ones.
+  doctor) scan=look ;;
 esac
 
 # The Analyzer reads its signed detection rules from the home folder.
@@ -41,10 +43,10 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # The rules are good for 30 days. After that, get the current ones first.
-if [ "$scan" = yes ]; then
+if [ "$scan" != no ]; then
   if ! seed 2>/dev/null; then
     echo "discover: cannot write to $HOME, so the code scan has no detection rules. Mount a folder there that this user can write to." >&2
-  elif expired "$rules" && ! fetch; then
+  elif [ "$scan" = yes ] && expired "$rules" && ! fetch; then
     echo "discover: the code scan's detection rules have expired, and the current ones could not be fetched. The scan uses the old ones." >&2
   fi
 fi

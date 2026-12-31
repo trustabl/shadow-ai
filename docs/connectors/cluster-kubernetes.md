@@ -24,7 +24,7 @@ The cluster returns whole pods. The connector decodes only the fields above, so 
 
 You need a cluster API server this machine can reach, named in one of two ways: its address (`api_url`) with a `token_file`, or a `kubeconfig`. Do not mix them: setting `kubeconfig` with `api_url`, `token_file` or `ca_file` is refused.
 
-A kubeconfig that is already on the machine needs no variable, and neither does the service account of the pod Discover runs in. What you set is used in place of what was found: with an address and a token file set, the kubeconfig on the machine is left out. Set `context` alone to read another context of the kubeconfig that was found. `discover doctor` says whether the source is set up, and if not, what is missing. It does not call the cluster.
+A kubeconfig that is already on the machine needs no variable, and neither does the service account of the pod Discover runs in. What you set is used in place of what was found: with an address and a token file set, the kubeconfig on the machine is left out. Set `context` alone to read another context of the kubeconfig that was found. `discover connections cluster-kubernetes` says what is missing or, when nothing is, whether the cluster takes the login.
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|

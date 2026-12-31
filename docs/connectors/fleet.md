@@ -25,7 +25,7 @@ You need a Fleet server, free or Premium, and an API-only user for it.
 | url | `TRUSTABL_FLEET_URL` | yes | The address of your Fleet server, such as `https://fleet.corp.test`. It must start with `https://`, since the token is never sent over plain http, name a host, and hold no user name, password, query or fragment. |
 | token | `TRUSTABL_FLEET_TOKEN` | yes | The API-only user's token, on one line with no spaces, at most 4,096 bytes. |
 
-Detect reads the default context of fleetctl's config, `~/.fleet/config`, for an address and a token. It joins the context's `url-prefix` to the address. It checks the token with one call to `GET /api/v1/fleet/me`, and it never reads the answer. An `http://` address is not called or used, and `doctor` says so. It does not use the `rootca` or `tls-skip-verify` settings, and certificate checks are never skipped. It also notices the `fleetctl` command as a sign. Run `discover connect fleet` to store a credential in the keychain.
+Detect reads the default context of fleetctl's config, `~/.fleet/config`, for an address and a token. It joins the context's `url-prefix` to the address. It checks the token with one call to `GET /api/v1/fleet/me`, and it never reads the answer. An `http://` address is not called or used, and `connections` says so. It does not use the `rootca` or `tls-skip-verify` settings, and certificate checks are never skipped. It also notices the `fleetctl` command as a sign. Run `discover connect fleet` to store a credential in the keychain.
 
 ## Least permissions
 

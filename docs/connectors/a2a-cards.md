@@ -11,7 +11,7 @@ It runs in phase 2, after the other sources. It reads only these hosts:
 - The hosts you list in the `hosts` setting.
 - Hosts that the identity, cloud and builder sources saw agents reach (a network connection, or an HTTP or MCP address in an agent's connectors). Only the host is kept, so a port on such an address is lost and the card is read over https on the default port. A host written as a private address (loopback, private range, link-local or unspecified) is dropped before this connector sees it.
 
-It never reads a host taken from repo files. With no host to read (no `hosts` setting and no host from another source), the run lists this source as skipped and does not start it. When nothing could give it a host, because no host is listed and no identity, cloud or builder source is connected, `doctor` shows it as `no hosts` and names the variable to set, and the run does not tell you about it as a new source. A connected identity, cloud or builder source can still see no host in a run, and the source is then skipped too.
+It never reads a host taken from repo files. With no host to read (no `hosts` setting and no host from another source), the run lists this source as skipped and does not start it. When nothing could give it a host, because no host is listed and no identity, cloud or builder source is connected, the run does not tell you about it as a new source. A connected identity, cloud or builder source can still see no host in a run, and the source is then skipped too.
 
 ## What it reads
 
@@ -28,7 +28,7 @@ No account is needed. The connector sends no credential and no `Authorization` h
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
-| hosts | `TRUSTABL_A2A_CARDS_HOSTS` | no | A comma-separated list of hosts to read, for example `agents.corp.test,agent2.corp.test:8443`. A host is a name or an https origin, with no path, query or user. An `http://` origin is refused: `doctor` shows the source as incomplete, and a run does not start it. |
+| hosts | `TRUSTABL_A2A_CARDS_HOSTS` | no | A comma-separated list of hosts to read, for example `agents.corp.test,agent2.corp.test:8443`. A host is a name or an https origin, with no path, query or user. An `http://` origin is refused: a run does not start the source, and says so, as `connections` does. |
 
 The connector counts as detected on every run, because its input is the run itself. The connector has no credential field, so there is nothing to store in the keychain, and nothing to connect: the run tells you about it once it has a host to read, without asking for anything.
 

@@ -240,7 +240,7 @@ func TestTexts_NameTheCommand(t *testing.T) {
 	root := filepath.Join("..")
 	other := []string{"cli/docs_test.go", "docs/release-notes"}
 	made := []string{"node_modules", "dist", "trustabl-discover-report", "trustabl-discover-feedback"}
-	old := regexp.MustCompile(`trustabl-discover( (code|connect|disconnect|doctor|endpoint|feedback|help|mcp|push|sources|version)\b| --?[a-z]|\.exe|: )|` +
+	old := regexp.MustCompile(`trustabl-discover( (code|connect|connections|disconnect|doctor|endpoint|feedback|help|mcp|push|sources|version)\b| --?[a-z]|\.exe|: )|` +
 		`(\.|\bbin|\bcmd)/trustabl-discover([^-.\w]|$)|` +
 		`\b([Rr]un|exec|command(": "| = "| ))\W{0,2}trustabl-discover([^-.\w]|\.?$|\. )`)
 	texts := 0

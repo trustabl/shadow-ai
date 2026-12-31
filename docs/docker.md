@@ -34,6 +34,8 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -e TRUSTABL_GITHUB_TO
   ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.4 --org github:acme
 ```
 
+To see first whether the credential works, put `connections` after the image name: `connections --org github:acme`. This needs an image newer than `1.0.0-alpha.4`.
+
 The HTML report names the variables of each source that is not set up. Each source's page in [connectors](connectors/README.md) lists them all and the least permissions it needs. When a variable names a file, such as a kubeconfig, mount the file too and give its path inside the container. The two AWS sources take no credential: they read with an [IAM role](#read-aws-with-an-iam-role).
 
 ## What differs in a container
@@ -76,7 +78,7 @@ These are only the parts that matter for the role. The report goes to `/work` in
 
 To read another account, name a role there in `TRUSTABL_CLOUD_ECS_ROLE_ARN` or `TRUSTABL_BEDROCK_AGENTCORE_ROLE_ARN`. The image's own role must be allowed to assume it.
 
-An access key or a profile is never used, whether a variable or a mounted file gives it. A source that is given one does not run, and the run and `doctor` say what to take away. No setting changes this.
+An access key or a profile is never used, whether a variable or a mounted file gives it. A source that is given one does not run, and the run and `connections` say what to take away. No setting changes this.
 
 ## Keep ids between runs
 
