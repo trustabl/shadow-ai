@@ -10,6 +10,7 @@ import (
 const (
 	maxFileBytes     = 1 << 20
 	programTimeout   = 15 * time.Second
+	programWait      = 2 * time.Second // for output that is still held open after that
 	maxProgramOutput = 1 << 20
 )
 

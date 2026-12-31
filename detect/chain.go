@@ -80,17 +80,6 @@ func withDefaults(spec connector.Spec, settings map[string]string) map[string]st
 	return out
 }
 
-// leftOut returns the first address that these settings leave to its default
-// (connector.Field.Default), or "".
-func leftOut(spec connector.Spec, settings map[string]string) string {
-	for _, f := range spec.Settings {
-		if f.Default != "" && blank(settings[f.Name]) {
-			return f.Name
-		}
-	}
-	return ""
-}
-
 // unsaid returns the first address that a credential came without although it may be for
 // another one than the default (connector.Field.Default), and why: this machine is set up
 // for another, a variable names another (connector.Availability.Elsewhere), another was
@@ -229,12 +218,25 @@ func RequiredVars(id string, spec connector.Spec) string {
 // FormVars names the variables that give a source its credential in one form:
 // the settings the form needs, then its fields. Optional ones are left out, but not an
 // address in settings that is another one than it means when it is left out
-// (connector.Field.Default): without it, the credential would go to that one.
+// (connector.Field.Default): without it, the credential would go to that one. Where
+// settings hold no address, it says when to give one.
 func FormVars(id string, spec connector.Spec, form connector.CredentialForm, settings map[string]string) string {
 	return varsOf(id, spec, form, func(f connector.Field, needed bool) bool {
 		v := settings[f.Name]
 		return needed || f.Default != "" && !blank(v) && !sameAddress(v, f.Default)
-	})
+	}) + ifAnother(id, spec, settings)
+}
+
+// ifAnother goes behind the variables that give a credential. It names the one of an
+// address that settings do not hold, and the server that the credential then goes to
+// (connector.Field.Default). It is "" when there is no such address.
+func ifAnother(id string, spec connector.Spec, settings map[string]string) string {
+	for _, f := range spec.Settings {
+		if f.Default != "" && blank(settings[f.Name]) {
+			return " (and " + VarName(id, f.Name) + " for another server than " + f.Default + ")"
+		}
+	}
+	return ""
 }
 
 // missingVars is FormVars for a source that has some settings already: it leaves those
@@ -511,14 +513,14 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	default:
 		r.status = StatusMissing
 		if (len(own) > 0 || found.Note != "") && !said {
-			if found.Note != "" {
-				address = leftOut(spec, byVariable)
-			}
 			forms := make([]string, len(spec.Credentials))
 			for i, form := range spec.Credentials {
 				forms[i] = missingVars(id, spec, form, merged, address)
 			}
 			r.why = "set " + strings.Join(forms, ", or ")
+			if address == "" {
+				r.why += ifAnother(id, spec, merged)
+			}
 		}
 	}
 	return r

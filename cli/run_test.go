@@ -788,7 +788,7 @@ func TestDiscover_OrgWithNoCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, stdout, stderr := runDeps(testDeps(t, reg, detecttest.Machine{GOOS: "linux"}), "--org", "gitlab:acme", "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))
-	if !strings.Contains(stdout, "\nSources not connected: gitlab\n") || !strings.Contains(stderr, "note: gitlab is not connected: set TRUSTABL_GITLAB_TOKEN\n") {
+	if !strings.Contains(stdout, "\nSources not connected: gitlab\n") || !strings.Contains(stderr, "note: gitlab is not connected: set TRUSTABL_GITLAB_TOKEN (and TRUSTABL_GITLAB_URL for another server than https://gitlab.com)\n") {
 		t.Errorf("stdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
 }

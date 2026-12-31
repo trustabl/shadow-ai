@@ -72,11 +72,11 @@ A credential is sent only to the server it is for.
 - One that you give, by variable or with `connect`, is for the server in `url`, and for github.com when `url` is left out.
 - A token that is found on the machine is for the server in `GH_HOST`, and for github.com when that is not set. That server fills `url`. When `url` names another one, the token is not used.
 
-Sometimes a credential may be for another server than that. Then it is not used until you set `TRUSTABL_GITHUB_URL`, also when it is for github.com. `doctor` and the run say so.
+Sometimes a credential may be for another server than that. Then it is not used until you set `TRUSTABL_GITHUB_URL`, also when it is for github.com. For one that `connect` stored with no `url`, run `connect` again. `doctor` and the run say so.
 
 - **`GH_HOST` names an Enterprise Server.** A credential that you give needs its `url`.
 - **`connect` stored the `url` of an Enterprise Server.** A credential that you give by variable needs its own `url`, also when it is for that server.
-- **Another variable names another server.** This counts when `GH_HOST` is not set: `GITHUB_SERVER_URL` or `GITHUB_API_URL`, which GitHub sets in a job, or `GITHUB_BASE_URL`, `GITHUB_URL`, `GH_URL` or `GITHUB_HOST`, which other tools read. `GH_TOKEN` and `GITHUB_TOKEN` are not borrowed, and a credential that you give needs its `url`. The login that `gh` keeps for github.com is still used there.
+- **Another variable names another server.** This counts when `GH_HOST` is not set: `GITHUB_SERVER_URL` or `GITHUB_API_URL`, which GitHub sets in a job, or `GITHUB_BASE_URL`, `GITHUB_URL`, `GH_URL`, `GITHUB_HOST` or `GH_REPO`, which `gh` and other tools read. `GH_TOKEN` and `GITHUB_TOKEN` are not borrowed, and a credential that you give needs its `url`. When neither of the two is set, the login that `gh` keeps for github.com is still used there.
 - **Something is stored for GitHub and cannot be read**, such as in a locked keychain. Nothing is borrowed, and a credential that you give by variable needs its `url` in a variable too.
 
 ## Least permissions

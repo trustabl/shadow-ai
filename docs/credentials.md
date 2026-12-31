@@ -80,7 +80,7 @@ Programs that Discover runs get opt-outs for update checks, prompts and telemetr
 
 `trustabl-discover doctor` shows each source, whether it was found, which credential it would use and where that comes from. It never shows a value. `--yes`, `--only` and `--skip` show what such a run would use. For a credential that can write or administer, it shows the scopes.
 
-`trustabl-discover connect <id>` asks for a source's credential and stores it in the keychain. It needs a terminal, and it takes no secret on the command line. Use `--form <name>` to choose a credential form, otherwise it asks when there are several. For GitHub it offers the server in `GH_HOST` and for GitLab the one `glab` is set up for, so check that the `url` is the one your credential is for. It makes no network call. In scripts and CI, set the variables instead.
+`trustabl-discover connect <id>` asks for a source's credential and stores it in the keychain. It needs a terminal, and it takes no secret on the command line. Use `--form <name>` to choose a credential form, otherwise it asks when there are several. For GitHub it offers the server in `GH_HOST` and for GitLab the one `glab` is set up for, so check that the `url` is the one your credential is for. When another variable names another server, it offers none and asks for the `url`. It makes no network call. In scripts and CI, set the variables instead.
 
 `trustabl-discover disconnect <id>` removes the stored item. A credential in variables or a CLI session is still used. Pass `--skip <id>` to leave the source out of a run.
 

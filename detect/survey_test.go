@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -499,36 +500,62 @@ func TestSurvey_HalfSetUpWithABadLogin(t *testing.T) {
 	}
 }
 
+// A program that hangs with its output held open keeps Detect a little longer than its
+// time limit (Machine.Run). What Detect knows by then counts: here that a token may be for
+// another server.
+func TestSurvey_DetectEndsALittleLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := fake("okta")
+		f.Meta.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+		f.DetectFunc = func(ctx context.Context, _ connector.Env) (connector.Availability, error) {
+			<-ctx.Done()
+			time.Sleep(2 * time.Second)
+			return connector.Availability{Elsewhere: "OKTA_URL"}, nil
+		}
+		m := detecttest.Machine{GOOS: "linux", Vars: map[string]string{"TRUSTABL_OKTA_TOKEN": planted()}}
+		p, err := detect.Survey(t.Context(), opts(t, registry(t, f), m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := find(t, p, "okta"); s.Status != detect.StatusIncomplete {
+			t.Errorf("%s (%s), notes %q", s.Status, s.Why, s.Notes)
+		}
+	})
+}
+
 func TestSurvey_DetectPanicsOrHangs(t *testing.T) {
-	boom, hang, ok := fake("boom"), fake("hang"), fake("fine")
-	boom.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
-		panic("kaboom " + planted())
-	}
-	hang.DetectFunc = func(ctx context.Context, _ connector.Env) (connector.Availability, error) {
-		<-ctx.Done()
-		time.Sleep(5 * time.Second)
-		return connector.Availability{}, nil
-	}
-	ok.DetectFunc = foundOkta
-	o := opts(t, registry(t, boom, hang, ok), detecttest.Machine{GOOS: "linux"})
-	o.Timeout = 100 * time.Millisecond
-	start := time.Now()
-	p, err := detect.Survey(context.Background(), o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("took %v", d)
-	}
-	if s := find(t, p, "boom"); s.Status != detect.StatusFailed || !strings.Contains(s.Why, "panic") || strings.Contains(s.Why, planted()) {
-		t.Errorf("boom: %q %q", s.Status, s.Why)
-	}
-	if s := find(t, p, "hang"); s.Status != detect.StatusFailed || !strings.Contains(s.Why, "timeout") {
-		t.Errorf("hang: %q %q", s.Status, s.Why)
-	}
-	if s := find(t, p, "fine"); s.Status != detect.StatusReady {
-		t.Errorf("fine: %q %q", s.Status, s.Why)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		boom, hang, ok := fake("boom"), fake("hang"), fake("fine")
+		boom.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+			panic("kaboom " + planted())
+		}
+		hang.DetectFunc = func(ctx context.Context, _ connector.Env) (connector.Availability, error) {
+			<-ctx.Done()
+			time.Sleep(time.Minute)
+			return connector.Availability{}, nil
+		}
+		ok.DetectFunc = foundOkta
+		o := opts(t, registry(t, boom, hang, ok), detecttest.Machine{GOOS: "linux"})
+		o.Timeout = 100 * time.Millisecond
+		start := time.Now()
+		p, err := detect.Survey(t.Context(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("took %v", d)
+		}
+		if s := find(t, p, "boom"); s.Status != detect.StatusFailed || !strings.Contains(s.Why, "panic") || strings.Contains(s.Why, planted()) {
+			t.Errorf("boom: %q %q", s.Status, s.Why)
+		}
+		if s := find(t, p, "hang"); s.Status != detect.StatusFailed || !strings.Contains(s.Why, "timeout") {
+			t.Errorf("hang: %q %q", s.Status, s.Why)
+		}
+		if s := find(t, p, "fine"); s.Status != detect.StatusReady {
+			t.Errorf("fine: %q %q", s.Status, s.Why)
+		}
+		time.Sleep(time.Minute) // until the one that hangs has ended
+	})
 }
 
 func TestSurvey_DetectErrorKeepsVariableCredential(t *testing.T) {

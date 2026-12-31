@@ -47,7 +47,7 @@ func githubProvider() provider {
 		spec: connector.Spec{
 			Settings: []connector.Field{
 				orgsField(githubCheckOrg),
-				urlField(githubDefaultGit, func(_ context.Context, env connector.Env) string { return githubServer(env) }),
+				urlField(githubDefaultGit, func(_ context.Context, env connector.Env) (address, elsewhere string) { return githubServer(env) }),
 				{Name: "app_id", Check: githubCheckAppID},
 				maxReposField(),
 			},
@@ -318,45 +318,44 @@ func (h *githubHost) forget() {
 	}
 }
 
-// githubServer is the address of the server in GH_HOST, or "" when that is not set. An
-// address that a run refuses, such as one with plain http, is given as it is, so nothing
-// is sent there and the reason is told.
-func githubServer(env connector.Env) string {
+// githubServer is the address of the server that a login found on this machine is for:
+// the one in GH_HOST, else github.com. An address that a run refuses, such as one with
+// plain http, is given as it is, so nothing is sent there and the reason is told. Without
+// GH_HOST, other is the variable that names another server, or "".
+func githubServer(env connector.Env) (server, other string) {
 	gh, _ := env.Getenv("GH_HOST")
-	if gh = strings.TrimSpace(gh); gh == "" {
-		return ""
+	if gh = strings.TrimSpace(gh); gh != "" {
+		if server = addressOf(gh); hostOf(server) == githubDefaultHost {
+			server = githubDefaultGit
+		}
+		return server, ""
 	}
-	server := addressOf(gh)
-	if hostOf(server) == githubDefaultHost {
-		return githubDefaultGit
+	// A CI job, Terraform, semantic-release and hub take the server of the same tokens
+	// from these.
+	names := []string{"GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_BASE_URL", "GITHUB_URL", "GH_URL", "GITHUB_HOST"}
+	// For gh, it is OWNER/REPO, HOST/OWNER/REPO, or the address of a repo.
+	if repo, _ := env.Getenv("GH_REPO"); strings.Contains(repo, ":") || strings.Count(repo, "/") > 1 {
+		names = append(names, "GH_REPO")
 	}
-	return server
+	return githubDefaultGit, elsewhere(env, []string{githubDefaultHost, "www." + githubDefaultHost, hostOf(githubDefaultAPI)}, names...)
 }
 
 // githubDetect borrows a token from GitHub's own variables or the gh
 // program, and checks it with the rate limit call. The server is the one in GH_HOST,
 // else github.com. It is given also when there is no token.
 func githubDetect(ctx context.Context, env connector.Env) (connector.Availability, error) {
-	var av connector.Availability
-	server, api := githubServer(env), githubDefaultAPI
-	vars := []string{"GH_TOKEN", "GITHUB_TOKEN"}
-	switch server {
-	case githubDefaultGit:
-	case "":
-		server = githubDefaultGit
-		// A CI job, Terraform, semantic-release and hub take the server of the same tokens
-		// from these.
-		av.Elsewhere = elsewhere(env, []string{githubDefaultHost, hostOf(githubDefaultAPI)},
-			"GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_BASE_URL", "GITHUB_URL", "GH_URL", "GITHUB_HOST")
-	default:
+	server, other := githubServer(env)
+	av := connector.Availability{Elsewhere: other}
+	api, vars := githubDefaultAPI, []string{"GH_TOKEN", "GITHUB_TOKEN"}
+	if server != githubDefaultGit {
 		api = server + "/api/v3"
 		av.Settings = map[string]string{"url": server}
 		vars = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
 	}
 	usable := checkBaseURL(server) == ""
 	token, from := firstVar(env, vars...)
-	if token != "" && av.Elsewhere != "" {
-		av.Note = notBorrowed(from, "it may be for the server in "+av.Elsewhere)
+	if token != "" && other != "" {
+		av.Note = notBorrowed(from, "it may be for the server in "+other)
 		return av, nil
 	}
 	if token == "" && usable {

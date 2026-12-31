@@ -14,6 +14,7 @@ import (
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/repos"
+	"github.com/trustabl/shadow-ai/signatures"
 )
 
 // recorder answers every request by itself, so none leaves this machine, and keeps
@@ -65,8 +66,9 @@ type codeHost struct {
 	// program is the command line that prints the login the vendor's own tool keeps for
 	// the public server.
 	program string
-	// others are variables of other tools that name the company's server.
-	others map[string]string
+	// others are variables of other tools, each with a value that names the company's
+	// server, and same are values of them that name the public one, or none.
+	others, same [][2]string
 	// publicHost names the public server where the vendor's own tool reads it, and
 	// apiHost is where that one is asked.
 	publicHost map[string]string
@@ -85,9 +87,17 @@ func codeHosts() []codeHost {
 			job:       map[string]string{"GITLAB_TOKEN": "corp-token", "GITLAB_CI": "true", "CI_SERVER_URL": "https://gitlab.corp.test"},
 			publicJob: map[string]string{"GITLAB_TOKEN": "public-token", "GITLAB_CI": "true", "CI_SERVER_URL": "https://gitlab.com"},
 			tokenVar:  "GITLAB_TOKEN", jobVar: "CI_SERVER_URL", program: "glab config get token --host gitlab.com",
-			others: map[string]string{
-				"GITLAB_BASE_URL": "https://gitlab.corp.test/api/v4/", "GITLAB_URL": "http://gitlab.corp.test", "GL_URL": "https://gitlab.corp.test",
-				"GITLAB_API_HOST": "gitlab.corp.test", "GITLAB_REPO": "https://gitlab.corp.test/acme/bot",
+			others: [][2]string{
+				{"GITLAB_BASE_URL", "https://gitlab.corp.test/api/v4/"}, {"GITLAB_URL", "http://gitlab.corp.test"},
+				{"GL_URL", "https://gitlab.corp.test"}, {"GITLAB_API_HOST", "gitlab.corp.test"},
+				{"GITLAB_REPO", "https://gitlab.corp.test/acme/bot"}, {"GITLAB_REPO", "git@gitlab.corp.test:acme/bot.git"},
+				{"GITLAB_REPO", "gitlab.corp.test/acme/team/bot"}, {"GITLAB_REPO", "gitlab.corp.test:8443/acme/bot"},
+			},
+			same: [][2]string{
+				{"GITLAB_BASE_URL", "https://gitlab.com/api/v4/"}, {"GITLAB_URL", " https://GitLab.com "}, {"GITLAB_URL", "git@gitlab.com:acme/bot.git"},
+				{"GL_URL", ""}, {"GITLAB_API_HOST", "gitlab.com"}, {"GITLAB_REPO", "acme/bot"}, {"GITLAB_REPO", "acme/team/bot"},
+				{"GITLAB_REPO", "acme.io/bot"}, {"GITLAB_REPO", "GitLab.com/acme/bot"}, {"GITLAB_REPO", "git@gitlab.com:acme/bot.git"},
+				{"GITLAB_REPO", "https://gitlab.com/acme/bot"}, {"GITLAB_REPO", "ssh://git@GitLab.com:22/acme/bot"},
 			},
 			publicHost: map[string]string{"GITLAB_HOST": "gitlab.com"}, apiHost: "gitlab.com",
 		},
@@ -100,9 +110,15 @@ func codeHosts() []codeHost {
 			job:       map[string]string{"GITHUB_TOKEN": "corp-token", "GITHUB_ACTIONS": "true", "GITHUB_SERVER_URL": "https://ghe.corp.test"},
 			publicJob: map[string]string{"GITHUB_TOKEN": "public-token", "GITHUB_ACTIONS": "true", "GITHUB_SERVER_URL": "https://github.com", "GITHUB_API_URL": "https://api.github.com"},
 			tokenVar:  "GITHUB_TOKEN", jobVar: "GITHUB_SERVER_URL", program: "gh auth token --hostname github.com",
-			others: map[string]string{
-				"GITHUB_BASE_URL": "https://ghe.corp.test/api/v3/", "GITHUB_API_URL": "https://ghe.corp.test/api/v3", "GITHUB_URL": "https://ghe.corp.test",
-				"GH_URL": "https://ghe.corp.test", "GITHUB_HOST": "ghe.corp.test",
+			others: [][2]string{
+				{"GITHUB_BASE_URL", "https://ghe.corp.test/api/v3/"}, {"GITHUB_API_URL", "https://ghe.corp.test/api/v3"},
+				{"GITHUB_URL", "https://ghe.corp.test"}, {"GITHUB_URL", "git@ghe.corp.test:acme/bot.git"}, {"GH_URL", "https://ghe.corp.test"},
+				{"GITHUB_HOST", "ghe.corp.test"}, {"GH_REPO", "ghe.corp.test/acme/bot"}, {"GH_REPO", "https://ghe.corp.test/acme/bot"},
+			},
+			same: [][2]string{
+				{"GITHUB_BASE_URL", "https://api.github.com/"}, {"GITHUB_API_URL", "https://api.github.com"}, {"GITHUB_URL", "https://github.com"},
+				{"GITHUB_URL", "git@github.com:acme/bot.git"}, {"GITHUB_URL", "https://www.github.com/acme/bot"}, {"GH_URL", " "},
+				{"GITHUB_HOST", "GitHub.com"}, {"GH_REPO", "acme/bot"}, {"GH_REPO", "GitHub.com/acme/bot"}, {"GH_REPO", "https://github.com/acme/bot"},
 			},
 			publicHost: map[string]string{"GH_HOST": "github.com"}, apiHost: "api.github.com",
 		},
@@ -150,7 +166,20 @@ func (h codeHost) surveyWith(t *testing.T, kr detect.Keyring, stored *detect.Ite
 		t.Fatal(err)
 	}
 	looking = rec.took()
-	(&connector.Runner{Client: client}).Run(t.Context(), p.Jobs())
+	bundle, err := signatures.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := (&connector.Runner{Client: client, Signatures: bundle}).Run(t.Context(), p.Jobs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range results {
+		// A panic ends the pass early, and the runner hides it.
+		if r.Problem != nil && strings.Contains(r.Problem.Message, "failed while reading") {
+			t.Fatalf("the pass over %s panicked", r.ID)
+		}
+	}
 	return find(t, p, h.id), looking, rec.took()
 }
 
@@ -257,9 +286,10 @@ func TestSurvey_ALoginGoesOnlyToItsServer(t *testing.T) {
 func TestSurvey_ATokenThatMayBeForAnotherServer(t *testing.T) {
 	for _, h := range codeHosts() {
 		token := map[string]string{h.tokenVar: "corp-token"}
-		for name, value := range h.others {
-			t.Run(h.id+"/"+name, func(t *testing.T) {
-				other := map[string]string{name: value}
+		for _, o := range h.others {
+			name := o[0]
+			t.Run(h.id+"/"+name+"="+o[1], func(t *testing.T) {
+				other := map[string]string{name: o[1]}
 				want := "the token in " + h.tokenVar + " is not used, since it may be for the server in " + name
 				s, looking, running := h.survey(t, nil, map[string]string{h.program: "corp-token"}, token, other)
 				if looking != "" || running != "" || s.Status != detect.StatusMissing || !strings.Contains(strings.Join(s.Notes, "; "), want) {
@@ -284,20 +314,12 @@ func TestSurvey_ATokenThatMayBeForAnotherServer(t *testing.T) {
 			})
 		}
 	}
-	// These name no other server.
 	for _, h := range codeHosts() {
-		same := map[string]map[string]string{
-			"gitlab": {"GITLAB_BASE_URL": "https://gitlab.com/api/v4/", "GITLAB_URL": " https://GitLab.com ", "GL_URL": "", "GITLAB_API_HOST": "gitlab.com", "GITLAB_REPO": "acme/bot"},
-			"github": {"GITHUB_BASE_URL": "https://api.github.com/", "GITHUB_API_URL": "https://api.github.com", "GITHUB_URL": "https://github.com", "GH_URL": " ", "GITHUB_HOST": "GitHub.com"},
-		}[h.id]
-		if s, looking, running := h.survey(t, nil, nil, h.login, same); looking != h.toPublic || running != h.toPublic || s.Status != detect.StatusReady {
-			t.Errorf("%s: looking sent %q and the run %q, %s, notes %q", h.id, looking, running, s.Status, s.Notes)
-		}
-	}
-	for _, repo := range []string{"git@gitlab.com:acme/bot.git", "https://gitlab.com/acme/bot", "ssh://git@GitLab.com:22/acme/bot"} {
-		h := codeHosts()[0]
-		if s, looking, _ := h.survey(t, nil, nil, h.login, map[string]string{"GITLAB_REPO": repo}); looking != h.toPublic || len(s.Notes) > 0 {
-			t.Errorf("%s: looking sent %q, notes %q", repo, looking, s.Notes)
+		for _, o := range h.same {
+			s, looking, running := h.survey(t, nil, nil, h.login, map[string]string{o[0]: o[1]})
+			if looking != h.toPublic || running != h.toPublic || s.Status != detect.StatusReady || len(s.Notes) > 0 {
+				t.Errorf("%s=%s: looking sent %q and the run %q, %s, notes %q", o[0], o[1], looking, running, s.Status, s.Notes)
+			}
 		}
 	}
 	// glab also prints a token of two other variables, for every server it is set up for.
@@ -385,8 +407,12 @@ func TestSurvey_GlabDoesNotAnswer(t *testing.T) {
 	if !hasNote(s, "the token in GITLAB_TOKEN is not used, since glab did not say which server it is for") {
 		t.Errorf("notes %q", s.Notes)
 	}
-	if want := "set TRUSTABL_GITLAB_URL and TRUSTABL_GITLAB_TOKEN"; s.Why != want {
-		t.Errorf("why %q, want %q", s.Why, want)
+	const set = "set TRUSTABL_GITLAB_TOKEN (and TRUSTABL_GITLAB_URL for another server than https://gitlab.com)"
+	if s.Why != set {
+		t.Errorf("why %q, want %q", s.Why, set)
+	}
+	if s, _, _ = h.survey(t, nil, silent); s.Why != set {
+		t.Errorf("with no token at all: why %q, want %q", s.Why, set)
 	}
 	if _, looking, running = h.survey(t, nil, silent, token, h.corpHost); looking != h.toCorp || running != h.toCorp {
 		t.Errorf("with the server in a variable: looking sent %q and the run %q", looking, running)

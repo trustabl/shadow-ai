@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // errElevated is returned for every program when the tool runs with extra
@@ -70,7 +69,7 @@ func runProgram(ctx context.Context, name string, args ...string) ([]byte, error
 		// That may be somebody else's, so glab runs where it is installed.
 		cmd.Dir = filepath.Dir(path)
 	}
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = programWait
 	runErr := cmd.Run()
 
 	switch {

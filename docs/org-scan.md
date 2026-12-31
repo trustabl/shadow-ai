@@ -47,7 +47,7 @@ When you set nothing, the tool looks for a credential you already have on the ma
 - Azure DevOps: `AZURE_DEVOPS_EXT_PAT`, then a token from `az account get-access-token`. It does not check the token first, because a token limited to Code (Read) cannot read a profile. A token from `az account get-access-token` lasts about an hour, so for a long run give a personal access token (`TRUSTABL_AZURE_DEVOPS_TOKEN`).
 - Bitbucket: nothing. It only notices a remote on bitbucket.org in the `.git/config` of the working folder. You still give a token.
 
-A GitHub or GitLab token is used only at the server it is for: the one in `GH_HOST`, or the one your `glab` is set up for, else github.com or gitlab.com. To read a server of your own with another token, give both its address (`TRUSTABL_GITHUB_URL` or `TRUSTABL_GITLAB_URL`) and the token. In a CI job of such a server you always do. The rules are on the [GitHub](connectors/github.md#which-server-a-credential-is-for) and [GitLab](connectors/gitlab.md#which-server-a-token-is-for) pages.
+A GitHub or GitLab token is used only at the server it is for: the one in `GH_HOST`, or the one your `glab` is set up for, else github.com or gitlab.com. To read a server of your own with another token, give both its address (`TRUSTABL_GITHUB_URL` or `TRUSTABL_GITLAB_URL`) and the token. Do the same in a CI job of such a server, unless `GH_HOST` or your `glab` names it. The rules are on the [GitHub](connectors/github.md#which-server-a-credential-is-for) and [GitLab](connectors/gitlab.md#which-server-a-token-is-for) pages.
 
 ### Give the least permission
 
