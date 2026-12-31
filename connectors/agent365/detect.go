@@ -10,7 +10,7 @@ import (
 	"github.com/trustabl/shadow-ai/internal/azurecloud"
 )
 
-// detectTimeout bounds the az CLI's answer.
+// detectTimeout bounds the az CLI's answer with a token.
 const detectTimeout = 20 * time.Second
 
 // Detect reads the Microsoft Entra variables shared with the Copilot Studio
@@ -34,9 +34,9 @@ func (c *Connector) Detect(ctx context.Context, env connector.Env) (connector.Av
 			Settings:   map[string]string{"tenant_id": tenant, "client_id": client},
 		}, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, detectTimeout)
+	tctx, cancel := context.WithTimeout(ctx, detectTimeout)
 	defer cancel()
-	raw, err := env.Command(ctx, "az", "account", "get-access-token", "--resource", DefaultGraphURL, "--output", "json")
+	raw, err := env.Command(tctx, "az", "account", "get-access-token", "--resource", DefaultGraphURL, "--output", "json")
 	if err != nil {
 		return connector.Availability{}, nil
 	}

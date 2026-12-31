@@ -1,17 +1,20 @@
 package azurecloud
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 )
 
+const command = "az cloud show --query name --output tsv"
+
 func TestVariables(t *testing.T) {
 	for _, tc := range []struct {
-		host, name string
-		// since is the variable that the note names, or "" for no note.
+		host, name, cloud string
+		// cli is the cloud that the Azure CLI is set up for. It is "" when it is not here.
+		cli string
+		// since is what the note names, or "" for no note.
 		since string
 	}{
 		{},
@@ -29,18 +32,35 @@ func TestVariables(t *testing.T) {
 		{name: "production"},
 		{name: "AzureUSGovernmentCloud", since: "AZURE_ENVIRONMENT"},
 		{name: "AZURECHINACLOUD", since: "AZURE_ENVIRONMENT"},
+		{name: "AzureStackCloud", since: "AZURE_ENVIRONMENT"},
+		{name: "AzureBleuCloud", since: "AZURE_ENVIRONMENT"},
 		{host: "https://login.microsoftonline.com", name: "AzureUSGovernment", since: "AZURE_ENVIRONMENT"},
+		{cloud: "AzureCloud"},
+		{cloud: "AzureUSGovernment", since: "AZURE_CLOUD_NAME"},
+		{cloud: "CorpStack", since: "AZURE_CLOUD_NAME"},
+		{cli: "AzureCloud"},
+		{cli: "AzureUSGovernment", since: "the Azure CLI is set up for"},
+		{name: "production", cli: "CorpStack", since: "the Azure CLI is set up for"},
+		// A sign-in server is for this very login, and the CLI has one of its own.
+		{host: "https://login.microsoftonline.com", cli: "AzureUSGovernment"},
 	} {
-		env := connectortest.FakeEnv{Vars: map[string]string{"AZURE_AUTHORITY_HOST": tc.host, "AZURE_ENVIRONMENT": tc.name}}.Env()
-		note := Variables(env, "AZURE_CLIENT_SECRET")
+		fake := connectortest.FakeEnv{Vars: map[string]string{"AZURE_AUTHORITY_HOST": tc.host, "AZURE_ENVIRONMENT": tc.name, "AZURE_CLOUD_NAME": tc.cloud}}
+		if tc.cli != "" {
+			fake.Output = map[string][]byte{command: []byte(tc.cli + "\n")}
+		}
+		note := Variables(t.Context(), fake.Env(), "AZURE_CLIENT_SECRET")
 		if (note != "") != (tc.since != "") || !strings.Contains(note, tc.since) {
-			t.Errorf("host %q, environment %q: note %q", tc.host, tc.name, note)
+			t.Errorf("%+v: note %q", tc, note)
+		}
+		for _, value := range []string{tc.host, tc.name, tc.cloud, tc.cli} {
+			if value != "" && strings.Contains(note, value) {
+				t.Errorf("%+v: the note holds a value: %q", tc, note)
+			}
 		}
 	}
 }
 
 func TestCLI(t *testing.T) {
-	const command = "az cloud show --query name --output tsv"
 	for name, tc := range map[string]struct {
 		output map[string][]byte
 		note   string
@@ -51,7 +71,7 @@ func TestCLI(t *testing.T) {
 		"no answer":                       {map[string][]byte{command: []byte("\n")}, "does not say"},
 		"a command that az does not know": {nil, "does not say"},
 	} {
-		if note := CLI(context.Background(), connectortest.FakeEnv{Output: tc.output}.Env()); (note != "") != (tc.note != "") || !strings.Contains(note, tc.note) {
+		if note := CLI(t.Context(), connectortest.FakeEnv{Output: tc.output}.Env()); (note != "") != (tc.note != "") || !strings.Contains(note, tc.note) {
 			t.Errorf("%s: note %q", name, note)
 		}
 	}

@@ -31,7 +31,7 @@ import (
 // problem.
 func FindCredential(ctx context.Context, env connector.Env, families ...string) (connector.Availability, error) {
 	info := (&Connector{}).Info()
-	av, ok := fromVariables(env, info, families)
+	av, ok := fromVariables(ctx, env, info, families)
 	if note := av.Note; !ok {
 		if av, ok = fromAzureCLI(ctx, env, info); !ok && note != "" {
 			av.Note = note
@@ -48,7 +48,7 @@ func FindCredential(ctx context.Context, env connector.Env, families ...string) 
 
 // fromVariables tries each family, then Azure's own variables. When it finds
 // nothing, the Availability holds at most the note on a login that is not taken.
-func fromVariables(env connector.Env, info connector.Info, families []string) (connector.Availability, bool) {
+func fromVariables(ctx context.Context, env connector.Env, info connector.Info, families []string) (connector.Availability, bool) {
 	secretFields := idkit.FormFields(info, "client_secret")
 	tokenFields := idkit.FormFields(info, "access_token")
 	try := func(tenantVar, clientVar, secretVar, tokenVar string) (connector.Availability, bool) {
@@ -82,7 +82,7 @@ func fromVariables(env connector.Env, info connector.Info, families []string) (c
 	}
 	av, ok := try("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "")
 	if ok {
-		if note := azurecloud.Variables(env, av.From); note != "" {
+		if note := azurecloud.Variables(ctx, env, av.From); note != "" {
 			return connector.Availability{Note: note}, false
 		}
 	}

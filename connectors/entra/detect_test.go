@@ -215,7 +215,9 @@ func TestDetect_AnotherCloud(t *testing.T) {
 		{name: "the variables, and az for the same cloud", vars: map[string]string{"AZURE_AUTHORITY_HOST": government}, cloud: "AzureUSGovernment", note: "AZURE_AUTHORITY_HOST"},
 		{name: "the variables, and az for the public one", vars: map[string]string{"AZURE_AUTHORITY_HOST": government}, cloud: "AzureCloud", from: "az account get-access-token"},
 		{name: "variables for the public one", vars: map[string]string{"AZURE_AUTHORITY_HOST": "https://login.microsoftonline.com/"}, from: "AZURE_CLIENT_SECRET"},
-		{name: "az", vars: map[string]string{"AZURE_CLIENT_SECRET": ""}, cloud: "AzureUSGovernment", note: "Azure CLI"},
+		{name: "variables that name none, and az for another", cloud: "AzureUSGovernment", note: "the login in AZURE_CLIENT_SECRET is not used, since the Azure CLI"},
+		{name: "variables that name none, and az for the public one", cloud: "AzureCloud", from: "AZURE_CLIENT_SECRET"},
+		{name: "az", vars: map[string]string{"AZURE_CLIENT_SECRET": ""}, cloud: "AzureUSGovernment", note: "the login of the Azure CLI"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vars := azureVars()

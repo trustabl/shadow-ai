@@ -19,44 +19,64 @@ const public = "AzureCloud"
 
 const onlyPublic = "another cloud than Microsoft's public one, the only one Discover reads"
 
-var (
-	// signIn are the sign-in servers of the public cloud.
-	signIn = []string{"login.microsoftonline.com", "login.microsoft.com", "login.windows.net", "sts.windows.net"}
-	// others are the names that Azure's older SDKs take for the other clouds.
-	others = []string{"azurechinacloud", "azuregermancloud", "azureusgovernment", "azureusgovernmentcloud"}
-)
+// signIn are the sign-in servers of the public cloud.
+var signIn = []string{"login.microsoftonline.com", "login.microsoft.com", "login.windows.net", "sts.windows.net"}
 
 // Variables is the note on the login in Azure's own variables, of which from holds the
-// secret, when that login is for another cloud, or "". AZURE_AUTHORITY_HOST holds the
-// sign-in server that Azure's SDKs use, and AZURE_ENVIRONMENT the name of the cloud for
-// older ones.
-func Variables(env connector.Env, from string) string {
+// secret, when that login may be for another cloud, or "". AZURE_AUTHORITY_HOST holds the
+// sign-in server that Azure's SDKs use, AZURE_ENVIRONMENT the name of the cloud for older
+// ones, and AZURE_CLOUD_NAME the name for the Azure CLI. When no variable holds a sign-in
+// server, the CLI is asked too: it may be the only thing here that is set up for another
+// cloud. A login that nothing says this about is one for the public cloud, as it is for
+// the SDKs.
+func Variables(ctx context.Context, env connector.Env, from string) string {
+	get := func(name string) string {
+		v, _ := env.Getenv(name)
+		return strings.TrimSpace(v)
+	}
+	host, older, cli := get("AZURE_AUTHORITY_HOST"), strings.ToLower(get("AZURE_ENVIRONMENT")), get("AZURE_CLOUD_NAME")
 	elsewhere := ""
-	host, _ := env.Getenv("AZURE_AUTHORITY_HOST")
-	name, _ := env.Getenv("AZURE_ENVIRONMENT")
-	switch host = strings.TrimSpace(host); {
+	switch {
 	case host != "" && !slices.Contains(signIn, hostOf(host)):
-		elsewhere = "AZURE_AUTHORITY_HOST"
-	case slices.Contains(others, strings.ToLower(strings.TrimSpace(name))):
-		elsewhere = "AZURE_ENVIRONMENT"
-	default:
+		elsewhere = "AZURE_AUTHORITY_HOST names "
+	// Every cloud has a name that starts like this. Programs of a company use the same
+	// variable for words such as production.
+	case strings.HasPrefix(older, "azure") && older != "azurecloud" && older != "azurepubliccloud":
+		elsewhere = "AZURE_ENVIRONMENT names "
+	case cli != "" && !strings.EqualFold(cli, public):
+		elsewhere = "AZURE_CLOUD_NAME names "
+	case host == "":
+		if name := cloudOfCLI(ctx, env); name != "" && name != public {
+			elsewhere = "the Azure CLI is set up for "
+		}
+	}
+	if elsewhere == "" {
 		return ""
 	}
-	return "the login in " + from + " is not used, since " + elsewhere + " names " + onlyPublic
+	return "the login in " + from + " is not used, since " + elsewhere + onlyPublic
 }
 
 // CLI is the note on a token that the Azure CLI gave, when the CLI is set up for another
 // cloud, or "". One that does not say which cloud it is set up for may be for another.
 func CLI(ctx context.Context, env connector.Env) string {
 	const unused = "the login of the Azure CLI is not used, since "
-	out, err := env.Command(ctx, "az", "cloud", "show", "--query", "name", "--output", "tsv")
-	switch name := strings.TrimSpace(string(out)); {
-	case err != nil || name == "":
+	switch cloudOfCLI(ctx, env) {
+	case public:
+		return ""
+	case "":
 		return unused + "the CLI does not say which cloud it is for"
-	case name != public:
-		return unused + "the CLI is set up for " + onlyPublic
 	}
-	return ""
+	return unused + "the CLI is set up for " + onlyPublic
+}
+
+// cloudOfCLI is the name of the cloud that the Azure CLI is set up for, or "" when it is
+// not here or does not say.
+func cloudOfCLI(ctx context.Context, env connector.Env) string {
+	out, err := env.Command(ctx, "az", "cloud", "show", "--query", "name", "--output", "tsv")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // hostOf is the lowercase host of an address, with or without a scheme, or "".
