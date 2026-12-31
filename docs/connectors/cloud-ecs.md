@@ -10,7 +10,7 @@ A container is reported as an agent when any of these is true:
 
 - Its task definition has the label `trustabl.ai/agent` on the container (confidence 100). The value is `true` (which skips known sidecar containers such as `istio-proxy`) or a comma-separated list of container names. `trustabl.ai/agent-type` set to `mcp_server` makes it an MCP server.
 - Its image was built from a repo the run found agents in (confidence 90). This needs the `registries` setting.
-- It is handed a model provider's key by name, in an environment variable or a secret, from a fixed list of names such as `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (confidence 70). The value is never read.
+- It is handed a model provider's key by name, in an environment variable or a secret, from a fixed list of names such as `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (confidence 70). The variable or secret can be in the task definition, or the variable can be one that a running task was given when it started (an override of that container). The value is never read. Variables that come from a file in S3 (`environmentFiles`) are not seen, since no ECS answer names them.
 
 ## What it reads
 
@@ -18,7 +18,7 @@ All ECS calls are `POST` to `https://ecs.<region>.amazonaws.com/` (`.cn` added i
 
 - `POST /ECS.ListClusters`: cluster ARNs, 100 per page.
 - `POST /ECS.ListTasks`: running task ARNs of a cluster (`desiredStatus` RUNNING), 100 per page.
-- `POST /ECS.DescribeTasks`: 100 tasks per call. Keeps the group, the task definition ARN, and each container's name, image and image digest.
+- `POST /ECS.DescribeTasks`: 100 tasks per call. Keeps the group, the task definition ARN, each container's name, image and image digest, and of each container override the container's name and the names of its environment variables. Override values are never decoded.
 - `POST /ECS.DescribeTaskDefinition`: once per task definition per region. Keeps each container's name, the names of its environment variables and secrets, and its Docker labels (only the two `trustabl.ai` labels above are used). Environment and secret values are never decoded.
 - Image labels, only from registries you list (see Footprint): the registry's anonymous pull API reads an image's manifest and config for the label `org.opencontainers.image.source` (or `org.label-schema.vcs-url`). The connector sends no AWS credential to a registry, so private ECR images are not read.
 
@@ -52,7 +52,7 @@ Where there is a keychain, `trustabl-discover connect cloud-ecs` stores the regi
 
 ## Least permissions
 
-`ecs:ListClusters`, `ecs:ListTasks`, `ecs:DescribeTasks` and `ecs:DescribeTaskDefinition`. Nothing else is needed. A broader identity adds nothing the connector uses, and the code does not refuse or warn on one. `DescribeTaskDefinition` can return environment values to the connector. It decodes names only and drops the rest.
+`ecs:ListClusters`, `ecs:ListTasks`, `ecs:DescribeTasks` and `ecs:DescribeTaskDefinition`. Nothing else is needed. A broader identity adds nothing the connector uses, and the code does not refuse or warn on one. `DescribeTaskDefinition` can return environment values to the connector. It decodes names only and drops the rest. `DescribeTasks` can return values of override variables, which are treated the same way.
 
 ## Footprint
 
@@ -76,7 +76,7 @@ The connector signs in (an STS call), then sends `POST` calls for list and descr
 
 ## What it cannot see
 
-- `agents-without-signs`: a workload that runs an agent but carries none of the signs above is not seen. Always named.
+- `agents-without-signs`: a workload that runs an agent but carries none of the signs above is not seen. Always named. This covers a provider key that reaches a container only through a file in S3 (`environmentFiles`, in the definition or in an override): no ECS answer names the variables in it, and the file is not read.
 - `regions`: a region's clusters could not be listed.
 - `clusters`: a cluster's tasks or a task definition could not be read.
 - `unrecognised-resources`: a cluster ARN is not of the shape this reads, so the cluster was left out.

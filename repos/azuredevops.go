@@ -54,6 +54,8 @@ func azureDevOpsProvider() provider {
 		gaps:   []string{GapDefaultBranchOnly, GapReposPrefiltered, GapCommittersNotRead, GapArchivedRepos},
 		open:   adoOpen,
 		detect: adoDetect,
+		// A personal access token can be for one organization only.
+		loginPerOrg: true,
 	}
 }
 

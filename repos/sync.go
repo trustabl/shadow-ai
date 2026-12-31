@@ -33,6 +33,9 @@ type syncPass struct {
 	// stop is set when the pass must end: the deadline, a refused credential,
 	// a spent budget or the repo cap.
 	stop bool
+	// skip is set when the work on one organization must end and the pass goes
+	// on: its login was refused, where a login can belong to one organization.
+	skip bool
 }
 
 // Sync does one pass: it lists each organization's repos, reads their
@@ -114,8 +117,19 @@ func syncCode(err error) string {
 	return connector.CodeProviderError
 }
 
+// end ends what a failed call with this reason ends: the organization when its
+// login was refused and can be good for another one, else the pass.
+func (p *syncPass) end(code string) {
+	if code == connector.CodeCredentialRefused && p.c.p.loginPerOrg {
+		p.skip = true
+		return
+	}
+	p.stop = true
+}
+
 // org lists one organization and works through its repos.
 func (p *syncPass) org(ctx context.Context, org string) {
+	p.skip = false
 	l, err := p.h.repos(ctx, org)
 	p.out.Read += l.Records
 	if err == nil {
@@ -126,13 +140,13 @@ func (p *syncPass) org(ctx context.Context, org string) {
 			p.listErr = err
 		}
 		if fatal(err) {
-			p.stop = true
+			p.end(syncCode(err))
 		}
 	}
 	if l.Unnamed > 0 {
 		p.out.AddGap(GapReposNotScanned, connector.CodePartial)
 	}
-	if p.stop && err != nil {
+	if (p.stop || p.skip) && err != nil {
 		return
 	}
 	// Before the repos, which can take the rest of the pass.
@@ -147,7 +161,7 @@ func (p *syncPass) org(ctx context.Context, org string) {
 			return
 		}
 		p.repo(ctx, r)
-		if p.stop {
+		if p.stop || p.skip {
 			return
 		}
 	}
@@ -159,7 +173,7 @@ func (p *syncPass) repo(ctx context.Context, r orgRepo) {
 	if err != nil {
 		if fatal(err) {
 			p.fail(r, syncCode(err), "prefilter")
-			p.stop = true
+			p.end(syncCode(err))
 			return
 		}
 		paths, complete = nil, false
@@ -169,7 +183,7 @@ func (p *syncPass) repo(ctx context.Context, r orgRepo) {
 	}, p.in.Signatures)
 	if err != nil {
 		p.fail(r, syncCode(err), "prefilter")
-		p.stop = true
+		p.end(syncCode(err))
 		return
 	}
 	if !v.Candidate {
@@ -192,8 +206,11 @@ func (p *syncPass) repo(ctx context.Context, r orgRepo) {
 	p.log.Debug("repo scanned", "repo", r.Name, "prefilter", v.Why, "result", syncResult(code))
 	if code != "" {
 		p.out.AddGap(GapReposNotScanned, code)
-		if ctx.Err() != nil || code == connector.CodeCredentialRefused || code == connector.CodeRateLimited || code == connector.CodeBudgetSpent {
+		switch {
+		case ctx.Err() != nil:
 			p.stop = true
+		case code == connector.CodeCredentialRefused || code == connector.CodeRateLimited || code == connector.CodeBudgetSpent:
+			p.end(code)
 		}
 	}
 }

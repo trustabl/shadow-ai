@@ -3,7 +3,8 @@
 // containers by its image's digest, with the signs the workloads package
 // names: a trustabl.ai/agent label on the container's definition, an image
 // built from a repo the run found agents in, or a model provider's key handed
-// to it by name (an environment variable or a secret, never its value).
+// to it by name (an environment variable or a secret in its definition, or a
+// variable its task was started with, never a value).
 package ecs
 
 import (
@@ -117,6 +118,20 @@ type task struct {
 		Image       string `json:"image"`
 		ImageDigest string `json:"imageDigest"`
 	} `json:"containers"`
+	// Overrides is what the task was given when it started, on top of its
+	// definition.
+	Overrides struct {
+		ContainerOverrides []containerOverride `json:"containerOverrides"`
+	} `json:"overrides"`
+}
+
+// containerOverride holds an override's names and nothing else: its environment
+// is read for its names, and its values are never decoded.
+type containerOverride struct {
+	Name        string `json:"name"`
+	Environment []struct {
+		Name string `json:"name"`
+	} `json:"environment"`
 }
 
 // containerDefinition holds a definition's names and nothing else: its
@@ -362,6 +377,14 @@ func (p *pass) task(ctx context.Context, r *awsread.Client, account, cluster str
 		}
 		for _, s := range def.Secrets {
 			signs.ProviderKey = signs.ProviderKey || workloads.ProviderKey(s.Name)
+		}
+		for _, o := range t.Overrides.ContainerOverrides {
+			if o.Name != ct.Name {
+				continue
+			}
+			for _, e := range o.Environment {
+				signs.ProviderKey = signs.ProviderKey || workloads.ProviderKey(e.Name)
+			}
 		}
 		// Labels are read only from the registries the setting names. With
 		// none named nothing is read and nothing is unread: the gap is for an
