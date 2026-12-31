@@ -43,7 +43,7 @@ The run reads the services below with their connectors. Fleet, Kubernetes, n8n, 
 
 ## Quick start
 
-The newest build is an alpha, `v1.0.0-alpha.3`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [docs/verifying-releases.md](docs/verifying-releases.md) shows, and put `discover` on your PATH. There is no Homebrew or Scoop package yet. Or build from source, with Go 1.26 or newer:
+The newest build is an alpha, `v1.0.0-alpha.4`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [docs/verifying-releases.md](docs/verifying-releases.md) shows, and put `discover` on your PATH. There is no Homebrew or Scoop package yet. Or build from source, with Go 1.26 or newer:
 
 ```sh
 git clone https://github.com/trustabl/shadow-ai.git
@@ -128,7 +128,7 @@ For security teams, [docs/security-model.md](docs/security-model.md) says what e
 
 ## Status
 
-Alpha. The newest build, `v1.0.0-alpha.3`, is on the [releases page](https://github.com/trustabl/shadow-ai/releases). Commands, flags and the report format can still change before 1.0.0.
+Alpha. The newest build, `v1.0.0-alpha.4`, is on the [releases page](https://github.com/trustabl/shadow-ai/releases). Commands, flags and the report format can still change before 1.0.0.
 
 - The run is built: `discover` with no subcommand reads every source it can reach, scans this machine and your repos, groups what it found into agents, scores each agent from 0 to 100, says which are new, changed or gone since the last run, writes the report as JSON, SARIF and an HTML page, and can send the report to a Trustabl Console. The pull request check (`--fail-on`, `--base`, `--new-only`) is built too.
 - The `endpoint` and `code` commands can also be run on their own, and `push` sends a report file to a Trustabl Console.
