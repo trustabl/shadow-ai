@@ -218,7 +218,7 @@ func (h *githubHost) repos(ctx context.Context, org string) (listing, error) {
 	var kept []orgRepo
 	next := h.api + "/orgs/" + url.PathEscape(org) + "/repos?type=all&per_page=100"
 	for page := 0; next != "" && page < maxListPages; page++ {
-		resp, err := h.get(ctx, org, next, "/orgs/{org}/repos", githubJSON, 0)
+		resp, err := h.getRaw(ctx, org, next, "/orgs/{org}/repos", githubJSON, 0)
 		if err != nil {
 			l.Repos, _ = sortRepos(kept)
 			return l, err

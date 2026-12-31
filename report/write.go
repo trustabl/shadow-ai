@@ -188,22 +188,45 @@ func Write(r *schema.Report, opts Options) (Written, error) {
 	return w, nil
 }
 
-// prepareFolder makes the folder private when it is new. A folder that exists
-// keeps its permissions, but one that other users can write to is refused
-// where that can be checked.
-func prepareFolder(dir string) error {
+// CheckFolder says why Write could not put a report in dir, and leaves nothing behind.
+func CheckFolder(dir string) error {
+	there, err := checkFolder(dir)
+	if err != nil {
+		return err
+	}
+	if err := owneronly.TryWrite(dir); err != nil {
+		cannot := "made"
+		if there {
+			cannot = "written to"
+		}
+		return fmt.Errorf("report: %s cannot be %s: %w", dir, cannot, err)
+	}
+	return nil
+}
+
+// checkFolder says whether the folder is there, and refuses one that is no folder or
+// that other users can write to, where that can be checked.
+func checkFolder(dir string) (there bool, err error) {
 	info, err := os.Stat(dir)
 	switch {
-	case err == nil:
-		if !info.IsDir() {
-			return fmt.Errorf("report: %s exists and is not a folder", dir)
-		}
-		if err := owneronly.CheckFolder(dir, info); err != nil {
-			return fmt.Errorf("report: %w", err)
-		}
-		return nil
-	case !os.IsNotExist(err):
-		return fmt.Errorf("report: check %s: %w", dir, err)
+	case os.IsNotExist(err):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("report: check %s: %w", dir, err)
+	case !info.IsDir():
+		return true, fmt.Errorf("report: %s exists and is not a folder", dir)
+	}
+	if err := owneronly.CheckFolder(dir, info); err != nil {
+		return true, fmt.Errorf("report: %w", err)
+	}
+	return true, nil
+}
+
+// prepareFolder makes the folder private when it is new. A folder that exists
+// keeps its permissions.
+func prepareFolder(dir string) error {
+	if there, err := checkFolder(dir); there || err != nil {
+		return err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("report: make %s: %w", dir, err)

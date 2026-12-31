@@ -24,6 +24,7 @@ const (
 	DefaultAnalyzerTimeout = 10 * time.Minute
 
 	versionCallTimeout = 30 * time.Second
+	checkTimeout       = time.Minute // for CheckAnalyzer's scan of an empty folder
 	analyzerWaitDelay  = 5 * time.Second
 	analyzerMaxStderr  = 64 << 10
 )
@@ -150,12 +151,41 @@ func locateAnalyzer(ctx context.Context, path string, timeout time.Duration) (an
 		return analyzer{}, GapAnalyzerVersionUnknown
 	}
 	if !versionAtLeast(v, MinAnalyzerVersion) {
-		return analyzer{}, GapAnalyzerTooOld
+		return analyzer{version: v}, GapAnalyzerTooOld
 	}
 	if timeout <= 0 {
 		timeout = DefaultAnalyzerTimeout
 	}
 	return analyzer{path: path, version: v, timeout: timeout}, ""
+}
+
+// CheckAnalyzer tells what a scan would get from the Analyzer (path, or "trustabl" on
+// the PATH when path is empty): its version, when it could be read, and the gap that
+// every scan would have. It has the Analyzer read an empty folder, offline, as a scan
+// does, since only that shows whether its rules are here and fit it.
+func CheckAnalyzer(ctx context.Context, path string) (version, gap string) {
+	a, gap := locateAnalyzer(ctx, path, checkTimeout)
+	if gap != "" {
+		return a.version, gap
+	}
+	dir, err := os.MkdirTemp("", "trustabl-discover-check-")
+	if err != nil {
+		return a.version, GapAnalyzerFailed
+	}
+	defer os.RemoveAll(dir)
+	data, gap := a.scan(ctx, dir)
+	if gap != "" {
+		return a.version, gap
+	}
+	switch got, err := decodeAnalysis(data); {
+	case err != nil:
+		return a.version, GapAnalyzerBadOutput
+	case got.RulesStale:
+		return a.version, GapAnalyzerRulesStale
+	case got.RulesSkipped > 0:
+		return a.version, GapAnalyzerRulesSkipped
+	}
+	return a.version, ""
 }
 
 // scan runs the Analyzer on repo, offline, and returns its JSON on standard

@@ -31,7 +31,9 @@ Either way, a repo needs an `origin` remote, because the report names a repo by 
 ./discover doctor
 ```
 
-`doctor` shows the age of the detection data, whether the OS keychain can be used and whether it sees a CI system. For each source it shows whether the source was found, which credential it would use and where that comes from, and whether the source has been tested against a real account. It never shows a credential's value. To find a signed-in session it may run a service's own command line tool, such as `az`, except when it runs as an administrator. To check a credential it found, it makes a read-only call to that service.
+`doctor` checks what Discover itself needs: how old its detection data is, whether it can write to its state folder and to the report folder, whether the OS keychain is open, and whether `git` and the Analyzer are here and can be used. On a Mac it also says whether macOS keeps the folders of some browsers from the scan. For each thing that is not as it should be, it says what to do.
+
+It sends nothing, and it checks no login. It exits with 0 when a run can work and with 2 when it cannot, such as when the state folder cannot be written.
 
 ## Connect sources
 
@@ -42,12 +44,16 @@ Connectors for services such as GitHub, Okta and Microsoft Entra ID are built in
 ```sh
 ./discover sources
 ./discover connect okta
+./discover connections
 ./discover disconnect okta
 ```
 
 - `sources` lists every source, what it fills, whether it has been tested and its setup page.
-- `connect ID` asks for a source's credential at a hidden prompt and keeps it in the OS keychain. It takes no secret on the command line and makes no network call.
+- `connect ID` asks for a source's credential at a hidden prompt, tries it with a few read-only requests and keeps it in the OS keychain. It takes no secret on the command line.
+- `connections` tries the credential of every source that is set up here, also one it found in another tool, and says which ones work. It never shows a value.
 - `disconnect ID` removes the stored credential.
+
+`connections` came after `v1.0.0-alpha.4`, and so did a `doctor` that checks Discover itself. Until the next release, build from source to use them.
 
 Each source's page in [connectors](connectors/README.md) lists the least permissions it needs. Give Discover a read-only credential. In CI and scripts, set variables named `TRUSTABL_<ID>_<FIELD>` instead, such as `TRUSTABL_OKTA_DOMAIN` and `TRUSTABL_OKTA_API_TOKEN`. [credentials.md](credentials.md) says where a credential can come from and how it is kept.
 

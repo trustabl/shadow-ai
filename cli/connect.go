@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -15,14 +17,14 @@ import (
 
 const nothingStored = "no answer was given, so nothing was stored"
 
-// newConnectCommand stores the credential of one source in the OS keychain.
-// It needs a person at a terminal: no secret is taken from a flag or a pipe.
-// It never runs detection, so it makes no network call.
-func newConnectCommand(d deps) *cobra.Command {
+// newConnectCommand tries the credential of one source and stores it in the OS keychain.
+// It needs a person at a terminal: no secret is taken from a flag or a pipe. It never
+// runs detection, so only the service the credential is for hears of it.
+func newConnectCommand(now func() time.Time, d deps) *cobra.Command {
 	var formName string
 	cmd := &cobra.Command{
 		Use:   "connect ID",
-		Short: "Store the credential of a source in the OS keychain",
+		Short: "Try the credential of a source and store it in the OS keychain",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			reg, err := d.registry()
@@ -71,6 +73,10 @@ func newConnectCommand(d deps) *cobra.Command {
 			kr := d.keyring(true)
 			if ok, why := kr.Available(); !ok {
 				return fmt.Errorf("the OS keychain cannot be used here (%s), so nothing can be stored. Set %s instead", why, formVars(info, chosen, nil))
+			}
+			bundle, err := loadSignatures(cmd)
+			if err != nil {
+				return err
 			}
 			if formName == "" && len(spec.Credentials) > 1 {
 				chosen, err = askForm(term, info)
@@ -136,6 +142,21 @@ func newConnectCommand(d deps) *cobra.Command {
 				return fmt.Errorf("%s %s, so nothing was stored", field, why)
 			}
 			keyless := len(cred) == 0
+			p := connector.ProblemOf(trialRunner(d, bundle, now).Try(cmd.Context(), jobFor(c, withVariables(info, settings, getenv), cred)))
+			if cmd.Context().Err() != nil {
+				return &exitError{code: ExitError, msg: "stopped, so nothing was stored"}
+			}
+			if p != nil {
+				why := reasonFor(info, settings, p)
+				if at := addressOf(info, settings); at == "" || !strings.HasPrefix(why, at) {
+					why = capital(why)
+				}
+				term.Say(why)
+				a, err := term.Ask("Store it anyway? [y/N]: ")
+				if a = strings.ToLower(strings.TrimSpace(a)); err != nil || a != "y" && a != "yes" {
+					return &exitError{code: ExitError, msg: "nothing was stored"}
+				}
+			}
 			err = kr.Set(info.ID, detect.Item{Form: chosen.Name, Settings: settings, Credential: detect.Secret(cred)})
 			clear(cred)
 			switch {
@@ -143,22 +164,41 @@ func newConnectCommand(d deps) *cobra.Command {
 			case errors.Is(err, detect.ErrItemTooLarge):
 				return fmt.Errorf("the credential is too large for the OS keychain. Set %s instead", formVars(info, chosen, settings))
 			case errors.Is(err, detect.ErrKeychainTimeout):
-				return errors.New(`the OS keychain did not answer in time, so the credential may not be stored. Run "discover doctor" to check`)
+				return errors.New(`the OS keychain did not answer in time, so the credential may not be stored. To check: discover connections ` + info.ID)
 			case errors.Is(err, detect.ErrNoKeychain):
 				return fmt.Errorf("the OS keychain cannot be used here, so nothing was stored. Set %s instead", formVars(info, chosen, settings))
 			default:
 				return errors.New("the OS keychain would not take the credential, so nothing was stored")
 			}
-			if keyless && spec.Ambient != "" {
-				fmt.Fprintf(cmd.OutOrStdout(), "Stored the %s settings in the OS keychain, with no key: it uses the %s.\n", info.ID, spec.Ambient)
-				return nil
+			stdout := cmd.OutOrStdout()
+			switch {
+			case p != nil:
+				fmt.Fprintln(stdout, "It is stored in the OS keychain. To try it again: discover connections "+info.ID)
+			case keyless && spec.Ambient != "":
+				fmt.Fprintln(stdout, "It works with the "+spec.Ambient+". The settings are stored in the OS keychain.")
+			default:
+				fmt.Fprintln(stdout, serviceName(info)+" took this credential. It is stored in the OS keychain.")
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Stored the %s credential in the OS keychain. It is checked the next time a run reads %s.\n", info.ID, info.ID)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&formName, "form", "", "use the credential form called `NAME`")
 	return cmd
+}
+
+// withVariables adds the settings that connect does not ask for and that a run would
+// take from variables, such as the tenant of a trace store.
+func withVariables(info connector.Info, settings map[string]string, getenv func(string) (string, bool)) map[string]string {
+	all := maps.Clone(settings)
+	for _, f := range info.Spec.Settings {
+		if _, typed := all[f.Name]; typed || getenv == nil {
+			continue
+		}
+		if v, ok := getenv(detect.VarName(info.ID, f.Name)); ok && strings.TrimSpace(v) != "" {
+			all[f.Name] = strings.TrimSpace(v)
+		}
+	}
+	return all
 }
 
 // newDisconnectCommand removes a stored credential. It accepts any valid id,
@@ -197,7 +237,7 @@ func newDisconnectCommand(d deps) *cobra.Command {
 					fmt.Fprintln(out, "No credential is stored under that name.")
 				}
 			case errors.Is(err, detect.ErrKeychainTimeout):
-				return errors.New(`the OS keychain did not answer in time, so the credential may still be stored. Run "discover doctor" to check`)
+				return errors.New(`the OS keychain did not answer in time, so the credential may still be stored. Run "discover disconnect" again`)
 			default:
 				return errors.New("the OS keychain would not remove the credential")
 			}

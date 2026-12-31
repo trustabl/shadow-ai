@@ -80,7 +80,7 @@ func (s *session) login(ctx context.Context) error {
 	target := u.String()
 	resp, err := s.client.Do(ctx, func() (*connector.Request, error) {
 		return &connector.Request{
-			Method: http.MethodPost, URL: target, Template: "/services/oauth2/token", API: apiName, Form: form,
+			Method: http.MethodPost, URL: target, Template: "/services/oauth2/token", API: apiName, Form: form, SignIn: true,
 		}, nil
 	})
 	if err != nil {

@@ -52,6 +52,9 @@ type Source struct {
 	// Why says more about a status that is not connected. It never holds a
 	// value.
 	Why string
+	// Problem is what detection met with a credential it found: set for StatusRefused and
+	// StatusFailed, and nil for any other status.
+	Problem *connector.Problem
 	// NotAllowed names what was given that its connector does not use: a
 	// variable, a file or the keychain, and never a value.
 	NotAllowed []string
@@ -67,7 +70,9 @@ type Source struct {
 	Asked bool
 	// Signals are the probes that matched, and those Detect named.
 	Signals []connector.Probe
-	// Origin, From and Form describe the credential in use.
+	// Origin, From and Form describe the credential in use, or the one detection met a
+	// Problem with. From alone says what a source with no credential reads by, such as a
+	// kubeconfig.
 	Origin Origin
 	From   string
 	Form   string
@@ -479,10 +484,15 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		switch {
 		case refused && none:
 			src.Status, src.Why = StatusRefused, "the credential found for this source was refused"
+			src.Origin, src.From, src.Problem = OriginFound, out.avail.From, connector.ProblemOf(out.err)
 		case refused && r.status == StatusReady:
 			src.Notes = append(src.Notes, "the credential found for this source was refused")
 		case failed && (none || (r.status == StatusReady && r.origin == "")):
 			src.Status, src.Why = StatusFailed, out.cause
+			src.Problem = connector.ProblemOf(out.err)
+			if out.avail.From != "" {
+				src.Origin, src.From = OriginFound, out.avail.From
+			}
 		case failed && r.status == StatusReady:
 			src.Notes = append(src.Notes, "detection failed ("+out.cause+")")
 		}

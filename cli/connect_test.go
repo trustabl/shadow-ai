@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
-	"regexp"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
@@ -53,14 +54,18 @@ func connectDeps(t *testing.T, reg *connector.Registry) (deps, *detecttest.Termi
 
 func TestConnect_StoresToken(t *testing.T) {
 	tok := planted()
-	d, term := connectDeps(t, registryOf(t, oktaConnectFake()))
+	f := oktaConnectFake()
+	d, term := connectDeps(t, registryOf(t, f))
 	term.Line("acme.okta.com").Secret(tok)
 	code, out, errOut := runDeps(d, "connect", "okta", "--form", "token")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	if out != "Stored the okta credential in the OS keychain. It is checked the next time a run reads okta.\n" {
+	if out != "Okta took this credential. It is stored in the OS keychain.\n" {
 		t.Errorf("output: %q", out)
+	}
+	if in := f.Inputs(); len(in) != 1 || in[0].Credential["token"] != tok || in[0].Settings["domain"] != "acme.okta.com" {
+		t.Errorf("tried %d times", len(in))
 	}
 	item, err := d.keyring(true).Get("okta")
 	if err != nil {
@@ -73,6 +78,86 @@ func TestConnect_StoresToken(t *testing.T) {
 	t.Log("\n" + tr)
 	if !strings.Contains(tr, "  token (hidden): [hidden]") || strings.Contains(tr+out+errOut, tok) {
 		t.Errorf("transcript wrong or a value leaked:\n%s", tr)
+	}
+}
+
+// A credential that does not work is stored only when the person says so.
+func TestConnect_StoresWhatDoesNotWorkOnlyWhenTold(t *testing.T) {
+	const refused = "Okta refused this credential. It may have expired or been revoked.\n"
+	for _, c := range []struct {
+		name   string
+		err    error
+		says   string
+		answer string // "" ends the input
+		stored bool
+	}{
+		{"refused, no", errRefused, refused, "n", false},
+		{"refused, only Enter", errRefused, refused, " ", false},
+		{"refused, no answer", errRefused, refused, "", false},
+		{"refused, yes", errRefused, refused, "Yes", true},
+		{"no answer, y", errNoAnswer, "acme.okta.com did not answer. Check the address, and that this machine can reach it.\n", "y", true},
+		{"no permission", connector.Problemf(connector.CodeMissingPermission, "the credential lacks a permission (403, needs okta.apps.read)"),
+			"The credential lacks a permission (403, needs okta.apps.read). What it needs: https://github.com/trustabl/shadow-ai/blob/main/docs/connectors/okta.md\n", "n", false},
+	} {
+		tok := planted()
+		d, term := connectDeps(t, registryOf(t, answers(oktaConnectFake(), c.err)))
+		term.Line("acme.okta.com").Secret(tok)
+		if c.answer == "" {
+			term.EOF()
+		} else {
+			term.Line(c.answer)
+		}
+		code, out, errOut := runDeps(d, "connect", "okta", "--form", "token")
+		_, err := d.keyring(true).Get("okta")
+		if c.stored {
+			if code != 0 || err != nil || out != "It is stored in the OS keychain. To try it again: discover connections okta\n" {
+				t.Errorf("%s: exit %d, %v\n%s%s", c.name, code, err, out, errOut)
+			}
+		} else if code != ExitError || !errors.Is(err, detect.ErrNotStored) || out != "" || errOut != "discover: nothing was stored\n" {
+			t.Errorf("%s: exit %d, %v\n%s%s", c.name, code, err, out, errOut)
+		}
+		if tr := term.Transcript(); !strings.Contains(tr, "[hidden]\n"+c.says+"Store it anyway? [y/N]: ") || strings.Contains(tr+out+errOut, tok) {
+			t.Errorf("%s:\n%s", c.name, tr)
+		}
+	}
+}
+
+// What connect tries is what a run would read with: a setting that it does not ask for
+// comes from its variable, and is not stored.
+func TestConnect_TriesWithTheVariablesOfARun(t *testing.T) {
+	f := oktaConnectFake()
+	f.Meta.Spec.Settings = append(f.Meta.Spec.Settings, connector.Field{Name: "tenant"})
+	d, term := connectDeps(t, registryOf(t, f))
+	m := machine()
+	m.Vars = map[string]string{"TRUSTABL_OKTA_TENANT": " analytics "}
+	d.machine = func() detect.Machine { return m.Machine() }
+	term.Line("acme.okta.com").Secret(planted())
+	if code, _, errOut := runDeps(d, "connect", "okta", "--form", "token"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if in := f.Inputs(); len(in) != 1 || in[0].Settings["tenant"] != "analytics" {
+		t.Errorf("tried %d times", len(in))
+	}
+	if item, _ := d.keyring(true).Get("okta"); len(item.Settings) != 1 {
+		t.Errorf("stored the settings %v", item.Settings)
+	}
+}
+
+// One that is stopped stores nothing.
+func TestConnect_Stopped(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	f := oktaConnectFake()
+	f.SyncFunc = func(ctx context.Context, _ connector.Input) (*connector.Output, error) {
+		cancel()
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	d, term := connectDeps(t, registryOf(t, f))
+	term.Line("acme.okta.com").Secret(planted())
+	var out, errOut strings.Builder
+	code := runWithContext(ctx, []string{"connect", "okta", "--form", "token"}, &out, &errOut, time.Now, d)
+	if _, err := d.keyring(true).Get("okta"); code != ExitError || out.Len() != 0 || errOut.String() != "discover: stopped, so nothing was stored\n" || !errors.Is(err, detect.ErrNotStored) {
+		t.Errorf("exit %d, %v\n%s%s", code, err, out.String(), errOut.String())
 	}
 }
 
@@ -209,7 +294,7 @@ func TestConnect_OffersTheServerOfThisMachine(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			term.Line("acme").Line("").Secret(planted())
+			term.Line("acme").Line("").Secret(planted()).Line("y")
 			if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 {
 				t.Fatalf("exit %d: %s\n%s", code, errOut, term.Transcript())
 			}
@@ -253,7 +338,7 @@ func TestConnect_OffersNoServerWhenAVariableNamesAnother(t *testing.T) {
 		said := "  " + c.name + " names another server than " + c.public + ". Which one is the credential for?\n  url: "
 
 		d, term := start(vars)
-		term.Line(c.corp).Secret(planted())
+		term.Line(c.corp).Secret(planted()).Line("y")
 		if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 || !strings.Contains(term.Transcript(), said+c.corp+"\n") {
 			t.Errorf("%s: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
 		}
@@ -274,7 +359,7 @@ func TestConnect_OffersNoServerWhenAVariableNamesAnother(t *testing.T) {
 		// One that was given to this tool is offered as ever.
 		vars[detect.VarName(c.id, "url")] = c.corp
 		d, term = start(vars)
-		term.Line("").Secret(planted())
+		term.Line("").Secret(planted()).Line("y")
 		if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 || !strings.Contains(term.Transcript(), "  url ["+c.corp+"]: \n") {
 			t.Errorf("%s, with the url given: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
 		}
@@ -341,6 +426,15 @@ func TestConnect_NeedsATerminal(t *testing.T) {
 	code, _, errOut := runDeps(d, "connect", "okta")
 	if code != 2 || !strings.Contains(errOut, "needs a terminal") || !strings.Contains(errOut, "TRUSTABL_OKTA_TOKEN") {
 		t.Errorf("exit %d: %s", code, errOut)
+	}
+}
+
+// Nobody types a secret for a command that cannot go on.
+func TestConnect_DetectionDataFirst(t *testing.T) {
+	d, term := connectDeps(t, registryOf(t, oktaConnectFake()))
+	code, _, errOut := runDeps(d, "connect", "okta", "--signatures", filepath.Join(t.TempDir(), "none.json"))
+	if code != 2 || !strings.Contains(errOut, "none.json") || term.Transcript() != "" {
+		t.Errorf("exit %d: %s%s", code, term.Transcript(), errOut)
 	}
 }
 
@@ -574,7 +668,7 @@ func TestConnect_KeychainTimeout(t *testing.T) {
 	d.keyring = func(bool) detect.Keyring { return timeoutKeyring{} }
 	term.Line("acme.okta.com").Secret(tok)
 	code, out, errOut := runDeps(d, "connect", "okta", "--form", "token")
-	want := "the OS keychain did not answer in time, so the credential may not be stored. Run \"discover doctor\" to check"
+	want := "the OS keychain did not answer in time, so the credential may not be stored. To check: discover connections okta"
 	if code != 2 || !strings.Contains(errOut, want) {
 		t.Errorf("exit %d: %s", code, errOut)
 	}
@@ -587,7 +681,7 @@ func TestDisconnect_KeychainTimeout(t *testing.T) {
 	d := testDeps(t, registryOf(t, oktaConnectFake()), machine())
 	d.keyring = func(bool) detect.Keyring { return timeoutKeyring{} }
 	code, _, errOut := runDeps(d, "disconnect", "okta")
-	want := "the OS keychain did not answer in time, so the credential may still be stored. Run \"discover doctor\" to check"
+	want := "the OS keychain did not answer in time, so the credential may still be stored. Run \"discover disconnect\" again"
 	if code != 2 || !strings.Contains(errOut, want) {
 		t.Errorf("exit %d: %s", code, errOut)
 	}
@@ -607,29 +701,33 @@ func TestConnect_AsksForAnInteractiveKeychain(t *testing.T) {
 	}
 }
 
+// awsSource is Amazon ECS with a pass that asks nobody. The real one signs in as whoever
+// runs the tests.
+func awsSource(t *testing.T) *connector.Registry {
+	return offline(t, registryOf(t, ecs.New()))
+}
+
 // The AWS sources need no key: an empty one stores the regions alone, and the
 // source then uses the default chain.
 func TestConnect_AWSWithoutAKey(t *testing.T) {
-	d, term := connectDeps(t, registryOf(t, ecs.New()))
+	d, term := connectDeps(t, awsSource(t))
 	term.Line("us-east-1").Secret("").Secret("").Secret("")
 	code, out, errOut := runDeps(d, "connect", "cloud-ecs")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	if want := "Stored the cloud-ecs settings in the OS keychain, with no key: it uses the AWS default credential chain.\n"; out != want {
+	if want := "It works with the AWS default credential chain. The settings are stored in the OS keychain.\n"; out != want {
 		t.Errorf("output: %q", out)
 	}
 	if !strings.Contains(term.Transcript(), "Leave the key empty to use the AWS default credential chain.\n") {
 		t.Errorf("transcript:\n%s", term.Transcript())
 	}
-	_, out, _ = runDeps(d, "doctor", "--yes")
-	if !regexp.MustCompile(`(?m)^cloud-ecs +connected +AWS default credential chain  `).MatchString(out) {
-		t.Errorf("doctor:\n%s", out)
-	}
+	_, out, _ = runDeps(d, "connections")
+	wantRow(t, "stored", out, "cloud-ecs", "AWS default credential chain", "works")
 }
 
 func TestConnect_AWSHalfAKeyIsNotStored(t *testing.T) {
-	d, term := connectDeps(t, registryOf(t, ecs.New()))
+	d, term := connectDeps(t, awsSource(t))
 	term.Line("us-east-1").Secret("AKIAEXAMPLE000000001").Secret("").Secret("")
 	code, _, errOut := runDeps(d, "connect", "cloud-ecs")
 	if code == 0 || !strings.Contains(errOut, "credential.secret_access_key is required, so nothing was stored") {
@@ -640,7 +738,7 @@ func TestConnect_AWSHalfAKeyIsNotStored(t *testing.T) {
 // A key the keychain cannot hold is not answered with advice that would run
 // the source as another identity.
 func TestConnect_AWSKeyTooLargeNamesTheKeyVariables(t *testing.T) {
-	d, term := connectDeps(t, registryOf(t, ecs.New()))
+	d, term := connectDeps(t, awsSource(t))
 	term.Line("us-east-1").Secret("AKIAEXAMPLE000000001").Secret("x").Secret(strings.Repeat("t", 4000))
 	code, _, errOut := runDeps(d, "connect", "cloud-ecs")
 	want := "Set TRUSTABL_CLOUD_ECS_REGIONS, and to use a key TRUSTABL_CLOUD_ECS_ACCESS_KEY_ID and TRUSTABL_CLOUD_ECS_SECRET_ACCESS_KEY and TRUSTABL_CLOUD_ECS_SESSION_TOKEN, instead"

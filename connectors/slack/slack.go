@@ -38,6 +38,7 @@ const (
 const (
 	defaultAPIURL   = "https://slack.com/api"
 	defaultAuditURL = "https://api.slack.com/audit/v1"
+	whoTemplate     = "/auth.test" // says whose the token is
 	auditLookback   = 180 * 24 * time.Hour
 	auditLatency    = time.Hour
 	maxPages        = 50
@@ -183,6 +184,7 @@ func (p *pass) get(ctx context.Context, rawURL, template, api string, out any, e
 		URL:      rawURL,
 		Template: template,
 		API:      api,
+		SignIn:   template == whoTemplate,
 		Header:   http.Header{"Authorization": {"Bearer " + p.in.Credential["token"]}},
 	}, out)
 	if err != nil {
@@ -245,7 +247,7 @@ func (p *pass) enterpriseID(ctx context.Context) (string, error) {
 		EnterpriseID string `json:"enterprise_id"`
 	}
 	var env envelope
-	code, err := p.get(ctx, p.api+"/auth.test", "/auth.test", "slack-api", &who, &env)
+	code, err := p.get(ctx, p.api+whoTemplate, whoTemplate, "slack-api", &who, &env)
 	switch {
 	case err != nil:
 		if connector.ProblemOf(err).Code == connector.CodeCredentialRefused || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

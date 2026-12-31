@@ -38,12 +38,15 @@ func loadSignatures(cmd *cobra.Command) (*signatures.Bundle, error) {
 
 // signaturesLine is the line the version output ends with.
 func signaturesLine(b *signatures.Bundle, now time.Time) string {
-	n := b.AgeDays(now)
-	unit := "days"
-	if n == 1 {
-		unit = "day"
+	return fmt.Sprintf("signatures: %s (%s)\n", b.Version, ageOf(b, now))
+}
+
+// ageOf is how old the detection data is.
+func ageOf(b *signatures.Bundle, now time.Time) string {
+	if n := b.AgeDays(now); n != 1 {
+		return fmt.Sprintf("%d days old", n)
 	}
-	return fmt.Sprintf("signatures: %s (%d %s old)\n", b.Version, n, unit)
+	return "1 day old"
 }
 
 // warnIfStale tells the user, on stderr, that the detection data is old.

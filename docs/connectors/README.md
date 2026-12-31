@@ -1,6 +1,6 @@
 # Connectors
 
-Each source Trustabl Discover can read has a page here. `discover sources` lists them with a link to each page, and `discover doctor` shows which ones it found on your machine.
+Each source Trustabl Discover can read has a page here. `discover sources` lists them with a link to each page, and `discover connections` tries the ones that are set up on your machine.
 
 Each page says:
 
@@ -19,7 +19,7 @@ Whatever a provider answers, every record in the report fits the [report format]
 
 ## Status in this version
 
-`doctor` finds these sources on your machine, `connect` stores their credentials and `sources` lists them. The discovery run (`discover` with no command, see [run.md](../run.md)) reads every source it finds a credential for. Each connector page says what the connector reads.
+`sources` lists these sources, `connect` stores a credential for one, and `connections` finds those that are set up on your machine and tries their credentials. The discovery run (`discover` with no command, see [run.md](../run.md)) reads every source it finds a credential for. Each connector page says what the connector reads.
 
 ## Test status
 

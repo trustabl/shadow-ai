@@ -41,7 +41,7 @@ It reads Microsoft's public cloud only. A login that is found for another cloud,
 - **In the `AZURE_` variables**, when `AZURE_AUTHORITY_HOST`, `AZURE_ENVIRONMENT` or `AZURE_CLOUD_NAME` names another cloud, or when `AZURE_AUTHORITY_HOST` is not set and the Azure CLI is set up for another one.
 - **In the Azure CLI**, when it is set up for another cloud. `az cloud show` prints which one it is.
 
-`doctor` says why, and so does a run that names the source or asks for its credential. When nothing on the machine names another cloud, a login counts as one for the public cloud. Do not give it a credential of a tenant in another cloud either: it would be sent to the sign-in server of the public one.
+`connections` says why, and so does a run that names the source or asks for its credential. When nothing on the machine names another cloud, a login counts as one for the public cloud. Do not give it a credential of a tenant in another cloud either: it would be sent to the sign-in server of the public one.
 
 ## Least permissions
 

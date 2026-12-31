@@ -24,7 +24,9 @@ type EndpointStats struct {
 	Statuses map[int]int
 	// Codes counts the error codes: the provider's own, or the client's
 	// (redirect_refused, unreachable, too_large, budget_spent).
-	Codes    map[string]int
+	Codes map[string]int
+	// SignIn is Request.SignIn.
+	SignIn   bool
 	Duration time.Duration
 }
 
@@ -53,10 +55,11 @@ func (l *InteractionLog) entry(method, template string) *EndpointStats {
 }
 
 // record counts one try that was sent.
-func (l *InteractionLog) record(method, template string, status int, code string, d time.Duration, retry bool) {
+func (l *InteractionLog) record(method, template string, signIn bool, status int, code string, d time.Duration, retry bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e := l.entry(method, template)
+	e.SignIn = signIn
 	e.Requests++
 	if retry {
 		e.Retries++

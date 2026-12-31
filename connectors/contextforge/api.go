@@ -43,6 +43,7 @@ func (g *gateway) get(ctx context.Context, path string, query url.Values, out an
 		URL:      u.String(),
 		Template: path,
 		API:      api,
+		SignIn:   path == pathSelf,
 		Header:   http.Header{"Authorization": {"Bearer " + g.token}},
 	}, out)
 	return err

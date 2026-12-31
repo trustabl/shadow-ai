@@ -247,7 +247,7 @@ func GraphToken(ctx context.Context, in connector.Input) (string, error) {
 	tokenURL := login.String() + "/" + url.PathEscape(strings.ToLower(in.Settings["tenant_id"])) + "/oauth2/v2.0/token"
 	resp, err := in.Client.Do(ctx, func() (*connector.Request, error) {
 		return &connector.Request{
-			Method: http.MethodPost, URL: tokenURL, Template: "/{tenant}/oauth2/v2.0/token", API: apiLogin,
+			Method: http.MethodPost, URL: tokenURL, Template: "/{tenant}/oauth2/v2.0/token", API: apiLogin, SignIn: true,
 			Form: url.Values{
 				"client_id":     {in.Settings["client_id"]},
 				"client_secret": {in.Credential["client_secret"]},

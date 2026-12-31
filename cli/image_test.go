@@ -20,7 +20,6 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
 	"github.com/trustabl/shadow-ai/connectors/ecs/ecstest"
-	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/report"
 )
@@ -142,76 +141,75 @@ func TestImage_SourcesNamesNoKey(t *testing.T) {
 	}
 }
 
-// doctorRow is the cells of a source's row.
-func doctorRow(t *testing.T, out, id string) []string {
+// offline is a registry whose sources find what they find and then ask nobody.
+func offline(t *testing.T, reg *connector.Registry) *connector.Registry {
 	t.Helper()
-	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, id+" ") {
-			return regexp.MustCompile(` {2,}`).Split(strings.TrimSpace(line), -1)
-		}
+	var sources []connector.Connector
+	for _, c := range reg.All() {
+		f := connectortest.NewFake(c.Info().ID)
+		f.Meta, f.DetectFunc = c.Info(), c.Detect
+		sources = append(sources, f)
 	}
-	t.Fatalf("doctor has no row for %s:\n%s", id, out)
-	return nil
+	return registryOf(t, sources...)
 }
 
-// Doctor names no key to a person who gave none, and sends nobody to connect.
-func TestImage_DoctorNamesNoKey(t *testing.T) {
+// Connections names no key to a person who gave none, and sends nobody to connect.
+func TestImage_ConnectionsNamesNoKey(t *testing.T) {
+	const role = "http://169.254.170.23/v1/credentials"
+	works := []string{awsRole, "works"}
 	for _, c := range []struct {
-		name               string
-		vars               map[string]string
-		args               []string
-		status, credential string
-		says               string
+		name string
+		vars map[string]string
+		args []string
+		row  []string
+		says string
 	}{
-		{name: "nothing set up", status: detect.StatusNotDetected, credential: "none"},
-		{name: "a region", vars: map[string]string{ecsRegions: "us-east-1"}, status: detect.StatusReady, credential: awsRole},
-		{name: "a role and no region", vars: map[string]string{taskRole: "http://169.254.170.23/v1/credentials"},
-			status: detect.StatusMissing, credential: "none", says: "cloud-ecs: to use the " + awsRole + ", set " + ecsRegions + "\n"},
-		{name: "a role and AWS's region", vars: map[string]string{taskRole: "http://169.254.170.23/v1/credentials", "AWS_REGION": "us-east-1"},
-			status: detect.StatusMissing, credential: "none",
-			says: "cloud-ecs: the " + awsRole + " is used once you set " + ecsRegions + ", name the source with --only, or say yes when a run asks\n"},
-		{name: "a role and AWS's region, named", vars: map[string]string{taskRole: "http://169.254.170.23/v1/credentials", "AWS_REGION": "us-east-1"},
-			args: []string{"--only", ecs.ID}, status: detect.StatusReady, credential: awsRole + " (borrowed)"},
+		{name: "nothing set up"},
+		{name: "a region", vars: map[string]string{ecsRegions: "us-east-1"}, row: works},
+		{name: "a role and no region", vars: map[string]string{taskRole: role},
+			says: taskRole + " is set here, but it is not set up. To use the " + awsRole + ", set " + ecsRegions + "."},
+		{name: "a role and AWS's region", vars: map[string]string{taskRole: role, "AWS_REGION": "us-east-1"},
+			says: taskRole + " is set here, but it is not set up. The " + awsRole + " is used once you set " + ecsRegions +
+				", name the source with --only, or say yes when a run asks."},
+		{name: "a role and AWS's region, named", vars: map[string]string{taskRole: role, "AWS_REGION": "us-east-1"}, args: []string{ecs.ID}, row: works},
 	} {
-		code, out, errOut := runDeps(testDeps(t, imageRegistry(t), container(c.vars)), append([]string{"doctor"}, c.args...)...)
+		code, out, errOut := runDeps(testDeps(t, offline(t, imageRegistry(t)), container(c.vars)), append([]string{"connections"}, c.args...)...)
 		if code != 0 {
 			t.Fatalf("%s: exit %d: %s", c.name, code, errOut)
 		}
-		if row := doctorRow(t, out, ecs.ID); row[1] != c.status || row[2] != c.credential {
-			t.Errorf("%s: row %q, want %q and %q", c.name, row, c.status, c.credential)
+		if got := row(out, ecs.ID); !slices.Equal(got, c.row) {
+			t.Errorf("%s: row %q, want %q", c.name, got, c.row)
 		}
-		if !strings.Contains(out, c.says) {
-			t.Errorf("%s: doctor does not say %q:\n%s", c.name, c.says, out)
+		if got := strings.Join(says(out, ecs.ID), " "); got != c.says {
+			t.Errorf("%s: says %q, want %q", c.name, got, c.says)
 		}
 		if w := keyWord.FindString(out); w != "" {
-			t.Errorf("%s: doctor says %q:\n%s", c.name, w, out)
+			t.Errorf("%s: says %q:\n%s", c.name, w, out)
 		}
 		for _, id := range []string{ecs.ID, agentcore.ID} {
 			if strings.Contains(out, "connect "+id) {
-				t.Errorf("%s: doctor sends a person to connect %s:\n%s", c.name, id, out)
+				t.Errorf("%s: sends a person to connect %s:\n%s", c.name, id, out)
 			}
 		}
 	}
 }
 
-// Doctor names a key that was given, by its variable and never its value.
-func TestImage_DoctorNamesAKeyThatWasGiven(t *testing.T) {
+// Connections names a key that was given, by its variable and never its value.
+func TestImage_ConnectionsNamesAKeyThatWasGiven(t *testing.T) {
 	m := container(map[string]string{ecsRegions: "us-east-1", taskRole: "http://169.254.170.23/v1/credentials",
 		"AWS_ACCESS_KEY_ID": ecstest.SampleAccessKeyID, "AWS_SECRET_ACCESS_KEY": ecstest.SampleSecretAccessKey})
-	code, out, errOut := runDeps(testDeps(t, imageRegistry(t), m), "doctor")
-	if code != 0 {
+	code, out, errOut := runDeps(testDeps(t, offline(t, imageRegistry(t)), m), "connections")
+	if code != ExitPartial {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	for _, id := range []string{ecs.ID, agentcore.ID} {
-		if row := doctorRow(t, out, id); row[1] != detect.StatusNotAllowed || row[2] != "none" {
-			t.Errorf("row %q", row)
-		}
-		if want := id + ": AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY cannot be used: this image reads AWS with an IAM role only\n"; strings.Count(out, want) != 1 {
-			t.Errorf("doctor does not say once %q:\n%s", want, out)
+		wantRow(t, "a key", out, id, "none", "not connected")
+		if got := says(out, id); len(got) != 1 || got[0] != "AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY cannot be used: this image reads AWS with an IAM role only." {
+			t.Errorf("%s: says %q", id, got)
 		}
 	}
 	if strings.Contains(out+errOut, ecstest.SampleAccessKeyID) || strings.Contains(out+errOut, ecstest.SampleSecretAccessKey) {
-		t.Error("doctor printed a value")
+		t.Error("a value was printed")
 	}
 }
 

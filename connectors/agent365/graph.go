@@ -61,7 +61,7 @@ func (t *clientCredentials) Token(ctx context.Context) (string, error) {
 	}
 	form := url.Values{"client_id": {t.clientID}, "client_secret": {t.secret}, "scope": {t.scope}, "grant_type": {"client_credentials"}}
 	resp, err := t.client.Do(ctx, func() (*connector.Request, error) {
-		return &connector.Request{Method: http.MethodPost, URL: t.tokenURL, Template: t.template, API: apiLogin, Form: form}, nil
+		return &connector.Request{Method: http.MethodPost, URL: t.tokenURL, Template: t.template, API: apiLogin, Form: form, SignIn: true}, nil
 	})
 	if err != nil {
 		if connector.IsStatus(err, http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden) {

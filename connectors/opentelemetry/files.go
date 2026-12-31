@@ -57,6 +57,8 @@ type reader struct {
 
 	// refused holds the files that were not read, by the gap that says why.
 	refused map[string][]string
+	// done counts the files that were read.
+	done int
 	// cut counts last lines that end in the middle, as they do in a file that
 	// is still being written.
 	cut int
@@ -366,6 +368,7 @@ func (r *reader) file(ctx context.Context, root *os.Root, name string, left int6
 		r.gap(GapLinesUnreadable, connector.CodePartial)
 	}
 	r.out.Read++
+	r.done++
 	return read, more
 }
 

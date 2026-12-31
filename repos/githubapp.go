@@ -142,6 +142,7 @@ func (a *appAuth) call(ctx context.Context, method, path, template string, body 
 			URL:      a.api + path,
 			Template: template,
 			JSON:     body,
+			SignIn:   true,
 			Header: http.Header{
 				"Authorization":        {bearer(jwt)},
 				"Accept":               {"application/vnd.github+json"},

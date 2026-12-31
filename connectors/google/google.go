@@ -225,7 +225,7 @@ sweep:
 				idkit.Gap(p.out, p.in.Log, GapTokens, connector.CodeMissingPermission, reason)
 				return nil, nil
 			case "-":
-				if errors.Is(err, connector.ErrBudgetSpent) {
+				if errors.Is(err, connector.ErrBudgetSpent) && read > 0 {
 					budgetSpent = true
 					break sweep
 				}

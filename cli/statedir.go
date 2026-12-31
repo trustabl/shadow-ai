@@ -46,11 +46,16 @@ func openState(cmd *cobra.Command, d deps) (*state.State, error) {
 		return nil, err
 	}
 	st, err := state.Open(dir)
-	if errors.Is(err, state.ErrLocked) {
-		return nil, lockedError(dir)
+	return st, stateError(err, dir)
+}
+
+// stateError says what to do about a state folder that could not be opened.
+func stateError(err error, dir string) error {
+	switch {
+	case errors.Is(err, state.ErrLocked):
+		return lockedError(dir)
+	case errors.Is(err, state.ErrPackaged):
+		return packagedError(dir)
 	}
-	if errors.Is(err, state.ErrPackaged) {
-		return nil, packagedError(dir)
-	}
-	return st, err
+	return err
 }

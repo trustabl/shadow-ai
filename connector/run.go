@@ -279,13 +279,13 @@ func (r *Runner) pass(ctx context.Context, phase int, job Job, info Info, run Ru
 		// A gap that names why wins. Else a pass that ran out of time read
 		// nothing because of it.
 		res.Status = StatusFailed
-		res.Problem = Problemf(CodeProviderError, "nothing could be read")
+		res.Problem = Problemf(CodeProviderError, readNothing)
 		if ended {
 			res.Problem = Problemf(CodeTimeout, "the pass ran out of time before anything was read")
 		}
 		for _, g := range res.Gaps {
 			if IsProblemCode(g.Reason) {
-				res.Problem = Problemf(g.Reason, "nothing could be read")
+				res.Problem = Problemf(g.Reason, readNothing)
 				break
 			}
 		}
@@ -297,6 +297,9 @@ func (r *Runner) pass(ctx context.Context, phase int, job Job, info Info, run Ru
 	}
 	return res
 }
+
+// readNothing is all that a pass says of itself when each of its reads left a gap.
+const readNothing = "nothing could be read"
 
 func (r *Runner) timeout() time.Duration {
 	if r.Timeout > 0 {

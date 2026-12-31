@@ -130,11 +130,13 @@ echo "ok: it gets the current rules when its own have expired"
 # AWS's own documentation. With none given, no command says a word of one.
 key=AKIAIOSFODNN7EXAMPLE
 secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
-for args in "connect cloud-ecs" "connect bedrock-agentcore" doctor sources; do
-  scan 0 --network none --tmpfs /state "$image" $args
+for args in "connect cloud-ecs" "connect bedrock-agentcore" connections doctor sources; do
+  scan 0 --network none --tmpfs /state --tmpfs /work "$image" $args
   ! grep -Eiq 'access.?key|session.?token|profile|\.aws' "$work/log" || fail "\"$args\" names a key: $(cat "$work/log")"
-  [ "${args#connect}" = "$args" ] || grep -q "takes no credential. It reads with the IAM role" "$work/log" ||
+  [ "${args#connect }" = "$args" ] || grep -q "takes no credential. It reads with the IAM role" "$work/log" ||
     fail "\"$args\" does not say what the source reads with: $(cat "$work/log")"
+  [ "$args" != doctor ] || [ "$(grep -Ec '^(state folder|report folder|git|Trustabl Analyzer) +ok ' "$work/log")" = 4 ] ||
+    fail "doctor misses something in the image: $(cat "$work/log")"
 done
 
 # A stand-in for AWS. It keeps what it is asked, gives a task its role and
