@@ -30,7 +30,7 @@ You need an Azure DevOps organization and a credential that can read code.
 
 Give either one. The code reads the personal access token first. Prefer it for a long run: a token from `az account get-access-token` lasts about an hour (not verified; see [Scanning an organization's repos](../org-scan.md)).
 
-Detect looks for `AZURE_DEVOPS_EXT_PAT`, then asks `az account get-access-token` for an Entra token. It does not check either with Azure DevOps. Under `--yes` or in CI, a credential borrowed from `AZURE_DEVOPS_EXT_PAT` or `az` is used only when you name the source with `--only`, or name an Azure DevOps organization with `--org`. Run `trustabl-discover connect azure-devops` to store a credential in the OS keychain.
+Detect looks for `AZURE_DEVOPS_EXT_PAT`, then asks `az account get-access-token` for an Entra token. That token is not used when the Azure CLI is set up for another cloud than Microsoft's public one (`az cloud show` prints which). It does not check either with Azure DevOps. Under `--yes` or in CI, a credential borrowed from `AZURE_DEVOPS_EXT_PAT` or `az` is used only when you name the source with `--only`, or name an Azure DevOps organization with `--org`. Run `trustabl-discover connect azure-devops` to store a credential in the OS keychain.
 
 ## Least permissions
 

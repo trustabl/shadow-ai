@@ -8,6 +8,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connectors/internal/idkit"
+	"github.com/trustabl/shadow-ai/internal/azurecloud"
 )
 
 // FindCredential looks for a Microsoft Graph credential in the variables of the
@@ -17,7 +18,9 @@ import (
 // and P+CLIENT_SECRET (a client secret), else with P+ACCESS_TOKEN (an access
 // token). Azure's own are AZURE_TENANT_ID, AZURE_CLIENT_ID and
 // AZURE_CLIENT_SECRET, and the session is what az account get-access-token
-// prints.
+// prints. A login that Azure's own variables or the CLI hold for another cloud
+// than Microsoft's public one is not taken, and the Availability holds a note
+// that says so.
 //
 // Every value is checked against the Spec as a person's would be, and a
 // credential is returned only whole and with its tenant. From names the variable
@@ -28,12 +31,14 @@ import (
 // problem.
 func FindCredential(ctx context.Context, env connector.Env, families ...string) (connector.Availability, error) {
 	info := (&Connector{}).Info()
-	av, ok := fromVariables(env, info, families)
-	if !ok {
-		av, ok = fromAzureCLI(ctx, env, info)
+	av, ok := fromVariables(ctx, env, info, families)
+	if note := av.Note; !ok {
+		if av, ok = fromAzureCLI(ctx, env, info); !ok && note != "" {
+			av.Note = note
+		}
 	}
 	if !ok {
-		return connector.Availability{}, nil
+		return av, nil
 	}
 	if env.Client == nil {
 		return av, nil
@@ -41,8 +46,9 @@ func FindCredential(ctx context.Context, env connector.Env, families ...string) 
 	return idkit.Validate(env, av, whoami(ctx, env, av))
 }
 
-// fromVariables tries each family, then Azure's own variables.
-func fromVariables(env connector.Env, info connector.Info, families []string) (connector.Availability, bool) {
+// fromVariables tries each family, then Azure's own variables. When it finds
+// nothing, the Availability holds at most the note on a login that is not taken.
+func fromVariables(ctx context.Context, env connector.Env, info connector.Info, families []string) (connector.Availability, bool) {
 	secretFields := idkit.FormFields(info, "client_secret")
 	tokenFields := idkit.FormFields(info, "access_token")
 	try := func(tenantVar, clientVar, secretVar, tokenVar string) (connector.Availability, bool) {
@@ -74,11 +80,18 @@ func fromVariables(env connector.Env, info connector.Info, families []string) (c
 			return av, true
 		}
 	}
-	return try("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "")
+	av, ok := try("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "")
+	if ok {
+		if note := azurecloud.Variables(ctx, env, av.From); note != "" {
+			return connector.Availability{Note: note}, false
+		}
+	}
+	return av, ok
 }
 
 // fromAzureCLI reads the Azure CLI's Graph token and its tenant. A command that
-// fails or prints something else finds nothing.
+// fails or prints something else finds nothing. When it finds nothing, the
+// Availability holds at most the note on a login that is not taken.
 func fromAzureCLI(ctx context.Context, env connector.Env, info connector.Info) (connector.Availability, bool) {
 	raw, err := env.Command(ctx, "az", "account", "get-access-token", "--resource-type", "ms-graph", "--output", "json")
 	if err != nil {
@@ -96,6 +109,9 @@ func fromAzureCLI(ctx context.Context, env connector.Env, info connector.Info) (
 	cred := idkit.Checked(fields, map[string]string{"access_token": strings.TrimSpace(out.AccessToken)})
 	if settings["tenant_id"] == "" || !idkit.Complete(fields, cred) {
 		return connector.Availability{}, false
+	}
+	if note := azurecloud.CLI(ctx, env); note != "" {
+		return connector.Availability{Note: note}, false
 	}
 	return idkit.Found(settings, cred, "az account get-access-token"), true
 }

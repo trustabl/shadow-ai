@@ -248,7 +248,10 @@ func TestAzureDevOps_RefusedCredential(t *testing.T) {
 
 func TestAzureDevOps_Detect(t *testing.T) {
 	p := azureDevOpsProvider()
-	const az = "az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken --output tsv"
+	const (
+		az      = "az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken --output tsv"
+		azCloud = "az cloud show --query name --output tsv"
+	)
 	ctx := context.Background()
 
 	t.Run("variable wins", func(t *testing.T) {
@@ -269,7 +272,7 @@ func TestAzureDevOps_Detect(t *testing.T) {
 		tok := "eyJ" + strings.Repeat("x", 40)
 		env := connectortest.FakeEnv{
 			Path:   map[string]string{"az": "/usr/bin/az"},
-			Output: map[string][]byte{az: []byte(tok + "\n")},
+			Output: map[string][]byte{az: []byte(tok + "\n"), azCloud: []byte("AzureCloud\n")},
 		}.Env()
 		a, err := p.detect(ctx, env)
 		if err != nil {
@@ -277,6 +280,16 @@ func TestAzureDevOps_Detect(t *testing.T) {
 		}
 		if a.Credential["access_token"] != tok || len(a.Credential) != 1 || a.From != "az account get-access-token" || strings.Contains(a.From, tok) {
 			t.Fatalf("availability = %+v", a)
+		}
+	})
+	t.Run("az of another cloud", func(t *testing.T) {
+		env := connectortest.FakeEnv{
+			Path:   map[string]string{"az": "/usr/bin/az"},
+			Output: map[string][]byte{az: []byte("eyJ-a-token\n"), azCloud: []byte("AzureUSGovernment\n")},
+		}.Env()
+		a, err := p.detect(ctx, env)
+		if err != nil || a.Detected || a.Credential != nil || a.Note == "" {
+			t.Fatalf("availability = %+v, %v", a, err)
 		}
 	})
 	t.Run("az fails", func(t *testing.T) {

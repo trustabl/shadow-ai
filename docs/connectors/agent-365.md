@@ -44,6 +44,8 @@ Prefer the client secret, because the code asks the app for its own permissions.
 
 Detection looks first for `TRUSTABL_ENTRA_TENANT_ID`, `TRUSTABL_ENTRA_CLIENT_ID` and `TRUSTABL_ENTRA_CLIENT_SECRET`, all three, shared with `copilot-studio`. Otherwise it runs `az account get-access-token --resource https://graph.microsoft.com` and borrows that token and its tenant. Detection never calls Microsoft. A credential borrowed from the Azure CLI is used under `--yes` or in CI only when you name the source with `--only agent-365`. Run `trustabl-discover connect agent-365` to store a credential in the OS keychain.
 
+It reads Microsoft's public cloud only. A login of the Azure CLI is not used when the CLI is set up for another cloud, such as the US government or the China one. `az cloud show` prints which one it is. `doctor` says so, and so does a run that names the source or asks for its credential. Do not give it a credential of a tenant in another cloud either: it would be sent to the sign-in server of the public one.
+
 ## Least permissions
 
 Microsoft Graph application permissions on the app registration:
