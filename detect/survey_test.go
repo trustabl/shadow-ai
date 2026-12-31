@@ -145,6 +145,32 @@ func TestSurvey_PlainHTTPAddress(t *testing.T) {
 	}
 }
 
+// A detection that fails is said as such, also for a source that somebody named.
+func TestSurvey_NamedAndNotDetected(t *testing.T) {
+	const how = "set TRUSTABL_CLUSTER_ADDRESS and TRUSTABL_CLUSTER_TOKEN_FILE, or TRUSTABL_CLUSTER_CONFIG"
+	for name, c := range map[string]struct {
+		err         error
+		status, why string
+	}{
+		"nothing here": {nil, detect.StatusIncomplete, how},
+		"it failed":    {connector.Problemf(connector.CodeUnreachable, "no"), detect.StatusFailed, connector.CodeUnreachable},
+	} {
+		f := clusterFake("")
+		f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+			return connector.Availability{}, c.err
+		}
+		o := opts(t, registry(t, f), detecttest.Machine{GOOS: "linux"})
+		o.Only = []string{"cluster"}
+		p, err := detect.Survey(t.Context(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := find(t, p, "cluster"); s.Status != c.status || s.Why != c.why {
+			t.Errorf("%s: %s (%s)", name, s.Status, s.Why)
+		}
+	}
+}
+
 // Asked tells a source that somebody set up, if only in part, from one that
 // another tool left a sign of.
 func TestSurvey_Asked(t *testing.T) {
@@ -159,6 +185,7 @@ func TestSurvey_Asked(t *testing.T) {
 		want   bool
 	}{
 		{"nothing", nil, false, nil, nil, detect.StatusNotDetected, false},
+		{"nothing, and named", nil, false, nil, []string{"okta"}, detect.StatusMissing, true},
 		{"only a setting", map[string]string{"TRUSTABL_OKTA_DOMAIN": "acme.okta.com"}, false, nil, nil, detect.StatusMissing, true},
 		{"only a credential", map[string]string{"TRUSTABL_OKTA_TOKEN": planted()}, false, nil, nil, detect.StatusIncomplete, true},
 		{"stored", nil, true, nil, nil, detect.StatusReady, true},

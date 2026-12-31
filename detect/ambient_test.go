@@ -62,9 +62,9 @@ func TestSurvey_AWSCredentials(t *testing.T) {
 		origin detect.Origin
 		from   string
 	}{
-		{name: "nothing set up", attended: notDetected, unattended: notDetected, named: notDetected},
+		{name: "nothing set up", attended: notDetected, unattended: notDetected, named: missing},
 		{name: "a region and no sign of AWS", vars: map[string]string{"AWS_REGION": "us-east-1"},
-			attended: notDetected, unattended: notDetected, named: notDetected},
+			attended: notDetected, unattended: notDetected, named: missing},
 
 		{name: "own regions variable", vars: map[string]string{ecsRegions: "us-east-1"},
 			attended: ready, unattended: ready, named: ready, origin: detect.OriginAmbient, from: awsChain},
