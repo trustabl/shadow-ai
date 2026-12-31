@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -130,7 +131,7 @@ func TestSync_ApprovedAppsAndInstalls(t *testing.T) {
 	if len(out.Gaps) != 0 {
 		t.Fatalf("gaps %v", out.Gaps)
 	}
-	// Two listings, plus two approved apps and three entries read.
+	// The approved apps and the audit log, plus two approved apps and three entries read.
 	if out.Read != 7 {
 		t.Fatalf("read %d", out.Read)
 	}
@@ -166,7 +167,7 @@ func TestSync_ApprovedAppsAndInstalls(t *testing.T) {
 	}
 	first, expanded := installs[0], installs[1]
 	if first.Evidence["granted_at"] != "2026-01-14T13:30:00Z" ||
-		!slices.Equal(first.Evidence["scopes"].([]string), []string{"channels:history", "users:read"}) {
+		!slices.Equal(first.Evidence["scopes"].([]string), []string{"channels:history", "chat:write", "users:read"}) {
 		t.Fatalf("install %+v", first)
 	}
 	if expanded.ObservedAt != "2026-01-14T23:30:00Z" ||
@@ -392,7 +393,7 @@ func TestEmptySource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res[0].Status != connector.StatusUsed || len(res[0].Output.Observations) != 0 || len(res[0].Gaps) != 0 {
+	if res[0].Status != connector.StatusUsed || len(res[0].Output.Observations) != 0 || len(res[0].Gaps) != len(slack.New().Info().Gaps) {
 		t.Fatalf("%s, %+v", res[0].Status, res[0].Output)
 	}
 }
@@ -468,5 +469,150 @@ func TestSync_CancelledContext(t *testing.T) {
 	out, err := slack.New().Sync(ctx, s.in)
 	if err == nil || !errors.Is(err, context.Canceled) || out != nil {
 		t.Fatalf("out %v, err %v", out, err)
+	}
+}
+
+// approvedQueries are the queries of the approved apps' requests.
+func approvedQueries(f *slacktest.Fake) []url.Values {
+	var out []url.Values
+	all := f.Queries()
+	for i, r := range f.Requests() {
+		if strings.HasSuffix(r, "/admin.apps.approved.list") {
+			out = append(out, all[i])
+		}
+	}
+	return out
+}
+
+func certifiedClaude(f *slacktest.Fake) {
+	f.CertifiedApps = []map[string]any{{"app": map[string]any{"id": slacktest.DemoClaudeApp, "name": "Claude"}}}
+}
+
+// Slack lists certified apps only when asked, so the list is read both ways,
+// each for the organization and with its own cursor.
+func TestSync_CertifiedApps(t *testing.T) {
+	s := newSetup(t, func(f *slacktest.Fake) {
+		certifiedClaude(f)
+		f.ApprovedApps = []map[string]any{{"app": map[string]any{"id": "A0DEMOJIRA", "name": "Jira Cloud"}}, {"app": map[string]any{"id": "A0DEMOPOLLY", "name": "Polly"}}}
+	})
+	out := sync(t, s)
+	if _, ok := byFingerprint(out.Observations, schema.KindAgent)["platform:slack:"+slacktest.DemoClaudeApp]; !ok {
+		t.Fatalf("the certified app is missing: %v", out.Observations)
+	}
+	var got []string
+	for _, q := range approvedQueries(s.fake) {
+		if q.Get("enterprise_id") != slacktest.DemoEnterprise {
+			t.Errorf("enterprise_id %q", q.Get("enterprise_id"))
+		}
+		got = append(got, q.Get("certified")+"/"+q.Get("cursor"))
+	}
+	if want := []string{"/", "/1", "true/"}; !slices.Equal(got, want) {
+		t.Errorf("requests %v, want %v", got, want)
+	}
+}
+
+func TestSync_AnAppInBothListingsIsReportedOnce(t *testing.T) {
+	s := newSetup(t, certifiedClaude)
+	n := 0
+	for _, o := range sync(t, s).Observations {
+		if o.Fingerprint == "platform:slack:"+slacktest.DemoClaudeApp {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("reported %d times", n)
+	}
+}
+
+// The page cap counts for both listings together.
+func TestSync_ApprovedPageCap(t *testing.T) {
+	s := newSetup(t, func(f *slacktest.Fake) {
+		certifiedClaude(f)
+		f.ApprovedApps = nil
+		for i := range 50 {
+			f.ApprovedApps = append(f.ApprovedApps, map[string]any{"app": map[string]any{"id": "A0X" + strconv.Itoa(i), "name": "x"}})
+		}
+	})
+	out := sync(t, s)
+	if got := gapCodes(out)[slack.GapApprovedApps]; got != connector.CodeLimitReached {
+		t.Fatalf("gaps %v", out.Gaps)
+	}
+	if n := len(approvedQueries(s.fake)); n != 50 {
+		t.Fatalf("%d requests", n)
+	}
+}
+
+// When Slack names no organization, or auth.test fails for another reason than
+// the token, the list is read without the id.
+func TestSync_WithoutAnEnterpriseID(t *testing.T) {
+	for name, mutate := range map[string]func(*slacktest.Fake){
+		"none named": func(f *slacktest.Fake) { f.EnterpriseID = "" },
+		"refused":    func(f *slacktest.Fake) { f.AuthTestError = "internal_error" },
+	} {
+		s := newSetup(t, mutate)
+		out := sync(t, s)
+		if len(out.Gaps) != 0 || len(out.Observations) != 5 {
+			t.Fatalf("%s: gaps %v, observations %d", name, out.Gaps, len(out.Observations))
+		}
+		for _, q := range approvedQueries(s.fake) {
+			if q.Has("enterprise_id") {
+				t.Errorf("%s: sent %v", name, q)
+			}
+		}
+	}
+}
+
+func TestSync_AuthTestRefusesTheToken(t *testing.T) {
+	s := newSetup(t, func(f *slacktest.Fake) { f.AuthTestError = "token_revoked" })
+	_, err := slack.New().Sync(context.Background(), s.in)
+	if p := connector.ProblemOf(err); p.Code != connector.CodeCredentialRefused {
+		t.Fatalf("problem %+v", p)
+	}
+	if n := len(s.fake.Requests()); n != 1 {
+		t.Errorf("%d requests after a refused token", n)
+	}
+}
+
+// An uninstall takes away the installs of its own workspace, and those of every
+// workspace when it is the organization's or does not say where it was.
+func TestSync_UninstallsByWorkspace(t *testing.T) {
+	where := func(kind, id string) map[string]any {
+		if kind == "" {
+			return nil
+		}
+		return map[string]any{"location": map[string]any{"type": kind, "id": id}}
+	}
+	for name, c := range map[string]struct {
+		installKind, installID, uninstallKind, uninstallID string
+		kept                                               bool
+	}{
+		"same workspace":              {"workspace", "T1", "workspace", "T1", false},
+		"another workspace":           {"workspace", "T1", "workspace", "T2", true},
+		"the organization":            {"workspace", "T1", "enterprise", "E1", false},
+		"no place on the uninstall":   {"workspace", "T1", "", "", false},
+		"no place on the install":     {"", "", "workspace", "T2", false},
+		"organization's, one removed": {"enterprise", "E1", "workspace", "T1", true},
+		"organization's, all removed": {"enterprise", "E1", "enterprise", "E1", false},
+	} {
+		s := newSetup(t, func(f *slacktest.Fake) {
+			for i, e := range [][3]string{{"app_installed", c.installKind, c.installID}, {"app_uninstalled", c.uninstallKind, c.uninstallID}} {
+				f.AddEntry(map[string]any{"id": "u" + strconv.Itoa(i), "date_create": int(connectortest.Now.Add(time.Duration(i-3) * time.Hour).Unix()), "action": e[0],
+					"context": where(e[1], e[2]),
+					"actor":   map[string]any{"user": map[string]any{"email": "pat@corp.test"}},
+					"entity":  map[string]any{"app": map[string]any{"id": slacktest.DemoClaudeApp, "name": "Claude"}}})
+			}
+		})
+		kept := slices.ContainsFunc(sync(t, s).Observations, func(o schema.Observation) bool { return o.Person == "pat@corp.test" })
+		if kept != c.kept {
+			t.Errorf("%s: kept %v", name, kept)
+		}
+	}
+}
+
+// What is never read stands in every run, and does not make the read partial.
+func TestStandingGaps(t *testing.T) {
+	info := slack.New().Info()
+	if want := []string{slack.GapAIActivity, slack.GapWorkspaceApprovals}; !slices.Equal(info.Gaps, want) {
+		t.Fatalf("gaps %v", info.Gaps)
 	}
 }

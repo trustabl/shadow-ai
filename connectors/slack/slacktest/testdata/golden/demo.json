@@ -11,8 +11,22 @@
     "exchanges": [
       {
         "method": "GET",
+        "path": "/auth.test",
+        "status": 200,
+        "body": {
+          "enterprise_id": "E0DEMOACME",
+          "ok": true,
+          "team": "acme",
+          "team_id": "T0DEMOACME",
+          "url": "https://acme.example.com/",
+          "user": "owner",
+          "user_id": "W0OWNER"
+        }
+      },
+      {
+        "method": "GET",
         "path": "/admin.apps.approved.list",
-        "query": "limit=1000",
+        "query": "enterprise_id=E0DEMOACME\u0026limit=1000",
         "status": 200,
         "body": {
           "approved_apps": [
@@ -57,6 +71,19 @@
       },
       {
         "method": "GET",
+        "path": "/admin.apps.approved.list",
+        "query": "certified=true\u0026enterprise_id=E0DEMOACME\u0026limit=1000",
+        "status": 200,
+        "body": {
+          "approved_apps": [],
+          "ok": true,
+          "response_metadata": {
+            "next_cursor": ""
+          }
+        }
+      },
+      {
+        "method": "GET",
         "path": "/logs",
         "query": "action=app_installed%2Capp_scopes_expanded%2Capp_resources_added%2Capp_uninstalled\u0026limit=1000\u0026oldest=1752917400",
         "status": 200,
@@ -70,6 +97,14 @@
                   "email": "sam@corp.test",
                   "id": "W0SAM",
                   "name": "sam"
+                }
+              },
+              "context": {
+                "location": {
+                  "domain": "acme",
+                  "id": "T0DEMOACME",
+                  "name": "acme",
+                  "type": "workspace"
                 }
               },
               "date_create": 1768451400,
@@ -95,6 +130,14 @@
                   "name": "lee"
                 }
               },
+              "context": {
+                "location": {
+                  "domain": "acme",
+                  "id": "T0DEMOACME",
+                  "name": "acme",
+                  "type": "workspace"
+                }
+              },
               "date_create": 1768433400,
               "entity": {
                 "app": {
@@ -118,9 +161,21 @@
                   "name": "lee"
                 }
               },
+              "context": {
+                "location": {
+                  "domain": "acme",
+                  "id": "T0DEMOACME",
+                  "name": "acme",
+                  "type": "workspace"
+                }
+              },
               "date_create": 1768397400,
               "entity": {
                 "app": {
+                  "bot_scopes": [
+                    "chat:write",
+                    "users:read"
+                  ],
                   "id": "A0DEMOCHATGPT",
                   "is_distributed": true,
                   "name": "ChatGPT",
@@ -184,6 +239,7 @@
           "provider": "slack",
           "scopes": [
             "channels:history",
+            "chat:write",
             "users:read"
           ]
         },
@@ -208,6 +264,7 @@
           "provider": "slack",
           "scopes": [
             "channels:history",
+            "chat:write",
             "users:read"
           ]
         },
@@ -224,6 +281,7 @@
           "provider": "slack",
           "scopes": [
             "channels:history",
+            "chat:write",
             "users:read"
           ]
         }

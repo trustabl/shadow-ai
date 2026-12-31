@@ -8,7 +8,8 @@
 //     organization. Approved is not installed: an approved agent app is one
 //     people may install, so it is recorded as the organization's own platform
 //     record and claims no grant. It takes an org admin's user token with
-//     admin.apps:read.
+//     admin.apps:read. The id of the organization comes from auth.test, and
+//     the list is read twice, without and with certified apps.
 //   - The Audit Logs API (GET /logs) lists app_installed, app_scopes_expanded,
 //     app_resources_added and app_uninstalled entries. Each install of a known
 //     agent is its installer's grant, at its own time, unless the app was

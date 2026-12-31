@@ -127,6 +127,8 @@ const OV_GAPS = {
   'slack-approved-apps': 'The apps the organization approved could not be read in full.',
   'slack-audit-logs': 'Slack’s audit log could not be read.',
   'slack-audit-logs-backlog': 'Slack’s audit log holds more app installs than one run reads.',
+  'slack-workspace-approvals': 'Apps that only one Slack workspace approved are not read.',
+  'slack-ai-activity': 'What AI apps and agents do inside Slack is not read.',
   // 1Password
   'ai-insights-refused': '1Password refused AI Insights: the plan does not include it, the account has it turned off, or the key may not read it.',
   'ai-insights-off': 'AI Insights is not turned on, or has collected nothing yet.',
