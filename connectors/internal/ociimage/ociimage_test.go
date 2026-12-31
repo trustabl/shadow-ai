@@ -41,11 +41,13 @@ type registry struct {
 	tamper                      bool
 	// blobHost, when set, is where config blobs are redirected to.
 	blobHost string
+	// tokenPath is the path of the token address that the challenge names.
+	tokenPath string
 }
 
 func newRegistry(t *testing.T, labels map[string]string) *registry {
 	t.Helper()
-	r := &registry{}
+	r := &registry{tokenPath: "/token"}
 	r.config = mustJSON(t, map[string]any{"architecture": "amd64", "config": map[string]any{"Labels": labels}})
 	armConfig := mustJSON(t, map[string]any{"architecture": "arm64", "config": map[string]any{"Labels": map[string]string{"org.opencontainers.image.source": "https://github.com/wrong/platform"}}})
 	r.amd64 = mustJSON(t, map[string]any{"mediaType": "application/vnd.oci.image.manifest.v1+json", "config": map[string]any{"digest": digestOf(r.config)}})
@@ -56,7 +58,7 @@ func newRegistry(t *testing.T, labels map[string]string) *registry {
 	}})
 	r.blobs = map[string][]byte{digestOf(r.index): r.index, digestOf(r.amd64): r.amd64, digestOf(r.arm64): r.arm64, digestOf(r.config): r.config, digestOf(armConfig): armConfig}
 	r.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/token" {
+		if req.URL.Path == r.tokenPath {
 			if got := req.URL.Query().Get("scope"); got != "repository:team/agent:pull" {
 				t.Errorf("token scope = %q", got)
 			}
@@ -64,7 +66,7 @@ func newRegistry(t *testing.T, labels map[string]string) *registry {
 			return
 		}
 		if req.Header.Get("Authorization") != "Bearer pull-token" {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="`+r.URL+`/token",service="fake-registry",scope="repository:team/agent:pull"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="`+r.URL+r.tokenPath+`",service="fake-registry",scope="repository:team/agent:pull"`)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -200,6 +202,17 @@ func TestSourceRepo_ReadsTheLabelBehindAnIndex(t *testing.T) {
 	}
 	if r.reads.Load() != reads {
 		t.Error("a digest names one build: its answer is kept")
+	}
+}
+
+// The token address of AWS's public registry ends with a slash, and without it the
+// registry answers with a redirect.
+func TestSourceRepo_KeepsTheSlashOfTheTokenAddress(t *testing.T) {
+	r := newRegistry(t, map[string]string{"org.opencontainers.image.source": "https://github.com/acme/agent"})
+	r.tokenPath = "/token/"
+	rd, ref := reader(t, r)
+	if repo, err := rd.SourceRepo(context.Background(), ref); err != nil || repo != "github.com/acme/agent" {
+		t.Fatalf("SourceRepo = %q, %v", repo, err)
 	}
 }
 
