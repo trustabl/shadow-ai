@@ -8,8 +8,41 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/trustabl/shadow-ai/endpoint/internal/safefs"
 	"github.com/trustabl/shadow-ai/schema"
 )
+
+// Homebrew moves an app to the Applications folder and leaves a link to it, in a folder
+// named by the version it was then. That is no second app. An app that is kept elsewhere
+// is listed without a version, and a cask that holds the program itself with one.
+func TestPackages_CaskLinksToApp(t *testing.T) {
+	env, root := testEnv(t, "darwin")
+	writeTree(t, root, map[string]string{
+		"Applications/Claude.app/Contents/Info.plist":     appPlist,
+		"opt/homebrew/Caskroom/claude/1.3883.0/":          "",
+		"opt/homebrew/Caskroom/claude-code/2.0.54/claude": "x",
+		"opt/homebrew/Caskroom/cursor/2.1.39/":            "",
+	})
+	for link, app := range map[string]string{
+		"claude/1.3883.0/Claude.app": "/Applications/Claude.app", "cursor/2.1.39/Cursor.app": "/Volumes/Apps/Cursor.app",
+	} {
+		if err := os.Symlink(app, filepath.Join(root, "opt/homebrew/Caskroom", link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newTestScanner(t, env)
+	got := map[string][]string{}
+	for _, f := range append(s.apps(), s.packages()...) {
+		got[f.Product.ID] = append(got[f.Product.ID], f.Version)
+	}
+	want := map[string][]string{"claude-desktop": {"1.2.3"}, "claude": {"2.0.54"}, "cursor": {""}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if n := s.fs.Gaps()[safefs.GapLink]; n != 0 {
+		t.Fatalf("%d links counted as not followed", n)
+	}
+}
 
 // A package installed from a folder (or by npm link) is a link in the
 // global node_modules. It is found by its own name, and the link is never

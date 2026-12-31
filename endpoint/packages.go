@@ -291,7 +291,8 @@ func (s *scanner) pkgUV(h *Home) []Finding {
 }
 
 // pkgBrewCellar reads Homebrew formulae and casks, keeping the highest
-// version folder of each name.
+// version folder of each name. A cask that links to an app of its product that
+// apps() listed is that same app, and is left out.
 func (s *scanner) pkgBrewCellar() []Finding {
 	if s.env.OS != "darwin" {
 		return nil
@@ -317,11 +318,30 @@ func (s *scanner) pkgBrewCellar() []Finding {
 				continue
 			}
 			ver := appVersion(m, appBase(d))
+			if app := s.caskApp(d); app != "" {
+				if s.macApps[macApp(m.Product, app)] {
+					continue
+				}
+				ver = ""
+			}
 			out = append(out, Finding{Product: m.Product, Version: ver,
 				Evidence: appEvidence("installed_app", "app", name, "version", ver, "path", reportPath(d, nil))})
 		}
 	}
 	return out
+}
+
+// caskApp is the app bundle that the version folder of a cask links to. Homebrew moves it
+// to the Applications folder, where apps() lists it. Such an app updates itself, so the
+// folder's name says which version Homebrew put there once, not which one is installed.
+func (s *scanner) caskApp(dir string) string {
+	entries, _ := s.fs.ReadDir(dir, pkgClass)
+	for _, e := range entries {
+		if e.Link && strings.HasSuffix(strings.ToLower(e.Name), ".app") {
+			return e.Name
+		}
+	}
+	return ""
 }
 
 // pkgScoop reads scoop app folders. An app is known by its folder name, or
