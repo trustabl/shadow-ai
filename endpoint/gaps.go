@@ -24,7 +24,7 @@ const (
 // OS, sorted. They are always named in not_covered.
 func LaterGaps(os string) []string {
 	out := []string{
-		"browser_builtin_ai", "jetbrains_bundled", "other_browsers",
+		"browser_builtin_ai", "jetbrains_bundled", "other_browsers", "other_editors",
 		"parts.claude-claude.ai-connectors", "parts.codex-plugins", "parts.codex-rules",
 		"parts.cursor-marketplace-plugins", "parts.cursor-run-mode", "parts.cursor-user-rules",
 		"parts.github-copilot-editor-policies", "parts.github-copilot-saved-approvals", "parts.github-copilot-settings-in-other-editors",

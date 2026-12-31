@@ -40,7 +40,7 @@ func TestValidLabel(t *testing.T) {
 }
 
 func TestLaterGaps(t *testing.T) {
-	want := []string{"browser_builtin_ai", "jetbrains_bundled", "other_browsers",
+	want := []string{"browser_builtin_ai", "jetbrains_bundled", "other_browsers", "other_editors",
 		"parts.claude-claude.ai-connectors", "parts.codex-plugins", "parts.codex-rules",
 		"parts.cursor-marketplace-plugins", "parts.cursor-run-mode", "parts.cursor-user-rules",
 		"parts.github-copilot-editor-policies", "parts.github-copilot-saved-approvals", "parts.github-copilot-settings-in-other-editors"}
@@ -76,8 +76,8 @@ func TestCollectorGaps(t *testing.T) {
 			}
 		}
 	}
-	if len(got) != 14 || !seen[GapWSL] {
-		t.Errorf("got %d gaps, want 14 with %q: %v", len(got), GapWSL, got)
+	if len(got) != 15 || !seen[GapWSL] {
+		t.Errorf("got %d gaps, want 15 with %q: %v", len(got), GapWSL, got)
 	}
 }
 
