@@ -223,7 +223,8 @@ func TestSurvey_TraceStores(t *testing.T) {
 		{"a token and a user", map[string]string{url: address, token: "x", user: "dana", password: "x"}, detect.StatusIncomplete, "", "credential."},
 		{"a token and no address", map[string]string{token: "x"}, detect.StatusIncomplete, "", "set " + url},
 		{"no address", map[string]string{days: "3"}, detect.StatusMissing, "", url},
-		{"an address in the clear", map[string]string{url: "http://jaeger.corp.test"}, detect.StatusIncomplete, "", "https://"},
+		{"an address in the clear", map[string]string{url: "http://jaeger.corp.test"}, detect.StatusIncomplete, "",
+			url + " must start with https://, because a run reads over https only"},
 		{"too many days", map[string]string{url: address, days: "31"}, detect.StatusIncomplete, "", "from 1 to 30"},
 	} {
 		for _, yes := range []bool{false, true} {

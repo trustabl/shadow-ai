@@ -231,11 +231,13 @@ func sourceNotes(s detect.Source, keychain bool) []string {
 		}
 	}
 	if forms := s.Info.Spec.Credentials; s.Status == detect.StatusMissing && len(forms) > 0 {
-		how := fmt.Sprintf(`run "trustabl-discover connect %s"`, s.ID)
-		if !keychain {
-			how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0])
+		switch {
+		case keychain:
+			out = append(out, fmt.Sprintf(`%s: run "trustabl-discover connect %s" to add a credential`, s.ID, s.ID))
+		case s.Why == "" || s.Info.Spec.Ambient != "":
+			// Any other Why names the variables already.
+			out = append(out, fmt.Sprintf("%s: set %s to add a credential", s.ID, detect.FormVars(s.ID, s.Info.Spec, forms[0])))
 		}
-		out = append(out, fmt.Sprintf("%s: %s to add a credential", s.ID, how))
 	}
 	return out
 }

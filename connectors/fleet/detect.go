@@ -41,10 +41,15 @@ func (fleetConnector) Detect(ctx context.Context, env connector.Env) (connector.
 	}
 	// A value the connector would refuse is named before anything is sent. The
 	// reason never repeats the value.
-	if field, reason := connector.CheckSettings(fleetConnector{}.Info().Spec, av.Settings, av.Credential); field != "" {
+	spec := fleetConnector{}.Info().Spec
+	if field, reason := connector.CheckSettings(spec, av.Settings, av.Credential); field != "" {
 		return av, connector.Problemf(connector.CodeNotConnected, "the fleetctl config's %s %s", field, reason)
 	}
 	if env.Client == nil {
+		return av, nil
+	}
+	if field, _ := env.Client.CheckAddresses(spec, av.Settings); field != "" {
+		// Nothing is sent over plain http, and the shared detect step says so.
 		return av, nil
 	}
 	base, err := env.Client.BaseURL(av.Settings["url"])

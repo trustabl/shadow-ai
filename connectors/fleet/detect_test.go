@@ -150,18 +150,21 @@ func TestDetect_NoClient(t *testing.T) {
 	}
 }
 
-func TestDetect_PlainHTTPRefused(t *testing.T) {
-	env := detectEnv(map[string][]byte{configPath(): configFor("http://fleet.corp.test", "abc", "")})
+// An address over plain http is no failure to reach the server: nothing is sent, and
+// the shared detect step says what is wrong with it.
+func TestDetect_PlainHTTPIsNotCalled(t *testing.T) {
+	srv := connectortest.NewServer(t, load(t, "me.json"))
+	env := detectEnv(map[string][]byte{configPath(): configFor(srv.URL, "abc", "")})
 	env.Client = connector.NewClient(connector.ClientOptions{})
 	got, err := fleetConnector{}.Detect(context.Background(), env)
-	if err == nil || connector.ProblemOf(err).Code != connector.CodeUnreachable {
-		t.Fatalf("error = %v, want unreachable", err)
+	if err != nil {
+		t.Fatalf("Detect: %v", err)
 	}
-	if strings.Contains(err.Error(), "fleet.corp.test") || strings.Contains(err.Error(), "abc") {
-		t.Errorf("error leaks a value: %q", err.Error())
-	}
-	if !got.Detected || got.Validated || got.Settings["url"] != "http://fleet.corp.test" {
+	if !got.Detected || got.Validated || got.Settings["url"] != srv.URL {
 		t.Errorf("got %+v", got)
+	}
+	if reqs := srv.Requests(); len(reqs) != 0 {
+		t.Errorf("requests = %v, want none", reqs)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/connectors/ecs"
+	"github.com/trustabl/shadow-ai/connectors/fleet"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/state"
@@ -166,6 +167,106 @@ func TestDoctor_PlainHTTPInAList(t *testing.T) {
 				t.Errorf("%s, %s: doctor gives the wrong reason:\n%s", tc.id, scheme, out)
 			}
 		}
+	}
+}
+
+// A source that was given a setting and no credential names the variables it still
+// needs, in doctor and in a run. With no keychain to store one in, that is all it says.
+func TestDoctor_NamesWhatIsMissing(t *testing.T) {
+	reg, err := all.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := detecttest.Machine{GOOS: "linux", Vars: map[string]string{}}
+	var half []connector.Info
+	for _, c := range reg.All() {
+		// One that can read with no credential is set up by its address alone.
+		if info := c.Info(); len(info.Spec.Credentials) > 0 && len(info.Spec.Settings) > 0 && info.Spec.Ambient == "" {
+			half = append(half, info)
+			m.Vars[detect.VarName(info.ID, info.Spec.Settings[0].Name)] = "x"
+		}
+	}
+	d := testDeps(t, reg, m)
+	_, stored, _ := runDeps(d, "doctor")
+	_, _, run := runDeps(d, "--no-endpoint", "--yes", "--out", filepath.Join(t.TempDir(), "r"))
+	d.keyring = func(bool) detect.Keyring { return detecttest.BrokenKeyring(t, errors.New("locked")) }
+	_, unstored, _ := runDeps(d, "doctor")
+	says := func(out, id string) []string {
+		var lines []string
+		for _, line := range strings.Split(out, "\n") {
+			if rest, ok := strings.CutPrefix(line, id+": "); ok {
+				lines = append(lines, rest)
+			}
+		}
+		return lines
+	}
+	known := map[string]string{
+		"fleet":   "set TRUSTABL_FLEET_TOKEN",
+		"github":  "set TRUSTABL_GITHUB_TOKEN, or TRUSTABL_GITHUB_APP_ID and TRUSTABL_GITHUB_PRIVATE_KEY",
+		"litellm": "set TRUSTABL_LITELLM_API_KEY",
+		"okta":    "set TRUSTABL_OKTA_CLIENT_ID and TRUSTABL_OKTA_PRIVATE_KEY, or TRUSTABL_OKTA_API_TOKEN",
+	}
+	for _, info := range half {
+		id := info.ID
+		if !regexp.MustCompile(`(?m)^` + id + ` +missing +none `).MatchString(stored) {
+			t.Errorf("%s is not missing:\n%s", id, stored)
+		}
+		lines := says(stored, id)
+		if len(lines) != 2 || lines[1] != `run "trustabl-discover connect `+id+`" to add a credential` {
+			t.Errorf("%s: doctor says %q", id, lines)
+			continue
+		}
+		why := lines[0]
+		if want := known[id]; want != "" && why != want {
+			t.Errorf("%s: %q, want %q", id, why, want)
+		}
+		delete(known, id)
+		if !strings.HasPrefix(why, "set TRUSTABL_") || strings.Contains(why, detect.VarName(id, info.Spec.Settings[0].Name)) {
+			t.Errorf("%s: %q names what is set, or no variable", id, why)
+		}
+		for _, form := range info.Spec.Credentials {
+			for _, f := range form.Fields {
+				if name := detect.VarName(id, f.Name); f.Required && !strings.Contains(why, name) {
+					t.Errorf("%s: %q does not name %s", id, why, name)
+				}
+			}
+		}
+		if got := says(unstored, id); len(got) != 1 || got[0] != why {
+			t.Errorf("%s: with no keychain doctor says %q, want %q", id, got, why)
+		}
+		if !strings.Contains(run, "note: "+id+" is not connected: "+why+"\n") {
+			t.Errorf("%s: the run does not say %q:\n%s", id, why, run)
+		}
+	}
+	if len(known) != 0 {
+		t.Errorf("not looked at: %v", known)
+	}
+}
+
+// A fleetctl login over plain http is not used. Doctor, a run that did not name Fleet
+// and the run's page all say why.
+func TestDoctor_FleetLoginOverPlainHTTP(t *testing.T) {
+	const home, why = "/home/dana", "the url found on this machine must start with https://, because a credential is never sent over plain http"
+	m := detecttest.Machine{GOOS: "linux", Home: home, Files: map[string][]byte{
+		filepath.Join(home, ".fleet", "config"): []byte("contexts:\n  default:\n    address: http://fleet.corp.test:1337\n    token: " + planted() + "\n"),
+	}}
+	d := testDeps(t, registryOf(t, fleet.New()), m)
+	code, out, _ := runDeps(d, "doctor")
+	if code != 0 || !regexp.MustCompile(`(?m)^fleet +incomplete +none +~/\.fleet/config `).MatchString(out) || !strings.Contains(out, "\nfleet: "+why+"\n") {
+		t.Errorf("exit %d:\n%s", code, out)
+	}
+	if strings.Contains(out, planted()) || strings.Contains(out, "fleet.corp.test") {
+		t.Errorf("doctor shows a value:\n%s", out)
+	}
+	dir := filepath.Join(t.TempDir(), "r")
+	_, out, errOut := runDeps(d, "--no-endpoint", "--yes", "--out", dir)
+	if !strings.Contains(out, "\nSources not connected: fleet\n") || !strings.Contains(errOut, "note: fleet is not connected: "+why+"\n") {
+		t.Errorf("the run says\n%s%s", out, errOut)
+	}
+	sources, _ := pageData(t, dir)["sources"].(map[string]any)
+	src, _ := sources["fleet"].(map[string]any)
+	if src["setup"] != "T"+why[1:]+"." {
+		t.Errorf("the page says %v", src["setup"])
 	}
 }
 

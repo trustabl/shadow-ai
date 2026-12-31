@@ -585,6 +585,17 @@ func TestCheckAddresses(t *testing.T) {
 			t.Errorf("a client that sends plain http, %q: got %q, %q", value, field, why)
 		}
 	}
+	// The reason holds for a source that was given no credential too.
+	settings := map[string]string{"url": "http://server.corp.test"}
+	for ambient, want := range map[string]string{
+		"":            "must start with https://, because a credential is never sent over plain http",
+		"open access": "must start with https://, because a run reads over https only",
+	} {
+		spec.Ambient = ambient
+		if _, why := none.CheckAddresses(spec, settings); why != want {
+			t.Errorf("read by %q: got %q, want %q", ambient, why, want)
+		}
+	}
 }
 
 // Each item of a list names a server, alone or as id=address. A setting that is
