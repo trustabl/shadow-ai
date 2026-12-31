@@ -17,6 +17,7 @@ This page is about running the scan through Fleet. To read Fleet's own host inve
 
 - Fleet Premium, for policy automations. A trial is enough to try it.
 - fleetd built with `--enable-scripts`. Script execution is off by default.
+- Full Disk Access for fleetd, so that macOS lets the scan read the folders of Chrome, Edge and Brave. This has not been tried yet. See [Macs](../deploying-to-employees.md#macs).
 - The Console's token for the `discover-endpoint` collector. Every Mac uses the same token, which can only send reports under that name. See [push.md](../push.md).
 
 ## Set it up

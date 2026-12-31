@@ -64,6 +64,10 @@ func bandWord(band string) string {
 // pseudonymized reports whether r says that its names are stand-ins.
 func pseudonymized(r *schema.Report) bool { return r.Run != nil && r.Run.Pseudonymized }
 
+// NoFullDiskAccess says what to do about folders that macOS keeps from the scan.
+const NoFullDiskAccess = "macOS did not let this program read some folders, such as those of Chrome, Edge or Brave. " +
+	"The app that runs it usually needs Full Disk Access (System Settings, Privacy & Security)."
+
 // Summary prints what the run found and what it could not see: how much was
 // read, the agents by band, what changed since the last run, what was not
 // checked, the sources, the connectors that would fill blank columns, and
@@ -242,6 +246,9 @@ func Summary(w io.Writer, r *schema.Report, page Page, out Written, catalog []co
 			}
 		}
 		line("Sources %s: %s", g.label, strings.Join(ids, ", "))
+	}
+	if slices.ContainsFunc(r.Sources, func(s schema.SourceEntry) bool { return slices.Contains(s.Gaps, schema.GapNoFullDiskAccess) }) {
+		line("%s", NoFullDiskAccess)
 	}
 
 	var untested []string

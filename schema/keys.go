@@ -200,6 +200,9 @@ const (
 	GapSkippedPlaceholder = "skipped_placeholder"
 	GapSkippedCap         = "skipped_cap"
 	GapScanDeadline       = "scan_deadline"
+	// GapNoFullDiskAccess is a folder that macOS keeps from a program until the
+	// app that runs it has Full Disk Access. It stands beside the denied read.
+	GapNoFullDiskAccess = "no_full_disk_access"
 )
 
 // GapReadDenied is the gap for a class of path the collector was not allowed to read.

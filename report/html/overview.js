@@ -172,6 +172,7 @@ const OV_GAPS = {
   'skipped_unparsed': 'Some files could not be understood and were skipped.',
   'skipped_label': 'Some names or entries could not be read or shown, so they were skipped.',
   'read_denied.stat': 'It was not allowed to check whether some files are there.',
+  'no_full_disk_access': 'macOS did not let it read some folders, such as those of Chrome, Edge or Brave. The app that runs it usually needs Full Disk Access (System Settings, Privacy & Security).',
   'skipped_invalid': 'Some values were not valid and were skipped.',
   'skipped_link': 'Some links were not followed.',
   'skipped_special_file': 'Some special files were not read.',

@@ -4,11 +4,16 @@ package safefs
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/trustabl/shadow-ai/schema"
 )
 
 func TestHostile_SymlinkToRootOnlyFile(t *testing.T) {
@@ -85,6 +90,34 @@ func TestHostile_DeniedDir(t *testing.T) {
 	_, err := r.ReadDir("/d", "config")
 	if !errors.Is(err, ErrDenied) || r.Gaps()["read_denied.config"] != 1 {
 		t.Fatalf("err %v gaps %v", err, r.Gaps())
+	}
+}
+
+// macOS answers another error for a folder it keeps from programs without Full
+// Disk Access than for one that is not theirs to read.
+func TestHostile_NoFullDiskAccess(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "f"), nil)
+	swap := func(err error) {
+		openDirHook = func(p string) (*os.File, error) { return nil, &fs.PathError{Op: "open", Path: p, Err: err} }
+		openFileHook = func(p string) (*os.File, int64, error) { return nil, 0, &fs.PathError{Op: "open", Path: p, Err: err} }
+	}
+	t.Cleanup(func() { openDirHook, openFileHook = openDir, openFile })
+	for _, c := range []struct {
+		err  error
+		kept bool
+	}{{syscall.EPERM, runtime.GOOS == "darwin"}, {syscall.EACCES, false}} {
+		swap(c.err)
+		r := newR(root, Limits{})
+		_, dir := r.ReadDir("/", "config")
+		_, file := r.ReadFile("/f", "config")
+		want := map[string]int{"read_denied.config": 2}
+		if c.kept {
+			want[schema.GapNoFullDiskAccess] = 2
+		}
+		if !errors.Is(dir, ErrDenied) || !errors.Is(file, ErrDenied) || !reflect.DeepEqual(r.Gaps(), want) {
+			t.Errorf("%v: folder %v, file %v, gaps %v, want %v", c.err, dir, file, r.Gaps(), want)
+		}
 	}
 }
 

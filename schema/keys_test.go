@@ -126,7 +126,7 @@ func TestAgentID(t *testing.T) {
 // A gap passes version 1's rule, which has no room for a colon, and a Console
 // that reads version 1 refuses a whole report over one bad gap.
 func TestGaps_PassV1GapRule(t *testing.T) {
-	gaps := []string{GapSignaturesStale, GapSkippedSpecialFile, GapSkippedPlaceholder, GapSkippedCap, GapScanDeadline, GapReadDenied("home")}
+	gaps := []string{GapSignaturesStale, GapSkippedSpecialFile, GapSkippedPlaceholder, GapSkippedCap, GapScanDeadline, GapNoFullDiskAccess, GapReadDenied("home")}
 	for form := range goodKeys() {
 		gaps = append(gaps, GapKeyConflict(form))
 	}

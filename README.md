@@ -78,7 +78,7 @@ To scan only this machine and print the report:
 ./trustabl-discover endpoint > machine-report.json
 ```
 
-Run it as an administrator (root on Linux and macOS, an elevated prompt on Windows) to read every account on the machine. As an ordinary user, it reads only your own account and says how many other accounts it did not read.
+Run it as an administrator (root on Linux and macOS, an elevated prompt on Windows) to read every account on the machine. As an ordinary user, it reads only your own account and says how many other accounts it did not read. On a Mac, also give the app you run it in, such as Terminal, [Full Disk Access](docs/endpoint.md#full-disk-access-on-a-mac), or macOS can keep the folders of Chrome, Edge and Brave from it.
 
 Scan local repositories:
 

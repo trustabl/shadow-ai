@@ -54,7 +54,7 @@ No credential is needed.
 
 ## Least permissions
 
-Read access to the files it reads. A normal run reads your own home only and counts the other accounts it did not read (`other_accounts`). A run as root (Linux, macOS) or elevated on Windows (SYSTEM or an administrator prompt) reads every account's home, and the machine-wide locations. It writes nothing. It does not need more than read access, so prefer a normal run unless you need every account.
+Read access to the files it reads. On a Mac, the app that runs it also needs [Full Disk Access](../endpoint.md#full-disk-access-on-a-mac), or macOS can keep the folders of some browsers from it. A normal run reads your own home only and counts the other accounts it did not read (`other_accounts`). A run as root (Linux, macOS) or elevated on Windows (SYSTEM or an administrator prompt) reads every account's home, and the machine-wide locations. It writes nothing. It does not need more than read access, so prefer a normal run unless you need every account.
 
 ## Footprint
 

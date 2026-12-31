@@ -27,8 +27,6 @@ func openFile(real string) (*os.File, int64, error) {
 			return nil, 0, errSpecial
 		case syscall.ENOENT, syscall.ENOTDIR:
 			return nil, 0, ErrNotExist
-		case syscall.EACCES, syscall.EPERM:
-			return nil, 0, ErrDenied
 		}
 		return nil, 0, &fs.PathError{Op: "open", Path: real, Err: err}
 	}
