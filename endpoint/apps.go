@@ -63,6 +63,11 @@ func (s *scanner) apps() []Finding {
 	return nil
 }
 
+// macApp names an app bundle of a product in scanner.macApps.
+func macApp(p *signatures.Product, bundle string) string {
+	return p.ID + "/" + strings.ToLower(bundle)
+}
+
 func (s *scanner) appMac() []Finding {
 	var out []Finding
 	scan := func(pattern string, h *Home) {
@@ -84,6 +89,7 @@ func (s *scanner) appMac() []Finding {
 				}
 			}
 			ver := appVersion(m, read)
+			s.macApps[macApp(m.Product, base)] = true
 			out = append(out, Finding{Product: m.Product, Version: ver, Home: h,
 				Evidence: appEvidence("installed_app", "app", base[:len(base)-4], "version", ver,
 					"path", reportPath(p, h))})

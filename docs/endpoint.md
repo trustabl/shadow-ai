@@ -23,8 +23,8 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 | Machine | The device name, the operating system and its version, and a hashed serial number and hardware id where the system gives them (see "Device ids"). |
 | Homes | Which accounts have a home folder. On Windows the profile list in the registry; elsewhere the home folders. |
 | Applications | The record each installer leaves of an app: macOS app bundles, Windows uninstall keys and MSIX packages, and dpkg, rpm, snap and Flatpak packages on Linux (see "Installed apps"). |
-| Packages | Global npm packages, Python packages, pipx and uv tools, Homebrew formulae and casks, and scoop apps. |
-| Extensions | The names of the extension folders of VS Code and VSCodium (their Insiders builds too), code-server, Cursor, Windsurf (now Devin Desktop), TRAE, Google Antigravity, Kiro, Qoder and Positron in each home, and of the server each runs on a machine somebody works on from another. |
+| Packages | Global npm packages, Python packages, pipx and uv tools, Homebrew formulae and casks, and scoop apps. A cask that links to an app listed as an application is that same app, and is not listed again. When the app is not listed, as when it is kept elsewhere, the cask is, without a version: such an app updates itself. |
+| Extensions | The names of the extension folders of VS Code and VSCodium (their Insiders builds too), code-server, Cursor, Windsurf (now Devin Desktop), TRAE, Google Antigravity, Kiro, Qoder and Positron in each home, and of the server each runs on a machine somebody works on from another. An extension that the editor marked for removal, in the file `.obsolete` beside those folders, is left out. |
 | Browser extensions | The names of the extension folders in each profile of a Chromium browser, and `extensions.json` in each Firefox profile (see "Browsers and JetBrains editors"). |
 | JetBrains plugins | `META-INF/plugin.xml`, the file that says which plugin it is, in each plugin installed in a JetBrains editor or Android Studio. |
 | Config files | Whether each product's config file exists in a home. Nothing is read from it. |

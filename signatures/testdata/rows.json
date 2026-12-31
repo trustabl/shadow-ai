@@ -102,6 +102,24 @@
       "row": {
         "kind": "process",
         "name": "claude",
+        "path": "~/.vscode/extensions/anthropic.claude-code-2.1.168-darwin-arm64/resources/native-binary/claude"
+      },
+      "want": "claude",
+      "version": "2.1.168"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "claude.exe",
+        "path": "~/.cursor/extensions/anthropic.claude-code-2.1.340-win32-x64/resources/native-binary/claude.exe"
+      },
+      "want": "claude",
+      "version": "2.1.340"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "claude",
         "path": "~/.local/share/claude/versions/2.1.347"
       },
       "want": "claude",

@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 
@@ -41,13 +42,43 @@ func (s *scanner) extensions() []Finding {
 		s.fs.Account(h.Account, h.Path)
 		for _, e := range extEditors {
 			for _, dir := range e.dirs {
-				for _, p := range s.glob(s.homePath(*h, "~/"+dir)+"/extensions/*", "extensions") {
+				root := s.homePath(*h, "~/"+dir) + "/extensions"
+				var found []Finding
+				var folders []string
+				for _, p := range s.glob(root+"/*", "extensions") {
 					if f, ok := s.extension(appBase(p), e.ide); ok {
 						f.Home = h
+						found, folders = append(found, f), append(folders, strings.ToLower(appBase(p)))
+					}
+				}
+				if len(found) == 0 {
+					continue
+				}
+				removed := s.extRemoved(root)
+				for i, f := range found {
+					if !removed[folders[i]] {
 						out = append(out, f)
 					}
 				}
 			}
+		}
+	}
+	return out
+}
+
+// extRemoved holds the folders, in lower case, of the extensions that the editor removed
+// or replaced by a newer version. It deletes them only when it starts again, and until
+// then the file .obsolete beside them names them.
+func (s *scanner) extRemoved(root string) map[string]bool {
+	var marks map[string]any
+	data, err := s.fs.ReadFile(root+"/.obsolete", "extensions")
+	if err != nil || json.Unmarshal(data, &marks) != nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for folder, mark := range marks {
+		if mark == true {
+			out[strings.ToLower(folder)] = true
 		}
 	}
 	return out

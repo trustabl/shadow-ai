@@ -76,7 +76,7 @@ func Scan(ctx context.Context, o Options) (*Result, error) {
 	for code, n := range listFS.Gaps() {
 		fs.Count(code, n)
 	}
-	s := &scanner{env: o.Env, fs: fs, bundle: o.Bundle, limits: defaultPartLimits, found: map[string]bool{}}
+	s := &scanner{env: o.Env, fs: fs, bundle: o.Bundle, limits: defaultPartLimits, found: map[string]bool{}, macApps: map[string]bool{}}
 
 	s.homes = readableHomes(fs, listed)
 	if len(s.homes) == 0 {
