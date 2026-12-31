@@ -240,6 +240,48 @@ func TestSync_AnOverrideOfAnotherContainerIsNoSign(t *testing.T) {
 	}
 }
 
+// A container that has not started has no digest to name an agent by. One that
+// shows a sign of an agent is named as a gap, and one with no sign is not, unless
+// registries are named: then its image's labels are unread. One that runs and has
+// no digest always is a gap.
+func TestSync_ContainerWithoutADigest(t *testing.T) {
+	label := map[string]any{"dockerLabels": map[string]any{"trustabl.ai/agent": "true"}}
+	key := map[string]any{"secrets": []any{map[string]any{"name": "OPENAI_API_KEY"}}}
+	for _, tc := range []struct {
+		name, status, registries string
+		definition               map[string]any
+		gap                      []string
+	}{
+		{"starting, labelled", "PENDING", "", label, []string{workloads.GapImagesWithoutDigest}},
+		{"starting, a provider's key", "PENDING", "", key, []string{workloads.GapImagesWithoutDigest}},
+		{"starting, no sign", "PENDING", "", map[string]any{}, nil},
+		{"starting, no sign, registries named", "PENDING", "ghcr.io", map[string]any{}, []string{workloads.GapImageLabelsUnread}},
+		{"running, no sign", "RUNNING", "", map[string]any{}, []string{workloads.GapImagesWithoutDigest}},
+		{"no status, no sign", "", "", map[string]any{}, []string{workloads.GapImagesWithoutDigest}},
+	} {
+		f := ecstest.Sample()
+		r := f.Regions[ecstest.SampleRegion]
+		def := "arn:aws:ecs:us-east-1:" + ecstest.SampleAccount + ":task-definition/late:1"
+		tc.definition["name"] = "late"
+		r.Definitions[def] = map[string]any{"family": "late", "revision": 1, "containerDefinitions": []any{tc.definition}}
+		container := map[string]any{"name": "late", "image": "ghcr.io/acme/late:1"}
+		if tc.status != "" {
+			container["lastStatus"] = tc.status
+		}
+		r.Clusters[ecstest.SampleCluster] = []map[string]any{{
+			"taskArn": "arn:aws:ecs:us-east-1:" + ecstest.SampleAccount + ":task/agents/5a1b2c3d4e5f60718293a4b5c6d7e8f9", "clusterArn": ecstest.SampleCluster,
+			"group": "service:late", "taskDefinitionArn": def, "desiredStatus": "RUNNING", "containers": []map[string]any{container}}}
+		s := ecstest.NewServer(f)
+		set := settings()
+		set["registries"] = tc.registries
+		got := syncWith(t, s, set, nil)
+		s.Close()
+		if gaps := gapNames(got); !slices.Equal(gaps, tc.gap) || len(got.Observations) != 0 {
+			t.Errorf("%s: gaps %v, want %v; %d agents", tc.name, gaps, tc.gap, len(got.Observations))
+		}
+	}
+}
+
 // Two containers of a task that run one image are two agents, and a container
 // with no sign beside them is none.
 func TestSync_ContainersThatShareAnImageAreTwoAgents(t *testing.T) {

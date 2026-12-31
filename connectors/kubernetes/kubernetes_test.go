@@ -518,37 +518,63 @@ func TestSync_ALocalImagesLabelsAreNotRead(t *testing.T) {
 	}
 }
 
-// A pod that has not started has no image id to name an agent by. One that
-// shows a sign of an agent is named as a gap; one with no sign is not.
-func TestSync_AnAgentPodNotYetStartedIsAGap(t *testing.T) {
+// A container that has not started has no image id to name an agent by: its
+// pod is not scheduled, or it waits, such as for an image that cannot be
+// pulled. One that shows a sign of an agent is named as a gap, and one with no
+// sign is not, unless registries are named: then its image's labels are unread.
+func TestSync_AContainerNotYetStarted(t *testing.T) {
+	waiting := []any{map[string]any{"name": "agent", "image": "ghcr.io/acme/agent:2", "imageID": "",
+		"state": map[string]any{"waiting": map[string]any{"reason": "ImagePullBackOff"}}}}
+	unreadable := []any{map[string]any{"name": "agent", "image": "ghcr.io/acme/agent:2", "imageID": "an-id-without-a-digest"}}
+	port := []any{map[string]any{"name": "PORT"}}
 	for _, tc := range []struct {
 		name        string
 		annotations map[string]any
 		env         []any
-		gap         bool
+		statuses    []any
+		registries  string
+		gap         string
 	}{
-		{"annotated", map[string]any{"trustabl.ai/agent": "true"}, nil, true},
-		{"a provider's key", nil, []any{map[string]any{"name": "OPENAI_API_KEY"}}, true},
-		{"no sign", nil, []any{map[string]any{"name": "PORT"}}, false},
+		{"not scheduled, annotated", map[string]any{"trustabl.ai/agent": "true"}, nil, nil, "", workloads.GapImagesWithoutDigest},
+		{"not scheduled, a provider's key", nil, []any{map[string]any{"name": "OPENAI_API_KEY"}}, nil, "", workloads.GapImagesWithoutDigest},
+		{"not scheduled, no sign", nil, port, nil, "", ""},
+		{"not scheduled, no sign, registries named", nil, port, nil, "ghcr.io", workloads.GapImageLabelsUnread},
+		{"waiting, annotated", map[string]any{"trustabl.ai/agent": "true"}, nil, waiting, "", workloads.GapImagesWithoutDigest},
+		{"waiting, a provider's key", nil, []any{map[string]any{"name": "OPENAI_API_KEY"}}, waiting, "", workloads.GapImagesWithoutDigest},
+		{"waiting, no sign", nil, port, waiting, "", ""},
+		{"waiting, no sign, registries named", nil, port, waiting, "ghcr.io", workloads.GapImageLabelsUnread},
+		{"started, an id without a digest", nil, port, unreadable, "", workloads.GapImagesWithoutDigest},
 	} {
 		f := kubetest.Sample()
 		meta := map[string]any{"name": "waiting-agent", "namespace": "agents"}
 		if tc.annotations != nil {
 			meta["annotations"] = tc.annotations
 		}
-		f.Pods = append(f.Pods, map[string]any{
+		status := map[string]any{"phase": "Pending"}
+		if tc.statuses != nil {
+			status["containerStatuses"] = tc.statuses
+		}
+		pod := map[string]any{
 			"metadata": meta,
 			"spec":     map[string]any{"containers": []any{map[string]any{"name": "agent", "image": "ghcr.io/acme/agent:2", "env": tc.env}}},
-			"status":   map[string]any{"phase": "Pending"},
-		})
-		s := kubetest.NewServer(f)
-		out := mustSync(t, explicit(t, s), nil)
-		s.Close()
-		if got := hasGap(out, workloads.GapImagesWithoutDigest); got != tc.gap {
-			t.Errorf("%s: images-without-digest = %v, want %v (gaps %v)", tc.name, got, tc.gap, gapNames(out))
+			"status":   status,
 		}
-		if len(out.Observations) != 3 {
-			t.Errorf("%s: observations = %d, want the sample's 3", tc.name, len(out.Observations))
+		f.Pods = append(f.Pods, pod)
+		if tc.registries != "" {
+			f.Pods = []map[string]any{pod} // the sample's images are in other registries
+		}
+		s := kubetest.NewServer(f)
+		settings := explicit(t, s)
+		settings["registries"] = tc.registries
+		out := mustSync(t, settings, nil)
+		s.Close()
+		for _, g := range []string{workloads.GapImagesWithoutDigest, workloads.GapImageLabelsUnread} {
+			if got := hasGap(out, g); got != (g == tc.gap) {
+				t.Errorf("%s: %s = %v, want the gap %q (gaps %v)", tc.name, g, got, tc.gap, gapNames(out))
+			}
+		}
+		if want := len(f.Pods) - len(kubetest.Sample().Pods); want == 1 && len(out.Observations) != 3 || want < 1 && len(out.Observations) != 0 {
+			t.Errorf("%s: observations = %d", tc.name, len(out.Observations))
 		}
 	}
 }

@@ -116,6 +116,7 @@ type task struct {
 		Name        string `json:"name"`
 		Image       string `json:"image"`
 		ImageDigest string `json:"imageDigest"`
+		LastStatus  string `json:"lastStatus"`
 	} `json:"containers"`
 	// Overrides is what the task was given when it started, on top of its
 	// definition.
@@ -350,18 +351,6 @@ func (p *pass) region(ctx context.Context, r *awsread.Client) error {
 func (p *pass) task(ctx context.Context, r *awsread.Client, account, cluster string, t task, defs map[string]containerDefinition) {
 	workload := workloadOf(t)
 	for _, ct := range t.Containers {
-		// An image the definition pins is written with its digest already.
-		name, _, _ := strings.Cut(ct.Image, "@")
-		ref, ok := ociimage.ParseRef(name + "@" + ct.ImageDigest)
-		if !ok {
-			p.gaps[workloads.GapImagesWithoutDigest] = true
-			continue
-		}
-		resource := workloads.Resource("aws-ecs", account, r.Region, cluster, workload, ct.Name)
-		key := resource + "@" + ref.Digest
-		if p.seen[key] {
-			continue // another task of the service
-		}
 		def := defs[ct.Name]
 		signs := workloads.Signs{Declared: workloads.Declared(def.DockerLabels[workloads.AgentMark], ct.Name)}
 		for _, e := range def.Environment {
@@ -377,6 +366,24 @@ func (p *pass) task(ctx context.Context, r *awsread.Client, account, cluster str
 			for _, e := range o.Environment {
 				signs.ProviderKey = signs.ProviderKey || workloads.ProviderKey(e.Name)
 			}
+		}
+		// An image the definition pins is written with its digest already.
+		name, _, _ := strings.Cut(ct.Image, "@")
+		ref, ok := ociimage.ParseRef(name + "@" + ct.ImageDigest)
+		if !ok {
+			gap := workloads.GapImagesWithoutDigest
+			if ct.LastStatus != "RUNNING" && ct.LastStatus != "" {
+				gap = workloads.NotStarted(signs, p.labels)
+			}
+			if gap != "" {
+				p.gaps[gap] = true
+			}
+			continue
+		}
+		resource := workloads.Resource("aws-ecs", account, r.Region, cluster, workload, ct.Name)
+		key := resource + "@" + ref.Digest
+		if p.seen[key] {
+			continue // another task of the service
 		}
 		// Labels are read only from the registries the setting names. With
 		// none named nothing is read and nothing is unread: the gap is for an

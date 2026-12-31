@@ -44,11 +44,13 @@ const (
 	// signs is not seen. Always named.
 	GapUnsignedAgents = "agents-without-signs"
 	// GapImageLabelsUnread: the registries setting names registries, and an
-	// image's registry is not one of them (or its labels could not be read), so
-	// whether a repo built it is not known. Labels are read only from named
-	// registries: with none named, none are read and this gap is not raised.
+	// image's registry is not one of them (or its labels could not be read, or
+	// its container has not started), so whether a repo built it is not known.
+	// Labels are read only from named registries: with none named, none are read
+	// and this gap is not raised.
 	GapImageLabelsUnread = "image-labels-unread"
-	// GapImagesWithoutDigest: a container runs an image with no digest to name it.
+	// GapImagesWithoutDigest: a container runs an image with no digest to name
+	// it, or one that shows a sign of an agent has not started.
 	GapImagesWithoutDigest = "images-without-digest"
 )
 
@@ -127,6 +129,19 @@ func (s Signs) Agent() (bool, int) {
 		return true, confidenceKey
 	}
 	return false, 0
+}
+
+// NotStarted names the gap a container leaves that has not started, so has no
+// digest to name it by: the container itself when it shows a sign of an agent,
+// its image's labels when registries are named, or none, "".
+func NotStarted(signs Signs, registriesNamed bool) string {
+	if agent, _ := signs.Agent(); agent {
+		return GapImagesWithoutDigest
+	}
+	if registriesNamed {
+		return GapImageLabelsUnread
+	}
+	return ""
 }
 
 // Sighting is one container a workload runs, as an agent.
