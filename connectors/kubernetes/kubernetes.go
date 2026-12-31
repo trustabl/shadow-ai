@@ -1,12 +1,12 @@
 // Package kubernetes is the connector for a Kubernetes cluster: it lists the
 // cluster's pods through its API, with an account that may list pods and jobs
-// and nothing else, and reports each agent among them by its image's digest.
+// and nothing else, and reports each agent among their containers.
 //
 // A container is an agent by the signs package workloads names: its pod's
 // trustabl.ai/agent annotation, an image built from a repo the run found agents
 // in (read from the image's labels, in a registry the settings name), or a model
-// provider's key handed to it by name. Replicas of one workload are one
-// sighting, and one image in many clusters is one agent with a sighting in each.
+// provider's key handed to it by name. It is named by its container in its
+// workload, so the replicas of a workload are one sighting.
 //
 // The cluster is named in one of two ways: explicitly (api_url and token_file,
 // with ca_file when the cluster's authority is not a system one), or by a
@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -271,7 +270,6 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 
 	seen := map[string]bool{}
 	labelsUntil := time.Now().Add(labelBudget)
-	leftOut := 0
 	var sightings []workloads.Sighting
 	for _, p := range pods {
 		workload := workloadOf(p, cronOf)
@@ -299,7 +297,8 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 				out.AddGap(workloads.GapImagesWithoutDigest, connector.CodeNotVisible)
 				continue
 			}
-			key := p.Metadata.Namespace + "/" + workload + "/" + ref.Digest
+			resource := workloads.Resource("kubernetes", name, p.Metadata.Namespace, workload, cs.Name)
+			key := resource + "@" + ref.Digest
 			if seen[key] {
 				continue // another replica
 			}
@@ -331,23 +330,16 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 			seen[key] = true
 			sightings = append(sightings, workloads.Sighting{
 				Source:  "cluster:" + name,
-				Cluster: name, Namespace: p.Metadata.Namespace, Workload: workload, Name: nameOf(workload),
-				Resource: workloads.Resource("kubernetes", name, p.Metadata.Namespace, workload, cs.Name),
+				Cluster: name, Namespace: p.Metadata.Namespace, Workload: workload, Name: nameOf(workload), Container: cs.Name,
+				Resource: resource,
 				Image:    ref, SourceRepo: source,
 				AgentType:  workloads.AgentType(p.Metadata.Annotations[workloads.AgentTypeMark]),
 				Confidence: confidence,
 			})
 		}
 	}
-	sort.Slice(sightings, func(i, j int) bool {
-		a, b := sightings[i], sightings[j]
-		return a.Namespace+"/"+a.Workload+"/"+a.Image.Digest < b.Namespace+"/"+b.Workload+"/"+b.Image.Digest
-	})
-	for _, s := range sightings {
-		out.Observations = append(out.Observations, s.Observation(in.Now))
-		_, dropped := s.Keys()
-		leftOut += dropped
-	}
+	observations, leftOut := workloads.Observations(sightings, in.Now)
+	out.Observations = append(out.Observations, observations...)
 	if leftOut > 0 {
 		out.AddGap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
 	}

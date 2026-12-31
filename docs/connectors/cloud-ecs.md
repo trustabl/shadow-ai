@@ -4,7 +4,7 @@ Source id `cloud-ecs`. Fills: found. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real AWS account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 
-It reads the running tasks of every ECS cluster in the regions you name, and reports each agent among their containers. An agent is named by its container in its service or task family, as `resource:aws-ecs:<account>/<region>/<cluster>/<workload>/<container>`, so a new image for that container is still the same agent. The image's digest links the agent to the code it was built from. It runs in phase 2, after the repo sources, because one sign of an agent is an image built from a repo where agents were found.
+It reads the running tasks of every ECS cluster in the regions you name, and reports each agent among their containers. An agent is named by its container in its service or task family, as `resource:aws-ecs:<account>/<region>/<cluster>/<workload>/<container>`, so a new image for that container is still the same agent. Where a workload runs more than one agent, each shows with its container's name added, such as `crew/planner`. The image's digest links the agent to the code it was built from. It runs in phase 2, after the repo sources, because one sign of an agent is an image built from a repo where agents were found.
 
 A container is reported as an agent when any of these is true:
 
