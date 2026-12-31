@@ -89,14 +89,14 @@ func (f *fakeAzureDevOps) Handler() http.Handler {
 		case len(parts) == 4 && parts[1] == "_apis" && parts[2] == "git" && parts[3] == "repositories":
 			f.record(r, "/{org}/_apis/git/repositories")
 			if !f.authorized(r) {
-				http.Error(w, "no", http.StatusUnauthorized)
+				adoRefuse(w, r)
 				return
 			}
 			f.serveRepos(w, parts[0])
 		case len(parts) == 7 && parts[2] == "_apis" && parts[3] == "git" && parts[4] == "repositories" && parts[6] == "items":
 			f.record(r, "/{org}/{project}/_apis/git/repositories/{id}/items")
 			if !f.authorized(r) {
-				http.Error(w, "no", http.StatusUnauthorized)
+				adoRefuse(w, r)
 				return
 			}
 			f.serveItems(w, r, parts[0], parts[1], parts[5])
@@ -105,6 +105,16 @@ func (f *fakeAzureDevOps) Handler() http.Handler {
 			http.NotFound(w, r)
 		}
 	})
+}
+
+// adoRefuse answers a credential that is not taken as the service does: with its
+// sign-in page, unless the client asked for a plain refusal.
+func adoRefuse(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-TFS-FedAuthRedirect") != "Suppress" {
+		http.Redirect(w, r, "https://login.example.test/_signin", http.StatusFound)
+		return
+	}
+	http.Error(w, "no", http.StatusUnauthorized)
 }
 
 func (f *fakeAzureDevOps) serveRepos(w http.ResponseWriter, org string) {

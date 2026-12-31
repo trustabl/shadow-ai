@@ -239,9 +239,11 @@ func TestAzureDevOps_RefusedCredential(t *testing.T) {
 	f := adoFake(t)
 	f.Orgs["acme"] = []fakeRepo{{Name: "tools", Project: "P"}}
 	h := adoTestHost(t, f, map[string]string{"token": "wrong" + adoPAT()})
-	if _, err := h.repos(context.Background(), "acme"); err == nil {
-		t.Fatal("a refused credential listed repos")
-	} else if strings.Contains(err.Error(), adoPAT()) {
+	_, err := h.repos(context.Background(), "acme")
+	if p := connector.ProblemOf(err); err == nil || p == nil || p.Code != connector.CodeCredentialRefused {
+		t.Fatalf("err = %v, want %s", err, connector.CodeCredentialRefused)
+	}
+	if strings.Contains(err.Error(), adoPAT()) {
 		t.Fatalf("error holds the token: %v", err)
 	}
 }
