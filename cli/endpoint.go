@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trustabl/shadow-ai/endpoint"
+	"github.com/trustabl/shadow-ai/report"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -145,6 +146,9 @@ func runEndpoint(cmd *cobra.Command, now func() time.Time, d deps, n *names) err
 	}
 	if err != nil {
 		return err
+	}
+	if res.Gaps[schema.GapNoFullDiskAccess] > 0 {
+		fmt.Fprintln(stderr, "note: "+report.NoFullDiskAccess)
 	}
 
 	out, err := endpoint.BuildReport(res, endpoint.ReportOptions{

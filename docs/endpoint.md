@@ -8,6 +8,12 @@ trustabl-discover endpoint --machine dev-0142 --person-domain corp.test > report
 
 Run it as an administrator (root on Linux and macOS, an elevated prompt on Windows) to read every account on the machine. Run as an ordinary user, it reads only that user's account and says how many other accounts it did not read.
 
+### Full Disk Access on a Mac
+
+macOS keeps the data folders of some apps from other programs. On macOS 27, the scan is refused those of Chrome, Edge and Brave, so AI extensions in these browsers are missed. An administrator is refused them too, and no question shows on the screen. The scan then names `no_full_disk_access` and exits with 5.
+
+To let it read them, give Full Disk Access to the app that runs the scan, not to `trustabl-discover`: in System Settings, under Privacy & Security, open Full Disk Access and turn on Terminal, or whichever app you run it in. That app can then read all your files, so turn it off again when you are done. A sandbox around the scan, such as one a coding agent runs its commands in, is refused in the same way, and Full Disk Access does not help there: run the scan outside it. For a rollout, see [deploying-to-employees.md](deploying-to-employees.md#macs).
+
 ## What it reads
 
 The signatures bundle says what to look for and where (see [signatures.md](signatures.md)). The command has one reader for each kind of place.
@@ -223,6 +229,7 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `skipped_label` | A name or other field did not fit the report's rules and was left out. An MCP server that has no name, such as a hub block of Continue (`uses:`), or that is written in a form the scan does not read, is counted here too. |
 | `skipped_invalid` | An observation could not be made valid and was dropped. |
 | `read_denied.<class>` | The account running the scan was not allowed to read part of a class of places: `home`, `config`, `managed`, `plugins`, `apps`, `packages`, `extensions`, `browser_extensions`, `jetbrains_plugins`, `registry` or `processes`. `read_denied.stat` means that it could not even check whether a file is there. |
+| `no_full_disk_access` | macOS only: one or more of the reads under `read_denied.<class>` were refused by macOS itself, as when the app that runs the scan does not have [Full Disk Access](#full-disk-access-on-a-mac). |
 | `scan_deadline` | The scan reached its time limit (5 minutes) and reports what it had. |
 | `other_accounts` | Accounts that were not read: other accounts when the scan was not elevated, and Windows profiles that sit on a network share. |
 | `lead_without_person` | A personal-agent app was found but no person could be named, so it was left out. Pass `--person` or `--person-domain`. |

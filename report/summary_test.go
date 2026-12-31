@@ -72,6 +72,17 @@ func TestSummary_AllRead(t *testing.T) {
 	}
 }
 
+func TestSummary_NoFullDiskAccess(t *testing.T) {
+	r := sampleReport()
+	if got := summaryOf(t, r, Written{}); strings.Contains(got, "Full Disk Access") {
+		t.Errorf("nothing was kept from the scan, but got:\n%s", got)
+	}
+	r.Sources[0].Gaps = []string{schema.GapNoFullDiskAccess, schema.GapReadDenied("browser_extensions")}
+	if got := summaryOf(t, r, Written{}); strings.Count(got, NoFullDiskAccess+"\n") != 1 {
+		t.Errorf("the summary does not say what to do:\n%s", got)
+	}
+}
+
 func TestSummary_NothingRead(t *testing.T) {
 	got := summaryOf(t, &schema.Report{}, Written{})
 	if !strings.HasPrefix(got, "Partial view: no source was read.\n") {

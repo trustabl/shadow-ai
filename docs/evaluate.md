@@ -8,7 +8,7 @@ This page shows how to try Trustabl Discover on one machine and one repo, and ho
 ./trustabl-discover endpoint > machine-report.json
 ```
 
-Run as yourself, it reads your own account and says how many other accounts it did not read. Run it as an administrator to read every account on the machine.
+Run as yourself, it reads your own account and says how many other accounts it did not read. Run it as an administrator to read every account on the machine. On a Mac, macOS can keep some folders from it until the app you run it in has [Full Disk Access](endpoint.md#full-disk-access-on-a-mac).
 
 Notes for you go to stderr. When the scan reads the machine, the last line is a summary:
 

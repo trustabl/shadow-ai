@@ -12,7 +12,7 @@ Rules on scanning staff machines differ by country and by employer. Check yours 
 |---|---|---|
 | The device name | `machine`, the `source` of each observation (`device:<name>`), the `device-name:` key and the device observation | Always. It is the host name, lower-cased, or the name given with `--machine`. |
 | The operating system and its version | The device observation | Always. |
-| A hashed serial number and hardware id | The `device-serial:` and `device-uuid:` keys | On Linux and Windows, when the system gives them. Each is a SHA-256 hash. The serial number and the id themselves are never in the report. |
+| A hashed serial number and hardware id | The `device-serial:` and `device-uuid:` keys | When the system gives them; on macOS the hardware id only. Each is a SHA-256 hash. The serial number and the id themselves are never in the report. |
 | A person's address | `person` on agents and leads | When one is known (see "Who is named"). |
 | The AI tools found | Agents, leads, parts and controls | Always: product names and versions, where they were found, process and extension names, which browser or editor an AI extension or plugin is in, skill, subagent, plugin, instruction file and MCP server names, hook events, permission rule counts and settings flags. Paths in a home are written with `~/` for the home folder. |
 
@@ -30,6 +30,14 @@ The last line on stderr is a summary of counts and codes, such as `endpoint: 18 
 - A personal AI assistant app that no person can be tied to is left out of the report, and the summary counts it as `lead_without_person`.
 
 From a device management tool, pass the address of the machine's assigned user with `--person`, or your mail domain with `--person-domain` when account names match mail names. "Who owns what" in [endpoint.md](endpoint.md) has the full rules.
+
+## Macs
+
+macOS 27 keeps the folders of Chrome, Edge and Brave from a program without Full Disk Access, also when it runs as root ([endpoint.md](endpoint.md#full-disk-access-on-a-mac) says more). The scan then says so, names `no_full_disk_access` in its own report, and exits with 5.
+
+On managed Macs, the program that starts the scan gets this access from a Privacy Preferences Policy Control profile: the payload `com.apple.TCC.configuration-profile-policy`, with the service `SystemPolicyAllFiles`. That program is the agent of your device management tool. Fleet's guide has such a profile for its agent, under [Grant full disk access to osquery on macOS](https://fleetdm.com/guides/enroll-hosts#grant-full-disk-access-to-osquery-on-macos).
+
+**Not tried yet.** The scan ran with Full Disk Access given by hand in System Settings, and not through a profile. To see whether it works on your Macs, read what the scan prints on stderr, which most tools keep as the output of a script: without the access it has a note on Full Disk Access. A Console does not show it, because every machine sends the same list of gaps ([push.md](push.md)).
 
 ## Leave the names out
 

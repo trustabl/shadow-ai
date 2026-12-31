@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -238,9 +239,19 @@ func (r *Reader) fail(err error, class string) error {
 		return ErrNotExist
 	case errors.Is(err, ErrDenied), errors.Is(err, fs.ErrPermission), isSharing(err):
 		r.Count(schema.GapReadDenied(class), 1)
+		if keptByMacOS(err) {
+			r.Count(schema.GapNoFullDiskAccess, 1)
+		}
 		return ErrDenied
 	}
 	return err
+}
+
+// keptByMacOS reports whether err is what macOS answers for a folder that only
+// a program with Full Disk Access may read: "operation not permitted", where the
+// rights of a file or folder give "permission denied".
+func keptByMacOS(err error) bool {
+	return runtime.GOOS == "darwin" && errors.Is(err, syscall.EPERM)
 }
 
 // prepare checks the deadline and depth, then walks the components below
