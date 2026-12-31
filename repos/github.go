@@ -76,17 +76,41 @@ func githubProvider() provider {
 	}
 }
 
+// githubTenancy ends the address of an enterprise that has data residency:
+// SUBDOMAIN.ghe.com. GitHub runs it as it runs github.com, so its API has an address of
+// its own, and gh takes its login from the same variables.
+const githubTenancy = ".ghe.com"
+
+func isTenancy(server string) bool { return strings.HasSuffix(hostOf(server), githubTenancy) }
+
+// githubAPI is the address of the REST API of the company server at address server.
+func githubAPI(server string) string {
+	if isTenancy(server) {
+		return strings.Replace(server, "://", "://api.", 1)
+	}
+	return server + "/api/v3"
+}
+
+// tenancyOf gives the address of an enterprise's repos for the one of its API. Any
+// other address stays as it is.
+func tenancyOf(server string) string {
+	if s := strings.Replace(strings.ToLower(server), "://api.", "://", 1); isTenancy(s) {
+		return s
+	}
+	return server
+}
+
 // githubBases gives the API base, the git base and the host name used in
-// repo names, for an optional Enterprise Server address.
+// repo names, for an optional address of a company's own server.
 func githubBases(in connector.Input) (api, git, nameHost string, err error) {
 	api, git, nameHost = githubDefaultAPI, githubDefaultGit, githubDefaultHost
 	if u := strings.TrimSpace(in.Settings["url"]); u != "" {
 		if checkBaseURL(u) != "" {
 			return "", "", "", connector.Problemf(connector.CodeProviderError, "the GitHub address is not valid")
 		}
-		if name := hostOf(u); name != githubDefaultHost {
-			u = strings.TrimRight(u, "/")
-			api, git, nameHost = u+"/api/v3", u, name
+		if hostOf(u) != githubDefaultHost {
+			u = tenancyOf(strings.TrimRight(u, "/"))
+			api, git, nameHost = githubAPI(u), u, hostOf(u)
 		}
 	}
 	api = in.Endpoint("github-api", api)
@@ -325,7 +349,7 @@ func (h *githubHost) forget() {
 func githubServer(env connector.Env) (server, other string) {
 	gh, _ := env.Getenv("GH_HOST")
 	if gh = strings.TrimSpace(gh); gh != "" {
-		if server = addressOf(gh); hostOf(server) == githubDefaultHost {
+		if server = tenancyOf(addressOf(gh)); hostOf(server) == githubDefaultHost {
 			server = githubDefaultGit
 		}
 		return server, ""
@@ -348,9 +372,11 @@ func githubDetect(ctx context.Context, env connector.Env) (connector.Availabilit
 	av := connector.Availability{Elsewhere: other}
 	api, vars := githubDefaultAPI, []string{"GH_TOKEN", "GITHUB_TOKEN"}
 	if server != githubDefaultGit {
-		api = server + "/api/v3"
+		api = githubAPI(server)
 		av.Settings = map[string]string{"url": server}
-		vars = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+		if !isTenancy(server) {
+			vars = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+		}
 	}
 	usable := checkBaseURL(server) == ""
 	token, from := firstVar(env, vars...)

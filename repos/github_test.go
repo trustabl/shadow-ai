@@ -220,6 +220,32 @@ func TestGitHub_EnterpriseURL(t *testing.T) {
 	}
 }
 
+// An enterprise with data residency has its API at an address of its own. Its repos keep
+// the address that people know.
+func TestGitHub_DataResidencyURL(t *testing.T) {
+	for _, u := range []string{"https://corp.ghe.com", "https://API.Corp.GHE.com/"} {
+		clock := newFakeClock(sesStart())
+		f := newFakeGitHub(t, clock)
+		tok := githubToken()
+		f.Tokens[tok] = true
+		f.Orgs["acme"] = []fakeRepo{{Name: "tools", Files: map[string]string{"a.py": "x"}}}
+		h := githubTestOpen(t, f, clock, map[string]string{"orgs": "acme", "url": u}, map[string]string{"token": tok})
+		if api := h.(*githubHost).api; strings.TrimRight(api, "/") != "https://api.corp.ghe.com" {
+			t.Fatalf("%s: the API is at %q", u, api)
+		}
+		l, err := h.repos(context.Background(), "acme")
+		if err != nil || len(l.Repos) != 1 {
+			t.Fatalf("%s: listing = %+v, %v", u, l, err)
+		}
+		if f.PrefixStripped() {
+			t.Fatalf("%s: the API call went under /api/v3", u)
+		}
+		if l.Repos[0].Name != "corp.ghe.com/acme/tools" || l.Repos[0].Clone != "https://corp.ghe.com/acme/tools.git" {
+			t.Fatalf("%s: repo = %+v", u, l.Repos[0])
+		}
+	}
+}
+
 func TestGitHub_EndpointOverrides(t *testing.T) {
 	clock := newFakeClock(sesStart())
 	f := newFakeGitHub(t, clock)
@@ -429,6 +455,14 @@ func TestGitHub_Detect(t *testing.T) {
 			accepted:     []string{ent},
 			wantDetected: true, wantFrom: "gh auth token", wantToken: ent, wantValid: true,
 			wantSettings: map[string]string{"url": "https://ghe.corp.test"}, wantPrefix: true,
+		},
+		{
+			name: "data residency: gh takes the login of github.com's variables",
+			env: connectortest.FakeEnv{Vars: map[string]string{
+				"GH_HOST": "corp.ghe.com", "GH_ENTERPRISE_TOKEN": ent, "GITHUB_TOKEN": ghp}},
+			accepted:     []string{ent, ghp},
+			wantDetected: true, wantFrom: "GITHUB_TOKEN", wantToken: ghp, wantValid: true,
+			wantSettings: map[string]string{"url": "https://corp.ghe.com"},
 		},
 		{
 			name:         "refused token",

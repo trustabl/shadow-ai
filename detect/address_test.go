@@ -454,6 +454,38 @@ func TestSurvey_StoredAddressCannotBeRead(t *testing.T) {
 	}
 }
 
+// An enterprise with data residency is at SUBDOMAIN.ghe.com, and its API at
+// api.SUBDOMAIN.ghe.com. A credential for it goes to that API and nowhere else.
+func TestSurvey_GitHubDataResidency(t *testing.T) {
+	h := codeHosts()[1]
+	const sent = "corp-token to api.corp.ghe.com"
+	for _, host := range []string{"corp.ghe.com", "https://Corp.GHE.com/", "api.corp.ghe.com"} {
+		for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
+			s, looking, running := h.survey(t, nil, nil, map[string]string{"GH_HOST": host, name: "corp-token", "GH_ENTERPRISE_TOKEN": "other-token"})
+			if looking != sent || running != sent || s.Status != detect.StatusReady {
+				t.Errorf("%s in GH_HOST, %s: looking sent %q and the run %q, %s (%s)", host, name, looking, running, s.Status, s.Why)
+			}
+		}
+	}
+	// An address that only looks like one is a company's own server to gh, and to us.
+	for _, host := range []string{"ghe.com", "corpghe.com", "corp.ghe.com.example.test"} {
+		login := map[string]string{"GH_HOST": host, "GH_TOKEN": "public-token"}
+		if s, looking, running := h.survey(t, nil, nil, login); looking != "" || running != "" {
+			t.Errorf("%s in GH_HOST: looking sent %q and the run %q, %s", host, looking, running, s.Status)
+		}
+	}
+	own := map[string]string{"TRUSTABL_GITHUB_URL": "https://corp.ghe.com", "TRUSTABL_GITHUB_TOKEN": "corp-token"}
+	if s, _, running := h.survey(t, nil, nil, own); running != sent || s.Status != detect.StatusReady {
+		t.Errorf("an own address and token: the run sent %q, %s (%s)", running, s.Status, s.Why)
+	}
+	// In a job that runs there, the job's token stays where it is, as in any job of a
+	// company's server.
+	job := map[string]string{"GITHUB_TOKEN": "corp-token", "GITHUB_ACTIONS": "true", "GITHUB_SERVER_URL": "https://corp.ghe.com", "GITHUB_API_URL": "https://api.corp.ghe.com"}
+	if s, looking, running := h.survey(t, nil, nil, job); looking != "" || running != "" {
+		t.Errorf("a job there: looking sent %q and the run %q, %s", looking, running, s.Status)
+	}
+}
+
 // GH_HOST names the server in whatever form it has. A credential for it goes there or
 // nowhere.
 func TestSurvey_GitHubServerOfGH(t *testing.T) {
