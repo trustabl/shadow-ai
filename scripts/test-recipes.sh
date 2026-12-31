@@ -36,6 +36,7 @@ ci_files="gitlab/.gitlab-ci.yml azure-pipelines/azure-pipelines.yml bitbucket/bi
 gh_files="github/trustabl-discover.yml github/trustabl-discover-nightly.yml"
 mdm_files=$(cd "$recipes" && find . -name '*.sh' -type f | sed 's|^\./||' | sort)
 [ -n "$mdm_files" ] || die "no MDM script under $recipes"
+ps_files=$(cd "$recipes" && find . -name '*.ps1' -type f | sed 's|^\./||' | sort)
 
 # --- Parse and extract --------------------------------------------------
 
@@ -105,10 +106,18 @@ post=$(sed -n '/^  post {/,$p' "$recipes/jenkins/Jenkinsfile")
   die "jenkins: post always must archive the report folder"
 pass
 # The report folder stays where the scan writes it: no recipe sets --out.
-if grep -rn -e '--out' -e '/tmp' "$recipes" --include='*.yml' --include='Jenkinsfile' --include='*.sh'; then
+if grep -rn -e '--out' -e '/tmp' "$recipes" --include='*.yml' --include='Jenkinsfile' --include='*.sh' \
+  --include='*.ps1' --include='*.cmd'; then
   die "a recipe sets --out or uses /tmp"
 fi
 pass
+# The macOS scripts differ only in the line that reads the token.
+for f in $mdm_files; do
+  grep -q '_darwin_all[.]tar[.]gz' "$recipes/$f" || continue
+  diff <(grep -v '^TOKEN=' "$recipes/fleet/trustabl-discover.sh") <(grep -v '^TOKEN=' "$recipes/$f") ||
+    die "$f differs from the Fleet script in more than its TOKEN line"
+  pass
+done
 
 # --- The pins agree ------------------------------------------------------
 
@@ -126,7 +135,8 @@ one() {
 hex='^[0-9a-f]{64}$'
 # shellcheck disable=SC2086 # the file lists split on purpose
 {
-  V=$(vals '^[[:space:]]*-?[[:space:]]*V=([^[:space:]]+)$' $ci_files $mdm_files); one "Discover's V" "$V"
+  V=$(printf '%s\n%s\n' "$(vals '^[[:space:]]*-?[[:space:]]*V=([^[:space:]]+)$' $ci_files $mdm_files)" \
+    "$(vals "^[[:space:]]*[$]V = '([^']+)'$" $ps_files)" | sed '/^$/d' | sort -u); one "Discover's V" "$V"
   S=$(vals '^[[:space:]]*-?[[:space:]]*S=([^[:space:]]+)$' $ci_files); one "S" "$S"
   AV=$(vals '^[[:space:]]*-?[[:space:]]*AV=([^[:space:]]+)$' $ci_files); one "AV" "$AV"
   AS=$(vals '^[[:space:]]*-?[[:space:]]*AS=([^[:space:]]+)$' $ci_files); one "AS" "$AS"
@@ -142,6 +152,11 @@ hex='^[0-9a-f]{64}$'
 for f in $mdm_files; do
   sha=$(vals '^SHA=([^[:space:]]+)$' "$f")
   [[ $sha =~ $hex ]] || die "$f: SHA= must be one SHA-256 value"
+  pass
+done
+for f in $ps_files; do
+  sha=$(vals "^[[:space:]]*[$]SHA = '([^']+)'$" "$f")
+  [[ $sha =~ $hex ]] || die "$f: \$SHA must be one SHA-256 value"
   pass
 done
 
@@ -166,10 +181,12 @@ echo license >"$work/pkg/discover/LICENSE"
 echo license >"$work/pkg/analyzer/LICENSE"
 tar -czf "$rel/trustabl-discover_${tv}_linux_amd64.tar.gz" -C "$work/pkg/discover" trustabl-discover LICENSE
 tar -czf "$rel/trustabl-discover_${tv}_darwin_all.tar.gz" -C "$work/pkg/discover" LICENSE trustabl-discover
+echo 'only its checksum is used here' >"$rel/trustabl-discover_${tv}_windows_amd64.zip"
 tar -czf "$rel/trustabl_${AV}_linux_amd64.tar.gz" -C "$work/pkg/analyzer" trustabl LICENSE
 (cd "$rel" && sha256sum trustabl-discover_*) >"$work/checksums.txt"
 dsum=$(sha256sum "$rel/trustabl-discover_${tv}_linux_amd64.tar.gz" | cut -d' ' -f1)
 msum=$(sha256sum "$rel/trustabl-discover_${tv}_darwin_all.tar.gz" | cut -d' ' -f1)
+wsum=$(sha256sum "$rel/trustabl-discover_${tv}_windows_amd64.zip" | cut -d' ' -f1)
 asum=$(sha256sum "$rel/trustabl_${AV}_linux_amd64.tar.gz" | cut -d' ' -f1)
 wrong=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 
@@ -200,6 +217,11 @@ for f in $mdm_files; do
     *) die "$f: an archive pin-recipes is not tested with" ;;
   esac
   grep -qx "SHA=$want" "$work/pinned/$f" || die "pin-recipes did not pin $f's SHA-256"
+  pass
+done
+for f in $ps_files; do
+  grep -Fqx "\$V = '$tv'" "$work/pinned/$f" && grep -Fqx "\$SHA = '$wsum'" "$work/pinned/$f" ||
+    die "pin-recipes did not pin $f"
   pass
 done
 for f in $gh_files; do
