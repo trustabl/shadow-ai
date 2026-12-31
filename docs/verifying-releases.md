@@ -73,7 +73,7 @@ Release binaries are checksummed and attested. They do not carry an Apple Develo
 
 ## macOS and the quarantine flag
 
-macOS may block a binary that you downloaded in a browser, because it is not notarized. Installing with Homebrew avoids this. For a manual download, remove the quarantine flag after you have checked the checksum:
+macOS may block a binary that you downloaded in a browser, because it is not notarized. Remove the quarantine flag after you have checked the checksum:
 
 ```sh
 xattr -d com.apple.quarantine ./trustabl-discover

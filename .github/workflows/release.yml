@@ -70,7 +70,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.16.0
-          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md ${{ steps.preflight.outputs.packages == 'false' && '--skip=homebrew,scoop' || '' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.TAP_PAT }}
