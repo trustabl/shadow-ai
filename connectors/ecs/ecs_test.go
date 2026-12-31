@@ -165,6 +165,81 @@ func TestSync_ReportsTheRunningAgents(t *testing.T) {
 	}
 }
 
+// webOverrides gives each web task of the sample the override, and adds a web
+// task ahead of it that was given none.
+func webOverrides(f ecstest.Fixture, override map[string]any) {
+	tasks := f.Regions[ecstest.SampleRegion].Clusters[ecstest.SampleCluster]
+	for i, task := range tasks {
+		if task["group"] != "service:web" {
+			continue
+		}
+		plain := map[string]any{}
+		for k, v := range task {
+			plain[k] = v
+		}
+		plain["taskArn"] = task["taskArn"].(string) + "0"
+		task["overrides"] = map[string]any{"containerOverrides": []any{override}}
+		f.Regions[ecstest.SampleRegion].Clusters[ecstest.SampleCluster] = slices.Insert(tasks, i, plain)
+		return
+	}
+}
+
+// A provider's key that a task was given when it started makes its container an
+// agent, though the definition names none and another task of the service has no
+// override. The key's value is never read.
+func TestSync_AKeyInATasksOverrideMakesAnAgent(t *testing.T) {
+	f := ecstest.Sample()
+	webOverrides(f, map[string]any{"name": "web",
+		"environment": []any{map[string]any{"name": "OPENAI_API_KEY", "value": "sk-never-read"}}})
+	s := ecstest.NewServer(f)
+	defer s.Close()
+	got := syncWith(t, s, settings(), nil)
+	if web := byWorkload(got)["service/web"]; len(got.Observations) != 3 || web.Confidence != 70 {
+		t.Errorf("observations = %d, web = %+v", len(got.Observations), web)
+	}
+	raw, _ := json.Marshal(got)
+	if strings.Contains(string(raw), "never-read") {
+		t.Error("an override's value reached the output")
+	}
+
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	results, err := runner(log, s).Run(context.Background(), job(key()))
+	if err != nil || len(results) != 1 {
+		t.Fatalf("run = %d results, %v", len(results), err)
+	}
+	if strings.Contains(logs.String(), "never-read") {
+		t.Error("an override's value reached the log")
+	}
+}
+
+// An override's value is not decoded, whatever its kind, so one that is no
+// string does not stop the read.
+func TestSync_AnOverridesValueIsNotDecoded(t *testing.T) {
+	f := ecstest.Sample()
+	webOverrides(f, map[string]any{"name": "web",
+		"environment": []any{map[string]any{"name": "OPENAI_API_KEY", "value": map[string]any{"odd": "never-read"}}}})
+	s := ecstest.NewServer(f)
+	defer s.Close()
+	got := syncWith(t, s, settings(), nil)
+	if _, ok := byWorkload(got)["service/web"]; !ok {
+		t.Errorf("gaps = %+v, observations = %d: the value was decoded", got.Gaps, len(got.Observations))
+	}
+}
+
+// An override counts for the container it names and no other.
+func TestSync_AnOverrideOfAnotherContainerIsNoSign(t *testing.T) {
+	f := ecstest.Sample()
+	webOverrides(f, map[string]any{"name": "log-router",
+		"environment": []any{map[string]any{"name": "OPENAI_API_KEY", "value": "sk-never-read"}}})
+	s := ecstest.NewServer(f)
+	defer s.Close()
+	got := syncWith(t, s, settings(), nil)
+	if _, ok := byWorkload(got)["service/web"]; ok || len(got.Observations) != 2 {
+		t.Errorf("observations = %d, web reported = %v", len(got.Observations), ok)
+	}
+}
+
 // An image the task definition pins by digest is still read by its digest.
 func TestSync_APinnedImageKeepsItsDigest(t *testing.T) {
 	f := ecstest.Sample()

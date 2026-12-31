@@ -81,8 +81,12 @@ type provider struct {
 	gaps     []string
 	sideGaps []string         // gaps that leave every agent the pass lists as it is
 	tested   connector.Tested // its live check; the zero value is untested
-	open     func(in connector.Input, s *session) (host, error)
-	detect   func(ctx context.Context, env connector.Env) (connector.Availability, error)
+	// loginPerOrg says a login can belong to one organization, so that another
+	// refuses it. A refused login then ends the work on that organization, not
+	// the pass.
+	loginPerOrg bool
+	open        func(in connector.Input, s *session) (host, error)
+	detect      func(ctx context.Context, env connector.Env) (connector.Availability, error)
 }
 
 // session sends a pass's requests and keeps to the provider's rate limit.

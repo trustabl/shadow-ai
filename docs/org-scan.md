@@ -38,6 +38,8 @@ A credential is always needed. The tool never scans without one. You can set it 
 
 A GitHub App is minted a short token for each organization, and the tool renews it before it runs out.
 
+An Azure DevOps personal access token that belongs to one organization reads only that one. With several `azure-devops` organizations, those that refuse it are not read, the others are, and the report names a gap for it. Microsoft ends tokens that work for all organizations on January 27, 2027. To read several at once, use an Entra token. See [Azure DevOps](connectors/azure-devops.md#set-it-up).
+
 ### What the tool borrows
 
 When you set nothing, the tool looks for a credential you already have on the machine.
@@ -105,7 +107,7 @@ A gap says what the run could not see. The first three are listed on every run, 
 | `workflow_files_not_read` | Some workflow files could not be read in full, so an agent that one of them starts may be missing. |
 | `installed-apps-not-checked` | GitHub only. The AI apps installed on an organization were not checked, or not all of them. |
 | `leaked-keys-not-checked` | GitHub only. Not every repo was checked for leaked keys of AI providers. |
-| `repos-not-listed` | The list of repos was cut short, for example by an error on a later page. The reason says why. |
+| `repos-not-listed` | The list of repos was cut short, for example by an error on a later page, or an Azure DevOps organization refused the credential. The reason says why. |
 | `repos-not-scanned` | Some repos that should have been scanned were not. A clone failed, the scan failed, a repo had no usable name, or time ran out. The reason says which: `missing_permission` (the credential cannot read it), `unreachable`, `timeout`, `provider_error`, `credential_refused`, `rate_limited`, `budget_spent` or `limit_reached`, and `partial` for a repo with no usable name. |
 | `repos-over-limit` | There were more candidate repos than `max_repos`. |
 | `repos-too-large` | Some repos were over 1 GiB and were not cloned. |

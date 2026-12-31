@@ -704,6 +704,103 @@ func TestSync_RefusedCredentialFailsThePass(t *testing.T) {
 	}
 }
 
+// syncRefuse answers 401 to the requests that refused picks, by their path, and
+// keeps the paths that were asked.
+func syncRefuse(r *syncRig, refused func(string) bool) *[]string {
+	var asked []string
+	h := r.k.handler
+	r.k.handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		asked = append(asked, req.URL.Path)
+		if refused(req.URL.Path) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, req)
+	})
+	return &asked
+}
+
+// A token for one Azure DevOps organization is refused by the others: those are
+// a gap, and the rest are read.
+func TestSync_ARefusedOrganizationDoesNotEndThePass(t *testing.T) {
+	r := syncNewRig(t, AzureDevOpsID)
+	r.add("acme", fakeRepo{Name: "bot", Files: syncAgentFiles})
+	syncRefuse(r, func(p string) bool { return strings.HasPrefix(p, "/shut/") || strings.HasPrefix(p, "/closed/") })
+	rec := &syncRecorder{}
+	out, err := r.sync(rec.scan(), map[string]string{"orgs": "shut,acme,closed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{r.k.name("acme", fakeRepo{Name: "bot"})}; !slices.Equal(rec.names(), want) {
+		t.Errorf("scanned = %v, want %v", rec.names(), want)
+	}
+	if reason, ok := syncGap(out, GapReposNotListed); !ok || reason != connector.CodeCredentialRefused {
+		t.Errorf("gaps = %+v", out.Gaps)
+	}
+}
+
+// A refusal while a repo is read ends the work on its organization only.
+func TestSync_ARefusedRepoEndsItsOrganizationOnly(t *testing.T) {
+	r := syncNewRig(t, AzureDevOpsID)
+	for _, org := range []string{"shut", "acme"} {
+		r.add(org, fakeRepo{Name: "bot", Files: syncAgentFiles})
+		r.add(org, fakeRepo{Name: "tool", Files: syncAgentFiles})
+	}
+	asked := syncRefuse(r, func(p string) bool { return strings.HasPrefix(p, "/shut/") && strings.HasSuffix(p, "/items") })
+	rec := &syncRecorder{}
+	out, err := r.sync(rec.scan(), map[string]string{"orgs": "shut,acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.names()) != 2 || !strings.Contains(rec.names()[0], "/acme/") {
+		t.Errorf("scanned = %v, want the two repos of acme", rec.names())
+	}
+	refused := 0
+	for _, p := range *asked {
+		if strings.HasPrefix(p, "/shut/") && strings.HasSuffix(p, "/items") {
+			refused++
+		}
+	}
+	if refused != 1 {
+		t.Errorf("repo reads of the refused organization = %d, want 1", refused)
+	}
+	if reason, ok := syncGap(out, GapReposNotScanned); !ok || reason != connector.CodeCredentialRefused {
+		t.Errorf("gaps = %+v", out.Gaps)
+	}
+}
+
+func TestSync_EveryOrganizationRefusedFailsThePass(t *testing.T) {
+	r := syncNewRig(t, AzureDevOpsID)
+	asked := syncRefuse(r, func(string) bool { return true })
+	out, err := r.sync((&syncRecorder{}).scan(), map[string]string{"orgs": "shut,closed"})
+	if p := connector.ProblemOf(err); out != nil || err == nil || p == nil || p.Code != connector.CodeCredentialRefused {
+		t.Fatalf("out = %+v, err = %v", out, err)
+	}
+	if len(*asked) != 2 {
+		t.Errorf("requests = %v, want each organization asked once", *asked)
+	}
+}
+
+// Elsewhere one login is good for every organization or for none, so a refusal
+// ends the pass.
+func TestSync_ARefusedOrganizationEndsThePassElsewhere(t *testing.T) {
+	for _, id := range []string{GitHubID, GitLabID, BitbucketID} {
+		t.Run(id, func(t *testing.T) {
+			r := syncNewRig(t, id)
+			asked := syncRefuse(r, func(string) bool { return true })
+			_, err := r.sync((&syncRecorder{}).scan(), map[string]string{"orgs": "shut,closed"})
+			if p := connector.ProblemOf(err); err == nil || p == nil || p.Code != connector.CodeCredentialRefused {
+				t.Fatalf("err = %v", err)
+			}
+			for _, p := range *asked {
+				if strings.Contains(p, "closed") {
+					t.Errorf("asked %s after the refusal", p)
+				}
+			}
+		})
+	}
+}
+
 func TestSync_NoScanWired(t *testing.T) {
 	_, err := GitHub(nil).Sync(context.Background(), connectortest.Input(nil, nil))
 	if p := connector.ProblemOf(err); err == nil || p == nil || p.Code != connector.CodeProviderError {

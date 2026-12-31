@@ -28,6 +28,8 @@ You need an Azure DevOps organization and a credential that can read code.
 | token | `TRUSTABL_AZURE_DEVOPS_TOKEN` | with form token | A personal access token, on one line, no spaces. |
 | access_token | `TRUSTABL_AZURE_DEVOPS_ACCESS_TOKEN` | with form access_token | An Entra token for Azure DevOps, on one line, no spaces. |
 
+**Several organizations.** A personal access token that belongs to one organization reads only that one. Each other organization you name refuses it: that organization is not read, the run goes on with the next, and the report names the gap `repos-not-listed` (or `repos-not-scanned`, when the refusal comes while its repos are read) with the reason `credential_refused`. A gap keeps one reason, the first, so another organization's can stand there, and it does not say which organization it was. When every organization refuses the token, the source fails. Microsoft is ending tokens that work for all organizations: they stop working on January 27, 2027. The way to read several organizations in one run is an Entra token for an account that can read each of them, given in `TRUSTABL_AZURE_DEVOPS_ACCESS_TOKEN`.
+
 Give either one. The code reads the personal access token first. Prefer it for a long run: a token from `az account get-access-token` lasts about an hour (not verified; see [Scanning an organization's repos](../org-scan.md)).
 
 Detect looks for `AZURE_DEVOPS_EXT_PAT`, then asks `az account get-access-token` for an Entra token. That token is not used when the Azure CLI is set up for another cloud than Microsoft's public one (`az cloud show` prints which). It does not check either with Azure DevOps. Under `--yes` or in CI, a credential borrowed from `AZURE_DEVOPS_EXT_PAT` or `az` is used only when you name the source with `--only`, or name an Azure DevOps organization with `--org`. Run `trustabl-discover connect azure-devops` to store a credential in the OS keychain.
@@ -64,7 +66,7 @@ The first six are always listed. The rest appear when a pass meets them.
 - `workflow_scripts_not_read`: of a GitHub Actions workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found.
 - `test_files_left_out`: what only test files show is not listed, such as a sample agent in a folder named `tests` or `testdata` ([Test files](../code-scan.md#test-files) has the rule). When the Analyzer finds agents there, the terminal and the HTML report say how many.
 - `workflow_files_not_read`: some GitHub Actions workflow files could not be read in full, so an agent that one of them starts may be missing.
-- `repos-not-listed`: the repo list was cut short by an error.
+- `repos-not-listed`: the repo list was cut short by an error, or an organization refused the credential.
 - `repos-not-scanned`: a clone or scan failed, a repo had no usable name, or time ran out. The reason is one of `missing_permission`, `unreachable`, `timeout`, `provider_error`, `credential_refused`, `rate_limited`, `budget_spent` or `limit_reached`, and `partial` for a repo with no usable name.
 - `repos-over-limit`: more candidates than `max_repos`.
 - `repos-too-large`: repos over 1 GiB were not cloned.
