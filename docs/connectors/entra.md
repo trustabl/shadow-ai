@@ -36,7 +36,12 @@ Prefer the client secret. The token reads only what one person may read and it e
 
 When you set nothing, detection looks for `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`, and then for a session of the Azure CLI (`az account get-access-token --resource-type ms-graph`). It also notices the `az` command and `~/.azure/azureProfile.json`. A credential it finds is checked with a token request and one read of `GET /organization`; nothing from the answer is kept. A credential found in the `AZURE_` variables or the Azure CLI counts as borrowed: under `--yes` or in CI it is used only when you name the source with `--only entra`. Run `trustabl-discover connect entra` to store a credential in the OS keychain.
 
-It reads Microsoft's public cloud only. A login in the `AZURE_` variables or the Azure CLI that is for another cloud, such as the US government or the China one, is not used, and the run says so. Which cloud a login is for shows in `AZURE_AUTHORITY_HOST`, in `AZURE_ENVIRONMENT` and in what `az cloud show` prints. Do not give it a credential of a tenant in another cloud either: it would be sent to the sign-in server of the public one.
+It reads Microsoft's public cloud only. A login that is found for another cloud, such as the US government or the China one, is not used:
+
+- **In the `AZURE_` variables**, when `AZURE_AUTHORITY_HOST`, `AZURE_ENVIRONMENT` or `AZURE_CLOUD_NAME` names another cloud, or when `AZURE_AUTHORITY_HOST` is not set and the Azure CLI is set up for another one.
+- **In the Azure CLI**, when it is set up for another cloud. `az cloud show` prints which one it is.
+
+`doctor` says why, and so does a run that names the source or asks for its credential. When nothing on the machine names another cloud, a login counts as one for the public cloud. Do not give it a credential of a tenant in another cloud either: it would be sent to the sign-in server of the public one.
 
 ## Least permissions
 

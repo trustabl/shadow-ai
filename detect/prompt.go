@@ -189,6 +189,10 @@ func (p *prompter) ask(src *Source) {
 		return
 	}
 	p.term.Say(info.Name + " detected. Paste a read-only credential to include it (Enter to skip).")
+	// Such as why a credential that is here is left out, so nobody pastes the same one.
+	for _, n := range src.Notes {
+		p.term.Say("  Note: " + n + ".")
+	}
 
 	cred := map[string]string{}
 	first := form.Fields[0].Name

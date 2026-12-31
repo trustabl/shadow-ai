@@ -333,6 +333,21 @@ func TestPrepare_DefaultsShown(t *testing.T) {
 	}
 }
 
+// Where a credential that is here is left out, the reason stands above the question, so
+// nobody pastes the same one.
+func TestPrepare_SaysWhyACredentialIsLeftOut(t *testing.T) {
+	const note = "the login in OKTA_TOKEN is not used, since OKTA_URL names another cloud"
+	f := oktaFake()
+	f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+		return connector.Availability{Note: note}, nil
+	}
+	term := detecttest.NewTerminal(t).Secret("")
+	prep(t, opts(t, registry(t, f), oktaMachine(nil)), term)
+	if want := announce + firstLine + "  Note: " + note + ".\n  token (hidden): "; !strings.HasPrefix(term.Transcript(), want) {
+		t.Errorf("transcript:\n%s", term.Transcript())
+	}
+}
+
 // An address that may be left out shows the server it then means, and is kept with
 // the credential.
 func TestPrepare_DefaultAddressShownAndStored(t *testing.T) {
