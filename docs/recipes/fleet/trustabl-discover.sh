@@ -8,7 +8,7 @@ umask 077
 V=1.0.0-alpha.3
 SHA=9cc1b89cd2a01bc4546ba6243eca587118199f68e7e26dd72cec9072121851fd
 DIR="/Library/Application Support/Trustabl Discover"
-BIN="$DIR/trustabl-discover"
+BIN="$DIR/discover"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK" "$DIR/report.json"' EXIT
 mkdir -p "$DIR"
@@ -19,7 +19,7 @@ if [ "$HAVE" != "$V" ]; then
   curl -fsSL -o "$WORK/$A" \
     "https://github.com/trustabl/shadow-ai/releases/download/v$V/$A"
   echo "$SHA  $WORK/$A" | shasum -a 256 -c -
-  tar -xzf "$WORK/$A" -C "$DIR" --no-same-owner trustabl-discover
+  tar -xzf "$WORK/$A" -C "$DIR" --no-same-owner discover
 fi
 
 # Exit code 5: part of the Mac was not read. Send what was read.

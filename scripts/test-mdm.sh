@@ -14,7 +14,7 @@
 #
 # Usage: sudo bash scripts/test-mdm.sh SCRIPT BINARY WORK
 #   SCRIPT  an MDM script under docs/recipes
-#   BINARY  trustabl-discover built for this machine; its version line must
+#   BINARY  discover built for this machine; its version line must
 #           name the script's V
 #   WORK    a folder that does not exist yet. The test runs inside it and
 #           leaves it in place, so a failure can be looked at.
@@ -73,13 +73,13 @@ sha256_of() {
 
 # A release archive, owned by a build user rather than root, as goreleaser's
 # are, under every name a script may download.
-cp "$binary" "$work/pkg/trustabl-discover"
-chmod 755 "$work/pkg/trustabl-discover"
+cp "$binary" "$work/pkg/discover"
+chmod 755 "$work/pkg/discover"
 echo license >"$work/pkg/LICENSE"
 tar_version=$(tar --version 2>/dev/null || true)
 case $tar_version in
-  *"GNU tar"*) tar -czf "$work/archive.tar.gz" --owner=+1001 --group=+1001 -C "$work/pkg" trustabl-discover LICENSE ;;
-  *) tar -czf "$work/archive.tar.gz" --uid 1001 --gid 1001 -C "$work/pkg" trustabl-discover LICENSE ;;
+  *"GNU tar"*) tar -czf "$work/archive.tar.gz" --owner=+1001 --group=+1001 -C "$work/pkg" discover LICENSE ;;
+  *) tar -czf "$work/archive.tar.gz" --uid 1001 --gid 1001 -C "$work/pkg" discover LICENSE ;;
 esac
 listed=$(tar -tvzf "$work/archive.tar.gz")
 case $listed in
@@ -260,11 +260,11 @@ common
 new_case first-run ok
 run_script token
 [ "$rc" -eq 0 ] || die "$(show "$name: exited $rc")"
-expect_left "last-attempt trustabl-discover "
-[ "$(owner_mode "$dir/trustabl-discover")" = "0 755" ] ||
-  die "$name: the program is $(owner_mode "$dir/trustabl-discover") (uid, mode), not root's 755"
+expect_left "discover last-attempt "
+[ "$(owner_mode "$dir/discover")" = "0 755" ] ||
+  die "$name: the program is $(owner_mode "$dir/discover") (uid, mode), not root's 755"
 [ "$(owner_mode "$dir")" = "0 700" ] || die "$name: the folder is $(owner_mode "$dir") (uid, mode), not root's 700"
-cmp -s "$dir/trustabl-discover" "$binary" || die "$name: the program installed is not the archive's"
+cmp -s "$dir/discover" "$binary" || die "$name: the program installed is not the archive's"
 expect_sent
 common
 
@@ -272,23 +272,23 @@ common
 # folder that does not exist, so a download would fail the run.
 new_case same-version ok "$work/no-release"
 mkdir -p "$dir"
-cp "$binary" "$dir/trustabl-discover"
+cp "$binary" "$dir/discover"
 run_script token
 [ "$rc" -eq 0 ] || die "$(show "$name: exited $rc")"
-cmp -s "$dir/trustabl-discover" "$binary" || die "$name: the program was replaced"
-expect_left "last-attempt trustabl-discover "
+cmp -s "$dir/discover" "$binary" || die "$name: the program was replaced"
+expect_left "discover last-attempt "
 expect_sent
 common
 
 # Another version: the program is replaced.
 new_case update ok
 mkdir -p "$dir"
-printf '#!/bin/sh\necho "Trustabl Discover 0.0.1"\n' >"$dir/trustabl-discover"
-chmod 755 "$dir/trustabl-discover"
+printf '#!/bin/sh\necho "Trustabl Discover 0.0.1"\n' >"$dir/discover"
+chmod 755 "$dir/discover"
 run_script token
 [ "$rc" -eq 0 ] || die "$(show "$name: exited $rc")"
-cmp -s "$dir/trustabl-discover" "$binary" || die "$name: the program was not replaced"
-expect_left "last-attempt trustabl-discover "
+cmp -s "$dir/discover" "$binary" || die "$name: the program was not replaced"
+expect_left "discover last-attempt "
 expect_sent
 common
 
@@ -296,7 +296,7 @@ common
 new_case refused refuse
 run_script token
 [ "$rc" -eq 6 ] || die "$(show "$name: exited $rc, not 6")"
-expect_left "last-attempt trustabl-discover "
+expect_left "discover last-attempt "
 common
 
 # wrapper EXIT_CODE installs a program of the script's version whose scan
@@ -310,12 +310,12 @@ wrapper() {
     if [ "$1" -eq 3 ]; then
       echo '  endpoint) exit 3 ;;'
     else
-      echo "  endpoint) shift; \"$work/pkg/trustabl-discover\" endpoint \"\$@\"; exit $1 ;;"
+      echo "  endpoint) shift; \"$work/pkg/discover\" endpoint \"\$@\"; exit $1 ;;"
     fi
-    echo "  *) exec \"$work/pkg/trustabl-discover\" \"\$@\" ;;"
+    echo "  *) exec \"$work/pkg/discover\" \"\$@\" ;;"
     echo 'esac'
-  } >"$dir/trustabl-discover"
-  chmod 755 "$dir/trustabl-discover"
+  } >"$dir/discover"
+  chmod 755 "$dir/discover"
 }
 
 # Exit code 5, part of the machine not read: what was read is sent.
@@ -323,7 +323,7 @@ new_case partial ok
 wrapper 5
 run_script token
 [ "$rc" -eq 0 ] || die "$(show "$name: exited $rc")"
-expect_left "last-attempt trustabl-discover "
+expect_left "discover last-attempt "
 expect_sent
 common
 
@@ -332,7 +332,7 @@ new_case unreadable ok
 wrapper 3
 run_script token
 [ "$rc" -eq 3 ] || die "$(show "$name: exited $rc, not 3")"
-expect_left "trustabl-discover "
+expect_left "discover "
 expect_unsent
 common
 
@@ -345,7 +345,7 @@ run_script
 if [ "$token_from" = file ]; then
   [ "$rc" -ne 0 ] || die "$(show "$name: ran without a token")"
 fi
-expect_left "trustabl-discover "
+expect_left "discover "
 expect_unsent
 common
 

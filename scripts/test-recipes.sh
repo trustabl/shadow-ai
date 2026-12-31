@@ -150,9 +150,9 @@ done
 tv=9.8.7 # not the recipes' version, so pinning has to change it
 rel=$work/release
 mkdir -p "$rel" "$work/pkg/discover" "$work/pkg/analyzer"
-cat >"$work/pkg/discover/trustabl-discover" <<'EOF'
+cat >"$work/pkg/discover/discover" <<'EOF'
 #!/bin/sh
-echo "trustabl-discover $*" >>"$CALLS"
+echo "discover $*" >>"$CALLS"
 mkdir -p trustabl-discover-report
 echo '{}' >trustabl-discover-report/report.json
 exit "${STUB_EXIT:-0}"
@@ -161,11 +161,11 @@ cat >"$work/pkg/analyzer/trustabl" <<'EOF'
 #!/bin/sh
 echo "trustabl $*" >>"$CALLS"
 EOF
-chmod 755 "$work/pkg/discover/trustabl-discover" "$work/pkg/analyzer/trustabl"
+chmod 755 "$work/pkg/discover/discover" "$work/pkg/analyzer/trustabl"
 echo license >"$work/pkg/discover/LICENSE"
 echo license >"$work/pkg/analyzer/LICENSE"
-tar -czf "$rel/trustabl-discover_${tv}_linux_amd64.tar.gz" -C "$work/pkg/discover" trustabl-discover LICENSE
-tar -czf "$rel/trustabl-discover_${tv}_darwin_all.tar.gz" -C "$work/pkg/discover" LICENSE trustabl-discover
+tar -czf "$rel/trustabl-discover_${tv}_linux_amd64.tar.gz" -C "$work/pkg/discover" discover LICENSE
+tar -czf "$rel/trustabl-discover_${tv}_darwin_all.tar.gz" -C "$work/pkg/discover" LICENSE discover
 tar -czf "$rel/trustabl_${AV}_linux_amd64.tar.gz" -C "$work/pkg/analyzer" trustabl LICENSE
 (cd "$rel" && sha256sum trustabl-discover_*) >"$work/checksums.txt"
 dsum=$(sha256sum "$rel/trustabl-discover_${tv}_linux_amd64.tar.gz" | cut -d' ' -f1)
@@ -341,8 +341,8 @@ for r in github-pr gitlab azure bitbucket jenkins; do
   [ "$rc" -eq 0 ] || die "$(show "$r: a pull request that passes the gate exited $rc")"
   called "trustabl rules pull --rules-source production" || die "$(show "$r: no rules pull")"
   called "git fetch --no-tags --depth=1 origin $ref" || die "$(show "$r: the base was not fetched")"
-  called "trustabl-discover --repo . --no-endpoint --fail-on high --base $at" || die "$(show "$r: no gate")"
-  first_scan=$(grep -n -m 1 '^trustabl-discover ' "$case_dir/calls" | cut -d: -f1)
+  called "discover --repo . --no-endpoint --fail-on high --base $at" || die "$(show "$r: no gate")"
+  first_scan=$(grep -n -m 1 '^discover ' "$case_dir/calls" | cut -d: -f1)
   first_rules=$(grep -n -m 1 '^trustabl rules pull' "$case_dir/calls" | cut -d: -f1)
   [ "$first_rules" -lt "$first_scan" ] || die "$(show "$r: the scan ran before the rules pull")"
   [ -f "$case_dir/checkout/trustabl-discover-report/report.json" ] || die "$r: the report is not in the checkout"
@@ -351,7 +351,7 @@ for r in github-pr gitlab azure bitbucket jenkins; do
   # The default branch: no base and no gate.
   run_recipe "$r" "$work/sh-good" GH_TOKEN=test
   [ "$rc" -eq 0 ] || die "$(show "$r: a default branch run exited $rc")"
-  called "trustabl-discover --repo . --no-endpoint" || die "$(show "$r: no scan")"
+  called "discover --repo . --no-endpoint" || die "$(show "$r: no scan")"
   if ran git; then die "$(show "$r: git ran on the default branch")"; fi
   pass
 
@@ -363,20 +363,20 @@ for r in github-pr gitlab azure bitbucket jenkins; do
   # A wrong SHA-256 for the Analyzer stops it before either program runs.
   run_recipe "$r" "$work/sh-bad-analyzer" GH_TOKEN=test "$pr"
   [ "$rc" -ne 0 ] || die "$(show "$r: a wrong Analyzer SHA-256 passed")"
-  if ran trustabl || ran trustabl-discover; then die "$(show "$r: a program ran after a wrong SHA-256")"; fi
+  if ran trustabl || ran discover; then die "$(show "$r: a program ran after a wrong SHA-256")"; fi
   pass
 
   if [ "$r" = github-pr ]; then
     # An archive whose attestation fails is not installed.
     run_recipe "$r" "$work/sh-good" GH_TOKEN=test "$pr" ATTEST_EXIT=1
     [ "$rc" -ne 0 ] || die "$(show "$r: a failed attestation passed")"
-    [ ! -e "$case_dir/bin/trustabl-discover" ] || die "$r: installed after a failed attestation"
-    if ran trustabl-discover; then die "$(show "$r: the scan ran after a failed attestation")"; fi
+    [ ! -e "$case_dir/bin/discover" ] || die "$r: installed after a failed attestation"
+    if ran discover; then die "$(show "$r: the scan ran after a failed attestation")"; fi
   else
     # A wrong SHA-256 for Trustabl Discover stops it the same way.
     run_recipe "$r" "$work/sh-bad-discover" GH_TOKEN=test "$pr"
     [ "$rc" -ne 0 ] || die "$(show "$r: a wrong Discover SHA-256 passed")"
-    if ran trustabl || ran trustabl-discover; then die "$(show "$r: a program ran after a wrong SHA-256")"; fi
+    if ran trustabl || ran discover; then die "$(show "$r: a program ran after a wrong SHA-256")"; fi
   fi
   pass
 done
@@ -385,7 +385,7 @@ done
 run_recipe github-nightly "$work/sh-good" GH_TOKEN=test
 [ "$rc" -eq 0 ] || die "$(show "github-nightly: exited $rc")"
 called "trustabl rules pull --rules-source production" || die "$(show "github-nightly: no rules pull")"
-called "trustabl-discover --org github:corp --no-endpoint --push https://console.corp.test" ||
+called "discover --org github:corp --no-endpoint --push https://console.corp.test" ||
   die "$(show "github-nightly: no org scan")"
 pass
 

@@ -235,14 +235,14 @@ func TestDocs_ImagePagesNameNoKey(t *testing.T) {
 
 // People type discover. The packages, the image, the item in the keychain and the
 // folders are called trustabl-discover, and no text tells anybody to run that. The
-// recipes and the notes of a release name the program of the release they are for.
+// notes of a release name the program of the release they are for.
 func TestTexts_NameTheCommand(t *testing.T) {
 	root := filepath.Join("..")
-	other := []string{"cli/docs_test.go", "docs/recipes", "docs/release-notes", "scripts/test-recipes.sh", "scripts/test-mdm.sh"}
+	other := []string{"cli/docs_test.go", "docs/release-notes"}
 	made := []string{"node_modules", "dist", "trustabl-discover-report", "trustabl-discover-feedback"}
 	old := regexp.MustCompile(`trustabl-discover( (code|connect|disconnect|doctor|endpoint|feedback|help|mcp|push|sources|version)\b| --?[a-z]|\.exe|: )|` +
 		`(\.|\bbin|\bcmd)/trustabl-discover([^-.\w]|$)|` +
-		`\b([Rr]un|exec|command(": "| = "| ))\W{0,2}trustabl-discover([^-\w]|$)`)
+		`\b([Rr]un|exec|command(": "| = "| ))\W{0,2}trustabl-discover([^-.\w]|\.?$|\. )`)
 	texts := 0
 	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {

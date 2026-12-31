@@ -4,7 +4,7 @@
 
 Fleet runs [fleet/trustabl-discover.sh](fleet/trustabl-discover.sh) as root on each Mac once a day. The script:
 
-1. Reads the version on the first line of `trustabl-discover version`, and installs Trustabl Discover only when it differs from `V`, after checking the archive against the SHA-256 beside `V`.
+1. Reads the version on the first line of `discover version`, and installs Trustabl Discover only when it differs from `V`, after checking the archive against the SHA-256 beside `V`.
 2. Scans the Mac with `endpoint`, into a report file only root can read.
 3. Writes an attempt marker, then sends the report to your Console with `push`.
 4. Removes its temporary folder and the report when it ends, sent or not.

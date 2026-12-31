@@ -20,7 +20,7 @@ pipelines:
             - echo "$S  $D/$A" | sha256sum -c -
             - curl -fsSL -o "$D/$AA" "$AB/$AA"
             - echo "$AS  $D/$AA" | sha256sum -c -
-            - tar -xzf "$D/$A" -C "$D" trustabl-discover
+            - tar -xzf "$D/$A" -C "$D" discover
             - tar -xzf "$D/$AA" -C "$D" trustabl
             - export PATH="$D:$PATH"
             - trustabl rules pull --rules-source production
@@ -28,9 +28,9 @@ pipelines:
               B=${BITBUCKET_PR_DESTINATION_BRANCH:-}
               if [ -n "$B" ]; then
                 git fetch --no-tags --depth=1 origin "+$B:base"
-                trustabl-discover --repo . --no-endpoint --fail-on high --base base
+                discover --repo . --no-endpoint --fail-on high --base base
               else
-                trustabl-discover --repo . --no-endpoint
+                discover --repo . --no-endpoint
               fi
           artifacts:
             upload:
