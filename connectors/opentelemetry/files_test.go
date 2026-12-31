@@ -385,6 +385,12 @@ func TestTry(t *testing.T) {
 		}
 	}
 
+	// A path that is wrong is no server that does not answer.
+	_, err := New().Try(t.Context(), connectortest.Input(map[string]string{"path": filepath.Join(t.TempDir(), "nothing-here")}, nil))
+	if p := connector.ProblemOf(err); p.Code != connector.CodeProviderError || !strings.HasPrefix(p.Message, "the path: could not be opened.") {
+		t.Errorf("a wrong path: %+v", p)
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := New().Try(ctx, connectortest.Input(map[string]string{"path": t.TempDir()}, nil)); !errors.Is(err, context.Canceled) {

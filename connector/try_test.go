@@ -245,18 +245,6 @@ func TestTry_OneThingRefused(t *testing.T) {
 	}
 }
 
-// A source that says itself what to do, such as about a file it may not open, is heard.
-func TestTry_TheSourceSaysWhy(t *testing.T) {
-	err := tryRunner().Try(context.Background(), jobOf("acme", func(context.Context, Input) (*Output, error) {
-		out := &Output{Notes: []string{"a.json: could not be opened.", "b.md: is no file of traces."}}
-		out.AddGap("files", CodeMissingPermission)
-		return out, nil
-	}))
-	if codeOf(err) != CodeMissingPermission || err.Error() != "a.json: could not be opened. b.md: is no file of traces." {
-		t.Errorf("err = %v", err)
-	}
-}
-
 // A source that counts a refusal as an answer, as one does that looks for a page on a list
 // of hosts, works.
 func TestTry_TheSourceReadSomething(t *testing.T) {

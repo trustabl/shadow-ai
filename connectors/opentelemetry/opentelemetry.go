@@ -149,12 +149,17 @@ func (c *Connector) Try(ctx context.Context, in connector.Input) (*connector.Out
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case files.done > 0:
-	case len(files.refused) > 0:
-		out.Read = 0 // the notes say why
-	default:
+		return out, nil
+	case len(files.refused) == 0:
 		return nil, connector.Problemf(connector.CodeProviderError, "the folder that the path names holds no file yet")
 	}
-	return out, nil
+	code := connector.CodeProviderError
+	for _, g := range out.Gaps {
+		if g.Reason == connector.CodeMissingPermission {
+			code = connector.CodeMissingPermission
+		}
+	}
+	return nil, connector.Problemf(code, "%s", strings.Join(out.Notes, " "))
 }
 
 // pass reads the files within the limits.

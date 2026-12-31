@@ -452,6 +452,7 @@ func TestConnections_Files(t *testing.T) {
 	m := machine()
 	m.Vars = map[string]string{"TRUSTABL_OPENTELEMETRY_PATH": filepath.Join(t.TempDir(), "nothing-here")}
 	code, out, _ := runDeps(testDeps(t, registryOf(t, opentelemetry.New()), m), "connections")
+	wantRow(t, "a wrong path", out, "opentelemetry", "none needed", "failed")
 	if got := says(out, "opentelemetry"); code != ExitPartial || len(got) != 1 || got[0] != "the path: could not be opened. Check that it exists and that you may read it." {
 		t.Errorf("exit %d, says %q", code, got)
 	}

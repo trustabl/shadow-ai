@@ -3,7 +3,6 @@ package connector
 import (
 	"cmp"
 	"context"
-	"strings"
 	"time"
 )
 
@@ -89,12 +88,9 @@ func tried(res Result) *Problem {
 		}
 	}
 	late := p != nil && p.Code == CodeTimeout
-	vague := p != nil && p.Message == readNothing
+	vague := p != nil && p.Message == readNothing && p.Code == CodeProviderError
 	switch {
-	case vague && !answered && res.Output != nil && len(res.Output.Notes) > 0:
-		// The source says what to do itself, such as about a file it may not open.
-		return Problemf(p.Code, "%s", strings.Join(res.Output.Notes, " "))
-	case vague && !answered && p.Code == CodeProviderError && max(worst, login) >= 300:
+	case vague && !answered && max(worst, login) >= 300:
 		return (&APIError{Status: cmp.Or(worst, login)}).Problem()
 	case !spent && !late:
 		return p
