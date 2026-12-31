@@ -234,6 +234,7 @@ func TestParse_Refuses(t *testing.T) {
 		}, "products[0].reader"},
 		{"mcp client", mcp(map[string]any{"client": "nope"}), "mcp_configs[0].client"},
 		{"mcp key", mcp(map[string]any{"key": "a..b"}), "mcp_configs[0].key"},
+		{"mcp extension in a project", mcp(map[string]any{"scope": "project", "path": "manifest.json", "format": "mcpb"}), "mcp_configs[0].format"},
 		{"mcp type", mcp(map[string]any{"types": []any{"local", "a b"}}), "mcp_configs[0].types[1]"},
 		{"mcp type twice", mcp(map[string]any{"types": []any{"local", "local"}}), "mcp_configs[0].types[1]"},
 		{"mcp types", mcp(map[string]any{"types": []any{"a", "b", "c", "d", "e", "f", "g", "h", "i"}}), "mcp_configs[0].types"},

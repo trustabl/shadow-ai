@@ -29,7 +29,7 @@ The signatures bundle says what to look for and where (see [signatures.md](signa
 | JetBrains plugins | `META-INF/plugin.xml`, the file that says which plugin it is, in each plugin installed in a JetBrains editor or Android Studio. |
 | Config files | Whether each product's config file exists in a home. Nothing is read from it. |
 | Processes | The name and program path of each running process, and on Windows the account that runs it, which ties a program outside every home to that account. A path outside every home stays in the report only under a machine-wide program folder (such as `/usr`, `/opt` or Program Files); otherwise only the name is kept. |
-| MCP configs | The MCP server lists at the locations the bundle names, in each home and in the folders an organization manages. |
+| MCP configs | The MCP server lists at the locations the bundle names, in each home and in the folders an organization manages. For the Claude desktop app also each of its extensions, because an extension is an MCP server: its `manifest.json`, and the file that says whether it is turned on. One that is turned off is left out. |
 | Parts | What Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot run with: settings, hooks, skills, subagents, plugins and the names of instruction files, in the user's home and in the machine's managed locations (files, macOS managed preferences, the Windows registry). See "What a coding agent runs with". |
 | Owner | The git email of each home, from the files the bundle names. |
 
@@ -245,6 +245,7 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `jetbrains_bundled` | Plugins that come with a JetBrains editor, in the editor's own program folder. Not read in this release. |
 | `safari_extensions` | Safari extensions. Not read in this release (macOS). |
 | `parts.claude-claude.ai-connectors` | The connectors of the claude.ai account a person signed in to Claude Code with. Claude Code uses them as MCP servers, and gets them from claude.ai, not from a settings file. |
+| `parts.claude-session-plugins` | The plugins that Claude Code is given for one session, by the Claude desktop app or with `--plugin-dir`, and what they bring. Not read in this release. |
 | `parts.codex-plugins` | The plugins of Codex. Not read in this release. |
 | `parts.codex-rules` | The `.rules` files of Codex, which say what it does with a command that starts with certain words: run it, ask or refuse. Not read in this release. |
 | `parts.cursor-marketplace-plugins` | The plugins of Cursor that came from a marketplace. The app keeps them. |
@@ -287,7 +288,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 - On macOS, managed preferences are read at the device level only (`/Library/Managed Preferences/<domain>.plist`). The per-user folders under it name an account, so they are not read.
 - A signed-in command line tool's address is not read. The owner fields in the bundle hold git only.
 - Safari extensions, AI built into a browser, the plugins that come with a JetBrains editor, and what is inside a WSL distribution are not read in this release. Neither are some parts of Codex, Cursor and GitHub Copilot (see "What a coding agent runs with"), nor the parts of any other coding agent.
-- MCP servers are read from the settings files of a person and of the machine, and from the plugins of Claude Code, Cursor, Gemini CLI and GitHub Copilot. Almost every coding agent takes servers from other places too: a project folder, other plugins, another tool's files, or the person's account with the maker. So an agent with no server found says "not checked", never "none found".
+- MCP servers are read from the settings files of a person and of the machine, from the extensions of the Claude desktop app, and from the plugins of Claude Code, Cursor, Gemini CLI and GitHub Copilot. Almost every coding agent takes servers from other places too: a project folder, other plugins, another tool's files, or the person's account with the maker. So an agent with no server found says "not checked", never "none found". The policy with which an organization can turn off the servers and extensions of the Claude desktop app is not read either.
 - A coding agent that a script installed has no record with a package manager. It is found while it runs, or by the settings file it writes in the home. Not every one writes a file of its own: Auggie, Devin CLI and Qoder CLI share theirs with the maker's app or editor plugins, so the file does not count.
 - What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
 - An AI extension in any other editor, such as Visual Studio, Eclipse, Zed or Neovim, is not looked for. The report names that as `other_editors`. Nor is one in a folder that somebody chose for the editor (`--extensions-dir`).

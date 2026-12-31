@@ -6762,6 +6762,21 @@
       "client": "claude-desktop",
       "scope": "user",
       "os": [
+        "darwin"
+      ],
+      "path": "~/Library/Application Support/Claude/Claude Extensions/*/manifest.json",
+      "format": "mcpb",
+      "key": "server",
+      "sources": [
+        "https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md",
+        "https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop",
+        "https://github.com/yetone/magpie/blob/main/internal/agent/claudedesktop_ext.go"
+      ]
+    },
+    {
+      "client": "claude-desktop",
+      "scope": "user",
+      "os": [
         "windows"
       ],
       "path": "~/AppData/Roaming/Claude/claude_desktop_config.json",
@@ -6769,6 +6784,21 @@
       "key": "mcpServers",
       "sources": [
         "https://modelcontextprotocol.io/docs/develop/connect-local-servers"
+      ]
+    },
+    {
+      "client": "claude-desktop",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Roaming/Claude/Claude Extensions/*/manifest.json",
+      "format": "mcpb",
+      "key": "server",
+      "sources": [
+        "https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md",
+        "https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop",
+        "https://github.com/yetone/magpie/blob/main/internal/agent/claudedesktop_ext.go"
       ]
     },
     {
@@ -6791,10 +6821,44 @@
       "os": [
         "windows"
       ],
+      "path": "~/AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/Claude Extensions/*/manifest.json",
+      "format": "mcpb",
+      "key": "server",
+      "sources": [
+        "https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md",
+        "https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop",
+        "https://github.com/yetone/magpie/blob/main/internal/agent/claudedesktop_ext.go",
+        "https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes",
+        "https://github.com/anthropics/claude-code/issues/26073"
+      ]
+    },
+    {
+      "client": "claude-desktop",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
       "path": "~/AppData/Local/Packages/AnthropicPBC.Claude_fnn82j28hfe8t/LocalCache/Roaming/Claude/claude_desktop_config.json",
       "format": "json",
       "key": "mcpServers",
       "sources": [
+        "https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes",
+        "https://displaycatalog.mp.microsoft.com/v7.0/products/9p6k58ths811?market=US&languages=en-US"
+      ]
+    },
+    {
+      "client": "claude-desktop",
+      "scope": "user",
+      "os": [
+        "windows"
+      ],
+      "path": "~/AppData/Local/Packages/AnthropicPBC.Claude_fnn82j28hfe8t/LocalCache/Roaming/Claude/Claude Extensions/*/manifest.json",
+      "format": "mcpb",
+      "key": "server",
+      "sources": [
+        "https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md",
+        "https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop",
+        "https://github.com/yetone/magpie/blob/main/internal/agent/claudedesktop_ext.go",
         "https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes",
         "https://displaycatalog.mp.microsoft.com/v7.0/products/9p6k58ths811?market=US&languages=en-US"
       ]
@@ -6810,6 +6874,21 @@
       "key": "mcpServers",
       "sources": [
         "https://modelcontextprotocol.io/docs/develop/connect-local-servers"
+      ]
+    },
+    {
+      "client": "claude-desktop",
+      "scope": "user",
+      "os": [
+        "linux"
+      ],
+      "path": "~/.config/Claude/Claude Extensions/*/manifest.json",
+      "format": "mcpb",
+      "key": "server",
+      "sources": [
+        "https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md",
+        "https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop",
+        "https://github.com/yetone/magpie/blob/main/internal/agent/claudedesktop_ext.go"
       ]
     },
     {
