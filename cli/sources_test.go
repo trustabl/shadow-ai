@@ -74,12 +74,12 @@ func TestSources_ListsEveryCatalogEntry(t *testing.T) {
 }
 
 // The untested line closes the list only when a listed source is untested. On
-// Linux both scans are live, so a list of live sources has none. On a Mac, where
-// the endpoint scan has not run, it has one.
+// Linux and on a Mac both scans are live, so a list of live sources has none. On
+// a system where the endpoint scan has not run, it has one.
 func TestSources_UntestedLineFollowsTheStatus(t *testing.T) {
 	zeta := fakeSource("zeta")
 	zeta.Meta.Tested = connector.Tested{Date: "2026-12-20", Tenant: connector.TenantDeveloper}
-	for goos, want := range map[string]int{"linux": 0, "darwin": 1} {
+	for goos, want := range map[string]int{"linux": 0, "darwin": 0, "freebsd": 1} {
 		t.Run(goos, func(t *testing.T) {
 			useOS(t, goos)
 			code, out, errOut := runDeps(listOnlyDeps(t, registryOf(t, zeta)), "sources")

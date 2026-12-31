@@ -10,8 +10,8 @@ import (
 )
 
 // systems are the values of runtime.GOOS the endpoint scan tells apart: the
-// two it has run on, and one it has not.
-var systems = []string{"windows", "linux", "darwin"}
+// three it has run on, and one it has not.
+var systems = []string{"windows", "linux", "darwin", "freebsd"}
 
 // useOS makes the scans read as if this program ran on goos, for the rest of
 // the test. The tests start on Linux (see TestMain), so no expected output
@@ -54,14 +54,14 @@ func TestCatalog_CodeScanIsLive(t *testing.T) {
 	})
 }
 
-// The endpoint scan has run on Windows and on Linux. It has never run on a
-// Mac, and no other system is one it has run on either.
+// The endpoint scan has run on Windows, on Linux and, later, on a Mac. No other
+// system is one it has run on.
 func TestEndpointTested(t *testing.T) {
 	live := connector.Tested{Date: "2026-12-16", Tenant: connector.TenantOwn}
 	for goos, want := range map[string]connector.Tested{
 		"windows": live,
 		"linux":   live,
-		"darwin":  {},
+		"darwin":  {Date: "2026-12-31", Tenant: connector.TenantOwn},
 		"freebsd": {},
 		"":        {},
 	} {
@@ -76,7 +76,8 @@ func TestCatalog_EndpointScanFollowsTheSystem(t *testing.T) {
 	for goos, want := range map[string]string{
 		"windows": "live 2026-12-16, own",
 		"linux":   "live 2026-12-16, own",
-		"darwin":  "untested",
+		"darwin":  "live 2026-12-31, own",
+		"freebsd": "untested",
 	} {
 		t.Run(goos, func(t *testing.T) {
 			useOS(t, goos)
@@ -146,7 +147,8 @@ func TestEndpoint_LabelFollowsTheSystem(t *testing.T) {
 	for _, c := range []struct{ goos, tested string }{
 		{"windows", "live"},
 		{"linux", "live"},
-		{"darwin", "untested"},
+		{"darwin", "live"},
+		{"freebsd", "untested"},
 	} {
 		t.Run(c.goos, func(t *testing.T) {
 			useOS(t, c.goos)

@@ -290,10 +290,10 @@ func TestDoctor_NoConnectors(t *testing.T) {
 	}
 }
 
-// On a Mac the endpoint scan has not had its live check, so doctor says so and
-// closes with the untested line.
-func TestDoctor_EndpointUntestedOnMac(t *testing.T) {
-	useOS(t, "darwin")
+// On a system where the endpoint scan has not had its live check, doctor says so
+// and closes with the untested line.
+func TestDoctor_EndpointUntestedOnOtherSystem(t *testing.T) {
+	useOS(t, "freebsd")
 	code, out, errOut := runDeps(testDeps(t, registryOf(t), machine()), "doctor")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)

@@ -244,8 +244,8 @@ func TestDocs_PlainText(t *testing.T) {
 }
 
 // A page says Untested, use at your own risk wherever its source is untested,
-// on any system, and nowhere else. The endpoint scan is live on Windows and
-// Linux but not on a Mac, so its page says so for the Mac.
+// on any system, and nowhere else. The endpoint scan is live on Windows, Linux
+// and macOS, so its page says so for any other system.
 func TestDocs_PagesSayUntestedWhereTheSourceIs(t *testing.T) {
 	untested := map[string]bool{} // by id: untested on at least one system
 	eachSystem(t, func(t *testing.T, _ string) {
