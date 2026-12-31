@@ -60,12 +60,17 @@ expect_fail "preflight: notes with a verify section" pre v1.2.6 TAP_PAT=s3cr3t-v
 grep -q 'v1.2.6.md has a verify section' "$work/out" || die "verify section in the notes not reported"; pass
 expect_fail "preflight: bad tag" pre v1.2 TAP_PAT=s3cr3t-value
 expect_fail "preflight: bad tag word" pre latest TAP_PAT=s3cr3t-value
-expect_fail "preflight: full release without TAP_PAT" pre v1.2.3
+expect_ok "preflight: full release without TAP_PAT" pre v1.2.3
+grep -q '^packages=false$' "$work/gho" || die "packages output without TAP_PAT"; pass
+grep -q 'TAP_PAT is not set.*Homebrew and Scoop' "$work/out" || die "left-out package repositories not reported"; pass
 expect_ok "preflight: prerelease without TAP_PAT" pre v1.2.3-rc.1
 grep -q '^prerelease=true$' "$work/gho" || die "prerelease output"; pass
+grep -q '^packages=false$' "$work/gho" || die "packages output of a prerelease"; pass
+if grep -q TAP_PAT "$work/out"; then die "a prerelease names TAP_PAT"; fi; pass
 expect_ok "preflight: nothing signed" pre v1.2.3 TAP_PAT=s3cr3t-value
 grep -q '^macos_signed=false$' "$work/gho" && grep -q '^windows_signed=false$' "$work/gho" || die "unsigned outputs"; pass
 grep -q '^prerelease=false$' "$work/gho" || die "full release output"; pass
+grep -q '^packages=true$' "$work/gho" || die "packages output with TAP_PAT"; pass
 grep -q 'checksummed and attested' "$work/notes" || die "verify section wording"; pass
 if grep -q 'is signed' "$work/notes"; then die "verify section says signed"; fi; pass
 expect_ok "preflight: macOS all set" pre v1.2.3 TAP_PAT=s3cr3t-value $MAC

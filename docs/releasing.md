@@ -7,7 +7,7 @@ This page is for maintainers.
 These need a repository admin.
 
 - Create a GitHub environment named `release`. Give it required reviewers, so that no release runs without a person approving it.
-- Add the secret `TAP_PAT`. It is a token with write access to the Homebrew tap (`trustabl/homebrew-tap`) and the Scoop bucket (`trustabl/scoop-bucket`). A full release fails without it.
+- Add the secret `TAP_PAT`. It is a token with write access to the Homebrew tap (`trustabl/homebrew-tap`) and the Scoop bucket (`trustabl/scoop-bucket`). Without it a full release leaves both out, and the run shows a warning that says so.
 - Optional macOS signing. Five secrets: `MACOS_SIGN_P12` (the Developer ID Application certificate, a `.p12` file, as base64 text), `MACOS_SIGN_PASSWORD` (the password of that file), `MACOS_NOTARY_ISSUER_ID`, `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_KEY` (the App Store Connect API key, a `.p8` file, as base64 text). To get the base64 text of a file, run `base64 -w0 < file` on Linux or `base64 -i file` on macOS.
 - Optional Windows signing, done with jsign. Three variables: `WINDOWS_SIGN_STORETYPE` (the jsign store type of the signing service), `WINDOWS_SIGN_KEYSTORE` and `WINDOWS_SIGN_ALIAS` (what that store type asks for). One secret: `WINDOWS_SIGN_STOREPASS` (the password or credentials for the service). For Azure Trusted Signing, as an example, these are `TRUSTEDSIGNING`, the service endpoint, `<account>/<profile>`, and the credentials as `<tenantId>|<clientId>|<clientSecret>`. One more variable: `WINDOWS_SIGN_TSAURL`, the timestamp server. Set it unless the signing service adds a timestamp by itself, as Azure Trusted Signing does. A signature with no timestamp stops being valid when its certificate expires.
 - Make the Docker image public, if it is not. The `image` job fails at its last step when nobody outside the organization can pull it. An owner then opens the `trustabl-discover` package of the organization on GitHub and changes its visibility to public. This is needed once.
@@ -41,7 +41,7 @@ Two goreleaser rules shape this. `--release-notes` ignores `--release-footer` an
 3. Runs the preflight script. It checks the tag name, the release notes and the settings, and stops before anything is built when one is wrong. It names what is missing and never prints a value. It writes the release notes: the tag's file, then the verify section.
 4. Runs `go test ./...` and the vulnerability check.
 5. Installs syft, and jsign when Windows signing is on.
-6. Runs goreleaser. It builds the binaries, signs them when signing is on, writes the archives, the checksums and the SBOMs, creates the GitHub release with the preflight's notes, and updates the tap and the bucket for a full release.
+6. Runs goreleaser. It builds the binaries, signs them when signing is on, writes the archives, the checksums and the SBOMs, creates the GitHub release with the preflight's notes, and updates the tap and the bucket for a full release when `TAP_PAT` is set.
 7. Attests every file listed in `checksums.txt`.
 8. Runs the `verify` job on Linux, macOS and Windows. It downloads the release, checks every attestation, checks the files and the binary, and checks the signatures when signing is on.
 9. Runs the `image` job, which is the workflow `image.yml`. It downloads the release's Linux archives, checks their checksums and attestations, builds the Docker image from them for both platforms, and pushes it with no tag. It tests that image on both platforms, attests it, and only then gives it its version tag. A full release gets `latest` too. With required reviewers on the `release` environment, this job asks for its own approval.
@@ -63,10 +63,10 @@ Signing for a platform turns on when its settings are present: the five macOS se
 ## After a release
 
 - Check that the `verify` job is green. It runs after the release is published, so a failure means a bad release is already public. Fix the cause, release a new patch version, and then delete the bad release. Never move a published tag.
-- For a full release, run `brew install trustabl/tap/trustabl-discover`.
-- For a full release, run `scoop bucket add trustabl https://github.com/trustabl/scoop-bucket`, then `scoop install trustabl-discover`.
+- When the release updated the tap and the bucket, run `brew install trustabl/tap/trustabl-discover`.
+- On Windows, run `scoop bucket add trustabl https://github.com/trustabl/scoop-bucket`, then `scoop install trustabl-discover`.
 - Put the new version in the image names in `README.md`, `llms.txt` and `docs/docker.md`, and in the line of `docs/recipes/README.md` that names the release.
-- After the first full release, add the Homebrew and Scoop commands to the README.
+- After the first release that updates the tap and the bucket, add the Homebrew and Scoop commands to the README.
 - Pin the recipes in `docs/recipes` to the release, and open a pull request with the result. On Linux, download `checksums.txt` and the two archives the recipes install, check them, then run the pin script:
 
   ```sh
@@ -108,7 +108,7 @@ A snapshot leaves out the release notes: goreleaser reads them only for a tag.
 
 The alpha releases ran the attestation step, the `verify` job, the `image` job and the release notes from `docs/release-notes`. These parts have not run for real yet:
 
-- Publishing to the tap and the bucket. Prereleases skip both, so the first full release is the first to publish there.
+- Publishing to the tap and the bucket. Prereleases skip both, and so does a full release without `TAP_PAT`. goreleaser does this after the release page is public, so an error there ends the run before the files are attested.
 - macOS signing and notarization.
 - Windows signing.
 - The CI and MDM recipes in `docs/recipes`. Each page says whether its recipe has run for real.

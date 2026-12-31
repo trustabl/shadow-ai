@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Check a release before anything is built or published.
 # Usage: release-preflight.sh NOTES_FILE   (run from the repo root)
-# Writes macos_signed, windows_signed and prerelease to $GITHUB_OUTPUT, and the
-# release notes to NOTES_FILE: the tag's reviewed notes from docs/release-notes,
-# then the verify section. Prints names of settings, never values.
+# Writes macos_signed, windows_signed, prerelease and packages to $GITHUB_OUTPUT,
+# and the release notes to NOTES_FILE: the tag's reviewed notes from
+# docs/release-notes, then the verify section. Prints names of settings, never
+# values.
 set -euo pipefail
 
 fail() { echo "release-preflight: $*" >&2; exit 1; }
@@ -27,8 +28,14 @@ fi
 
 prerelease=false
 case "$tag" in *-*) prerelease=true ;; esac
-if [ "$prerelease" = false ] && [ -z "${TAP_PAT:-}" ]; then
-  fail "TAP_PAT is not set, a full release needs it to update the package repositories"
+
+# Homebrew and Scoop take full releases only, and their repositories need a token.
+packages=true
+if [ "$prerelease" = true ]; then
+  packages=false
+elif [ -z "${TAP_PAT:-}" ]; then
+  packages=false
+  echo "::warning::TAP_PAT is not set, so this release leaves out Homebrew and Scoop"
 fi
 
 # all-or-none: prints "true" or "false", or fails and names what is missing
@@ -60,6 +67,7 @@ fi
   echo "macos_signed=$macos"
   echo "windows_signed=$windows"
   echo "prerelease=$prerelease"
+  echo "packages=$packages"
 } >> "$out"
 
 # One file, because goreleaser's --release-notes ignores --release-footer.
