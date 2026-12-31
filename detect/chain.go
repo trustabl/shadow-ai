@@ -369,9 +369,9 @@ func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]str
 	return r
 }
 
-// named settles a source that somebody named while nothing here gives it away: it says
-// what the source needs. It never makes one ready that something has to be set for, so
-// naming a source reads no more than before.
+// named settles a source that somebody named while there is nothing to read it with: it
+// says what the source needs. It never makes one ready that something has to be set for,
+// so naming a source reads no more than before.
 func (r resolved) named(info connector.Info) resolved {
 	id, spec := info.ID, info.Spec
 	vars := RequiredVars(id, spec)

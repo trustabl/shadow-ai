@@ -456,7 +456,7 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		}
 		r := resolve(info, getenv, item, itemErr, found)
 		named := slices.Contains(o.Only, id) || slices.Contains(o.Named, id)
-		if named && r.status == StatusNotDetected {
+		if silent := r.status == StatusNotDetected || r.status == StatusMissing && r.why == ""; named && silent && out.err == nil {
 			r = r.named(info)
 		}
 		if field, why := client.CheckAddresses(info.Spec, r.settings); why != "" && r.status == StatusReady {

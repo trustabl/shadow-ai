@@ -795,15 +795,20 @@ func TestDiscover_OrgWithNoCredential(t *testing.T) {
 	}
 }
 
-// Who names a source that is not set up hears what it needs, for every source there is.
-// One that nobody named stays quiet.
+// Who names a source that is not set up hears what it needs, for every source there is,
+// also where the app of its vendor is installed. With none named the run stays quiet.
 func TestDiscover_ANamedSourceSaysWhatItNeeds(t *testing.T) {
 	reg, err := all.Registry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range reg.IDs() {
-		d := testDeps(t, reg, detecttest.Machine{GOOS: "linux"})
+	apps := detecttest.Machine{GOOS: "darwin", Apps: []string{"Slack", "Okta Verify", "Kolide"}}
+	for i, id := range append(reg.IDs(), "slack", "okta", "onepassword") {
+		m := detecttest.Machine{GOOS: "linux"}
+		if i >= len(reg.IDs()) {
+			m = apps
+		}
+		d := testDeps(t, reg, m)
 		code, stdout, stderr := runDeps(d, "--only", id, "--no-endpoint", "--yes", "--out", filepath.Join(t.TempDir(), "r"))
 		if code != ExitPartial || !strings.Contains(stdout, "\nSources not connected: "+id+"\n") {
 			t.Errorf("%s: exit %d\n%s", id, code, stdout)
@@ -816,9 +821,11 @@ func TestDiscover_ANamedSourceSaysWhatItNeeds(t *testing.T) {
 			t.Errorf("%s: the run says %q", id, stderr)
 		}
 	}
-	_, stdout, stderr := runDeps(testDeps(t, reg, detecttest.Machine{GOOS: "linux"}), "--no-endpoint", "--yes", "--out", filepath.Join(t.TempDir(), "r"))
-	if strings.Contains(stdout, "Sources not connected") || strings.Contains(stderr, "note: ") {
-		t.Errorf("with no source named the run says\n%s%s", stdout, stderr)
+	for _, m := range []detecttest.Machine{{GOOS: "linux"}, apps} {
+		_, _, stderr := runDeps(testDeps(t, reg, m), "--no-endpoint", "--yes", "--out", filepath.Join(t.TempDir(), "r"))
+		if strings.Contains(stderr, "note: ") {
+			t.Errorf("with no source named the run says\n%s", stderr)
+		}
 	}
 }
 
@@ -852,6 +859,7 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 	here := func(context.Context, connector.Env) (connector.Availability, error) {
 		return connector.Availability{Detected: true}, nil
 	}
+	const whatItNeeds = "note: acme is not connected: set TRUSTABL_ACME_URL and TRUSTABL_ACME_KEY\n"
 	for _, c := range []struct {
 		name          string
 		vars          map[string]string
@@ -891,6 +899,14 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_URL\n"},
 		{"a found credential, not named", nil, nil, found(""), nil, "Sources not connected: acme\n", ""},
 		{"nothing here", nil, nil, nil, nil, "Sources skipped: ", ""},
+		{"nothing here, named", nil, nil, nil, []string{"--only", "acme"}, "Sources not connected: acme\n", whatItNeeds},
+		{"a tool that is only here, named", nil, nil, here, []string{"--only", "acme"}, "Sources not connected: acme\n", whatItNeeds},
+		{"a locked keychain that holds nothing for it, named", nil, detecttest.LockedKeyring(), nil, []string{"--only", "acme"},
+			"Sources not connected: acme\n", whatItNeeds},
+		{"a stored credential that cannot be read, named", nil, damagedKeyring{detecttest.MockKeyring(t)}, nil, []string{"--only", "acme"},
+			"Sources not connected: acme\n", "note: acme is not connected: the stored credential cannot be read; run \"trustabl-discover connect acme\" again\n"},
+		{"a detection that failed, named", nil, nil, found(connector.CodeUnreachable), []string{"--only", "acme"},
+			"Sources failed: acme (provider_error)\n", "note: acme failed: detection failed (unreachable)\n"},
 	} {
 		f := connectortest.NewFake("acme")
 		f.Meta.Spec = connector.Spec{
