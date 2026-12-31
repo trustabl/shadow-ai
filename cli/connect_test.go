@@ -226,6 +226,80 @@ func TestConnect_OffersTheServerOfThisMachine(t *testing.T) {
 	}
 }
 
+// Where a variable names another server, the one this machine is set up for may be the
+// wrong one. connect then says so and offers none, and stores nothing without an answer.
+func TestConnect_OffersNoServerWhenAVariableNamesAnother(t *testing.T) {
+	reg, err := builtIn(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ id, name, value, glab, public, corp string }{
+		{"gitlab", "GITLAB_BASE_URL", "https://gitlab.corp.test/api/v4/", "", "https://gitlab.com", "https://gitlab.corp.test"},
+		{"gitlab", "CI_SERVER_URL", "https://gitlab.com", "gitlab.corp.test\n", "https://gitlab.corp.test", "https://gitlab.com"},
+		{"github", "GITHUB_API_URL", "https://ghe.corp.test/api/v3", "", "https://github.com", "https://ghe.corp.test"},
+	} {
+		start := func(vars map[string]string) (deps, *detecttest.Terminal) {
+			m := machine()
+			m.Vars, m.Path, m.Output = vars, map[string]string{}, map[string][]byte{}
+			if c.glab != "" {
+				m.Path["glab"], m.Output["glab config get host"] = "/usr/bin/glab", []byte(c.glab)
+			}
+			d := testDeps(t, reg, m)
+			term := detecttest.NewTerminal(t)
+			d.terminal = func(io.Writer) detect.Terminal { return term }
+			return d, term.Line("acme")
+		}
+		vars := map[string]string{c.name: c.value}
+		said := "  " + c.name + " names another server than " + c.public + ". Which one is the credential for?\n  url: "
+
+		d, term := start(vars)
+		term.Line(c.corp).Secret(planted())
+		if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 || !strings.Contains(term.Transcript(), said+c.corp+"\n") {
+			t.Errorf("%s: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
+		}
+		if item, _ := d.keyring(true).Get(c.id); item.Settings["url"] != c.corp {
+			t.Errorf("%s: stored for %q", c.name, item.Settings["url"])
+		}
+
+		d, term = start(vars)
+		term.Line("")
+		code, _, errOut := runDeps(d, "connect", c.id, "--form", "token")
+		if want := "settings.url is required, so nothing was stored"; code == 0 || !strings.Contains(errOut, want) || !strings.HasSuffix(term.Transcript(), said+"\n") {
+			t.Errorf("%s, no answer: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
+		}
+		if _, err := d.keyring(true).Get(c.id); !errors.Is(err, detect.ErrNotStored) {
+			t.Errorf("%s, no answer: stored, %v", c.name, err)
+		}
+
+		// One that was given to this tool is offered as ever.
+		vars[detect.VarName(c.id, "url")] = c.corp
+		d, term = start(vars)
+		term.Line("").Secret(planted())
+		if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 || !strings.Contains(term.Transcript(), "  url ["+c.corp+"]: \n") {
+			t.Errorf("%s, with the url given: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
+		}
+	}
+}
+
+// Where nothing can be asked or stored, the variables to set hold the address of
+// another server, since the credential may be for one.
+func TestConnect_NothingAskedNamesTheAddress(t *testing.T) {
+	const set = "set TRUSTABL_GITLAB_ORGS and TRUSTABL_GITLAB_TOKEN (and TRUSTABL_GITLAB_URL for another server than https://gitlab.com) instead"
+	reg, err := builtIn(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := testDeps(t, reg, machine())
+	if code, _, errOut := runDeps(d, "connect", "gitlab"); code == 0 || !strings.Contains(errOut, "needs a terminal") || !strings.Contains(errOut, set) {
+		t.Errorf("no terminal: exit %d: %s", code, errOut)
+	}
+	d.terminal = func(io.Writer) detect.Terminal { return detecttest.NewTerminal(t) }
+	d.keyring = func(bool) detect.Keyring { return detecttest.BrokenKeyring(t, errors.New("down")) }
+	if code, _, errOut := runDeps(d, "connect", "gitlab"); code == 0 || !strings.Contains(errOut, "nothing can be stored") || !strings.Contains(errOut, "S"+set[1:]) {
+		t.Errorf("no keychain: exit %d: %s", code, errOut)
+	}
+}
+
 // A credential that is not stored is set by variable instead, with the server it is for.
 func TestConnect_NotStoredNamesTheAddress(t *testing.T) {
 	for typed, want := range map[string]string{

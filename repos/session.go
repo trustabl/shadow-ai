@@ -324,7 +324,7 @@ func maxReposField() connector.Field {
 
 // urlField is the url setting, for a self-hosted provider. Left out, it means public.
 // here gives the server that this machine is set up for.
-func urlField(public string, here func(context.Context, connector.Env) string) connector.Field {
+func urlField(public string, here func(context.Context, connector.Env) (address, elsewhere string)) connector.Field {
 	return connector.Field{Name: "url", Check: checkBaseURL, Default: public, Here: here}
 }
 
@@ -343,11 +343,12 @@ func addressOf(v string) string {
 
 // elsewhere returns the first of these variables that names another server than the
 // hosts in here, or "". Each holds the server of a CI job, or the one that another tool
-// sends the same token to: a host, or a URL of the server or of its API.
+// sends the same token to: a host, a URL of the server or of its API, or the address of
+// a repo there.
 func elsewhere(env connector.Env, here []string, names ...string) string {
 	for _, name := range names {
 		v, _ := env.Getenv(name)
-		if v = strings.TrimSpace(v); v != "" && !slices.Contains(here, hostOf(addressOf(v))) {
+		if v = strings.TrimSpace(v); v != "" && !slices.Contains(here, remoteHost(v)) {
 			return name
 		}
 	}

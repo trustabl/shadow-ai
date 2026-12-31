@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -219,9 +220,29 @@ func (p *prompter) ask(src *Source) {
 	p.keep(src, form, settings, typed, cred, FormVars(src.ID, spec, form, typed))
 }
 
+// AskSetting asks for one setting, and offers def for an empty answer. When a variable
+// (elsewhere) names another server than def, it says so and offers none: the credential
+// may be for either (connector.Availability.Elsewhere).
+func AskSetting(term Terminal, name, def, elsewhere string) (string, error) {
+	prompt := "  " + name + ": "
+	switch {
+	case elsewhere != "":
+		term.Say("  " + elsewhere + " names another server than " + def + ". Which one is the credential for?")
+		def = ""
+	case def != "":
+		prompt = "  " + name + " [" + def + "]: "
+	}
+	a, err := term.Ask(prompt)
+	if err != nil {
+		return "", err
+	}
+	return cmp.Or(strings.TrimSpace(a), def), nil
+}
+
 // askSettings asks for the settings a form needs. It returns them merged with
-// those the source has, and alone, and false once input ended. An address that a
-// variable gives is not asked for, and is among those returned alone.
+// those the source has, and alone, and false when input ended or the address is not
+// known. An address that a variable gives is not asked for, and is among those returned
+// alone.
 func (p *prompter) askSettings(src *Source, form connector.CredentialForm) (settings, typed map[string]string, ok bool) {
 	settings = maps.Clone(src.Settings)
 	if settings == nil {
@@ -236,22 +257,18 @@ func (p *prompter) askSettings(src *Source, form connector.CredentialForm) (sett
 			}
 			continue
 		}
-		def := src.Settings[f.Name]
-		if def == "" {
-			def = f.Default
+		elsewhere := ""
+		if f.Default != "" {
+			elsewhere = src.Elsewhere
 		}
-		prompt := "  " + f.Name + ": "
-		if def != "" {
-			prompt = "  " + f.Name + " [" + def + "]: "
-		}
-		a, err := p.term.Ask(prompt)
+		a, err := AskSetting(p.term, f.Name, cmp.Or(src.Settings[f.Name], f.Default), elsewhere)
 		if err != nil {
 			p.ended = true
 			return nil, nil, false
 		}
-		a = strings.TrimSpace(a)
-		if a == "" {
-			a = def
+		if a == "" && elsewhere != "" {
+			p.term.Say("Not stored: settings." + f.Name + " is required.")
+			return nil, nil, false
 		}
 		if a != "" {
 			typed[f.Name] = a

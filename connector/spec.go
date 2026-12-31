@@ -109,9 +109,10 @@ type Field struct {
 	// the vendor's public server. A credential that names no address is one for it.
 	Default string
 	// Here returns the address that this machine is set up for, such as the server that
-	// the vendor's own tool uses, or "". It never looks for a credential. Nil means that
+	// the vendor's own tool uses, or "", and the variable that names another one
+	// (Availability.Elsewhere), or "". It never looks for a credential. Nil means that
 	// nothing here tells.
-	Here func(ctx context.Context, env Env) string
+	Here func(ctx context.Context, env Env) (address, elsewhere string)
 }
 
 // SplitList splits a comma-separated value, trims each item and drops the

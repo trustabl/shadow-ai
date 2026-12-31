@@ -38,7 +38,7 @@ const (
 const (
 	defaultConcurrency = 4
 	defaultDetectTime  = 30 * time.Second
-	graceAfterDeadline = time.Second
+	graceAfterDeadline = programWait + time.Second
 	borrowedPrefix     = "TRUSTABL_"
 )
 
@@ -71,8 +71,10 @@ type Source struct {
 	Origin Origin
 	From   string
 	Form   string
-	// Settings are the merged settings.
+	// Settings are the merged settings, and Elsewhere is the variable that names another
+	// server than those found on this machine (connector.Availability.Elsewhere).
 	Settings   map[string]string
+	Elsewhere  string
 	Credential Secret
 	// Validated is true when the vendor accepted a credential Detect found.
 	Validated bool
@@ -467,6 +469,7 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		src.Status, src.Why = r.status, r.why
 		src.Origin, src.From, src.Form = r.origin, r.from, r.form
 		src.Settings, src.Credential = r.settings, r.credential
+		src.Elsewhere = found.Elsewhere
 		src.Notes = r.notes
 		none := r.status == StatusMissing || r.status == StatusNotDetected
 		switch {

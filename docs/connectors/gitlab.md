@@ -36,11 +36,11 @@ A token is sent only to the server it is for.
 - One that you give, by variable or with `connect`, is for the server in `url`, and for gitlab.com when `url` is left out.
 - One that is found on the machine is for the server that `glab` is set up for: the one in `GITLAB_HOST`, `GITLAB_URI` or `GL_HOST`, else the one in the settings of `glab`, else gitlab.com. That server fills `url`. When `url` names another one, the token is not used.
 
-Sometimes a token may be for another server than that. Then it is not used until you set `TRUSTABL_GITLAB_URL`, also when it is for gitlab.com. `doctor` and the run say so.
+Sometimes a token may be for another server than that. Then it is not used until you set `TRUSTABL_GITLAB_URL`, also when it is for gitlab.com. For one that `connect` stored with no `url`, run `connect` again. `doctor` and the run say so.
 
 - **`glab` is set up for another server.** A token that you give needs its `url`.
 - **`connect` stored the `url` of another server.** A token that you give by variable needs its own `url`, also when it is for that server.
-- **A variable names another server.** This counts when none of the three variables above is set: `CI_SERVER_URL`, which GitLab sets in a CI job, or `GITLAB_API_HOST`, `GITLAB_REPO`, `GITLAB_BASE_URL`, `GITLAB_URL` or `GL_URL`, which `glab` and other tools read. A token in a variable is not borrowed, and one that you give needs its `url`. A login that `glab` keeps for its server is still used there.
+- **A variable names another server.** This counts when none of the three variables above is set: `CI_SERVER_URL`, which GitLab sets in a CI job, or `GITLAB_API_HOST`, `GITLAB_REPO`, `GITLAB_BASE_URL`, `GITLAB_URL` or `GL_URL`, which `glab` and other tools read. A token in a variable is not borrowed, and one that you give needs its `url`. When no variable holds a token, the login that `glab` keeps for its server is still used there.
 - **`glab` is installed and does not answer**, such as in an elevated run, where it is not started. A token in a variable is not borrowed, unless one of the three variables names the server, or `CI_SERVER_URL` names gitlab.com.
 - **Something is stored for GitLab and cannot be read**, such as in a locked keychain. Nothing is borrowed, and a token that you give by variable needs its `url` in a variable too.
 

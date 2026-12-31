@@ -96,22 +96,16 @@ func newConnectCommand(d deps) *cobra.Command {
 				if def == "" {
 					def = stored.Settings[f.Name]
 				}
+				elsewhere := ""
 				if def == "" && f.Here != nil {
-					def = f.Here(cmd.Context(), m.Env(info.ID, nil, nil))
+					def, elsewhere = f.Here(cmd.Context(), m.Env(info.ID, nil, nil))
 				}
-				if def == "" {
-					def = f.Default
-				}
-				prompt := "  " + f.Name + ": "
-				if def != "" {
-					prompt = "  " + f.Name + " [" + def + "]: "
-				}
-				a, err := term.Ask(prompt)
+				a, err := detect.AskSetting(term, f.Name, cmp.Or(def, f.Default), elsewhere)
 				if err != nil {
 					return errors.New(nothingStored)
 				}
-				if a = strings.TrimSpace(a); a == "" {
-					a = def
+				if a == "" && elsewhere != "" {
+					return fmt.Errorf("settings.%s is required, so nothing was stored", f.Name)
 				}
 				if a != "" {
 					settings[f.Name] = a
