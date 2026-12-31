@@ -321,6 +321,9 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		obs, dropped := a.observations(in.Now)
 		out.Observations = append(out.Observations, obs...)
 		t.left(dropped)
+		if !a.namesRuntime() {
+			out.RuntimeNotNamed = append(out.RuntimeNotNamed, a.fingerprint)
+		}
 	}
 	if t.leftOut > 0 {
 		t.gap(connector.GapValuesLeftOut, connector.CodeValuesLeftOut)
@@ -675,6 +678,18 @@ type agent struct {
 	identity    *identity
 }
 
+// hostingBuilders are the products that run the agents built with them, as slug spells them.
+// The registry's platform can also be a place an agent is made for, such as teams or web, or a
+// product this does not know: neither says where the agent runs.
+var hostingBuilders = []string{PlatformCopilotStudio, "microsoft-365-copilot-agent-builder"}
+
+// namesRuntime tells whether the record says where the agent runs. The registry and Entra
+// Agent ID list agents wherever they run, so only what built the agent says it. Microsoft
+// runs its own.
+func (a *agent) namesRuntime() bool {
+	return a.platform == PlatformCopilotStudio || slices.Contains(hostingBuilders, a.builtWith) || slices.Contains(a.publishers, "microsoft")
+}
+
 // reconcile makes the records. Packages that name one bot, one agent identity
 // or one manifest are one agent, such as a Copilot Studio agent shared by its
 // creator and also published by the organization. A registry agent whose bot is
@@ -838,7 +853,8 @@ func (p *pass) registryAgent(group []*pkg) (*agent, []string) {
 		}
 		s := slug(string(k.Platform))
 		studioBuilt = studioBuilt || s == PlatformCopilotStudio
-		if builtWith == "" {
+		// One package can name the product, and another only a place the agent is made for.
+		if builtWith == "" || slices.Contains(hostingBuilders, s) && !slices.Contains(hostingBuilders, builtWith) {
 			builtWith = s
 		}
 		if name == "" {

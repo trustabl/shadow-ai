@@ -293,6 +293,56 @@ func TestSync_AnIdentityWithNoPackageIsItsOwnRecord(t *testing.T) {
 	}
 }
 
+// The registry and Entra Agent ID list agents wherever they run. HR helper was built with
+// Copilot Studio, the sales agent with Agent Builder, and Researcher is Microsoft's own.
+// Nothing says where Northwind's agent and the identity with no package run.
+func TestSync_SaysWhichRuntimesAreNotNamed(t *testing.T) {
+	want := []string{"platform:agent-365:bot/" + a3t.SampleNorthwindBot, "platform:entra-agent-id:" + a3t.SampleOrphanIdentity}
+	for name, view := range map[string]connectortest.View{"alone": {}, "with Copilot Studio": studioView(hrStudio)} {
+		got := slices.Clone(run(t, a3t.Sample(), view).RuntimeNotNamed)
+		slices.Sort(got)
+		equal(t, name+": runtime not named", got, want)
+	}
+}
+
+// The registry's platform is the product that built an agent, or a place it is made for, such
+// as teams or web. Only a product that runs what it builds says where the agent runs, and one
+// of the agent's packages is enough to say it.
+func TestAgent_NamesRuntime(t *testing.T) {
+	type names struct{ publisher, platform string } // as the registry spells them
+	for _, tc := range []struct {
+		packages  []names // of one agent
+		bot       string  // the Copilot Studio source found the bot "studio"
+		builtWith string
+		want      bool
+	}{
+		{[]names{{"custom", "Copilot Studio"}}, "", "copilot-studio", true},
+		{[]names{{"external", "Microsoft 365 Copilot Agent Builder"}}, "", "microsoft-365-copilot-agent-builder", true},
+		{[]names{{"custom", ""}}, "studio", "", true},
+		{[]names{{"microsoft", ""}}, "", "", true},
+		{[]names{{"microsoft", "web"}}, "", "web", true},
+		{[]names{{"custom", "teams"}, {"shared", "Copilot Studio"}}, "", "copilot-studio", true},
+		{[]names{{"external", ""}}, "other", "", false},
+		{[]names{{"external", "web"}}, "", "web", false},
+		{[]names{{"custom", "teams"}, {"shared", "web"}}, "", "teams", false},
+		{[]names{{"shared", "Something New"}}, "", "something-new", false},
+	} {
+		var pkgs []*pkg
+		for _, n := range tc.packages {
+			k := &pkg{ID: flexString("P_" + n.publisher), Type: flexString(n.publisher), Platform: flexString(n.platform), ManifestID: "m-1"}
+			if tc.bot != "" {
+				k.bots = []string{tc.bot}
+			}
+			pkgs = append(pkgs, k)
+		}
+		p := &pass{studio: map[string][]string{"studio": {"env/studio"}}}
+		a := p.reconcile(pkgs, nil, &tally{gaps: map[string]string{}})[0]
+		if a.builtWith != tc.builtWith || a.namesRuntime() != tc.want {
+			t.Errorf("%v, bot %q: built with %q, runtime named %v, want %q and %v", tc.packages, tc.bot, a.builtWith, a.namesRuntime(), tc.builtWith, tc.want)
+		}
+	}
+}
+
 // Coverage names what the pass could not see: the registry refusing, agents with
 // no identity, and sponsors the app may not read. Identities are still read.
 func TestSync_NamesItsGaps(t *testing.T) {
