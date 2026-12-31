@@ -3,7 +3,7 @@
 This page is for people who want to run Trustabl Discover in a container. The image has everything the code scan needs, so there is nothing else to install.
 
 ```text
-ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
+ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3
 ```
 
 It runs on Linux on Intel and ARM (`linux/amd64` and `linux/arm64`), and on Docker Desktop. Name the version you want: there is no `latest` tag before the first full release.
@@ -14,13 +14,13 @@ In the repo, on Linux or macOS:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-docker run --rm -v "${PWD}:/work" ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
+docker run --rm -v "${PWD}:/work" ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3
 ```
 
 The report goes to `trustabl-discover-report` in the repo. `--user` runs the container as you, so that the report is yours and the folder can be written to. What you add after the image name goes to `trustabl-discover`, such as `--fail-on high`. [run.md](run.md) has every flag and the exit codes.
@@ -31,7 +31,7 @@ A container has no OS keychain, so a credential comes from a variable named `TRU
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -e TRUSTABL_GITHUB_TOKEN \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2 --org github:acme
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3 --org github:acme
 ```
 
 The HTML report names the variables of each source that is not set up. Each source's page in [connectors](connectors/README.md) lists them all and the least permissions it needs. When a variable names a file, such as a kubeconfig, mount the file too and give its path inside the container. The two AWS sources take no credential: they read with an [IAM role](#read-aws-with-an-iam-role).
@@ -64,7 +64,7 @@ In an ECS task definition:
   "containerDefinitions": [
     {
       "name": "trustabl-discover",
-      "image": "ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2",
+      "image": "ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3",
       "command": ["--only", "cloud-ecs"],
       "environment": [{ "name": "TRUSTABL_CLOUD_ECS_REGIONS", "value": "us-east-1" }]
     }
@@ -84,7 +84,7 @@ A new container starts with no [state](state.md), so ids and first-seen dates st
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -v trustabl-discover-state:/state \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3
 ```
 
 ## The detection rules
@@ -100,7 +100,7 @@ The image never needs root: without `--user`, it runs as user 65532. It also run
 ```sh
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /tmp --tmpfs /state --user "$(id -u):$(id -g)" -v "$PWD:/work" \
-  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.2
+  ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3
 ```
 
 ## What the image holds
