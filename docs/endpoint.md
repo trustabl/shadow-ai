@@ -1,9 +1,9 @@
 # The endpoint command
 
-`trustabl-discover endpoint` scans the machine it runs on for AI agents and prints one report on stdout. It installs nothing, runs no helper program and makes no network call, unless `--push` asks it to send the report to a Trustabl Console. It reads names and settings, never the contents of your files. The discovery run ([run.md](run.md)) scans the machine the same way, without `--person` or `--person-domain`, and puts the result in its report files.
+`discover endpoint` scans the machine it runs on for AI agents and prints one report on stdout. It installs nothing, runs no helper program and makes no network call, unless `--push` asks it to send the report to a Trustabl Console. It reads names and settings, never the contents of your files. The discovery run ([run.md](run.md)) scans the machine the same way, without `--person` or `--person-domain`, and puts the result in its report files.
 
 ```
-trustabl-discover endpoint --machine dev-0142 --person-domain corp.test > report.json
+discover endpoint --machine dev-0142 --person-domain corp.test > report.json
 ```
 
 Run it as an administrator (root on Linux and macOS, an elevated prompt on Windows) to read every account on the machine. Run as an ordinary user, it reads only that user's account and says how many other accounts it did not read.
@@ -12,7 +12,7 @@ Run it as an administrator (root on Linux and macOS, an elevated prompt on Windo
 
 macOS keeps the data folders of some apps from other programs. On macOS 27, the scan is refused those of Chrome, Edge and Brave, so AI extensions in these browsers are missed. An administrator is refused them too, and no question shows on the screen. The scan then names `no_full_disk_access` and exits with 5.
 
-To let it read them, give Full Disk Access to the app that runs the scan, not to `trustabl-discover`: in System Settings, under Privacy & Security, open Full Disk Access and turn on Terminal, or whichever app you run it in. That app can then read all your files, so turn it off again when you are done. A sandbox around the scan, such as one a coding agent runs its commands in, is refused in the same way, and Full Disk Access does not help there: run the scan outside it. For a rollout, see [deploying-to-employees.md](deploying-to-employees.md#macs).
+To let it read them, give Full Disk Access to the app that runs the scan, not to `discover`: in System Settings, under Privacy & Security, open Full Disk Access and turn on Terminal, or whichever app you run it in. That app can then read all your files, so turn it off again when you are done. A sandbox around the scan, such as one a coding agent runs its commands in, is refused in the same way, and Full Disk Access does not help there: run the scan outside it. For a rollout, see [deploying-to-employees.md](deploying-to-employees.md#macs).
 
 ## What it reads
 
@@ -296,7 +296,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 
 ## Moving from the V1 endpoint collector
 
-Machines that send reports to a Trustabl Console through Trustabl's V1 endpoint collector, the one that needs osquery, can run `trustabl-discover endpoint --schema 1` instead, with no osquery. The agents and leads it reports carry the same fingerprints as the V1 collector's: `process:<id>`, with the same tool ids, names, kinds, layers and agent types. The Console keeps one agent record per fingerprint, and it counts a machine once by its name. A machine you move therefore keeps its records and does not show twice. Keep the same machine name (both commands default to the host name in lower case) and the same `--person` or `--person-domain`. With `--push`, the report goes in the version 1 form with or without `--schema 1`.
+Machines that send reports to a Trustabl Console through Trustabl's V1 endpoint collector, the one that needs osquery, can run `discover endpoint --schema 1` instead, with no osquery. The agents and leads it reports carry the same fingerprints as the V1 collector's: `process:<id>`, with the same tool ids, names, kinds, layers and agent types. The Console keeps one agent record per fingerprint, and it counts a machine once by its name. A machine you move therefore keeps its records and does not show twice. Keep the same machine name (both commands default to the host name in lower case) and the same `--person` or `--person-domain`. With `--push`, the report goes in the version 1 form with or without `--schema 1`.
 
 The tests in `endpoint/v1compat_test.go` check this against the V1 golden report (`schema/testdata/v1/report-endpoint.json`) and against every tool the V1 collector knows.
 

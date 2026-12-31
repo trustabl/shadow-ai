@@ -143,7 +143,7 @@ func newConnectCommand(d deps) *cobra.Command {
 			case errors.Is(err, detect.ErrItemTooLarge):
 				return fmt.Errorf("the credential is too large for the OS keychain. Set %s instead", formVars(info, chosen, settings))
 			case errors.Is(err, detect.ErrKeychainTimeout):
-				return errors.New(`the OS keychain did not answer in time, so the credential may not be stored. Run "trustabl-discover doctor" to check`)
+				return errors.New(`the OS keychain did not answer in time, so the credential may not be stored. Run "discover doctor" to check`)
 			case errors.Is(err, detect.ErrNoKeychain):
 				return fmt.Errorf("the OS keychain cannot be used here, so nothing was stored. Set %s instead", formVars(info, chosen, settings))
 			default:
@@ -197,7 +197,7 @@ func newDisconnectCommand(d deps) *cobra.Command {
 					fmt.Fprintln(out, "No credential is stored under that name.")
 				}
 			case errors.Is(err, detect.ErrKeychainTimeout):
-				return errors.New(`the OS keychain did not answer in time, so the credential may still be stored. Run "trustabl-discover doctor" to check`)
+				return errors.New(`the OS keychain did not answer in time, so the credential may still be stored. Run "discover doctor" to check`)
 			default:
 				return errors.New("the OS keychain would not remove the credential")
 			}

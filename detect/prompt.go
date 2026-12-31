@@ -136,7 +136,7 @@ func settingsToAsk(spec connector.Spec, form connector.CredentialForm) []connect
 
 // skip records that the person does not want this source.
 func (p *prompter) skip(src *Source) {
-	later := ": trustabl-discover connect " + src.ID
+	later := ": discover connect " + src.ID
 	if spec := src.Info.Spec; !p.plan.Keychain || p.o.Keyring == nil {
 		later = ", set " + RequiredVars(src.ID, spec)
 		if spec.Ambient == "" {

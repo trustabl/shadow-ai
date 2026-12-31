@@ -263,7 +263,7 @@ func TestPrepare_AWSRolesOnlyOffersTheRole(t *testing.T) {
 	o = opts(t, registry(t, ecs.NewRolesOnly()), awsMachine(vars, ""))
 	term = detecttest.NewTerminal(t).Line("")
 	prep(t, o, term)
-	if want := head + "  Use it? [y/N]: \nSkipped. To add it later: trustabl-discover connect cloud-ecs\n"; term.Transcript() != want {
+	if want := head + "  Use it? [y/N]: \nSkipped. To add it later: discover connect cloud-ecs\n"; term.Transcript() != want {
 		t.Errorf("transcript:\n%s\nwant:\n%s", term.Transcript(), want)
 	}
 }

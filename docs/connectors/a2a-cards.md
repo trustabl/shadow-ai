@@ -64,4 +64,4 @@ The connector only sends GET requests to well-known paths on each host. The serv
 
 ## Feedback
 
-Run `trustabl-discover feedback a2a-cards`. It writes `./trustabl-discover-feedback/a2a-cards-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback a2a-cards`. It writes `./trustabl-discover-feedback/a2a-cards-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

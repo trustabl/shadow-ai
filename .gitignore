@@ -38,5 +38,5 @@ go.work.sum
 dist/
 
 # Binaries built at the repo root
-/trustabl-discover
-/trustabl-discover.exe
+/discover
+/discover.exe

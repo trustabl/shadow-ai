@@ -642,7 +642,7 @@ func TestGate_BaseWithoutCodeScanExits5(t *testing.T) {
 	if code != 5 {
 		t.Fatalf("exit %d, want 5, stderr %q", code, stderr)
 	}
-	want := "trustabl-discover: the code scan was not read in full, so the gate cannot pass; install the Analyzer and run without --no-analyze"
+	want := "discover: the code scan was not read in full, so the gate cannot pass; install the Analyzer and run without --no-analyze"
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("stderr = %q", stderr)
 	}
@@ -882,7 +882,7 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 			"Sources not connected: acme\n", "note: acme is not connected: the url found on this machine must start with https://, because a credential is never sent over plain http\n"},
 		{"a tool that is only here", nil, nil, here, nil, "Sources not connected: acme\n", ""},
 		{"a stored credential that cannot be read", nil, damagedKeyring{detecttest.MockKeyring(t)}, nil, nil,
-			"Sources skipped: ", "note: acme is not connected: the stored credential cannot be read; run \"trustabl-discover connect acme\" again\n"},
+			"Sources skipped: ", "note: acme is not connected: the stored credential cannot be read; run \"discover connect acme\" again\n"},
 		{"a stored credential in a locked keychain", nil, detecttest.LockedKeyring("acme"), nil, nil,
 			"Sources skipped: ", "note: acme is not connected: " + storedIsLocked + "\n"},
 		{"a stored credential in a locked keychain, and a login here", nil, detecttest.LockedKeyring("acme"), at("https://acme.corp.test"), nil,
@@ -904,7 +904,7 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 		{"a locked keychain that holds nothing for it, named", nil, detecttest.LockedKeyring(), nil, []string{"--only", "acme"},
 			"Sources not connected: acme\n", whatItNeeds},
 		{"a stored credential that cannot be read, named", nil, damagedKeyring{detecttest.MockKeyring(t)}, nil, []string{"--only", "acme"},
-			"Sources not connected: acme\n", "note: acme is not connected: the stored credential cannot be read; run \"trustabl-discover connect acme\" again\n"},
+			"Sources not connected: acme\n", "note: acme is not connected: the stored credential cannot be read; run \"discover connect acme\" again\n"},
 		{"a detection that failed, named", nil, nil, found(connector.CodeUnreachable), []string{"--only", "acme"},
 			"Sources failed: acme (provider_error)\n", "note: acme failed: detection failed (unreachable)\n"},
 	} {

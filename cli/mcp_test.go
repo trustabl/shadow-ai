@@ -192,7 +192,7 @@ func TestMCP_FollowsTheNewestReport(t *testing.T) {
 
 	// It starts with no report, and says what makes one.
 	text, failed := c.ask("get_report_summary", "{}")
-	if !failed || !strings.Contains(text, "run trustabl-discover in a terminal") {
+	if !failed || !strings.Contains(text, `run the command "discover" in a terminal`) {
 		t.Fatalf("with no report: %q", text)
 	}
 
@@ -349,12 +349,12 @@ func TestMCP_DocsPage(t *testing.T) {
 		}
 	}
 	if want := []string{
-		"claude mcp add --transport stdio --scope user trustablDiscover -- trustabl-discover mcp",
-		"codex mcp add trustablDiscover -- trustabl-discover mcp",
+		"claude mcp add --transport stdio --scope user trustablDiscover -- discover mcp",
+		"codex mcp add trustablDiscover -- discover mcp",
 	}; !slices.Equal(blocks["sh"], want) {
 		t.Errorf("the commands are %q, want %q", blocks["sh"], want)
 	}
-	if want := []string{"[mcp_servers.trustablDiscover]\ncommand = \"trustabl-discover\"\nargs = [\"mcp\"]"}; !slices.Equal(blocks["toml"], want) {
+	if want := []string{"[mcp_servers.trustablDiscover]\ncommand = \"discover\"\nargs = [\"mcp\"]"}; !slices.Equal(blocks["toml"], want) {
 		t.Errorf("the TOML is %q, want %q", blocks["toml"], want)
 	}
 	if len(blocks["json"]) != 2 {
@@ -368,7 +368,7 @@ func TestMCP_DocsPage(t *testing.T) {
 			} `json:"mcpServers"`
 		}
 		err := json.Unmarshal([]byte(block), &file)
-		if s := file.Servers["trustablDiscover"]; err != nil || s.Type != "stdio" || s.Command != "trustabl-discover" || !slices.Equal(s.Args, []string{"mcp"}) {
+		if s := file.Servers["trustablDiscover"]; err != nil || s.Type != "stdio" || s.Command != "discover" || !slices.Equal(s.Args, []string{"mcp"}) {
 			t.Errorf("this does not start the server: %v\n%s", err, block)
 		}
 	}

@@ -148,7 +148,7 @@ An AI browser is a `personal_agent` whose only capability is `browser`, and so i
 A newer bundle is published with the release, with a `checksums.txt` list in the same folder as the file. Download both into one folder, then run:
 
 ```sh
-trustabl-discover version --signatures ./signatures.json
+discover version --signatures ./signatures.json
 ```
 
 The tool checks the file against `checksums.txt` before it reads it. You can check it yourself first, as for any release file (see [Verifying releases](verifying-releases.md)):
@@ -179,7 +179,7 @@ A file that is not newer than the built-in bundle is not an error. A recipe that
 
 ## Freshness
 
-The `version` is the bundle's date. `trustabl-discover version` prints it with its age, for example `signatures: 2026-12-31 (3 days old)`. When the data is more than 120 days old the tool warns on stderr that the detection data is stale, and a report records the gap as `signatures_stale`. Update the binary, or pass a newer bundle.
+The `version` is the bundle's date. `discover version` prints it with its age, for example `signatures: 2026-12-31 (3 days old)`. When the data is more than 120 days old the tool warns on stderr that the detection data is stale, and a report records the gap as `signatures_stale`. Update the binary, or pass a newer bundle.
 
 ## Add an entry
 

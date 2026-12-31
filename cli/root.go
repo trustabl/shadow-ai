@@ -1,4 +1,4 @@
-// Package cli holds the trustabl-discover command tree.
+// Package cli holds the discover command tree.
 package cli
 
 import (
@@ -38,7 +38,7 @@ func newRootCommand(now func() time.Time) *cobra.Command {
 func newRootWith(now func() time.Time, d deps) *cobra.Command {
 	var flags discoverFlags
 	root := &cobra.Command{
-		Use:   "trustabl-discover",
+		Use:   "discover",
 		Short: "Find the AI agents a company runs",
 		Long: "Trustabl Discover finds the AI agents a company runs.\n\n" +
 			"With no command it does one run: it finds the sources this machine can reach, reads them\n" +
@@ -111,7 +111,7 @@ func newHelpCommand(root *cobra.Command) *cobra.Command {
 //
 // Cobra itself exits with code 1 when a Windows program is started by a
 // double-click, unless cobra.MousetrapHelpText is empty. The
-// trustabl-discover command clears it in its main function. A program that
+// discover command clears it in its main function. A program that
 // calls Run decides this for itself.
 func Run(args []string, stdout, stderr io.Writer) int {
 	// Ctrl-C or SIGTERM cancels the run's context, so the run stops and its
@@ -149,12 +149,12 @@ func runWithContext(ctx context.Context, args []string, stdout, stderr io.Writer
 		var ee *exitError
 		if errors.As(err, &ee) {
 			if ee.msg != "" {
-				fmt.Fprintf(stderr, "trustabl-discover: %s\n", ee.msg)
+				fmt.Fprintf(stderr, "discover: %s\n", ee.msg)
 			}
 			return ee.code
 		}
-		fmt.Fprintf(stderr, "trustabl-discover: %v\n", err)
-		fmt.Fprintln(stderr, `Run "trustabl-discover --help" for usage.`)
+		fmt.Fprintf(stderr, "discover: %v\n", err)
+		fmt.Fprintln(stderr, `Run "discover --help" for usage.`)
 		return ExitError
 	}
 	return ExitOK

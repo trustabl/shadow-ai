@@ -6,7 +6,7 @@
 
 # Trustabl Discover: open-source shadow AI agent discovery
 
-Trustabl Discover is an open-source command-line tool that discovers the shadow AI agents a company runs, on its machines, in its code and in connected services, scores their risk and builds an agent inventory. Its command is `trustabl-discover`. With no subcommand it does one whole run: it reads the sources you can reach, scans this machine and your repos, joins what it found into agents, scores them and writes the report files.
+Trustabl Discover is an open-source command-line tool that discovers the shadow AI agents a company runs, on its machines, in its code and in connected services, scores their risk and builds an agent inventory. Its command is `discover`. With no subcommand it does one whole run: it reads the sources you can reach, scans this machine and your repos, joins what it found into agents, scores them and writes the report files.
 
 Shadow AI agents are AI agents, assistants and MCP servers that run without IT or security approval.
 
@@ -43,12 +43,12 @@ The run reads the services below with their connectors. Fleet, Kubernetes, n8n, 
 
 ## Quick start
 
-The newest build is an alpha, `v1.0.0-alpha.3`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [docs/verifying-releases.md](docs/verifying-releases.md) shows, and put `trustabl-discover` on your PATH. There is no Homebrew or Scoop package yet. Or build from source, with Go 1.26 or newer:
+The newest build is an alpha, `v1.0.0-alpha.3`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [docs/verifying-releases.md](docs/verifying-releases.md) shows, and put `discover` on your PATH. There is no Homebrew or Scoop package yet. Or build from source, with Go 1.26 or newer:
 
 ```sh
 git clone https://github.com/trustabl/shadow-ai.git
 cd shadow-ai
-go build ./cmd/trustabl-discover
+go build ./cmd/discover
 ```
 
 Or run the Docker image, with nothing to install. In the repo you want to scan:
@@ -60,12 +60,12 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
 
 [docs/docker.md](docs/docker.md) has the command for Windows, and how to connect sources to it.
 
-The examples below run the binary you built, `./trustabl-discover`. A downloaded binary on your PATH runs as `trustabl-discover`.
+The examples below run the binary you built, `./discover`. A downloaded binary on your PATH runs as `discover`.
 
 Do one whole run. It scans this machine and, when you are in a git work tree, that repo, and it writes `report.json`, `report.sarif` and `report.html` into `trustabl-discover-report`:
 
 ```sh
-./trustabl-discover
+./discover
 ```
 
 Each later run also says which agents are new, changed or gone since the last one.
@@ -75,7 +75,7 @@ Add `--org github:acme` to scan every repo of an organization, `--push URL` to s
 To scan only this machine and print the report:
 
 ```sh
-./trustabl-discover endpoint > machine-report.json
+./discover endpoint > machine-report.json
 ```
 
 Run it as an administrator (root on Linux and macOS, an elevated prompt on Windows) to read every account on the machine. As an ordinary user, it reads only your own account and says how many other accounts it did not read. On a Mac, also give the app you run it in, such as Terminal, [Full Disk Access](docs/endpoint.md#full-disk-access-on-a-mac), or macOS can keep the folders of Chrome, Edge and Brave from it.
@@ -83,7 +83,7 @@ Run it as an administrator (root on Linux and macOS, an elevated prompt on Windo
 Scan local repositories:
 
 ```sh
-./trustabl-discover code --repo ./agents --repo ./tools > code-report.json
+./discover code --repo ./agents --repo ./tools > code-report.json
 ```
 
 For a list of the agents in each repo, install the [Trustabl Analyzer](https://github.com/trustabl/agent-reliability-analyzer), the free open-source `trustabl` scanner, so that `trustabl` is on your PATH. Then run `trustabl rules pull` once, and again when its rule cache gets old. Without the Analyzer, or with `--no-analyze`, repos where something was seen are listed as candidates.
@@ -91,10 +91,10 @@ For a list of the agents in each repo, install the [Trustabl Analyzer](https://g
 Check the build and the age of its detection data:
 
 ```sh
-./trustabl-discover version
+./discover version
 ```
 
-On Windows, the program is `trustabl-discover.exe`.
+On Windows, the program is `discover.exe`.
 
 [docs/evaluate.md](docs/evaluate.md) walks through a first scan of one machine and one repo, and how to read the report. [docs/setup.md](docs/setup.md) covers setting it up for a team: connecting sources and the optional push.
 
@@ -121,7 +121,7 @@ The run exits 0 when it wrote the report and read a source in full, 2 on bad fla
 - **Nothing goes to Trustabl unless you push it.** The discovery run calls the connected services with read-only calls, while the machine and code scans make no network call, and the code scan runs the Analyzer with rule updates and telemetry off. The run writes reports to files only you can read, and `endpoint` and `code` print theirs on stdout. Only `push`, or `--push`, sends a report, and only to the Trustabl Console address you give, over https (plain http goes only to this machine).
 - **No secrets in reports.** Discover never keeps a process's command line or environment, an MCP server's environment values, headers or arguments other than the package it launches or the host it connects to, or API keys and tokens. Code scans keep MCP server names only, and credentials are removed from git remote URLs.
 - **Reports can name people.** A machine report can hold the address given with `--person`, addresses built with `--person-domain`, and each account's git email. A code report can hold the address CODEOWNERS gives for an agent's file. For a repo listed as a candidate, it can hold the CODEOWNERS address or the address with the most commits in the last 90 days to the file that made it a candidate. To share a report without the names, make it with [`--pseudonymize`](docs/pseudonymize.md). Before you scan staff machines, see [docs/deploying-to-employees.md](docs/deploying-to-employees.md).
-- **Credentials in the OS keychain.** `trustabl-discover connect` stores a source's credential in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service, never in a plain file. It asks for the secret at a hidden prompt and never takes it on the command line. Variables named `TRUSTABL_<ID>_<FIELD>` work too, for CI. The run calls each connected source with read-only calls only. See [docs/credentials.md](docs/credentials.md).
+- **Credentials in the OS keychain.** `discover connect` stores a source's credential in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service, never in a plain file. It asks for the secret at a hidden prompt and never takes it on the command line. Variables named `TRUSTABL_<ID>_<FIELD>` work too, for CI. The run calls each connected source with read-only calls only. See [docs/credentials.md](docs/credentials.md).
 - **Private state.** What Discover keeps between runs sits in a folder only you can read, and holds no credentials. On Linux and macOS it refuses a folder that other users can write to. See [docs/state.md](docs/state.md).
 
 For security teams, [docs/security-model.md](docs/security-model.md) says what each command reads and calls, what Discover never reads, keeps or sends, and how to check a release.
@@ -130,7 +130,7 @@ For security teams, [docs/security-model.md](docs/security-model.md) says what e
 
 Alpha. The newest build, `v1.0.0-alpha.3`, is on the [releases page](https://github.com/trustabl/shadow-ai/releases). Commands, flags and the report format can still change before 1.0.0.
 
-- The run is built: `trustabl-discover` with no subcommand reads every source it can reach, scans this machine and your repos, groups what it found into agents, scores each agent from 0 to 100, says which are new, changed or gone since the last run, writes the report as JSON, SARIF and an HTML page, and can send the report to a Trustabl Console. The pull request check (`--fail-on`, `--base`, `--new-only`) is built too.
+- The run is built: `discover` with no subcommand reads every source it can reach, scans this machine and your repos, groups what it found into agents, scores each agent from 0 to 100, says which are new, changed or gone since the last run, writes the report as JSON, SARIF and an HTML page, and can send the report to a Trustabl Console. The pull request check (`--fail-on`, `--base`, `--new-only`) is built too.
 - The `endpoint` and `code` commands can also be run on their own, and `push` sends a report file to a Trustabl Console.
 - `mcp` answers a coding agent's questions about the newest report.
 - `doctor` shows the age of the detection data, whether the OS keychain can be used, and, for each source, which credential it would use and whether it was tested. `connect` stores a source's credential in the OS keychain and `disconnect` removes it. `sources` lists every source, and `feedback` writes a source's call log to a local file, with a link to tell us how it went. The run keeps what each connector sent, and `feedback` writes it out.

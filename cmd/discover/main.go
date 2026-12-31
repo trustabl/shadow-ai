@@ -1,4 +1,4 @@
-// Command trustabl-discover finds the AI agents a company runs.
+// Command discover finds the AI agents a company runs.
 package main
 
 import (

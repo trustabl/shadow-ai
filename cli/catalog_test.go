@@ -111,7 +111,7 @@ func TestCatalog_SortedWithRegistry(t *testing.T) {
 func TestUntestedNotice(t *testing.T) {
 	var b bytes.Buffer
 	untestedNotice(&b, fakeSource("okta").Info())
-	want := "okta: Untested, use at your own risk. Tell us how it went: trustabl-discover feedback okta\n"
+	want := "okta: Untested, use at your own risk. Tell us how it went: discover feedback okta\n"
 	if b.String() != want {
 		t.Errorf("notice %q, want %q", b.String(), want)
 	}
@@ -143,7 +143,7 @@ func TestCode_RunsLive(t *testing.T) {
 
 // The endpoint scan calls itself untested only on a system it has not run on.
 func TestEndpoint_LabelFollowsTheSystem(t *testing.T) {
-	const notice = "endpoint: Untested, use at your own risk. Tell us how it went: trustabl-discover feedback endpoint\n"
+	const notice = "endpoint: Untested, use at your own risk. Tell us how it went: discover feedback endpoint\n"
 	for _, c := range []struct{ goos, tested string }{
 		{"windows", "live"},
 		{"linux", "live"},

@@ -119,9 +119,9 @@ func TestSummary_HowToReadMore(t *testing.T) {
 		{"found", 0, []string{"code", "endpoint"}, "No agents found. To look further, scan a repo with --repo or scan this machine too.\n"},
 		{"found", 0, []string{"code", "okta"}, "No agents found. To look further, scan a repo with --repo, or connect: okta.\n"},
 		{"found", 0, []string{"fleet", "okta"}, "No agents found. To look further, connect: fleet (free), okta.\n"},
-		{"found", 0, many, "No agents found. To look further, connect: s00, s01, s02, s03, s04, s05, s06, s07 and 3 more (trustabl-discover sources lists them).\n"},
+		{"found", 0, many, "No agents found. To look further, connect: s00, s01, s02, s03, s04, s05, s06, s07 and 3 more (\"discover sources\" lists them).\n"},
 		{"owner", 2, []string{"code", "github"}, "Owner is blank for 2 of 4 agents. Scan their repos with --repo, or connect: github (free).\n"},
-		{"found", 2, []string{"endpoint"}, "Found is blank for 2 of 4 agents. Run \"trustabl-discover endpoint\" on their machines, for a report of each.\n"},
+		{"found", 2, []string{"endpoint"}, "Found is blank for 2 of 4 agents. Run \"discover endpoint\" on their machines, for a report of each.\n"},
 		{"owner", 2, []string{"okta"}, "Owner is blank for 2 of 4 agents. Connect: okta.\n"},
 	} {
 		r := &schema.Report{Recommendations: []schema.Recommendation{{Column: c.column, Agents: c.agents, Connectors: c.connectors}}}

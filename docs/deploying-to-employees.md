@@ -6,7 +6,7 @@ Rules on scanning staff machines differ by country and by employer. Check yours 
 
 ## What a machine report holds
 
-`trustabl-discover endpoint` prints one report on stdout. It names the machine, and it can name the people who use it.
+`discover endpoint` prints one report on stdout. It names the machine, and it can name the people who use it.
 
 | What | Where in the report | When it is there |
 |---|---|---|

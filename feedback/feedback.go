@@ -1,5 +1,5 @@
 // Package feedback keeps a redacted record of each connector pass, and turns
-// it into the file and the issue link that "trustabl-discover feedback" gives
+// it into the file and the issue link that "discover feedback" gives
 // a person. It holds what each call was (method, path template, status,
 // retries, pages, error codes, time), never a header, a body, a token, a host
 // or a record id. Nothing here uploads anything or makes a network call.

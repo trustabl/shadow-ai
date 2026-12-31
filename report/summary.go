@@ -360,7 +360,7 @@ func howToRead(ids []string, free map[string]bool, seen bool) string {
 		case id == "code":
 			ways = append(ways, "scan a repo with --repo")
 		case id == "endpoint" && seen:
-			ways = append(ways, `run "trustabl-discover endpoint" on their machines, for a report of each`)
+			ways = append(ways, `run "discover endpoint" on their machines, for a report of each`)
 		case id == "endpoint":
 			ways = append(ways, "scan this machine too")
 		case len(names) == maxNamed:
@@ -376,7 +376,7 @@ func howToRead(ids []string, free map[string]bool, seen bool) string {
 	}
 	connect := "connect: " + strings.Join(names, ", ")
 	if more > 0 {
-		connect += fmt.Sprintf(" and %d more (trustabl-discover sources lists them)", more)
+		connect += fmt.Sprintf(` and %d more ("discover sources" lists them)`, more)
 	}
 	if len(ways) == 0 {
 		return connect

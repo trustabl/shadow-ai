@@ -78,4 +78,4 @@ The scan names these in the report: `skipped_link`, `skipped_special_file`, `ski
 
 ## Feedback
 
-This scan keeps no interaction log, because it makes no network call. `trustabl-discover feedback endpoint` still writes a file with the source, version, system and status to `./trustabl-discover-feedback/endpoint-<date>.log` and prints a link to open an issue. Read the file before you share it. Nothing is uploaded.
+This scan keeps no interaction log, because it makes no network call. `discover feedback endpoint` still writes a file with the source, version, system and status to `./trustabl-discover-feedback/endpoint-<date>.log` and prints a link to open an issue. Read the file before you share it. Nothing is uploaded.

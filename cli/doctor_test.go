@@ -70,7 +70,7 @@ const (
 	// system the tests run as (see TestMain).
 	builtInLine      = "Built in: code (live 2026-12-17, own), endpoint (live 2026-12-16, own). They need no credential.\n"
 	untestedFootnote = "Untested, use at your own risk: an untested source has never run against a real account. " +
-		"Tell us how one went: trustabl-discover feedback ID\n"
+		"Tell us how one went: discover feedback ID\n"
 )
 
 // TestDoctor_BuiltInConnectors runs doctor over every built-in connector with
@@ -212,7 +212,7 @@ func TestDoctor_NamesWhatIsMissing(t *testing.T) {
 			t.Errorf("%s is not missing:\n%s", id, stored)
 		}
 		lines := says(stored, id)
-		if len(lines) != 2 || lines[1] != `run "trustabl-discover connect `+id+`" to add a credential` {
+		if len(lines) != 2 || lines[1] != `run "discover connect `+id+`" to add a credential` {
 			t.Errorf("%s: doctor says %q", id, lines)
 			continue
 		}
@@ -317,7 +317,7 @@ func TestDoctor_Table(t *testing.T) {
 		"SOURCE", "DETECTED BY", "missing", "connected", "not detected",
 		"gh auth token (borrowed)", "Okta Verify app", "gh on PATH",
 		"found, identity, access", "live 2026-11-01, trial", "untested",
-		`okta: run "trustabl-discover connect okta" to add a credential`,
+		`okta: run "discover connect okta" to add a credential`,
 		builtInLine, untestedFootnote,
 	} {
 		if !strings.Contains(out, want) {
@@ -531,9 +531,9 @@ func TestDoctor_AccessLines(t *testing.T) {
 		{connector.AccessRead, []string{"repo:read"}, []string{"github: access: read, scopes: repo:read."}, []string{"read-only credential is safer"}},
 		{connector.AccessRead, nil, []string{"github: access: read, scopes: none reported."}, []string{"read-only credential is safer"}},
 		{connector.AccessWrite, []string{"repo", "gist"}, []string{"github: access: write, scopes: repo, gist.",
-			"github: this credential can change data. Discover makes read-only calls only, but a read-only credential is safer: trustabl-discover connect github"}, nil},
+			"github: this credential can change data. Discover makes read-only calls only, but a read-only credential is safer: discover connect github"}, nil},
 		{connector.AccessAdmin, []string{"admin:org"}, []string{"github: access: admin, scopes: admin:org.",
-			"github: this credential has admin rights. Discover makes read-only calls only, but a read-only credential is safer: trustabl-discover connect github"}, nil},
+			"github: this credential has admin rights. Discover makes read-only calls only, but a read-only credential is safer: discover connect github"}, nil},
 	}
 	for _, c := range cases {
 		_, out, _ := runDeps(testDeps(t, scopedSource(c.access, c.scopes...), machine()), "doctor")

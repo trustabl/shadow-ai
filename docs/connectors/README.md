@@ -1,6 +1,6 @@
 # Connectors
 
-Each source Trustabl Discover can read has a page here. `trustabl-discover sources` lists them with a link to each page, and `trustabl-discover doctor` shows which ones it found on your machine.
+Each source Trustabl Discover can read has a page here. `discover sources` lists them with a link to each page, and `discover doctor` shows which ones it found on your machine.
 
 Each page says:
 
@@ -19,7 +19,7 @@ Whatever a provider answers, every record in the report fits the [report format]
 
 ## Status in this version
 
-`doctor` finds these sources on your machine, `connect` stores their credentials and `sources` lists them. The discovery run (`trustabl-discover` with no command, see [run.md](../run.md)) reads every source it finds a credential for. Each connector page says what the connector reads.
+`doctor` finds these sources on your machine, `connect` stores their credentials and `sources` lists them. The discovery run (`discover` with no command, see [run.md](../run.md)) reads every source it finds a credential for. Each connector page says what the connector reads.
 
 ## Test status
 
@@ -33,7 +33,7 @@ A fact about a vendor that the code cannot show, such as what the vendor writes 
 
 ## Feedback
 
-`trustabl-discover feedback ID` writes `./trustabl-discover-feedback/ID-DATE.log` and prints a link to open an issue with the source, version and status filled in. For a connector, the file lists what its last recorded pass sent: methods, path templates, statuses, retries, page counts, error codes and times, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source; until one has, the file says that no pass is recorded. The two scans and the OpenTelemetry source make no network call, so their file lists no calls, only the source, version, system and status. Nothing is uploaded and no network call is made. Read the file before you share any of it. The issue form asks what kind of account you ran it on, never which company.
+`discover feedback ID` writes `./trustabl-discover-feedback/ID-DATE.log` and prints a link to open an issue with the source, version and status filled in. For a connector, the file lists what its last recorded pass sent: methods, path templates, statuses, retries, page counts, error codes and times, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source; until one has, the file says that no pass is recorded. The two scans and the OpenTelemetry source make no network call, so their file lists no calls, only the source, version, system and status. Nothing is uploaded and no network call is made. Read the file before you share any of it. The issue form asks what kind of account you ran it on, never which company.
 
 ## Sources
 

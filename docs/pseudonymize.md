@@ -3,10 +3,10 @@
 This page is for people who want to keep or share a report that does not say who the people in it are. With `--pseudonymize`, every person, account and machine gets a stand-in for its name:
 
 ```
-trustabl-discover --pseudonymize
-trustabl-discover --pseudonymize --push https://console.example.com
-trustabl-discover endpoint --pseudonymize > machine-report.json
-trustabl-discover code --repo ./agents --pseudonymize > code-report.json
+discover --pseudonymize
+discover --pseudonymize --push https://console.example.com
+discover endpoint --pseudonymize > machine-report.json
+discover code --repo ./agents --pseudonymize > code-report.json
 ```
 
 The run reads, joins and scores with the real names, as always. It then puts the stand-ins in, once, before it writes, prints or sends the report. So the agents, counts, scores and owners are the same as without the flag. The same person has the same stand-in in every source and in every run with the same key, so you can still see that one person owns five agents.
@@ -57,7 +57,7 @@ A run that cannot read the kept key, as from a scheduled job with the keychain l
 
 - **Each account on each machine has a key of its own.** To give a person one stand-in in the reports of many machines or CI jobs, set the same variable everywhere.
 - **Keep the key as you keep a password.** Somebody with the key and a list of your people can find out who each stand-in is. Never send it along with a report. No output holds it.
-- **To start again with other stand-ins,** set the variable to another key, or take the kept one away: `trustabl-discover disconnect pseudonym-key` removes it from the keychain. If the key is in the state folder, delete `pseudonym.key`. The next run makes a new key.
+- **To start again with other stand-ins,** set the variable to another key, or take the kept one away: `discover disconnect pseudonym-key` removes it from the keychain. If the key is in the state folder, delete `pseudonym.key`. The next run makes a new key.
 
 ## What it protects against
 

@@ -6,7 +6,7 @@ Source id `azure-devops`. Fills: found, identity, access, risk, control. Mode: s
 
 It lists the git repos of every project in an Azure DevOps organization on `dev.azure.com`, decides from file paths and manifests which ones may hold an agent, clones those, and runs the code scan on each clone. It finds agents in code and adds an owner, the things each agent touches and its risks. Setup, permissions and gaps for all four repo hosts are in [Scanning an organization's repos](../org-scan.md). This page adds the Azure DevOps details.
 
-**Status in this build.** The discovery run (`trustabl-discover --org azure-devops:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
+**Status in this build.** The discovery run (`discover --org azure-devops:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
 
 ## What it reads
 
@@ -32,7 +32,7 @@ You need an Azure DevOps organization and a credential that can read code.
 
 Give either one. The code reads the personal access token first. Prefer it for a long run: a token from `az account get-access-token` lasts about an hour (not verified; see [Scanning an organization's repos](../org-scan.md)).
 
-Detect looks for `AZURE_DEVOPS_EXT_PAT`, then asks `az account get-access-token` for an Entra token. That token is not used when the Azure CLI is set up for another cloud than Microsoft's public one (`az cloud show` prints which). It does not check either with Azure DevOps. Under `--yes` or in CI, a credential borrowed from `AZURE_DEVOPS_EXT_PAT` or `az` is used only when you name the source with `--only`, or name an Azure DevOps organization with `--org`. Run `trustabl-discover connect azure-devops` to store a credential in the OS keychain.
+Detect looks for `AZURE_DEVOPS_EXT_PAT`, then asks `az account get-access-token` for an Entra token. That token is not used when the Azure CLI is set up for another cloud than Microsoft's public one (`az cloud show` prints which). It does not check either with Azure DevOps. Under `--yes` or in CI, a credential borrowed from `AZURE_DEVOPS_EXT_PAT` or `az` is used only when you name the source with `--only`, or name an Azure DevOps organization with `--org`. Run `discover connect azure-devops` to store a credential in the OS keychain.
 
 ## Least permissions
 
@@ -75,4 +75,4 @@ Gaps from the code scan on a repo are added with the reason `partial`. Each gap 
 
 ## Feedback
 
-Run `trustabl-discover feedback azure-devops`. It writes `./trustabl-discover-feedback/azure-devops-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback azure-devops`. It writes `./trustabl-discover-feedback/azure-devops-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

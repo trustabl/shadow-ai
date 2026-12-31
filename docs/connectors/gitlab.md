@@ -6,7 +6,7 @@ Source id `gitlab`. Fills: found, identity, access, risk, control. Mode: snapsho
 
 It lists the projects of a GitLab group and its subgroups, decides from file paths and manifests which ones may hold an agent, clones those, and runs the code scan on each clone. It finds agents in code and adds an owner, the things each agent touches and its risks. Setup, permissions and gaps for all four repo hosts are in [Scanning an organization's repos](../org-scan.md). This page adds the GitLab details.
 
-**Status in this build.** The discovery run (`trustabl-discover --org gitlab:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
+**Status in this build.** The discovery run (`discover --org gitlab:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
 
 ## What it reads
 
@@ -27,7 +27,7 @@ You need a group on gitlab.com or on your own GitLab server, and a token that ca
 | max_repos | `TRUSTABL_GITLAB_MAX_REPOS` | no | Most projects to clone in one run, 1 to 100000. Default 1000. |
 | token | `TRUSTABL_GITLAB_TOKEN` | yes | A token on one line, no spaces. |
 
-There is one credential form, a token. Detect looks for `GITLAB_TOKEN`, then the output of `glab config get token`, and may ask `glab config get host` which server that is for. It starts `glab` with its usage reports and update checks off, because a report carries the token in `GITLAB_TOKEN`. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from `GITLAB_TOKEN` or `glab` is used only when you name the source with `--only`, or name a GitLab group with `--org`. Run `trustabl-discover connect gitlab` to store a token in the OS keychain.
+There is one credential form, a token. Detect looks for `GITLAB_TOKEN`, then the output of `glab config get token`, and may ask `glab config get host` which server that is for. It starts `glab` with its usage reports and update checks off, because a report carries the token in `GITLAB_TOKEN`. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from `GITLAB_TOKEN` or `glab` is used only when you name the source with `--only`, or name a GitLab group with `--org`. Run `discover connect gitlab` to store a token in the OS keychain.
 
 ### Which server a token is for
 
@@ -87,4 +87,4 @@ Gaps from the code scan on a repo are added with the reason `partial`. Each gap 
 
 ## Feedback
 
-Run `trustabl-discover feedback gitlab`. It writes `./trustabl-discover-feedback/gitlab-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback gitlab`. It writes `./trustabl-discover-feedback/gitlab-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

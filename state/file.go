@@ -128,7 +128,7 @@ func decode(data []byte, path string) (*State, error) {
 	}
 	switch {
 	case head.Version > fileVersion:
-		return nil, fmt.Errorf("state: %s was written by a newer version of trustabl-discover", path)
+		return nil, fmt.Errorf("state: %s was written by a newer version of Discover", path)
 	case head.Version != fileVersion:
 		return nil, fmt.Errorf("state: %s has an unknown version", path)
 	}

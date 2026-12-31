@@ -258,7 +258,7 @@ func sarifRules() []sarifRule {
 			ID: RuleAgent, Name: "AgentInCode",
 			ShortDescription:     sarifText{"An AI agent declared in code"},
 			FullDescription:      sarifText{agentFull},
-			Help:                 sarifText{agentFull + " Run trustabl-discover locally and open the report for its owner, what it touches and its risks."},
+			Help:                 sarifText{agentFull + " Run \"discover\" locally and open the report for its owner, what it touches and its risks."},
 			DefaultConfiguration: sarifDefault{"warning"},
 		},
 		{

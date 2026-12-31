@@ -3,10 +3,10 @@
 A run keeps its report on your machine. If your organization runs a Trustabl Console, you can also send the report there. The push is the only call the tool makes to anything Trustabl, and it happens only when you ask for it.
 
 ```
-trustabl-discover --push https://console.example.com
-trustabl-discover push report.json --to https://console.example.com
-trustabl-discover endpoint --push https://console.example.com > report.json
-trustabl-discover code --repo ./agents --push https://console.example.com
+discover --push https://console.example.com
+discover push report.json --to https://console.example.com
+discover endpoint --push https://console.example.com > report.json
+discover code --repo ./agents --push https://console.example.com
 ```
 
 `push FILE --to URL` sends a report file that a run wrote. `--push URL` on the run, and on the `endpoint` and `code` commands, sends the report once it is written or printed.

@@ -205,7 +205,7 @@ refuses AWS_SHARED_CREDENTIALS_FILE --tmpfs /state "${mounted[@]}"
 
 # The same key signs once the image's own file is gone, or this step would show
 # nothing. Only root can take that file away, in a container it can write to.
-ask 'rm /usr/local/bin/trustabl-discover.aws-roles-only || exit 1' \
+ask 'rm /usr/local/bin/discover.aws-roles-only || exit 1' \
   docker run --rm --platform "$platform" --user 0 "${mounted[@]}"
 grep -q "Credential=$key/" "$work/out/asked" || fail "the key signed nothing without the image's file, so this step shows nothing: $(cat "$work/log")"
 echo "ok: it reads AWS with a role, and names and uses no key"

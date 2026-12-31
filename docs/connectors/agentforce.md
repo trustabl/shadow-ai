@@ -41,7 +41,7 @@ You need a Salesforce org with Agentforce. The API version must be written like 
 
 Two credential forms exist. Prefer `client_secret`: the connector signs in itself, and if a token expires (a 401 answer) it signs in again once and repeats the request. With `access_token` there is no re-login, so a token that expires mid-run ends that listing with an error.
 
-Detect looks for the Salesforce CLI (`sf`). It runs `sf org display --json` (20 second limit), and if the CLI is signed in it uses that session's access token and instance address. It never calls Salesforce. Under `--yes` or in CI, that borrowed token is used only when you name the source with `--only agentforce`. Run `trustabl-discover connect agentforce` to store a credential in the keychain.
+Detect looks for the Salesforce CLI (`sf`). It runs `sf org display --json` (20 second limit), and if the CLI is signed in it uses that session's access token and instance address. It never calls Salesforce. Under `--yes` or in CI, that borrowed token is used only when you name the source with `--only agentforce`. Run `discover connect agentforce` to store a credential in the keychain.
 
 ## Least permissions
 
@@ -74,4 +74,4 @@ The connector signs in with a token request (client credentials form), then list
 
 ## Feedback
 
-Run `trustabl-discover feedback agentforce`. It writes `./trustabl-discover-feedback/agentforce-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback agentforce`. It writes `./trustabl-discover-feedback/agentforce-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

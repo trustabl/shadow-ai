@@ -215,8 +215,8 @@ async function checkFile(name, url) {
   // The commands of a first run name the company's domain, when the run knows it, and are
   // for the shell the command ran in.
   if (name === 'local.html') await checkSays(page, name, 'overview', 'See the rest of corp.test');
-  if (name === 'local.html') await checkSays(page, name, 'overview', 'TRUSTABL_A2A_CARDS_HOSTS=agents.corp.test trustabl-discover');
-  if (name === 'observed.html') await checkSays(page, name, 'overview', "$env:TRUSTABL_A2A_CARDS_HOSTS = 'HOST'; trustabl-discover");
+  if (name === 'local.html') await checkSays(page, name, 'overview', 'TRUSTABL_A2A_CARDS_HOSTS=agents.corp.test discover');
+  if (name === 'observed.html') await checkSays(page, name, 'overview', "$env:TRUSTABL_A2A_CARDS_HOSTS = 'HOST'; discover");
   if (name === 'nothing.html') await checkSays(page, name, 'agents', 'No agent was found.');
   // The agents are on machines that nobody scanned, so the scan is run there.
   if (name === 'logs.html') await checkSays(page, name, 'overview', 'Run the machine scan on their machines: it finds agents the run did not see. Each machine gets a report of its own.');
@@ -392,7 +392,7 @@ async function checkSetup(page, name, sources) {
     for (const id of own) {
       if (r === 'sources' && !text.includes(sources[id].setup)) problem(where, 'does not say how ' + id + ' is set up');
     }
-    if (text.includes('trustabl-discover connect')) problem(where, 'offers to store a credential');
+    if (text.includes('discover connect')) problem(where, 'offers to store a credential');
     if (/doctor\W* shows what it needs/.test(text)) problem(where, 'a source does not say how it is set up');
   }
 }

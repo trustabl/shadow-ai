@@ -23,7 +23,7 @@ On Windows, in PowerShell:
 docker run --rm -v "${PWD}:/work" ghcr.io/trustabl/trustabl-discover:1.0.0-alpha.3
 ```
 
-The report goes to `trustabl-discover-report` in the repo. `--user` runs the container as you, so that the report is yours and the folder can be written to. What you add after the image name goes to `trustabl-discover`, such as `--fail-on high`. [run.md](run.md) has every flag and the exit codes.
+The report goes to `trustabl-discover-report` in the repo. `--user` runs the container as you, so that the report is yours and the folder can be written to. What you add after the image name goes to `discover`, such as `--fail-on high`. [run.md](run.md) has every flag and the exit codes.
 
 ## Scan an organization and connected sources
 
@@ -105,7 +105,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 
 ## What the image holds
 
-- The `trustabl-discover` program from the release's own Linux archive.
+- The `discover` program from the release's own Linux archive.
 - The [Trustabl Analyzer](https://github.com/trustabl/agent-reliability-analyzer), from its own image, and its rules.
 - Alpine Linux with `git`. These packages are unchanged. [Alpine's package list](https://pkgs.alpinelinux.org/packages) has their licenses and source.
 

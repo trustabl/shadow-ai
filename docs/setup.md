@@ -4,16 +4,16 @@ This page is for the person who installs Trustabl Discover and runs it for a tea
 
 ## Install
 
-The newest build is an alpha, `v1.0.0-alpha.3`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [verifying-releases.md](verifying-releases.md) shows, and put `trustabl-discover` on your PATH. There is no Homebrew or Scoop package yet. To build from source instead, you need Go 1.26 or newer, and git.
+The newest build is an alpha, `v1.0.0-alpha.3`. Download the archive for your system from the [releases page](https://github.com/trustabl/shadow-ai/releases), check it as [verifying-releases.md](verifying-releases.md) shows, and put `discover` on your PATH. There is no Homebrew or Scoop package yet. To build from source instead, you need Go 1.26 or newer, and git.
 
 ```sh
 git clone https://github.com/trustabl/shadow-ai.git
 cd shadow-ai
-go build ./cmd/trustabl-discover
-./trustabl-discover version
+go build ./cmd/discover
+./discover version
 ```
 
-`version` prints the build and the date of its detection data. On Windows, the program is `trustabl-discover.exe`.
+`version` prints the build and the date of its detection data. On Windows, the program is `discover.exe`. Debian and Ubuntu have a package for hardware detection with a program of the same name. When the first line of `discover version` says `Trustabl Discover`, you run this one.
 
 Each release has an archive for each platform, with SHA-256 checksums, build attestations and an SBOM for each binary. [verifying-releases.md](verifying-releases.md) shows how to check a download. Release binaries are checksummed and attested. They are not code signed yet.
 
@@ -28,7 +28,7 @@ Either way, a repo needs an `origin` remote, because the report names a repo by 
 ## Check the machine
 
 ```sh
-./trustabl-discover doctor
+./discover doctor
 ```
 
 `doctor` shows the age of the detection data, whether the OS keychain can be used and whether it sees a CI system. For each source it shows whether the source was found, which credential it would use and where that comes from, and whether the source has been tested against a real account. It never shows a credential's value. To find a signed-in session it may run a service's own command line tool, such as `az`, except when it runs as an administrator. To check a credential it found, it makes a read-only call to that service.
@@ -37,12 +37,12 @@ Either way, a repo needs an `origin` remote, because the report names a repo by 
 
 The machine scan (`endpoint`) and the code scan (`code`) need no credentials. Neither do [A2A agent cards](connectors/a2a-cards.md) and [OpenTelemetry](connectors/opentelemetry.md) traces and log records, which need to know where to look: the hosts, or the folder with the files. The trace stores [Jaeger](connectors/jaeger.md) and [Grafana Tempo](connectors/tempo.md) need their address, and a credential only when they ask for a sign-in.
 
-Connectors for services such as GitHub, Okta and Microsoft Entra ID are built in. The discovery run (`./trustabl-discover` with no command, see [run.md](run.md)) reads every source it finds a credential for. Set up their credentials with:
+Connectors for services such as GitHub, Okta and Microsoft Entra ID are built in. The discovery run (`./discover` with no command, see [run.md](run.md)) reads every source it finds a credential for. Set up their credentials with:
 
 ```sh
-./trustabl-discover sources
-./trustabl-discover connect okta
-./trustabl-discover disconnect okta
+./discover sources
+./discover connect okta
+./discover disconnect okta
 ```
 
 - `sources` lists every source, what it fills, whether it has been tested and its setup page.
@@ -51,7 +51,7 @@ Connectors for services such as GitHub, Okta and Microsoft Entra ID are built in
 
 Each source's page in [connectors](connectors/README.md) lists the least permissions it needs. Give Discover a read-only credential. In CI and scripts, set variables named `TRUSTABL_<ID>_<FIELD>` instead, such as `TRUSTABL_OKTA_DOMAIN` and `TRUSTABL_OKTA_API_TOKEN`. [credentials.md](credentials.md) says where a credential can come from and how it is kept.
 
-Fleet, Kubernetes, n8n and A2A agent cards have run against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. These are marked live, with the date. Every other connector has not run against a real account yet, so each is marked "Untested, use at your own risk". `trustabl-discover feedback ID` writes a source's call log to a local file, with a link to tell us how it went.
+Fleet, Kubernetes, n8n and A2A agent cards have run against self-hosted servers, GitHub, GitLab, Bitbucket and Okta against free accounts, and Salesforce Agentforce against a developer org. These are marked live, with the date. Every other connector has not run against a real account yet, so each is marked "Untested, use at your own risk". `discover feedback ID` writes a source's call log to a local file, with a link to tell us how it went.
 
 ## Send reports to a Trustabl Console (optional)
 
@@ -75,7 +75,7 @@ Put the token for the run's collector name in the `TRUSTABL_COLLECTOR_TOKEN` env
 
 ```sh
 export TRUSTABL_COLLECTOR_TOKEN="$(cat discover-endpoint.token)"
-./trustabl-discover endpoint --push https://console.example.com > machine-report.json
+./discover endpoint --push https://console.example.com > machine-report.json
 ```
 
 `--push URL` on the discovery run and on `code` works the same way with the `discover` token, and `push FILE --to URL` sends a report file that a run wrote earlier. Discover sends the token as a bearer token and never prints it. [push.md](push.md) covers the address rules, parts, retries, what is printed and the exit codes.
@@ -89,7 +89,7 @@ These hold until the Console reads schema version 2.
 
 ### From the osquery endpoint collector
 
-If your machines send reports to a Trustabl Console through Trustabl's osquery-based endpoint collector, `trustabl-discover endpoint --schema 1` writes a report in the same version 1 form, with no osquery needed. Its agents and leads carry the same fingerprints, so a machine you move keeps its records in the Console and does not show twice. Use it where a script expects that report. `--push` sends the version 1 form with or without `--schema 1`. The reports go under the collector name `discover-endpoint`, so the Console needs a token for that name. [Moving from the V1 endpoint collector](endpoint.md#moving-from-the-v1-endpoint-collector) says what stays the same and what differs.
+If your machines send reports to a Trustabl Console through Trustabl's osquery-based endpoint collector, `discover endpoint --schema 1` writes a report in the same version 1 form, with no osquery needed. Its agents and leads carry the same fingerprints, so a machine you move keeps its records in the Console and does not show twice. Use it where a script expects that report. `--push` sends the version 1 form with or without `--schema 1`. The reports go under the collector name `discover-endpoint`, so the Console needs a token for that name. [Moving from the V1 endpoint collector](endpoint.md#moving-from-the-v1-endpoint-collector) says what stays the same and what differs.
 
 ## Run size
 

@@ -30,7 +30,7 @@ Prefer the private key (the connector's own requirements call it recommended). I
 
 To make the service app, in the Okta admin console: Applications, Create App Integration, API Services. Under General, set Client authentication to Public key / Private key and add a public key (Okta shows its key id). Under Okta API Scopes, grant `okta.logs.read` and `okta.apps.read`. Under Admin roles, assign Read-only Administrator. The live check ran with exactly this.
 
-Detect looks for an API token only. It reads `OKTA_CLIENT_ORGURL` with `OKTA_CLIENT_TOKEN`, then the `orgUrl` and `token` lines of `~/.okta/okta.yaml`. It uses them only when the address is an https Okta domain the connector accepts. It checks the token with one call to `GET /api/v1/users/me` and keeps nothing from the answer. It also notices Okta Verify (on macOS and Windows), an `okta` command, the `~/.okta/okta.yaml` file and `TRUSTABL_OKTA_DOMAIN` as signs. Run `trustabl-discover connect okta` to store a credential in the keychain.
+Detect looks for an API token only. It reads `OKTA_CLIENT_ORGURL` with `OKTA_CLIENT_TOKEN`, then the `orgUrl` and `token` lines of `~/.okta/okta.yaml`. It uses them only when the address is an https Okta domain the connector accepts. It checks the token with one call to `GET /api/v1/users/me` and keeps nothing from the answer. It also notices Okta Verify (on macOS and Windows), an `okta` command, the `~/.okta/okta.yaml` file and `TRUSTABL_OKTA_DOMAIN` as signs. Run `discover connect okta` to store a credential in the keychain.
 
 ## Least permissions
 
@@ -69,4 +69,4 @@ The connector requests an access token (with a private key), lists apps and read
 
 ## Feedback
 
-Run `trustabl-discover feedback okta`. It writes `./trustabl-discover-feedback/okta-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback okta`. It writes `./trustabl-discover-feedback/okta-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

@@ -56,7 +56,7 @@ var dialSites = map[string]string{
 func TestDialSites(t *testing.T) {
 	root := filepath.Dir(home)
 	got := map[string]bool{}
-	for _, dir := range commandPackages(t, root, "cmd/trustabl-discover") {
+	for _, dir := range commandPackages(t, root, "cmd/discover") {
 		for _, f := range goFiles(t, filepath.Join(root, filepath.FromSlash(dir))) {
 			for _, s := range sitesIn(t, f) {
 				got[path.Join(dir, filepath.Base(f))+" "+s] = true

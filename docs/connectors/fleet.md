@@ -25,7 +25,7 @@ You need a Fleet server, free or Premium, and an API-only user for it.
 | url | `TRUSTABL_FLEET_URL` | yes | The address of your Fleet server, such as `https://fleet.corp.test`. It must start with `https://`, since the token is never sent over plain http, name a host, and hold no user name, password, query or fragment. |
 | token | `TRUSTABL_FLEET_TOKEN` | yes | The API-only user's token, on one line with no spaces, at most 4,096 bytes. |
 
-Detect reads the default context of fleetctl's config, `~/.fleet/config`, for an address and a token. It joins the context's `url-prefix` to the address. It checks the token with one call to `GET /api/v1/fleet/me`, and it never reads the answer. An `http://` address is not called or used, and `doctor` says so. It does not use the `rootca` or `tls-skip-verify` settings, and certificate checks are never skipped. It also notices the `fleetctl` command as a sign. Run `trustabl-discover connect fleet` to store a credential in the keychain.
+Detect reads the default context of fleetctl's config, `~/.fleet/config`, for an address and a token. It joins the context's `url-prefix` to the address. It checks the token with one call to `GET /api/v1/fleet/me`, and it never reads the answer. An `http://` address is not called or used, and `doctor` says so. It does not use the `rootca` or `tls-skip-verify` settings, and certificate checks are never skipped. It also notices the `fleetctl` command as a sign. Run `discover connect fleet` to store a credential in the keychain.
 
 ## Least permissions
 
@@ -58,4 +58,4 @@ The connector sends the host list request with the token, one request per page. 
 
 ## Feedback
 
-Run `trustabl-discover feedback fleet`. It writes `./trustabl-discover-feedback/fleet-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback fleet`. It writes `./trustabl-discover-feedback/fleet-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

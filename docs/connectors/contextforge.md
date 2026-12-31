@@ -62,7 +62,7 @@ The last answer shows the token once, as `access_token`.
 
 **One token sees one team.** ContextForge shows it the public records and those of its team, and never says what it left out. For another team, make a token for that team and run again. Each run is a report of its own. A restart of the gateway can change what is public: each time it starts, version 1.1.4 gives every record without a team to its admin's own team and makes it public, private ones too.
 
-Run `trustabl-discover connect contextforge` to store the token in the keychain. Detect finds no credential. It only notices the program `mcpgateway` on this machine, so you still give the address and the token.
+Run `discover connect contextforge` to store the token in the keychain. Detect finds no credential. It only notices the program `mcpgateway` on this machine, so you still give the address and the token.
 
 ## Least permissions
 
@@ -105,4 +105,4 @@ Named when a run meets them:
 
 ## Feedback
 
-Run `trustabl-discover feedback contextforge`. It writes `./trustabl-discover-feedback/contextforge-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback contextforge`. It writes `./trustabl-discover-feedback/contextforge-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

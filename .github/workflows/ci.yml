@@ -89,7 +89,7 @@ jobs:
       - name: Test
         run: go test ./...
       - name: Run the version command
-        run: go run ./cmd/trustabl-discover version
+        run: go run ./cmd/discover version
       # The Fleet script, run as root against a local archive and a fake
       # Console. The program is built at the script's version.
       - name: Run the MDM script as root
@@ -98,9 +98,9 @@ jobs:
           v=$(sed -n 's/^V=//p' docs/recipes/fleet/trustabl-discover.sh)
           mkdir -p "$RUNNER_TEMP/mdm-bin"
           go build -trimpath -ldflags "-X github.com/trustabl/shadow-ai/cli.version=$v" \
-            -o "$RUNNER_TEMP/mdm-bin/trustabl-discover" ./cmd/trustabl-discover
+            -o "$RUNNER_TEMP/mdm-bin/discover" ./cmd/discover
           sudo env "PATH=$PATH" bash scripts/test-mdm.sh docs/recipes/fleet/trustabl-discover.sh \
-            "$RUNNER_TEMP/mdm-bin/trustabl-discover" "$RUNNER_TEMP/mdm-fleet"
+            "$RUNNER_TEMP/mdm-bin/discover" "$RUNNER_TEMP/mdm-fleet"
       - name: Test with the race detector
         if: runner.os == 'Linux'
         env:
@@ -181,8 +181,8 @@ jobs:
         run: bash scripts/verify-release.sh dist "$(jq -r .version dist/metadata.json)"
       - name: Check the package manager files
         run: |
-          test -f dist/homebrew/Casks/trustabl-discover.rb
-          test -f dist/scoop/trustabl-discover.json
+          grep -q 'binary "discover"' dist/homebrew/Casks/trustabl-discover.rb
+          grep -q '"discover.exe"' dist/scoop/trustabl-discover.json
       # The release checks its files on Linux, macOS and Windows. Hand the
       # snapshot to macOS and Windows too, so a failure there shows up here
       # and not after a tag.

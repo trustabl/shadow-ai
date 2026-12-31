@@ -7,12 +7,12 @@ body:
       value: |
         Thank you for telling us how a source ran. Most sources have never run against a real account, so every report helps.
 
-        `trustabl-discover feedback ID` filled in the first three fields and wrote a file to `./trustabl-discover-feedback/` on your machine. Nothing was uploaded. The file says what each call was (method, path template, status, retries, pages, error codes and time), never headers, bodies, tokens, hosts or record ids. Read it before you paste any of it here, because this issue is public.
+        `discover feedback ID` filled in the first three fields and wrote a file to `./trustabl-discover-feedback/` on your machine. Nothing was uploaded. The file says what each call was (method, path template, status, retries, pages, error codes and time), never headers, bodies, tokens, hosts or record ids. Read it before you paste any of it here, because this issue is public.
   - type: input
     id: connector
     attributes:
       label: Source
-      description: The source id, as `trustabl-discover sources` lists it.
+      description: The source id, as `discover sources` lists it.
       placeholder: okta
     validations:
       required: true
@@ -20,7 +20,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: The version number on the first line of `trustabl-discover version`, such as 1.0.0.
+      description: The version number on the first line of `discover version`, such as 1.0.0.
       placeholder: 1.0.0
     validations:
       required: true

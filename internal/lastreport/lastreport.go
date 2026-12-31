@@ -113,7 +113,7 @@ func Load(stateDir string) (string, error) {
 		return "", fmt.Errorf("%s is damaged: %w", path, err)
 	}
 	if n.Version > version {
-		return "", fmt.Errorf("%s was written by a newer version of trustabl-discover", path)
+		return "", fmt.Errorf("%s was written by a newer version of Discover", path)
 	}
 	if n.Version != version || !filepath.IsAbs(n.Report) {
 		return "", fmt.Errorf("%s is damaged", path)

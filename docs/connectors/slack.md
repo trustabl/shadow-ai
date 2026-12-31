@@ -22,7 +22,7 @@ Both APIs belong to Slack's Enterprise plan (Enterprise Grid). On a lower plan t
 |---|---|---|---|
 | token | `TRUSTABL_SLACK_TOKEN` | yes | A Slack user token of the org's Owner, in the form `xoxp-<token>` (or the rotating `xoxe.xoxp-` or `xoxe-` form). |
 
-Detect finds nothing of its own, because no vendor variable or command line tool holds an Enterprise token. It notices the Slack app and `TRUSTABL_SLACK_TOKEN` as signs. Run `trustabl-discover connect slack` to store the token in the keychain.
+Detect finds nothing of its own, because no vendor variable or command line tool holds an Enterprise token. It notices the Slack app and `TRUSTABL_SLACK_TOKEN` as signs. Run `discover connect slack` to store the token in the keychain.
 
 ## Least permissions
 
@@ -61,4 +61,4 @@ A refusal of the token itself (such as `invalid_auth` or `token_revoked`) fails 
 
 ## Feedback
 
-Run `trustabl-discover feedback slack`. It writes `./trustabl-discover-feedback/slack-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback slack`. It writes `./trustabl-discover-feedback/slack-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

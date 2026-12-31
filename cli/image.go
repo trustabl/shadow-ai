@@ -17,7 +17,7 @@ import (
 // off. It belongs to root, the image runs as another user, and a mount over
 // its folder hides this program too. The path is fixed, so a copy of the
 // program anywhere in the image follows the same rule.
-const rolesOnlyFile = "/usr/local/bin/trustabl-discover.aws-roles-only"
+const rolesOnlyFile = "/usr/local/bin/discover.aws-roles-only"
 
 // awsRolesOnly is true in the Docker image. Only a file that is surely not
 // there means this is not the image.

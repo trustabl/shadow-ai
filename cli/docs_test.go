@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,7 +69,7 @@ func TestDocs_EverySourceHasAPage(t *testing.T) {
 		if !info.Tested.Live() && !strings.Contains(page, connector.UntestedLabel) {
 			t.Errorf("%s is untested but its page does not say %q", info.ID, connector.UntestedLabel)
 		}
-		if !strings.Contains(page, "trustabl-discover feedback "+info.ID) {
+		if !strings.Contains(page, "discover feedback "+info.ID) {
 			t.Errorf("%s: the page does not name its feedback command", info.ID)
 		}
 	}
@@ -227,6 +230,56 @@ func TestDocs_ImagePagesNameNoKey(t *testing.T) {
 				t.Errorf("%s names %q, which the image refuses", name, word)
 			}
 		}
+	}
+}
+
+// People type discover. The packages, the image, the item in the keychain and the
+// folders are called trustabl-discover, and no text tells anybody to run that. The
+// recipes and the notes of a release name the program of the release they are for.
+func TestTexts_NameTheCommand(t *testing.T) {
+	root := filepath.Join("..")
+	other := []string{"cli/docs_test.go", "docs/recipes", "docs/release-notes", "scripts/test-recipes.sh", "scripts/test-mdm.sh"}
+	made := []string{"node_modules", "dist", "trustabl-discover-report", "trustabl-discover-feedback"}
+	old := regexp.MustCompile(`trustabl-discover( (code|connect|disconnect|doctor|endpoint|feedback|help|mcp|push|sources|version)\b| --?[a-z]|\.exe|: )|` +
+		`(\.|\bbin|\bcmd)/trustabl-discover([^-.\w]|$)|` +
+		`\b([Rr]un|exec|command(": "| = "| ))\W{0,2}trustabl-discover([^-\w]|$)`)
+	texts := 0
+	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if e.IsDir() {
+			hidden := strings.HasPrefix(e.Name(), ".") && rel != "." && rel != ".github"
+			if hidden || slices.Contains(made, e.Name()) || slices.Contains(other, rel) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if info, err := e.Info(); err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 || slices.Contains(other, rel) {
+			return err
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if bytes.IndexByte(raw, 0) >= 0 {
+			return nil // not a text
+		}
+		texts++
+		for i, line := range strings.Split(string(raw), "\n") {
+			if m := old.FindString(line); m != "" {
+				t.Errorf("%s:%d says %q: the command is discover", rel, i+1, m)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if texts < 300 {
+		t.Fatalf("only %d texts were read", texts)
 	}
 }
 

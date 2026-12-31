@@ -101,7 +101,7 @@ func TestRun_UnknownCommand(t *testing.T) {
 	if out != "" {
 		t.Errorf("stdout not empty: %q", out)
 	}
-	for _, want := range []string{`unknown command "verison"`, "Did you mean this?", "\tversion\n", `Run "trustabl-discover --help" for usage.`} {
+	for _, want := range []string{`unknown command "verison"`, "Did you mean this?", "\tversion\n", `Run "discover --help" for usage.`} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr %q lacks %q", errOut, want)
 		}
