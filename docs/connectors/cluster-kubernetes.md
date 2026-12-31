@@ -34,7 +34,7 @@ A kubeconfig that is already on the machine needs no variable, and neither does 
 | kubeconfig | `TRUSTABL_CLUSTER_KUBERNETES_KUBECONFIG` | in place of api_url and token_file | Path to a kubeconfig file. |
 | context | `TRUSTABL_CLUSTER_KUBERNETES_CONTEXT` | no | The context in it. The file's current context is used if unset. |
 | name | `TRUSTABL_CLUSTER_KUBERNETES_NAME` | no | A cluster name (lowercase letters, digits, dots, dashes). Taken from the kubeconfig cluster or the API host if unset. |
-| registries | `TRUSTABL_CLUSTER_KUBERNETES_REGISTRIES` | no | Registries whose image labels may be read, for example `ghcr.io`. With none, no label is read. |
+| registries | `TRUSTABL_CLUSTER_KUBERNETES_REGISTRIES` | no | Comma-separated registries whose image labels may be read, each by its host with no path: `ghcr.io`, not `ghcr.io/acme`. With none, no label is read. |
 
 There is no credential field: the token, key and certificate stay in your files. In kubeconfig mode the login must be a token, a token file or a client certificate. The connector refuses a kubeconfig whose user logs in through a command (`exec` or `auth-provider`), by a password, or with TLS verification turned off. It never runs a command. The kubeconfigs of Amazon EKS and Google GKE log in through a command, so there set the address and a token file, for a service account with the [least permissions](#least-permissions).
 

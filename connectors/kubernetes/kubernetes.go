@@ -76,7 +76,7 @@ func (*Connector) Info() connector.Info {
 				{Name: "token_file"},
 				{Name: "kubeconfig"},
 				{Name: "context"},
-				{Name: "registries", List: true},
+				{Name: "registries", List: true, Check: ociimage.CheckRegistry},
 			},
 			Ways: []connector.Way{
 				{Needs: []string{"api_url", "token_file"}, Takes: []string{"ca_file"}},

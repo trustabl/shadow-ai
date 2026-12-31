@@ -122,6 +122,12 @@ func TestInfo_IsValid(t *testing.T) {
 	if len(info.Needs) != 1 || info.Needs[0] != connector.NeedRepos {
 		t.Errorf("needs = %v", info.Needs)
 	}
+	if field, why := connector.CheckSettings(info.Spec, map[string]string{"kubeconfig": "config", "registries": "ghcr.io,registry.corp.test:5000"}, nil); why != "" {
+		t.Errorf("spec refuses registry hosts: %s %s", field, why)
+	}
+	if field, _ := connector.CheckSettings(info.Spec, map[string]string{"kubeconfig": "config", "registries": "ghcr.io,ghcr.io/acme"}, nil); field != "settings.registries" {
+		t.Error("spec takes a registry with a path, which a pass refuses")
+	}
 }
 
 // On what a real k3s cluster listed: each agent among the workloads is an
