@@ -736,6 +736,10 @@ func (c *Client) CheckAddresses(spec Spec, settings map[string]string) (field, r
 	}
 	for _, name := range spec.AddressSettings {
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(settings[name])), "http://") {
+			if spec.Ambient != "" {
+				// There may be no credential to keep safe.
+				return "settings." + name, "must start with https://, because a run reads over https only"
+			}
 			return "settings." + name, "must start with https://, because a credential is never sent over plain http"
 		}
 	}

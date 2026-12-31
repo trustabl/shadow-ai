@@ -158,7 +158,7 @@ func TestSurvey_Asked(t *testing.T) {
 		want   bool
 	}{
 		{"nothing", nil, false, nil, nil, detect.StatusNotDetected, false},
-		{"only a setting", map[string]string{"TRUSTABL_OKTA_DOMAIN": "acme.okta.com"}, false, nil, nil, detect.StatusNotDetected, true},
+		{"only a setting", map[string]string{"TRUSTABL_OKTA_DOMAIN": "acme.okta.com"}, false, nil, nil, detect.StatusMissing, true},
 		{"only a credential", map[string]string{"TRUSTABL_OKTA_TOKEN": planted()}, false, nil, nil, detect.StatusIncomplete, true},
 		{"stored", nil, true, nil, nil, detect.StatusReady, true},
 		{"left by another tool", nil, false, foundOkta, nil, detect.StatusReady, false},
@@ -425,7 +425,7 @@ func TestSurvey_NoCredentialButItsSettings(t *testing.T) {
 		"set":                        {map[string]string{path: "/var/traces"}, detect.StatusReady, true},
 		"not set":                    {nil, detect.StatusNotDetected, false},
 		"blank":                      {map[string]string{path: "  "}, detect.StatusNotDetected, false},
-		"only one it can do without": {map[string]string{note: "x"}, detect.StatusNotDetected, false},
+		"only one it can do without": {map[string]string{note: "x"}, detect.StatusIncomplete, false},
 		"set to what it refuses":     {map[string]string{path: "https://files.example.com"}, detect.StatusIncomplete, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -476,6 +476,26 @@ func TestSurvey_Refused(t *testing.T) {
 	s := find(t, p, "okta")
 	if s.Status != detect.StatusReady || s.Origin != detect.OriginEnv || !hasNote(s, "refused") {
 		t.Errorf("status %q notes %v", s.Status, s.Notes)
+	}
+}
+
+// A login that was found and refused, and a look for one that failed, stay the reason
+// for a source that was given an address and no credential.
+func TestSurvey_HalfSetUpWithABadLogin(t *testing.T) {
+	for code, want := range map[string]string{connector.CodeCredentialRefused: detect.StatusRefused, connector.CodeUnreachable: detect.StatusFailed} {
+		f := fake("okta")
+		f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+			a, _ := foundOkta(context.Background(), connector.Env{})
+			return a, connector.Problemf(code, "no")
+		}
+		m := detecttest.Machine{GOOS: "linux", Vars: map[string]string{"TRUSTABL_OKTA_DOMAIN": "acme.okta.com"}}
+		p, err := detect.Survey(context.Background(), opts(t, registry(t, f), m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := find(t, p, "okta"); s.Status != want || strings.Contains(s.Why, "TRUSTABL_") {
+			t.Errorf("%s: %s (%s), want %s", code, s.Status, s.Why, want)
+		}
 	}
 }
 
@@ -740,7 +760,7 @@ func TestSurvey_Ways(t *testing.T) {
 		{"an address and a token", nil, map[string]string{address: "https://a.corp.test", token: "/t"}, "", detect.StatusReady, "", true, true},
 		{"a config", nil, map[string]string{config: "/c"}, "", detect.StatusReady, "", true, true},
 		{"half of one", nil, map[string]string{address: "https://a.corp.test"}, "", detect.StatusIncomplete, "set " + token, true, true},
-		{"only a name", nil, map[string]string{name: "mine"}, "", detect.StatusNotDetected, "", false, true},
+		{"only a name", nil, map[string]string{name: "mine"}, "", detect.StatusIncomplete, how, false, true},
 		{"blank", nil, map[string]string{config: " "}, "", detect.StatusNotDetected, "", false, false},
 	} {
 		p, err := detect.Survey(t.Context(), opts(t, registry(t, clusterFake(c.found), a2aFake()), detecttest.Machine{GOOS: "linux", Path: c.path, Vars: c.vars}))

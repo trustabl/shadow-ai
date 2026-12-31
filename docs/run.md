@@ -23,7 +23,7 @@ The report is written as files, not printed. The terminal gets a short summary a
 9. **Writes the report files and the summary.**
 10. **Sends the report** when `--push` is given, saves the state and exits.
 
-Every source is listed in the report with a status: used, partial, failed, not connected or skipped. A source that could not be read never makes the report look clean. The report gives the reason as a code, and the run also prints it in words on stderr, such as which role to use. See [report-schema.md](report-schema.md).
+Every source is listed in the report with a status: used, partial, failed, not connected or skipped. A source that could not be read never makes the report look clean. The report gives the reason as a code, and the run also prints it in words on stderr, such as which role to use or which variable is missing. See [report-schema.md](report-schema.md).
 
 A source can also be skipped on purpose. A connector that reads hosts, such as the A2A agent cards, is skipped when no host is set and no other source named one.
 

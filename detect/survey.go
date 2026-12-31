@@ -56,8 +56,8 @@ type Source struct {
 	// variable, a file or the keychain, and never a value.
 	NotAllowed []string
 	// Unusable is true when the source is set up, by somebody or by another tool,
-	// in a way its connector does not read with (connector.Checker). Why holds the
-	// connector's words, and a run says them whoever set it up.
+	// in a way its connector does not read with (connector.Checker), or with an
+	// address over plain http. Why says which, and so does a run, whoever set it up.
 	Unusable bool
 	// Detected is true when a probe matched or Detect said so.
 	Detected bool
@@ -439,7 +439,7 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 		}
 		r := resolve(info, getenv, item, itemErr, found)
 		if field, why := client.CheckAddresses(info.Spec, r.settings); why != "" && r.status == StatusReady {
-			r.status, r.why = StatusIncomplete, r.say(id, field, why)
+			r.status, r.why, src.Unusable = StatusIncomplete, r.say(id, field, why), true
 			r.form, r.credential = "", nil
 		}
 		if r.status == StatusReady {

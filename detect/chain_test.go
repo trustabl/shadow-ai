@@ -180,6 +180,52 @@ func TestResolve_NotDetectedNoCredential(t *testing.T) {
 	}
 }
 
+// A source that was given a setting and no credential says which variables it still
+// needs, for each credential it takes, whether or not this machine gives it away. A
+// stored credential that has to be given once more says so, and that is all.
+func TestResolve_NamesWhatIsMissing(t *testing.T) {
+	const domain, client = "TRUSTABL_OKTA_DOMAIN", "TRUSTABL_OKTA_CLIENT_ID"
+	const token, key = "TRUSTABL_OKTA_TOKEN", "TRUSTABL_OKTA_KEY_ID and TRUSTABL_OKTA_PRIVATE_KEY"
+	address := []string{domain, "acme.okta.com"}
+	here := connector.Availability{Detected: true}
+	other := map[string]string{"domain": "other.okta.com"}
+	elsewhere := &Item{Settings: other, Credential: Secret{"token": "x"}}
+	for _, c := range []struct {
+		what    string
+		own     []string
+		item    *Item
+		itemErr error
+		found   connector.Availability
+		status  string
+		why     string
+		note    string
+	}{
+		{"an address", address, nil, ErrNotStored, connector.Availability{}, StatusMissing, "set " + token + ", or " + client + ", " + key, ""},
+		{"an address of a source that is here", address, nil, ErrNotStored, here, StatusMissing, "set " + token + ", or " + client + ", " + key, ""},
+		{"an address and a client", append(address, client, "c"), nil, ErrNotStored, connector.Availability{}, StatusMissing, "set " + token + ", or " + key, ""},
+		{"a client", []string{client, "c"}, nil, ErrNotStored, connector.Availability{}, StatusMissing, "set " + domain + " and " + token + ", or " + domain + ", " + key, ""},
+		{"a client, and an address that was found", []string{client, "c"}, nil, ErrNotStored,
+			connector.Availability{Detected: true, Settings: map[string]string{"domain": "acme.okta.com"}}, StatusMissing, "set " + token + ", or " + key, ""},
+		{"an address, and a credential for another", address, elsewhere, nil, connector.Availability{}, StatusMissing, "", "was given for another domain"},
+		{"an address, and a stored credential that cannot be read", address, nil, ErrItemDamaged, connector.Availability{}, StatusMissing, "", "the stored credential cannot be read"},
+		{"an address, and a login found for another", address, nil, ErrNotStored,
+			connector.Availability{Detected: true, Settings: other, Credential: Secret{"token": "x"}}, StatusMissing, "set " + token + ", or " + client + ", " + key, "found on this machine was given for another domain"},
+		{"an address, and a keychain with no answer", address, nil, errors.New("boom"), connector.Availability{}, StatusMissing, "set " + token + ", or " + client + ", " + key, "the OS keychain did not answer"},
+		{"only a sign of the source", nil, nil, ErrNotStored, here, StatusMissing, "", ""},
+		{"nothing", nil, nil, ErrNotStored, connector.Availability{}, StatusNotDetected, "", ""},
+	} {
+		r := resolve(oktaInfo(), vars(c.own...), c.item, c.itemErr, c.found)
+		if r.status != c.status || r.why != c.why || (c.note == "") != (len(r.notes) == 0) || !hasNote(r, c.note) && c.note != "" {
+			t.Errorf("%s: %s (%s), notes %v; want %s (%s), %q", c.what, r.status, r.why, r.notes, c.status, c.why, c.note)
+		}
+	}
+	// One that takes no credential, such as a cluster of which only the name is given.
+	r := resolve(clusterInfo(), vars("TRUSTABL_CLUSTER_NAME", "prod"), nil, ErrNotStored, connector.Availability{})
+	if want := "set TRUSTABL_CLUSTER_ADDRESS and TRUSTABL_CLUSTER_TOKEN_FILE, or TRUSTABL_CLUSTER_CONFIG"; r.status != StatusIncomplete || r.why != want {
+		t.Errorf("a name alone: %s (%s), want %s", r.status, r.why, want)
+	}
+}
+
 func TestResolve_VariablesReadyWithoutDetection(t *testing.T) {
 	r := resolve(oktaInfo(), vars("TRUSTABL_OKTA_DOMAIN", "acme.okta.com", "TRUSTABL_OKTA_TOKEN", "x"), nil, nil, connector.Availability{})
 	if r.status != StatusReady {
@@ -217,7 +263,7 @@ func TestResolve_NamesWhereAWrongSettingIs(t *testing.T) {
 	}{
 		{"by variable", []string{"TRUSTABL_CLUSTER_ADDRESS", "bad"}, nil, map[string]string{"address": "https://a"}, "TRUSTABL_CLUSTER_ADDRESS must start with https://"},
 		{"in the keychain", nil, &Item{Settings: bad}, nil, "settings.address must start with https://"},
-		{"found", nil, nil, bad, "settings.address must start with https://"},
+		{"found", nil, nil, bad, "the address found on this machine must start with https://"},
 	} {
 		itemErr := ErrNotStored
 		if c.item != nil {

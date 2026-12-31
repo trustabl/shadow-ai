@@ -39,7 +39,9 @@ type resolved struct {
 	// given is true when this tool was given a setting or a credential for the
 	// source, also when it cannot use it.
 	given bool
-	// byVar names the settings that a variable gave.
+	// own are the settings this tool was given, by variable or keychain item, and
+	// byVar names those that a variable gave. Any other was found on this machine.
+	own   map[string]string
 	byVar map[string]bool
 	notes []string
 }
@@ -142,9 +144,14 @@ func RequiredVars(id string, spec connector.Spec) string {
 // FormVars names the variables that give a source its credential in one form:
 // the settings the form needs, then its fields. Optional ones are left out.
 func FormVars(id string, spec connector.Spec, form connector.CredentialForm) string {
+	return missingVars(id, spec, form, nil)
+}
+
+// missingVars is FormVars without the settings that have a value already.
+func missingVars(id string, spec connector.Spec, form connector.CredentialForm, settings map[string]string) string {
 	var names []string
 	for _, f := range spec.Settings {
-		if f.Required || slices.Contains(spec.FormSettings[form.Name], f.Name) {
+		if (f.Required || slices.Contains(spec.FormSettings[form.Name], f.Name)) && blank(settings[f.Name]) {
 			names = append(names, VarName(id, f.Name))
 		}
 	}
@@ -196,8 +203,9 @@ func goesWith(spec connector.Spec, own, found map[string]string) map[string]stri
 // say puts what connector.CheckSettings found into words for a person. A value
 // that is missing is named by the variable that gives it, but not one of a
 // credential that comes from elsewhere: no variable completes that. So is a wrong
-// setting that a variable gave. Two settings that do not go together were both
-// given to this tool, since what was found never joins them (goesWith).
+// setting that a variable gave. One that was found on this machine is told apart,
+// since nobody gave it to this tool. Two settings that do not go together were both
+// given to it, since what was found never joins them (goesWith).
 func (r resolved) say(id, field, why string) string {
 	group, name, _ := strings.Cut(field, ".")
 	if rest, missing := strings.CutPrefix(why, "is required"); missing && (group == "settings" || r.origin == OriginEnv) {
@@ -208,6 +216,9 @@ func (r resolved) say(id, field, why string) string {
 	}
 	if group == "settings" && r.byVar[name] {
 		return VarName(id, name) + " " + why
+	}
+	if _, given := r.own[name]; group == "settings" && !given {
+		return "the " + name + " found on this machine " + why
 	}
 	return field + " " + why
 }
@@ -249,6 +260,7 @@ func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]str
 // was set (goesWith). With no credential at all, a source whose connector finds an
 // identity by itself (connector.Spec.Ambient) uses that, when something says
 // the source is here: a setting given to this tool, or a sign on this machine.
+// Any other that was given a setting names the variables it still needs.
 // getenv must be the machine's own, not the one given to
 // Detect.
 func resolve(info connector.Info, getenv func(string) (string, bool), item *Item, itemErr error, found connector.Availability) resolved {
@@ -283,14 +295,16 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	}
 	reached := len(envCred) == 0
 
-	// The keychain item.
+	// The keychain item. again is true when it holds a credential that has to be given
+	// once more, which its note says.
 	var itemCred Secret
+	again := false
 	switch {
 	case itemErr == nil && item != nil:
 		its := settingsOf(spec, item.Settings)
 		if name := addressMismatch(spec, merged, its); name != "" {
 			if reached && len(item.Credential) > 0 {
-				r.notes = append(r.notes, "the stored credential was given for another "+name+`; run "trustabl-discover connect `+id+`" again`)
+				r.notes, again = append(r.notes, "the stored credential was given for another "+name+`; run "trustabl-discover connect `+id+`" again`), true
 			}
 		} else {
 			fill(merged, its)
@@ -298,12 +312,13 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 	case itemErr == nil, errors.Is(itemErr, ErrNotStored):
 	case errors.Is(itemErr, ErrItemDamaged):
-		r.notes = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`)
+		r.notes, again = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`), true
 	default:
 		r.notes = append(r.notes, "the OS keychain did not answer")
 	}
 
 	own := maps.Clone(merged)
+	r.own = own
 	r.given = len(own) > 0 || len(envCred) > 0 || len(itemCred) > 0 || errors.Is(itemErr, ErrItemDamaged)
 
 	// What Detect found.
@@ -352,7 +367,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 			return r
 		}
 		return r.resolveAmbient(info, own, merged)
-	case !found.Detected:
+	case !found.Detected && len(own) == 0:
 		r.status = StatusNotDetected
 	case len(spec.Credentials) == 0:
 		r.status = StatusIncomplete
@@ -366,6 +381,13 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 	default:
 		r.status = StatusMissing
+		if len(own) > 0 && !again {
+			forms := make([]string, len(spec.Credentials))
+			for i, form := range spec.Credentials {
+				forms[i] = missingVars(id, spec, form, merged)
+			}
+			r.why = "set " + strings.Join(forms, ", or ")
+		}
 	}
 	return r
 }

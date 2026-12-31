@@ -13,6 +13,7 @@ import (
 
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
+	"github.com/trustabl/shadow-ai/connectors/all"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/feedback"
@@ -779,6 +780,19 @@ func TestDiscover_SaysWhyASourceWasNotRead(t *testing.T) {
 	}
 }
 
+// An organization of a host there is no login for is not read, and the run says what
+// gives it one.
+func TestDiscover_OrgWithNoCredential(t *testing.T) {
+	reg, err := all.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, stdout, stderr := runDeps(testDeps(t, reg, detecttest.Machine{GOOS: "linux"}), "--org", "gitlab:acme", "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))
+	if !strings.Contains(stdout, "\nSources not connected: gitlab\n") || !strings.Contains(stderr, "note: gitlab is not connected: set TRUSTABL_GITLAB_TOKEN\n") {
+		t.Errorf("stdout:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+}
+
 // damagedKeyring holds an item for every source, and none can be read.
 type damagedKeyring struct{ detect.Keyring }
 
@@ -797,6 +811,16 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 			return av, connector.Problemf(code, "no")
 		}
 	}
+	at := func(url string) func(context.Context, connector.Env) (connector.Availability, error) {
+		return func(ctx context.Context, env connector.Env) (connector.Availability, error) {
+			av, err := found("")(ctx, env)
+			av.Settings = map[string]string{"url": url}
+			return av, err
+		}
+	}
+	here := func(context.Context, connector.Env) (connector.Availability, error) {
+		return connector.Availability{Detected: true}, nil
+	}
 	for _, c := range []struct {
 		name          string
 		vars          map[string]string
@@ -809,6 +833,15 @@ func TestDiscover_SaysWhyASourceWasNotTried(t *testing.T) {
 			"Sources not connected: acme\n", "note: acme is not connected: TRUSTABL_ACME_URL must start with https://, because a credential is never sent over plain http\n"},
 		{"a setting that is missing", map[string]string{"TRUSTABL_ACME_KEY": planted()}, false, nil, nil,
 			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_URL\n"},
+		{"a credential that is missing", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, false, nil, nil,
+			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_KEY\n"},
+		{"a credential that is missing for a tool that is here", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, false, here, nil,
+			"Sources not connected: acme\n", "note: acme is not connected: set TRUSTABL_ACME_KEY\n"},
+		{"a credential that is missing, and a login for another address", map[string]string{"TRUSTABL_ACME_URL": "https://acme.corp.test"}, false, at("https://other.corp.test"), nil,
+			"Sources not connected: acme\n", "note: acme is not connected: the credential found on this machine was given for another url; set TRUSTABL_ACME_KEY\n"},
+		{"a credential, and a login over plain http", map[string]string{"TRUSTABL_ACME_KEY": planted()}, false, at("http://acme.corp.test"), nil,
+			"Sources not connected: acme\n", "note: acme is not connected: the url found on this machine must start with https://, because a credential is never sent over plain http\n"},
+		{"a tool that is only here", nil, false, here, nil, "Sources not connected: acme\n", ""},
 		{"a stored credential that cannot be read", nil, true, nil, nil,
 			"Sources skipped: ", "note: acme is not connected: the stored credential cannot be read; run \"trustabl-discover connect acme\" again\n"},
 		{"a found credential that was refused", nil, false, found(connector.CodeCredentialRefused), nil,

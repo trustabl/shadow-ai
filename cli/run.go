@@ -633,12 +633,12 @@ func planNotes(p *detect.Plan) []string {
 		case detect.StatusFailed:
 			out = append(out, "note: "+s.ID+" failed: detection failed ("+s.Why+")")
 		case detect.StatusIncomplete, detect.StatusMissing, detect.StatusNotDetected:
-			why := s.Why
-			if why == "" {
-				why = strings.Join(s.Notes, "; ")
+			why := s.Notes
+			if s.Why != "" {
+				why = append(slices.Clone(why), s.Why)
 			}
-			if (s.Asked || s.Unusable) && why != "" {
-				out = append(out, "note: "+s.ID+" is not connected: "+why)
+			if (s.Asked || s.Unusable) && len(why) > 0 {
+				out = append(out, "note: "+s.ID+" is not connected: "+strings.Join(why, "; "))
 			}
 		}
 	}
