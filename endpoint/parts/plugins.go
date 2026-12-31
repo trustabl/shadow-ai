@@ -144,6 +144,9 @@ type PluginManifest struct {
 	Skills, Agents, Hooks, MCP []string
 	InlineHooks                []Hook
 	InlineMCP                  []MCPServer
+	// MoreMCP is true when the manifest itself declares a server that is not in
+	// InlineMCP, because it has another form.
+	MoreMCP bool
 	// Open is true for the open Agent Plugins format, whose manifest cannot
 	// move a component.
 	Open bool
@@ -194,9 +197,12 @@ func (f HookForm) ReadManifest(data []byte, program ProgramFunc) (PluginManifest
 			s = inner
 		}
 		for _, name := range sortedKeys(s) {
-			if d := asMap(s[name]); d != nil {
-				pm.InlineMCP = append(pm.InlineMCP, ServerFrom(name, d))
+			d := asMap(s[name])
+			if d == nil {
+				pm.MoreMCP = true
+				continue
 			}
+			pm.InlineMCP = append(pm.InlineMCP, ServerFrom(name, d))
 		}
 	}
 	return pm, nil

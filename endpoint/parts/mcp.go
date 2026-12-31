@@ -45,15 +45,10 @@ func DecodeMCP(data []byte, format string) (any, error) {
 // which "*" matches any key. When the last segment is "*", each match is one
 // server named by its key; otherwise the node is a map of servers by name, or
 // a list of servers named by their "name". With types, only an entry whose
-// "type" is one of them is a server.
-func MCPServers(doc any, key string, types ...string) []MCPServer {
-	servers, _ := MCPServersAt(doc, key, types...)
-	return servers
-}
-
-// MCPServersAt is MCPServers, and whether those are all that stand there. They
-// are not when something there has another form, such as an entry of no name.
-func MCPServersAt(doc any, key string, types ...string) (servers []MCPServer, whole bool) {
+// "type" is one of them is a server. whole says whether those are all that stand
+// there. They are not when something there has another form, such as an entry of
+// no name.
+func MCPServers(doc any, key string, types ...string) (servers []MCPServer, whole bool) {
 	if key == "" {
 		return nil, true
 	}
@@ -85,11 +80,17 @@ func MCPServersAt(doc any, key string, types ...string) (servers []MCPServer, wh
 				name, named := asMap(e)["name"].(string)
 				add(name, named, e)
 			}
-		case node != nil:
+		case !none(node):
 			whole = false
 		}
 	}
 	return servers, whole
+}
+
+// none reports whether nothing stands at a key. The YAML reader gives a null as
+// it is written.
+func none(node any) bool {
+	return node == nil || slices.Contains([]any{"", "~", "null", "Null", "NULL"}, node)
 }
 
 // walk returns the nodes at a path. A file may write the path as nested names
@@ -100,7 +101,7 @@ func walk(node any, segs []string) (nodes []any, whole bool) {
 		return []any{node}, true
 	}
 	m := asMap(node)
-	whole = m != nil || node == nil
+	whole = m != nil || none(node)
 	next := func(child any, segs []string) {
 		more, all := walk(child, segs)
 		nodes, whole = append(nodes, more...), whole && all

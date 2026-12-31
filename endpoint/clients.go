@@ -609,17 +609,22 @@ func (s *scanner) pluginContents(w where, root string, man parts.PluginManifest,
 	servers := first(f.mcp)
 	if man.Sets("mcpServers") {
 		servers = below(man.MCP)
-		s.pluginServers(w, man.InlineMCP, out)
+		s.pluginServers(w, man.InlineMCP, !man.MoreMCP, out)
 	}
 	for _, fp := range servers {
 		if doc, st := s.readSmallJSON(fp, w.class); st == readOK {
-			s.pluginServers(w.at(fp), parts.MCPServers(doc, "mcpServers"), out)
+			servers, whole := parts.MCPServers(doc, "mcpServers")
+			s.pluginServers(w.at(fp), servers, whole, out)
 		}
 	}
 }
 
-// pluginServers adds the MCP servers a plugin brings.
-func (s *scanner) pluginServers(w where, servers []parts.MCPServer, out *agentOut) {
+// pluginServers adds the MCP servers a plugin brings. whole is false when it
+// declares more, such as a server of no name.
+func (s *scanner) pluginServers(w where, servers []parts.MCPServer, whole bool, out *agentOut) {
+	if !whole {
+		s.fs.Count(GapLabel, 1)
+	}
 	for _, srv := range servers {
 		u, keep := s.mcpUse(w.p.ID, w.h, w.evidence, srv)
 		if !keep {

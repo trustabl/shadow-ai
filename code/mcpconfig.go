@@ -21,7 +21,7 @@ func mcpServerNames(data []byte, format, key string, types ...string) (names []s
 	if err != nil {
 		return nil, false
 	}
-	servers, read := parts.MCPServersAt(doc, key, types...)
+	servers, read := parts.MCPServers(doc, key, types...)
 	seen := map[string]bool{}
 	for _, s := range servers {
 		switch {

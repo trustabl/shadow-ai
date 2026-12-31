@@ -368,6 +368,50 @@ func TestMCP_PlacesInAHome(t *testing.T) {
 	}
 }
 
+// A server of no name cannot be listed, and neither can one in a form the scan
+// does not know. The report says that something was left out.
+func TestMCP_ServerWithNoName(t *testing.T) {
+	const plugins = "home/dana/.claude/plugins/"
+	for _, c := range []struct {
+		name          string
+		files         map[string]string
+		servers, left int
+	}{
+		{"a hub block beside a server", map[string]string{"home/dana/.continue/config.yaml": "mcpServers:\n  - uses: acme/memory\n  - name: browser\n    command: npx\n"}, 1, 1},
+		{"hub blocks only", map[string]string{"home/dana/.continue/config.yaml": "mcpServers:\n  - uses: acme/memory\n  - uses: acme/search\n"}, 0, 1},
+		{"a text in a file of the machine", map[string]string{"etc/claude-code/managed-mcp.json": `{"mcpServers":"see the wiki"}`}, 0, 1},
+		{"a plugin of Cursor", map[string]string{
+			"home/dana/.cursor/plugins/local/p/.cursor-plugin/plugin.json": `{"name":"p"}`,
+			"home/dana/.cursor/plugins/local/p/mcp.json":                   `{"mcpServers":{"ok":{"command":"x"},"odd":"x"}}`,
+		}, 1, 1},
+		{"a plugin of Cursor, in its manifest", map[string]string{
+			"home/dana/.cursor/plugins/local/p/.cursor-plugin/plugin.json": `{"name":"p","mcpServers":{"ok":{"command":"x"},"odd":"x"}}`,
+		}, 1, 1},
+		{"an extension of Gemini CLI", map[string]string{
+			"home/dana/.gemini/extensions/x/" + geminiManifest: `{"name":"x","mcpServers":{"ok":{"command":"x"},"odd":"x"}}`,
+		}, 1, 1},
+		{"a plugin of Claude Code", map[string]string{
+			plugins + "installed_plugins.json":          `{"version":2,"plugins":{"lint@acme":[{"scope":"user","installPath":"/` + plugins + `cache/acme/lint/1.0.0"}]}}`,
+			plugins + "cache/acme/lint/1.0.0/.mcp.json": `{"mcpServers":{"ok":{"command":"x"},"odd":"x"}}`,
+		}, 1, 1},
+		{"a name for each", map[string]string{"home/dana/.continue/config.yaml": "mcpServers:\n  - name: browser\n    command: npx\n"}, 1, 0},
+		{"no servers", map[string]string{"home/dana/.continue/config.yaml": "models: []\n"}, 0, 0},
+	} {
+		env, root := testEnv(t, "linux")
+		writeTree(t, root, c.files)
+		s := newTestScanner(t, env)
+		s.homes = danaHome()
+		uses, _ := s.mcpConfigs()
+		_, _, _, brought := s.agentParts()
+		if got := len(uses) + len(brought); got != c.servers {
+			t.Errorf("%s: %d servers, want %d: %+v %+v", c.name, got, c.servers, uses, brought)
+		}
+		if got := s.fs.Gaps()[GapLabel]; got != c.left {
+			t.Errorf("%s: %s is %d, want %d", c.name, GapLabel, got, c.left)
+		}
+	}
+}
+
 func TestMCP_BadNameAndBadFile(t *testing.T) {
 	env, root := testEnv(t, "linux")
 	writeTree(t, root, map[string]string{

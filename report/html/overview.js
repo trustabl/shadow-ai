@@ -170,7 +170,7 @@ const OV_GAPS = {
   // This machine
   'skipped_outside': 'Some files outside the folders it reads were skipped.',
   'skipped_unparsed': 'Some files could not be understood and were skipped.',
-  'skipped_label': 'Some names or labels were skipped.',
+  'skipped_label': 'Some names or entries could not be read or shown, so they were skipped.',
   'read_denied.stat': 'It was not allowed to check whether some files are there.',
   'skipped_invalid': 'Some values were not valid and were skipped.',
   'skipped_link': 'Some links were not followed.',

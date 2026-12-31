@@ -447,6 +447,7 @@ type GeminiExtension struct {
 	Name, Version string
 	ContextFiles  []string // nil for the default
 	MCP           []MCPServer
+	MoreMCP       bool // it declares a server that is not in MCP
 }
 
 // ReadGeminiExtension reads gemini-extension.json.
@@ -455,7 +456,8 @@ func ReadGeminiExtension(data []byte) (GeminiExtension, error) {
 	if err != nil {
 		return GeminiExtension{}, err
 	}
-	x := GeminiExtension{Name: str(doc["name"]), Version: str(doc["version"]), MCP: MCPServers(doc, "mcpServers")}
+	servers, whole := MCPServers(doc, "mcpServers")
+	x := GeminiExtension{Name: str(doc["name"]), Version: str(doc["version"]), MCP: servers, MoreMCP: !whole}
 	switch v := doc["contextFileName"].(type) {
 	case string:
 		x.ContextFiles = []string{v}
