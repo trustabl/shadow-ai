@@ -233,6 +233,7 @@ These codes are in the report's `not_covered` list and in the stderr summary. Co
 | `signatures_stale` | The detection data is old. |
 | `browser_builtin_ai` | AI that is built into a browser, such as Gemini in Chrome or Copilot in Edge. Not read in this release. |
 | `other_browsers` | Extensions in a browser the scan does not know (see "Browsers and JetBrains editors"). Not read in this release. |
+| `other_editors` | AI extensions in an editor the scan does not know: any editor that is not in the row "Extensions" of "What it reads" and is not a JetBrains editor or Android Studio. Not read in this release. |
 | `jetbrains_bundled` | Plugins that come with a JetBrains editor, in the editor's own program folder. Not read in this release. |
 | `safari_extensions` | Safari extensions. Not read in this release (macOS). |
 | `parts.claude-claude.ai-connectors` | The connectors of the claude.ai account a person signed in to Claude Code with. Claude Code uses them as MCP servers, and gets them from claude.ai, not from a settings file. |
@@ -281,7 +282,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 - MCP servers are read from the settings files of a person and of the machine, and from the plugins of Claude Code, Cursor, Gemini CLI and GitHub Copilot. Almost every coding agent takes servers from other places too: a project folder, other plugins, another tool's files, or the person's account with the maker. So an agent with no server found says "not checked", never "none found".
 - A coding agent that a script installed has no record with a package manager. It is found while it runs, or by the settings file it writes in the home. Not every one writes a file of its own: Auggie, Devin CLI and Qoder CLI share theirs with the maker's app or editor plugins, so the file does not count.
 - What a browser extension or an editor plugin may do is not read, so its privileged access and reach say "not checked".
-- An AI extension in any other editor built on VS Code is not looked for, nor one in a folder that somebody chose for the editor (`--extensions-dir`).
+- An AI extension in any other editor, such as Visual Studio, Eclipse, Zed or Neovim, is not looked for. The report names that as `other_editors`. Nor is one in a folder that somebody chose for the editor (`--extensions-dir`).
 
 ## Moving from the V1 endpoint collector
 

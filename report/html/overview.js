@@ -234,6 +234,7 @@ const OV_LATER = {
   browser_builtin_ai: 'AI features built into a browser',
   jetbrains_bundled: 'plugins that come with a JetBrains editor',
   other_browsers: 'extensions in browsers it does not know',
+  other_editors: 'AI extensions in editors it does not know',
   safari_extensions: 'Safari extensions',
 };
 // The coding agents a gap can name: one part of them, or as a report of an
