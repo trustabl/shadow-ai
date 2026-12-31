@@ -16,18 +16,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install Trustabl Discover 1.0.0-alpha.3
+      - name: Install Trustabl Discover 1.0.0-alpha.4
         working-directory: ${{ runner.temp }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.0.0-alpha.3 --repo trustabl/shadow-ai \
-            --pattern 'trustabl-discover_1.0.0-alpha.3_linux_amd64.tar.gz'
-          gh attestation verify trustabl-discover_1.0.0-alpha.3_linux_amd64.tar.gz \
+          gh release download v1.0.0-alpha.4 --repo trustabl/shadow-ai \
+            --pattern 'trustabl-discover_1.0.0-alpha.4_linux_amd64.tar.gz'
+          gh attestation verify trustabl-discover_1.0.0-alpha.4_linux_amd64.tar.gz \
             --repo trustabl/shadow-ai \
             --signer-workflow trustabl/shadow-ai/.github/workflows/release.yml
-          tar -xzf trustabl-discover_1.0.0-alpha.3_linux_amd64.tar.gz trustabl-discover
-          sudo install trustabl-discover /usr/local/bin/
+          tar -xzf trustabl-discover_1.0.0-alpha.4_linux_amd64.tar.gz discover
+          sudo install discover /usr/local/bin/
 
       - name: Install the Analyzer 0.1.19
         working-directory: ${{ runner.temp }}
@@ -49,9 +49,9 @@ jobs:
         run: |
           if [ -n "$BASE" ]; then
             git fetch --no-tags --depth=1 origin "$BASE"
-            trustabl-discover --repo . --no-endpoint --fail-on high --base "$BASE"
+            discover --repo . --no-endpoint --fail-on high --base "$BASE"
           else
-            trustabl-discover --repo . --no-endpoint
+            discover --repo . --no-endpoint
           fi
 
       - name: Upload SARIF to code scanning

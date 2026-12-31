@@ -12,18 +12,18 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: Install Trustabl Discover 1.0.0-alpha.3
+      - name: Install Trustabl Discover 1.0.0-alpha.4
         working-directory: ${{ runner.temp }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.0.0-alpha.3 --repo trustabl/shadow-ai \
-            --pattern 'trustabl-discover_1.0.0-alpha.3_linux_amd64.tar.gz'
-          gh attestation verify trustabl-discover_1.0.0-alpha.3_linux_amd64.tar.gz \
+          gh release download v1.0.0-alpha.4 --repo trustabl/shadow-ai \
+            --pattern 'trustabl-discover_1.0.0-alpha.4_linux_amd64.tar.gz'
+          gh attestation verify trustabl-discover_1.0.0-alpha.4_linux_amd64.tar.gz \
             --repo trustabl/shadow-ai \
             --signer-workflow trustabl/shadow-ai/.github/workflows/release.yml
-          tar -xzf trustabl-discover_1.0.0-alpha.3_linux_amd64.tar.gz trustabl-discover
-          sudo install trustabl-discover /usr/local/bin/
+          tar -xzf trustabl-discover_1.0.0-alpha.4_linux_amd64.tar.gz discover
+          sudo install discover /usr/local/bin/
 
       - name: Install the Analyzer 0.1.19
         working-directory: ${{ runner.temp }}
@@ -44,7 +44,7 @@ jobs:
           TRUSTABL_GITHUB_APP_ID: ${{ vars.DISCOVER_APP_ID }}
           TRUSTABL_GITHUB_PRIVATE_KEY: ${{ secrets.DISCOVER_APP_PRIVATE_KEY }}
           TRUSTABL_COLLECTOR_TOKEN: ${{ secrets.TRUSTABL_COLLECTOR_TOKEN }}
-        run: trustabl-discover --org github:corp --no-endpoint --push https://console.corp.test
+        run: discover --org github:corp --no-endpoint --push https://console.corp.test
 
       - name: Keep the report for 7 days
         if: ${{ !cancelled() }}
