@@ -36,9 +36,9 @@ var hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0
 
 // newView reads what phase 1 found. Only passes that used or partly used their
 // source count. Hosts come from identity, cloud and builder connectors only
-// (FindsHosts), plus extraHosts.
-func newView(sources []viewSource, extraHosts []string) *view {
-	v := &view{platforms: map[string][]string{}, synced: map[string]bool{}}
+// (FindsHosts), plus extraHosts. Repos are those that hold an agent, plus extraRepos.
+func newView(sources []viewSource, extraHosts, extraRepos []string) *view {
+	v := &view{repos: slices.Clone(extraRepos), platforms: map[string][]string{}, synced: map[string]bool{}}
 	// Hosts from evidence come from records a tenant can write, so an address
 	// that points inside a network is dropped. Listed hosts are kept as given.
 	var found []string
@@ -93,7 +93,10 @@ func (v *view) addAgent(o schema.Observation) {
 		}
 		switch fp.Kind {
 		case schema.FingerprintRepo:
-			v.repos = append(v.repos, fp.Repo)
+			// An agent that a workflow starts runs in CI, not in what the repo builds.
+			if !strings.HasPrefix(fp.Path, ".github/workflows/") {
+				v.repos = append(v.repos, fp.Repo)
+			}
 		case schema.FingerprintPlatform:
 			v.platforms[fp.Platform] = append(v.platforms[fp.Platform], fp.AgentID)
 		}
@@ -188,7 +191,7 @@ func sortedUnique(in []string) []string {
 	return slices.Compact(out)
 }
 
-// ReposWithAgents lists the repositories where an agent was found.
+// ReposWithAgents lists the repositories where an agent was found in the code.
 func (v *view) ReposWithAgents() []string { return slices.Clone(v.repos) }
 
 // HostsSeen lists hosts that phase 1 saw agents talk to.

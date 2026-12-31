@@ -83,8 +83,8 @@ type Result struct {
 	Seen compare.Run
 }
 
-// Discover does steps 4 to 8 of a run, in order: the connectors (both phases),
-// the machine, the local repos, then correlation, the score and the finished
+// Discover does steps 4 to 8 of a run, in order: the local repos, the connectors
+// (both phases), the machine, then correlation, the score and the finished
 // report. It writes nothing and pushes nothing.
 func Discover(ctx context.Context, o Options) (*Result, error) {
 	at := o.Now.UTC().Truncate(time.Second)
@@ -111,9 +111,26 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		notCovered   []string
 		setups       []schema.Setup
 		areas        = map[string]area{} // what was read of each source
+		took         = map[string]time.Duration{}
 	)
 
-	// 1. The connectors, both phases in one call.
+	// 1. The local repos, first: a source that reads workloads asks which repos have
+	// an agent.
+	var codeRes *code.Result
+	if len(o.Repos) > 0 {
+		began := time.Now()
+		var err error
+		codeRes, err = code.Scan(ctx, code.Options{
+			Repos: o.Repos, Bundle: o.Bundle, NoAnalyze: o.NoAnalyze, AnalyzerPath: o.AnalyzerPath, Now: at,
+			Heard: o.Client.Heard,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("code scan: %w", err)
+		}
+		took[code.ConnectorID] = time.Since(began)
+	}
+
+	// 2. The connectors, both phases in one call.
 	scan := &repoScan{
 		noAnalyze: o.NoAnalyze, analyzer: o.AnalyzerPath,
 		collector: o.Collector, toolVersion: o.ToolVersion, runID: o.RunID,
@@ -129,8 +146,10 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		if client.Now == nil {
 			client.Now = time.Now
 		}
+		runner := newRunner(o, client, clock)
+		runner.Repos = reposWithAgents(codeRes)
 		var err error
-		results, err = newRunner(o, client, clock).Run(ctx, jobs)
+		results, err = runner.Run(ctx, jobs)
 		if err != nil {
 			return nil, err
 		}
@@ -202,9 +221,8 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		return nil, err
 	}
 
-	// 2. This machine.
+	// 3. This machine.
 	var machine *endpoint.Result
-	took := map[string]time.Duration{}
 	endpointInfo := infoOf(o.Catalog, "endpoint")
 	failedMachine := func(reason, why string) {
 		sources = append(sources, report.SourceEntry(endpointInfo, connector.Result{
@@ -264,23 +282,13 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		}
 	}
 
-	// 3. The local repos.
+	// 4. What the local repos hold.
 	agentsInCode := map[string]code.Agent{}
-	var codeRes *code.Result
 	var headShapes map[string]string
 	codeInfo := infoOf(o.Catalog, code.ConnectorID)
-	if len(o.Repos) == 0 {
+	if codeRes == nil {
 		sources = append(sources, report.SkippedEntry(codeInfo, lastOK(code.ConnectorID, false)))
 	} else {
-		began := time.Now()
-		res, err := code.Scan(ctx, code.Options{
-			Repos: o.Repos, Bundle: o.Bundle, NoAnalyze: o.NoAnalyze, AnalyzerPath: o.AnalyzerPath, Now: at,
-			Heard: o.Client.Heard,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("code scan: %w", err)
-		}
-		took[code.ConnectorID] = time.Since(began)
 		meta := code.ReportMeta{
 			Collector: o.Collector, ToolVersion: o.ToolVersion, Signatures: o.Bundle.Version,
 			RunID: o.RunID, Now: at, Tested: codeInfo.Tested.Status(),
@@ -288,12 +296,12 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		if o.Bundle.Stale(at) {
 			meta.Gaps = []string{schema.GapSignaturesStale}
 		}
-		rep, err := code.BuildReport(res, meta)
+		rep, err := code.BuildReport(codeRes, meta)
 		if err != nil {
 			return nil, fmt.Errorf("code report: %w", err)
 		}
 		localClaims := map[string]code.OwnerClaim{}
-		for _, rr := range res.Repos {
+		for _, rr := range codeRes.Repos {
 			for _, a := range rr.Agents {
 				fp := "repo:" + rr.Name + ":" + a.Path + "#" + a.ID
 				localClaims[fp] = a.Owner
@@ -310,7 +318,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			notCovered = append(notCovered, *rep.NotCovered...)
 		}
 		setups = append(setups, rep.Setups...)
-		read := codeArea(res)
+		read := codeArea(codeRes)
 		areas[code.ConnectorID] = read
 		for _, obs := range rep.Observations {
 			c := localClaims[obs.Fingerprint]
@@ -323,9 +331,8 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 			observations = append(observations, obs)
 			from = append(from, src)
 		}
-		codeRes = res
 		if o.ForGate {
-			headShapes = Shapes(rep.Observations, localAgents(res))
+			headShapes = Shapes(rep.Observations, localAgents(codeRes))
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -345,7 +352,7 @@ func Discover(ctx context.Context, o Options) (*Result, error) {
 		notCovered = append(notCovered, schema.GapSignaturesStale)
 	}
 
-	// 4 to 8. Correlation, the score and the report.
+	// 5. Correlation, the score and the report.
 	built, err := Build(Gathered{
 		At: at, RunID: o.RunID, Collector: o.Collector, ToolVersion: o.ToolVersion,
 		Bundle: o.Bundle, State: st, Catalog: o.Catalog,
@@ -377,6 +384,21 @@ func fromRepo(src Source, obs schema.Observation, claims map[string]code.OwnerCl
 		src.Looked = false
 	}
 	return src
+}
+
+// reposWithAgents names the scanned repos that have an agent in their code. One that a
+// workflow starts runs in CI, not in what the repo builds.
+func reposWithAgents(res *code.Result) []string {
+	if res == nil {
+		return nil
+	}
+	var out []string
+	for _, rr := range res.Repos {
+		if rr.Name != "" && slices.ContainsFunc(rr.Agents, func(a code.Agent) bool { return a.Workflow == nil }) {
+			out = append(out, rr.Name)
+		}
+	}
+	return out
 }
 
 // newRunner builds the connector runner of a run. Its pass limit is
