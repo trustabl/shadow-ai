@@ -110,6 +110,7 @@ How they are read:
 
 - Names and declared settings only. An instruction file is named, never opened. Of a skill or subagent only the head is read, for its name, tools and model. The entries of an allow or deny list are counted, and what they say is not kept. A hook's command line is read in memory only, to match its program with the bundle.
 - What the settings switch off is listed as off: a hook, a skill, a subagent or a plugin. The MCP servers of a plugin that is off are left out.
+- The MCP servers of a plugin come from its manifest and its server file, with or without the key `mcpServers` around them. A server that comes as a package (a `.mcpb` or `.dxt` file, or a link to one) is not opened. It is counted under `skipped_label`, and so is one that the manifest takes from outside the plugin or writes in a form the scan does not read.
 - `~/.agents/skills` is one folder that several agents read. A skill in it is listed for each of them that is on the machine.
 - A part joins an agent only when the agent itself was found. Files an agent left behind do not make it show up as installed.
 

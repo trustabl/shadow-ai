@@ -144,8 +144,8 @@ type PluginManifest struct {
 	Skills, Agents, Hooks, MCP []string
 	InlineHooks                []Hook
 	InlineMCP                  []MCPServer
-	// MoreMCP is true when the manifest itself declares a server that is not in
-	// InlineMCP, because it has another form.
+	// MoreMCP is true when the manifest declares a server that is neither in
+	// InlineMCP nor in a file of MCP: it has another form, or comes packaged.
 	MoreMCP bool
 	// Open is true for the open Agent Plugins format, whose manifest cannot
 	// move a component.
@@ -186,13 +186,26 @@ func (f HookForm) ReadManifest(data []byte, program ProgramFunc) (PluginManifest
 		}
 		pm.InlineHooks = f.Read(h, program)
 	}
-	pm.MCP = componentPaths(doc["mcpServers"])
-	inline, ok := doc["mcpServers"].([]any)
+	servers, ok := doc["mcpServers"].([]any)
 	if !ok {
-		inline = []any{doc["mcpServers"]}
+		servers = []any{doc["mcpServers"]}
 	}
-	for _, v := range inline {
+	for _, v := range servers {
+		if none(v) {
+			continue
+		}
+		if file, ok := v.(string); ok {
+			if rel, ok := cleanRel(file); ok && !packagedRe.MatchString(file) {
+				pm.MCP = append(pm.MCP, rel)
+			} else {
+				pm.MoreMCP = true
+			}
+			continue
+		}
 		s := asMap(v)
+		if s == nil {
+			pm.MoreMCP = true
+		}
 		if inner := asMap(s["mcpServers"]); inner != nil {
 			s = inner
 		}
@@ -207,6 +220,10 @@ func (f HookForm) ReadManifest(data []byte, program ProgramFunc) (PluginManifest
 	}
 	return pm, nil
 }
+
+// packagedRe matches a server that a plugin takes from a package, on disk or on
+// the web, instead of declaring it.
+var packagedRe = regexp.MustCompile(`(?i)^https?://|\.(mcpb|dxt)$`)
 
 func componentPaths(v any) []string {
 	var raw []string

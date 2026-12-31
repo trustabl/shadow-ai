@@ -613,7 +613,7 @@ func (s *scanner) pluginContents(w where, root string, man parts.PluginManifest,
 	}
 	for _, fp := range servers {
 		if doc, st := s.readSmallJSON(fp, w.class); st == readOK {
-			servers, whole := parts.MCPServers(doc, "mcpServers")
+			servers, whole := parts.PluginServers(doc, "mcpServers")
 			s.pluginServers(w.at(fp), servers, whole, out)
 		}
 	}
