@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -242,7 +243,7 @@ func TestSync_ReadsEveryRegionNamed(t *testing.T) {
 	f := act.Sample()
 	f.Regions["eu-west-1"] = act.Region{Gateways: []map[string]any{{
 		"gatewayArn": "arn:aws:bedrock-agentcore:eu-west-1:" + act.SampleAccount + ":gateway/eu-gateway-f6g7h8i9j0",
-		"gatewayId":  "eu-gateway-f6g7h8i9j0", "name": "eu-gateway", "status": "READY",
+		"gatewayId":  "eu-gateway-f6g7h8i9j0", "name": "eu-gateway", "status": "READY", "protocolType": "MCP",
 	}}}
 	s := act.NewServer(f)
 	defer s.Close()
@@ -341,6 +342,101 @@ func TestSync_KeepsGoingWhereAWSLetsIt(t *testing.T) {
 	defer s4.Close()
 	if _, err := agentcore.New().Sync(context.Background(), input(s4, keyCredential())); err == nil {
 		t.Error("a region that refuses everything did not fail the pass")
+	}
+}
+
+// Only a gateway with something behind it that serves MCP is an MCP server. Any
+// other is no agent either, and its targets are no tools.
+func TestSync_OnlyAGatewayThatServesMCPIsListed(t *testing.T) {
+	target := func(name, kind string, configuration map[string]any) map[string]any {
+		return map[string]any{"name": name, "targetType": kind, "status": "READY", "targetConfiguration": configuration}
+	}
+	hosted := func(id string) map[string]any {
+		return target(id, "CONNECTOR", map[string]any{"mcp": map[string]any{"connector": map[string]any{
+			"source": map[string]any{"connectorId": id, "version": "1.0.0"}, "configurations": []any{}}}})
+	}
+	passthrough := func(protocol string) map[string]any {
+		return target("through", "PASSTHROUGH", map[string]any{"http": map[string]any{"passthrough": map[string]any{
+			"endpoint": "https://through.example.com/path?tenant=acme", "protocolType": protocol}}})
+	}
+	openai := target("openai", "CONNECTOR", map[string]any{"inference": map[string]any{"connector": map[string]any{
+		"source": map[string]any{"connectorId": "openai"}}}})
+	provider := target("our-models", "PROVIDER", map[string]any{"inference": map[string]any{"provider": map[string]any{
+		"endpoint": "https://models.example.com"}}})
+	behind := func(name, runtime string) map[string]any {
+		return target(name, "AGENTCORE_RUNTIME", map[string]any{"http": map[string]any{"agentcoreRuntime": map[string]any{
+			"arn": arnPrefix + "runtime/" + runtime}}})
+	}
+	runtime := behind("planner", act.SampleSupportAgent)
+	unknown := target("later", "SOMETHING_NEW", map[string]any{"something": map[string]any{}})
+
+	for _, tc := range []struct {
+		name       string
+		protocol   string
+		targets    []map[string]any
+		runtimes   []map[string]any
+		refuse     string
+		listed     bool
+		tools      []string
+		connectors []string
+	}{
+		{name: "an MCP gateway with no target yet", protocol: "MCP", listed: true},
+		{name: "nothing behind it", listed: false},
+		{name: "model providers only", targets: []map[string]any{openai, provider}, listed: false},
+		{name: "an agent runtime only", targets: []map[string]any{runtime}, listed: false},
+		{name: "an agent runtime and one that serves MCP", runtimes: act.Sample().Regions[act.SampleRegion].Runtimes,
+			targets: []map[string]any{runtime, behind("tickets", act.SampleTicketServer)}, listed: true, tools: []string{"tickets"},
+			connectors: []string{"agentcore-runtime:" + act.SampleSupportAgent, "agentcore-runtime:" + act.SampleTicketServer}},
+		{name: "a passthrough to an agent", targets: []map[string]any{passthrough("A2A")}, listed: false},
+		{name: "a passthrough to an MCP server", targets: []map[string]any{passthrough("MCP")}, listed: true,
+			tools: []string{"through"}, connectors: []string{"mcp:through.example.com"}},
+		{name: "hosted MCP servers by name, and one of AWS's own connectors", protocol: "MCP", listed: true,
+			targets: []map[string]any{hosted("github"), hosted("web-search")},
+			tools:   []string{"github", "web-search"}, connectors: []string{"mcp:github", "web-search"}},
+		{name: "a hosted MCP server beside a model provider", targets: []map[string]any{hosted("linear"), openai}, listed: true,
+			tools: []string{"linear"}, connectors: []string{"mcp:linear", "model-provider"}},
+		{name: "a kind of target that is not known here", targets: []map[string]any{unknown}, listed: true,
+			tools: []string{"later"}, connectors: []string{"something-new"}},
+		{name: "targets that AWS will not list", targets: []map[string]any{openai}, refuse: "ListGatewayTargets", listed: true},
+		{name: "a target that AWS lists and will not show", targets: []map[string]any{hosted("github"), runtime}, refuse: "GetGatewayTarget",
+			listed: true, tools: []string{"github"}},
+		{name: "only an agent runtime, which AWS lists and will not show", targets: []map[string]any{runtime}, refuse: "GetGatewayTarget", listed: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const id = "some-gateway-a1b2c3d4e5"
+			gateway := map[string]any{"gatewayArn": arnPrefix + "gateway/" + id, "gatewayId": id, "name": "some-gateway", "status": "READY"}
+			if tc.protocol != "" {
+				gateway["protocolType"] = tc.protocol
+			}
+			var targets []map[string]any
+			for i, target := range tc.targets {
+				target = maps.Clone(target)
+				target["targetId"] = fmt.Sprintf("TARGET%04d", i)
+				targets = append(targets, target)
+			}
+			f := act.Sample()
+			f.Regions = map[string]act.Region{act.SampleRegion: {Runtimes: tc.runtimes, Gateways: []map[string]any{gateway}, Targets: map[string][]map[string]any{id: targets}}}
+			if tc.refuse != "" {
+				f.RefuseOps = map[string]bool{tc.refuse: true}
+			}
+			s := act.NewServer(f)
+			defer s.Close()
+			out := sync(t, input(s, keyCredential()))
+
+			o, listed := byFingerprint(out)["platform:bedrock-agentcore:"+arnPrefix+"gateway/"+id]
+			if listed != tc.listed || hasGap(out, agentcore.GapGatewaysWithoutMCP) == tc.listed {
+				t.Fatalf("listed = %v, want %v; gaps = %v", listed, tc.listed, out.Gaps)
+			}
+			if hasGap(out, agentcore.GapTargetsUnreadable) != (tc.refuse != "") {
+				t.Errorf("gaps = %v", out.Gaps)
+			}
+			if !listed {
+				return
+			}
+			if o.AgentType != "mcp_server" || !slices.Equal(list(o.Evidence["tools"]), tc.tools) || !slices.Equal(list(o.Evidence["connectors"]), tc.connectors) {
+				t.Errorf("type = %s, tools = %v, connectors = %v", o.AgentType, o.Evidence["tools"], o.Evidence["connectors"])
+			}
+		})
 	}
 }
 

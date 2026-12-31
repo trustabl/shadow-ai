@@ -13,7 +13,8 @@ const (
 
 // Sample is a small account in one region: an agent runtime from a container image,
 // an MCP server runtime from code, a runtime that failed to create, and a gateway with
-// four targets of different kinds.
+// three MCP targets and one HTTP target. AWS lets a gateway have both only without
+// the protocol type.
 func Sample() Fixture {
 	return Fixture{
 		AccessKeyID: SampleAccessKeyID, SecretAccessKey: SampleSecretAccessKey,
@@ -43,7 +44,7 @@ func Sample() Fixture {
 			Gateways: []map[string]any{{
 				"gatewayArn": arnPrefix + "gateway/" + SampleGateway, "gatewayId": SampleGateway,
 				"gatewayUrl": "https://" + SampleGateway + ".gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp",
-				"name":       "support-gateway", "status": "READY", "protocolType": "MCP", "authorizerType": "CUSTOM_JWT",
+				"name":       "support-gateway", "status": "READY", "authorizerType": "CUSTOM_JWT",
 				"createdAt": 1794067200, "updatedAt": 1794067200,
 			}},
 			Targets: map[string][]map[string]any{SampleGateway: {

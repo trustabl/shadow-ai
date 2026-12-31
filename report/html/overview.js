@@ -31,6 +31,7 @@ const OV_GAPS = {
   'runtimes-unreadable': 'AWS refused to list the runtimes of a region.',
   'gateways-unreadable': 'AWS refused to list the gateways of a region.',
   'gateway-targets-unreadable': 'AWS refused to list the targets of a gateway.',
+  'gateways-without-mcp': 'A gateway with nothing behind it that serves MCP, such as one for model traffic, is not listed. It is no agent and no MCP server.',
   'regions-unreadable': 'A region could not be read.',
   'unrecognised-resources': 'A resource with an id of an unexpected shape was left out.',
   // Salesforce Agentforce

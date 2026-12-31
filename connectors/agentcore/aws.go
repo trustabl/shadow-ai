@@ -23,6 +23,8 @@ var errMorePages = fmt.Errorf("more pages than one read takes")
 type region struct {
 	aws  *awsread.Client
 	name string
+	// mcpRuntimes are the ARNs of the region's runtimes that serve MCP.
+	mcpRuntimes map[string]bool
 }
 
 // do sends one request with no body and decodes the answer into out. template

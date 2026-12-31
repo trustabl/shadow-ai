@@ -4,7 +4,7 @@ Source id `bedrock-agentcore`. Fills: found, access. Mode: snapshot.
 
 **Untested, use at your own risk.** This connector has never run against a real AWS account. Its tests run against a fake server built from the vendor's documented API. If you run it, please [send feedback](#feedback).
 
-It reads the AgentCore control plane of one AWS account, in the regions you name, and reports each agent runtime and each gateway. A runtime is code you deployed, so it is a workload, or an MCP server when it serves MCP. A gateway is a managed MCP server. Its targets are the tools it offers, with what each one reaches.
+It reads the AgentCore control plane of one AWS account, in the regions you name, and reports each agent runtime and each gateway that serves MCP. A runtime is code you deployed, so it is a workload, or an MCP server when it serves MCP. A gateway is a managed MCP server when its protocol type is MCP, or when one of its targets serves MCP. Those targets are the tools it offers, with what each one reaches. A gateway with nothing behind it that serves MCP, such as one for model traffic, is no agent and no MCP server. It is not listed, and the report says that there was one.
 
 ## What it reads
 
@@ -13,11 +13,11 @@ Every call is signed with AWS Signature Version 4 and goes to `https://bedrock-a
 - `POST /runtimes/`: lists runtimes (a list call that uses POST). Keeps id, ARN, name, status.
 - `GET /runtimes/{id}/`: for each runtime, keeps the server protocol (`MCP` makes it an MCP server) and the digest of its container image when the image is named by digest. A runtime in `CREATE_FAILED` or `DELETING` is skipped.
 - `GET /gateways/`: lists gateways. Keeps id, name, status.
-- `GET /gateways/{id}/`: keeps the gateway ARN.
+- `GET /gateways/{id}/`: keeps the gateway ARN and its protocol type.
 - `GET /gateways/{id}/targets/`: lists a gateway's targets.
-- `GET /gateways/{id}/targets/{id}/`: keeps what the target reaches: a host (`mcp:<host>` or `http:<host>`), a Lambda function name, an API Gateway API id, an AgentCore runtime id, or the kind of the target (`openapi`, `smithy` or the target type). Never a path or query.
+- `GET /gateways/{id}/targets/{id}/`: keeps what the target reaches: a host (`mcp:<host>` or `http:<host>`), the name of a hosted MCP server that the gateway adds by name (`mcp:github`), a Lambda function name, an API Gateway API id, an AgentCore runtime id, or the kind of the target (`openapi`, `smithy`, `model-provider`, the name of one of AWS's own connectors such as `web-search`, or the target type). Never a path or query.
 
-The run counts a gateway's targets as what it touches. An MCP server, a Lambda function, an API Gateway API and an AgentCore runtime count as sensitive reach, a host does not. A target that names only its kind adds its tool and nothing else. A runtime's touches stay "not checked", because what its code calls is not in the control plane. See [what the score reads](../run.md#agents-on-builder-platforms).
+The run counts a gateway's targets as what it touches. A target that serves MCP adds its tool. Another AgentCore runtime, another web address and a model provider add none, because the gateway only passes their traffic on. An MCP server, a Lambda function, an API Gateway API and an AgentCore runtime count as sensitive reach, a host does not. What names only its kind adds no reach. A runtime's touches stay "not checked", because what its code calls is not in the control plane. See [what the score reads](../run.md#agents-on-builder-platforms).
 
 It also calls AWS STS to sign in (see Footprint). It does not read runtime code, environment variables or logs.
 
@@ -80,6 +80,7 @@ The connector signs in (an STS call: `AssumeRole` with `role_arn`, else `GetCall
 - `runtimes-unreadable`, `gateways-unreadable`, `gateway-targets-unreadable`: AWS refused the identity that part of a region (or a listing was cut at its page cap), so it is not reported.
 - `regions-unreadable`: a region could not be read (for example AWS refused both its runtimes and its gateways). If no region could be read at all, the run fails with the first error instead.
 - `unrecognised-resources`: a runtime, gateway or target whose id or ARN is not of the documented shape was left out.
+- `gateways-without-mcp`: nothing behind a gateway serves MCP, such as when it has no targets yet or only passes on model traffic, so it is not listed. The agent runtimes behind it are.
 - `values-left-out`: a name or value did not fit the report format and was left out.
 
 ## Feedback
