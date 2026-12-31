@@ -173,11 +173,11 @@ type Availability struct {
 	// Validated is true when the vendor accepted the credential.
 	Validated bool
 	// Scopes are the scope names the found credential carries, as the vendor
-	// reports them. Names only, never a value. doctor shows them; they never
-	// go into a report or the interaction log.
+	// reports them. Names only, never a value. They never go into a report or
+	// the interaction log.
 	Scopes []string
 	// Access is the most the found credential can do. The zero value means
-	// unknown. doctor warns on AccessWrite and AccessAdmin; it never goes
+	// unknown. connections warns on AccessWrite and AccessAdmin; it never goes
 	// into a report or the interaction log.
 	Access Access
 }

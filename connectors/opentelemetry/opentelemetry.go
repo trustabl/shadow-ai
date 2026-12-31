@@ -134,11 +134,36 @@ func checkPath(path string) string {
 
 // Sync reads the files and gives the agents in them.
 func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Output, error) {
+	out, _ := pass(ctx, in, c.limits)
+	return out, nil
+}
+
+// Try reads the end of the newest files, and no more (connector.Trier). A pass counts a
+// folder that it could list as read. To a person who tries the path, one that holds no
+// file that can be read does not work.
+func (c *Connector) Try(ctx context.Context, in connector.Input) (*connector.Output, error) {
+	few := c.limits
+	few.bytes = few.block
+	out, files := pass(ctx, in, few)
+	switch {
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case files.done > 0:
+	case len(files.refused) > 0:
+		out.Read = 0 // the notes say why
+	default:
+		return nil, connector.Problemf(connector.CodeProviderError, "the folder that the path names holds no file yet")
+	}
+	return out, nil
+}
+
+// pass reads the files within the limits.
+func pass(ctx context.Context, in connector.Input, limits limits) (*connector.Output, *reader) {
 	out := &connector.Output{}
-	spans := traces.New(traces.Limits{Spans: c.limits.spans, Sayings: c.limits.sayings, Agents: c.limits.agents}, in.Signatures)
+	spans := traces.New(traces.Limits{Spans: limits.spans, Sayings: limits.sayings, Agents: limits.agents}, in.Signatures)
 	spans.BySession = true
-	users := newPeople(c.limits)
-	files := &reader{limits: c.limits, out: out, bundle: in.Signatures, spans: spans.Add, logs: users.add}
+	users := newPeople(limits)
+	files := &reader{limits: limits, out: out, bundle: in.Signatures, spans: spans.Add, logs: users.add}
 	files.read(ctx, strings.TrimSpace(in.Settings["path"]))
 	out.Notes = files.notes()
 	users.addAgents(spans)
@@ -155,5 +180,5 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	if files.other > 0 {
 		out.AddGap(GapOtherLines, connector.CodeNotVisible)
 	}
-	return out, nil
+	return out, files
 }

@@ -79,7 +79,7 @@ func (t *entraToken) Token(ctx context.Context) (string, error) {
 			form.Set("grant_type", "client_credentials")
 		}
 		return &connector.Request{
-			Method: http.MethodPost, URL: target, Template: "/{id}/oauth2/v2.0/token", API: apiLogin, Form: form,
+			Method: http.MethodPost, URL: target, Template: "/{id}/oauth2/v2.0/token", API: apiLogin, Form: form, SignIn: true,
 		}, nil
 	})
 	if err != nil {

@@ -384,7 +384,7 @@ func fetchToken(ctx context.Context, in connector.Input, base, clientID string, 
 			if err != nil {
 				return nil, err
 			}
-			req := &connector.Request{Method: http.MethodPost, URL: tokenURL, Template: "/oauth2/v1/token", API: api, Header: http.Header{}, Form: url.Values{
+			req := &connector.Request{Method: http.MethodPost, URL: tokenURL, Template: "/oauth2/v1/token", API: api, SignIn: true, Header: http.Header{}, Form: url.Values{
 				"grant_type":            {"client_credentials"},
 				"scope":                 {scope},
 				"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},

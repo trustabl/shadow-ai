@@ -959,8 +959,12 @@ func TestClient_BudgetStopsRequests(t *testing.T) {
 
 func TestClient_DefaultBudget(t *testing.T) {
 	c, _ := retryClient(ClientOptions{})
-	if got := c.limitFor("anything"); got != DefaultBudget || DefaultBudget != 10000 {
-		t.Fatalf("limit %d", got)
+	sent := 0
+	for c.shared.take(&Request{API: "anything"}) {
+		sent++
+	}
+	if sent != DefaultBudget || DefaultBudget != 10000 {
+		t.Fatalf("sent %d", sent)
 	}
 }
 

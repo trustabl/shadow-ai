@@ -2,6 +2,7 @@ package opentelemetry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -353,6 +354,57 @@ func TestSync_AWrongPathFailsAndSaysWhy(t *testing.T) {
 	if out.Read == 0 {
 		t.Error("an empty folder was read")
 	}
+}
+
+// A trial says whether a file at the path can be read.
+func TestTry(t *testing.T) {
+	good := oneAgent("1", "Good", "a")
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		works bool
+		says  string // in a note, or in the error
+	}{
+		{"a good file", map[string]string{"a.json": good}, true, ""},
+		{"a file with nothing in it yet", map[string]string{"a.json": ""}, true, ""},
+		{"a good file beside another", map[string]string{"a.json": good, "b.md": "text"}, true, "b.md"},
+		{"no file of traces", map[string]string{"b.md": "text", "c.json": `{"name":"a package"}` + "\n"}, false, "b.md, c.json: not read"},
+		{"no file", nil, false, "holds no file yet"},
+	} {
+		dir := t.TempDir()
+		for name, content := range c.files {
+			write(t, dir, name, content, 0)
+		}
+		out, err := New().Try(t.Context(), connectortest.Input(map[string]string{"path": dir}, nil))
+		works, says := err == nil && out.Read > 0, fmt.Sprint(err)
+		if err == nil {
+			says = strings.Join(out.Notes, " ")
+		}
+		if works != c.works || !strings.Contains(says, c.says) {
+			t.Errorf("%s: works = %v and says %q, want %v and %q", c.name, works, says, c.works, c.says)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := New().Try(ctx, connectortest.Input(map[string]string{"path": t.TempDir()}, nil)); !errors.Is(err, context.Canceled) {
+		t.Errorf("stopped: err = %v", err)
+	}
+}
+
+// A folder can hold gigabytes. A trial reads the end of the newest files.
+func TestTry_ReadsLittle(t *testing.T) {
+	dir := t.TempDir()
+	newest := oneAgent("1", "Now", "a")
+	write(t, dir, "a.json", newest, 0)
+	write(t, dir, "b.json", oneAgent("2", "Yesterday", "b"), 24*time.Hour)
+	l := defaultLimits
+	l.block = int64(len(newest))
+	out, err := (&Connector{limits: l}).Try(t.Context(), connectortest.Input(map[string]string{"path": dir}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAgents(t, out, map[string][]string{"bot/Now": {"a"}})
 }
 
 func TestSync_StopsWithTheContext(t *testing.T) {

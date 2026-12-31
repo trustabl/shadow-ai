@@ -130,7 +130,7 @@ func (a *account) token(ctx context.Context, client *connector.Client, base, sub
 			return nil, err
 		}
 		return &connector.Request{
-			Method: http.MethodPost, URL: base + "/token", Template: "/token", API: API,
+			Method: http.MethodPost, URL: base + "/token", Template: "/token", API: API, SignIn: true,
 			Form: url.Values{
 				"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
 				"assertion":  {signed},

@@ -60,6 +60,10 @@ type ClientOptions struct {
 	Heard func(body []byte)
 	// Budgets cap the requests per API for the life of the client.
 	Budgets []Budget
+	// MaxRequests caps the requests to each server, and MaxServers times that caps the
+	// requests to each API, also below its budget. A request that signs in is not
+	// counted. Zero means that only the budgets count.
+	MaxRequests int
 	// Log gets one line per event. Nil discards them.
 	Log *slog.Logger
 	// Sleep waits, and returns early when ctx ends. Nil waits for real. Tests
@@ -97,28 +101,37 @@ var (
 type sharedState struct {
 	mu     sync.Mutex
 	limits map[string]int
+	most   int
 	used   map[string]int
+	reads  map[string]int // used, without the requests that sign in, by API and by server
 	log    *InteractionLog
 }
 
 // take counts one request against api's budget, and reports whether there was
 // one left.
-func (s *sharedState) take(api string, limit int) bool {
+func (s *sharedState) take(r *Request) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.used[api] >= limit {
+	limit, ok := s.limits[r.API]
+	if !ok {
+		limit = DefaultBudget
+	}
+	if s.used[r.API] >= limit {
 		return false
 	}
-	s.used[api]++
-	return true
-}
-
-// limitFor is the requests per pass an API may send.
-func (c *Client) limitFor(api string) int {
-	if n, ok := c.shared.limits[api]; ok {
-		return n
+	if s.most > 0 && !r.SignIn {
+		server := r.API + " "
+		if u, err := url.Parse(r.URL); err == nil {
+			server += u.Host
+		}
+		if s.reads[server] >= s.most || s.reads[r.API] >= MaxServers*s.most {
+			return false
+		}
+		s.reads[server]++
+		s.reads[r.API]++
 	}
-	return DefaultBudget
+	s.used[r.API]++
+	return true
 }
 
 // Interactions is the log of what this client, and its copies, sent.
@@ -171,7 +184,7 @@ func NewClient(o ClientOptions) *Client {
 		maxBody:        o.MaxBody,
 		heard:          o.Heard,
 		allowPlainHTTP: o.AllowPlainHTTP,
-		shared:         &sharedState{limits: map[string]int{}, used: map[string]int{}, log: &InteractionLog{}},
+		shared:         &sharedState{limits: map[string]int{}, most: o.MaxRequests, used: map[string]int{}, reads: map[string]int{}, log: &InteractionLog{}},
 		log:            o.Log,
 		sleep:          o.Sleep,
 		now:            o.Now,
@@ -269,6 +282,10 @@ type Request struct {
 	JSON []byte
 	// MaxBody overrides the client's limit for this request.
 	MaxBody int64
+	// SignIn marks a request that gets a token for the credential, or asks whose it is.
+	// Its answer does not say what the credential may read, so a trial neither counts it
+	// nor goes by it.
+	SignIn bool
 }
 
 // Response is a response whose body was read in full.
@@ -307,7 +324,7 @@ func (c *Client) Do(ctx context.Context, build func() (*Request, error)) (*Respo
 		if err := c.checkURL(r.URL); err != nil {
 			return nil, err
 		}
-		if !c.shared.take(r.API, c.limitFor(r.API)) {
+		if !c.shared.take(r) {
 			c.shared.log.recordCode(method, template, "budget_spent")
 			return nil, fmt.Errorf("api %q: %w", r.API, ErrBudgetSpent)
 		}
@@ -318,7 +335,7 @@ func (c *Client) Do(ctx context.Context, build func() (*Request, error)) (*Respo
 		if resp != nil {
 			status = resp.Status
 		}
-		c.shared.log.record(method, template, status, code, took, try > 1)
+		c.shared.log.record(method, template, r.SignIn, status, code, took, try > 1)
 		c.log.LogAttrs(ctx, slog.LevelDebug, "request",
 			slog.String("method", method), slog.String("path", template),
 			slog.Int("status", status), slog.Int("try", try),
