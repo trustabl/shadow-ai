@@ -2,36 +2,11 @@
   "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#copilot/admin/catalog/packages",
   "value": [
     {
-      "id": "P_29bf2aa2-67cd-616b-4e53-267ef86b5yyz",
-      "displayName": "Partner Docs Uploader",
-      "type": "external",
-      "shortDescription": "Allows direct upload of documents from Microsoft Office into Partner Docs for sharing",
-      "isBlocked": false,
-      "supportedHosts": [
-        "outlook",
-        "word",
-        "excel",
-        "powerPoint"
-      ],
-      "lastModifiedDateTime": "2023-11-20T19:02:02.241Z",
-      "publisher": "Partner Docs Inc",
-      "availableTo": "all",
-      "deployedTo": "none",
-      "elementTypes": [
-        "officeAddIn"
-      ],
-      "platform": "web",
-      "version": "1.0.0",
-      "manifestVersion": "1.1",
-      "manifestId": "partner-docs-uploader",
-      "appId": "cccccccc-1111-2222-3333-dddddddddddd",
-      "assetId": "asset-00001"
-    },
-    {
       "id": "P_6a9c3d4e-researcher",
       "displayName": "Researcher",
       "type": "microsoft",
       "shortDescription": "PLANTED-SHORT-DESCRIPTION researches across work data and the web",
+      "catalogStatus": "available",
       "isBlocked": false,
       "supportedHosts": [
         "Copilot"
@@ -54,6 +29,7 @@
       "displayName": "Northwind Traders Account Lookup",
       "type": "external",
       "shortDescription": "Look up customer account details in Outlook and add them to email",
+      "catalogStatus": "blocked",
       "isBlocked": true,
       "supportedHosts": [
         "Outlook"

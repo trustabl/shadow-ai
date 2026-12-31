@@ -3,6 +3,8 @@
   "displayName": "HR helper",
   "type": "shared",
   "shortDescription": "PLANTED-SHORT-DESCRIPTION answers questions about HR policy",
+  "catalogStatus": "draft",
+  "owners": [],
   "isBlocked": false,
   "supportedHosts": [
     "Copilot"

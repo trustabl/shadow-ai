@@ -8,10 +8,10 @@
 // What is kept: each agent's name, the platform that built it, who published it
 // (Microsoft, a partner, the organization, or its creator sharing it), the
 // channels it reaches, its versions and status, and its agent identity and
-// blueprint. The owners and sponsors of its agent identity are tied to it as
-// people, so an agent can be given an owner. Never its description,
-// instructions, conversation starters or element definitions: the registry
-// offers them, and they are the customer's.
+// blueprint. The owners the registry names, and the owners and sponsors of its
+// agent identity, are tied to it as people, so an agent can be given an owner.
+// Never its description, instructions, conversation starters or element
+// definitions: the registry offers them, and they are the customer's.
 package agent365
 
 import (
@@ -61,13 +61,15 @@ const (
 	// GapRegistryUnread: the registry failed this pass for another reason.
 	GapRegistryUnread = "agent-365-unread"
 	// GapDetailsUnread: a package's details failed, so its bot, and with it its
-	// Copilot Studio record, is unknown this pass.
+	// Copilot Studio record, and the owners the registry names for it are unknown
+	// this pass.
 	GapDetailsUnread = "package-details-unread"
 	// GapIdentitiesUnread: Entra Agent ID refused (no AgentIdentity.Read.All) or
 	// failed this pass.
 	GapIdentitiesUnread = "agent-identities-unread"
-	// GapWithoutIdentity: an agent with no Entra agent identity has no owner
-	// Graph can name, and none is seen at all while the registry is unread.
+	// GapWithoutIdentity: an agent with no Entra agent identity, for which the
+	// registry names no owner either, has no owner this can name. None of the
+	// agents without one is seen at all while the registry is unread.
 	GapWithoutIdentity = "agents-without-identity"
 	// GapOwnersUnread and GapSponsorsUnread: an identity's owners or sponsors
 	// could not be read. Microsoft documents only AgentIdentity.ReadWrite.All
@@ -84,8 +86,18 @@ const (
 	GapStudioAmbiguous = "copilot-studio-agents-ambiguous"
 	// GapUnreadable: an entry Graph sent that this could not read at all.
 	GapUnreadable = "entries-unreadable"
-	// GapOverLimit: more agents or identities than one pass reads.
+	// GapOverLimit: more agents, identities or owners than one pass reads.
 	GapOverLimit = "agents-over-limit"
+	// GapPeopleWithoutAddress: Graph did not give a person's mail or user name,
+	// as for an app without User.ReadBasic.All, so an owner or a sponsor is not
+	// named.
+	GapPeopleWithoutAddress = "people-without-address"
+	// GapRegistryUnknown: a registry entry whose element types and governance
+	// metadata this does not know, so whether it is an agent is unknown.
+	GapRegistryUnknown = "registry-entries-unknown"
+	// GapRegistryTools: the registry lists MCP servers and skills only when a
+	// filter asks for them, and this does not. Every run has it.
+	GapRegistryTools = "registry-tools"
 )
 
 const (
@@ -98,7 +110,8 @@ const (
 	lag           = time.Hour
 	maxAgents     = 1000 // registry agents a pass reads
 	maxIdentities = 1000
-	maxPeople     = 10 // people tied to one agent
+	maxUsers      = 1000 // registry owners a pass turns into addresses
+	maxPeople     = 10   // people tied to one agent
 	maxListed     = 100
 	readers       = 8
 )
@@ -140,7 +153,7 @@ func spec() connector.Spec {
 		AddressSettings: []string{"tenant_id"},
 		Requirements:    []string{"Microsoft 365 tenant, with Microsoft Agent 365 for its registry"},
 		Permissions: []string{
-			"an app registration with the application permissions CopilotPackages.Read.All and AgentIdentity.Read.All, or the Microsoft Graph access token of an az session",
+			"an app registration with the application permissions CopilotPackages.Read.All, AgentIdentity.Read.All and User.ReadBasic.All, or the Microsoft Graph access token of an az session",
 		},
 	}
 }
@@ -156,6 +169,7 @@ func (c *Connector) Info() connector.Info {
 		// An admin can block an agent there, whatever built it, and an agent identity in Entra.
 		GovernsAgents: true,
 		Spec:          spec(),
+		Gaps:          []string{GapRegistryTools},
 		Probes: []connector.Probe{
 			{Kind: connector.ProbeCommand, Name: "az"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_ENTRA_TENANT_ID"},
@@ -207,6 +221,8 @@ type pass struct {
 	// studioSynced says the copilot-studio connector read in this run, so a
 	// Copilot Studio agent waits for its record rather than making its own.
 	studioSynced bool
+	// users maps the id of a registry owner to their address.
+	users map[string]string
 }
 
 func newPass(in connector.Input) (*pass, error) {
@@ -319,6 +335,9 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	out := &connector.Output{Lag: lag}
 	for _, a := range agents {
 		obs, dropped := a.observations(in.Now)
+		if a.ownedByGroup() && obs[0].Person == "" {
+			out.OwnerNotRead = append(out.OwnerNotRead, a.fingerprint)
+		}
 		out.Observations = append(out.Observations, obs...)
 		t.left(dropped)
 		if !a.namesRuntime() {
@@ -349,7 +368,9 @@ type identity struct {
 	AccountEnabled      flexBool   `json:"accountEnabled"`
 	DisabledByMicrosoft flexString `json:"disabledByMicrosoftStatus"`
 	people              map[string]map[string]bool
-	linked              bool
+	// grouped says a group owns or sponsors it.
+	grouped bool
+	linked  bool
 }
 
 func (i *identity) id() string { return strings.ToLower(string(i.ID)) }
@@ -364,7 +385,7 @@ func (i *identity) state() string {
 	return "enabled"
 }
 
-// directoryObject is an owner or a sponsor. Only a user is a person.
+// directoryObject is an owner or a sponsor, or a user. Only a user is a person.
 type directoryObject struct {
 	Type flexString `json:"@odata.type"`
 	Mail flexString `json:"mail"`
@@ -376,12 +397,23 @@ func (d directoryObject) address() (string, bool) {
 	if string(d.Type) != "#microsoft.graph.user" {
 		return "", false
 	}
+	return d.mailOrName(), true
+}
+
+// mailOrName is a user's address the report takes, or "".
+func (d directoryObject) mailOrName() string {
 	for _, a := range []flexString{d.Mail, d.UPN} {
 		if s := strings.ToLower(strings.TrimSpace(string(a))); schema.ValidPerson(s) {
-			return s, true
+			return s
 		}
 	}
-	return "", true
+	return ""
+}
+
+// hidden says Graph gave neither a mail nor a user name, as it does for a person
+// the app may not read.
+func (d directoryObject) hidden() bool {
+	return strings.TrimSpace(string(d.Mail)) == "" && strings.TrimSpace(string(d.UPN)) == ""
 }
 
 const identitiesPath = "/v1.0/servicePrincipals/microsoft.graph.agentIdentity"
@@ -442,8 +474,14 @@ func (p *pass) readIdentities(ctx context.Context, t *tally) ([]*identity, error
 							}
 							i.people[a][role] = true
 							mu.Unlock()
+						case user && d.hidden():
+							t.gap(GapPeopleWithoutAddress, connector.CodeMissingPermission)
 						case user:
 							t.left(1) // a person with no address the schema takes
+						case string(d.Type) == "#microsoft.graph.group":
+							mu.Lock()
+							i.grouped = true
+							mu.Unlock()
 						}
 						return true
 					})
@@ -501,7 +539,41 @@ type pkg struct {
 	AvailableTo        flexString  `json:"availableTo"`
 	RequestStatus      flexString  `json:"requestStatus"`
 	GovernanceMetadata flexString  `json:"governanceMetadata"`
+	CatalogStatus      flexString  `json:"catalogStatus"`
+	Owners             flexOwners  `json:"owners"`
 	bots               []string
+}
+
+// packageOwner is one of the users and groups a package names as accountable
+// for it.
+type packageOwner struct {
+	ResourceID   flexString `json:"resourceId"`
+	ResourceType flexString `json:"resourceType"`
+}
+
+func (o packageOwner) is(kind string) bool { return strings.EqualFold(string(o.ResourceType), kind) }
+
+// flexOwners reads a list of owners. An entry that is not one stays as an empty
+// owner, which counts as unreadable rather than as no owner.
+type flexOwners []packageOwner
+
+func (f *flexOwners) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return nil
+	}
+	var items []json.RawMessage
+	if json.Unmarshal(b, &items) != nil {
+		*f = flexOwners{{}}
+		return nil
+	}
+	out := make(flexOwners, len(items))
+	for i, it := range items {
+		if json.Unmarshal(it, &out[i]) != nil {
+			out[i] = packageOwner{}
+		}
+	}
+	*f = out
+	return nil
 }
 
 func (p *pkg) id() string { return string(p.ID) }
@@ -514,13 +586,17 @@ func (p *pkg) identity() string {
 }
 
 // elementType is an element type as the list and its filter spell it: bot or
-// Bots.
+// Bots, and declarativeAgent or DeclarativeCopilots.
 func elementType(s string) string {
-	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), "s")
+	s = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), "s")
+	if of, ok := strings.CutSuffix(s, "copilot"); ok {
+		return of + "agent"
+	}
+	return s
 }
 
 var agentElements = map[string]bool{"bot": true, "declarativeagent": true, "customengineagent": true}
-var agentGovernance = map[string]bool{"promptagent": true, "hostedagent": true, "workflowagent": true, "managedagent": true}
+var agentGovernance = map[string]bool{"promptagent": true, "hostedagent": true, "workflowagent": true, "managedagent": true, "unmanaged": true, "aiapp": true}
 
 // isAgent reports whether a package is an agent rather than an add-in or a
 // tab.
@@ -543,9 +619,12 @@ func (p *pkg) hasBot() bool {
 	return false
 }
 
-// packageDetail is the part of a copilotPackageDetail this reads: the bot ids
-// in its element definitions, and nothing else of them.
+// packageDetail is the part of a copilotPackageDetail this reads: its owners,
+// its status, and the bot ids in its element definitions, and nothing else of
+// them.
 type packageDetail struct {
+	CatalogStatus  flexString `json:"catalogStatus"`
+	Owners         flexOwners `json:"owners"`
 	ElementDetails []struct {
 		ElementType flexString `json:"elementType"`
 		Elements    []struct {
@@ -583,10 +662,10 @@ func (d packageDetail) bots() []string {
 
 const packagesPath = "/v1.0/copilot/admin/catalog/packages"
 
-// readPackages lists the registry's packages and keeps the agents, then reads
-// the details of each that can name a bot, a few at once. A detail that fails
-// costs that agent its bot, which the gap package-details-unread says, not the
-// pass.
+// readPackages lists the registry's packages and keeps the agents, then reads,
+// a few at once, the details of each that can name a bot or came with no owner.
+// A detail that fails costs that agent its bot and owners, which the gap
+// package-details-unread says, not the pass.
 func (p *pass) readPackages(ctx context.Context, t *tally, log *slog.Logger) ([]*pkg, error) {
 	var pkgs []*pkg
 	over, err := p.graph.list(ctx, packagesPath, packagesPath, nil, maxAgents, func(raw json.RawMessage) bool {
@@ -596,6 +675,9 @@ func (p *pass) readPackages(ctx context.Context, t *tally, log *slog.Logger) ([]
 			return false
 		}
 		if !k.isAgent() {
+			// The list holds only titles with an agent, so this is one this
+			// does not know.
+			t.gap(GapRegistryUnknown, connector.CodePartial)
 			return false
 		}
 		pkgs = append(pkgs, &k)
@@ -607,6 +689,35 @@ func (p *pass) readPackages(ctx context.Context, t *tally, log *slog.Logger) ([]
 	if over {
 		t.gap(GapOverLimit, connector.CodeLimitReached)
 	}
+	var bots, ownerless []*pkg
+	for _, k := range pkgs {
+		if k.hasBot() {
+			bots = append(bots, k)
+		} else if len(k.Owners) == 0 {
+			ownerless = append(ownerless, k)
+		}
+	}
+	// The bots come first. Without them an agent built in Copilot Studio would
+	// show beside its own record there, so a pass whose time ends here has not
+	// read the registry. One whose time ends later only lacks some owners.
+	if err := p.readDetails(ctx, bots, t, log); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := p.readDetails(ctx, ownerless, t, log); err != nil {
+		return nil, err
+	}
+	if err := p.readOwners(ctx, pkgs, t); err != nil {
+		return nil, err
+	}
+	return pkgs, nil
+}
+
+// readDetails reads the details of each package, a few at once. Only a token
+// that fails fails the read.
+func (p *pass) readDetails(ctx context.Context, pkgs []*pkg, t *tally, log *slog.Logger) error {
 	var detailsFailed atomic.Bool
 	var detailsReason, tokenErr atomic.Value
 	work := make(chan *pkg)
@@ -638,27 +749,110 @@ func (p *pass) readPackages(ctx context.Context, t *tally, log *slog.Logger) ([]
 				}
 				p.graph.read.Add(1)
 				k.bots = d.bots()
+				if len(k.Owners) == 0 {
+					k.Owners = d.Owners
+				}
+				if k.CatalogStatus == "" {
+					k.CatalogStatus = d.CatalogStatus
+				}
 			}
 		}()
 	}
 	for _, k := range pkgs {
-		if k.hasBot() {
-			work <- k
-		}
+		work <- k
 	}
 	close(work)
 	wg.Wait()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	if e, ok := tokenErr.Load().(error); ok {
-		return nil, e
+		return e
 	}
 	if detailsFailed.Load() {
 		reason, _ := detailsReason.Load().(string)
 		t.gap(GapDetailsUnread, reason)
 	}
-	return pkgs, nil
+	return nil
+}
+
+const userPath = "/v1.0/users/"
+
+// readOwners turns the ids of the users the packages name as owners into
+// addresses, each once, a few at once. A group is not looked up: registryAgent
+// says it owns the agent. Only a token that fails fails the read; a pass that
+// runs out of time keeps the agents, and the Runner says it was cut short.
+func (p *pass) readOwners(ctx context.Context, pkgs []*pkg, t *tally) error {
+	named := map[string]bool{}
+	for _, k := range pkgs {
+		for _, o := range k.Owners {
+			id := strings.ToLower(string(o.ResourceID))
+			switch {
+			case o.is("group"):
+			case o.is("user") && guidShape.MatchString(id):
+				named[id] = true
+			default:
+				t.skip()
+			}
+		}
+	}
+	ids := keys(named)
+	if len(ids) > maxUsers {
+		t.gap(GapOverLimit, connector.CodeLimitReached)
+		ids = ids[:maxUsers]
+	}
+	p.users = map[string]string{}
+	var refusedUsers atomic.Bool
+	var tokenErr atomic.Value
+	var mu sync.Mutex
+	work := make(chan string)
+	var wg sync.WaitGroup
+	for range min(readers, len(ids)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for id := range work {
+				if refusedUsers.Load() || ctx.Err() != nil {
+					continue
+				}
+				var d directoryObject
+				err := p.graph.get(ctx, p.graph.url(userPath+id, url.Values{"$select": {"id,mail,userPrincipalName"}}), userPath+"{id}", &d)
+				switch {
+				case err == nil:
+				case isToken(err):
+					tokenErr.CompareAndSwap(nil, err)
+					continue
+				case refused(err, http.StatusNotFound):
+					continue // the person is gone
+				case ctx.Err() != nil:
+					continue
+				default:
+					if refused(err, http.StatusUnauthorized, http.StatusForbidden) {
+						refusedUsers.Store(true)
+					}
+					t.gap(GapPeopleWithoutAddress, platform.GapReason(err))
+					continue
+				}
+				p.graph.read.Add(1)
+				switch a := d.mailOrName(); {
+				case a != "":
+					mu.Lock()
+					p.users[id] = a
+					mu.Unlock()
+				case d.hidden():
+					t.gap(GapPeopleWithoutAddress, connector.CodeMissingPermission)
+				default:
+					t.left(1)
+				}
+			}
+		}()
+	}
+	for _, id := range ids {
+		work <- id
+	}
+	close(work)
+	wg.Wait()
+	if e, ok := tokenErr.Load().(error); ok {
+		return e
+	}
+	return nil
 }
 
 // agent is one record: a registry agent across its packages, with its
@@ -676,6 +870,16 @@ type agent struct {
 	status      string
 	identityID  string
 	identity    *identity
+	// owners are the addresses of the registry's own owners, and grouped says a
+	// group is one of them.
+	owners  []string
+	grouped bool
+}
+
+// ownedByGroup says a group owns or sponsors the agent. The report has no
+// place for a group, so such an agent with no person named is not checked.
+func (a *agent) ownedByGroup() bool {
+	return a.grouped || a.identity != nil && a.identity.grouped
 }
 
 // hostingBuilders are the products that run the agents built with them, as slug spells them.
@@ -770,6 +974,7 @@ func (p *pass) reconcile(pkgs []*pkg, identities []*identity, t *tally) []*agent
 					a.identity = i
 				case a.identity != nil:
 					i.linked = true
+					a.identity.grouped = a.identity.grouped || i.grouped
 					for person, roles := range i.people { // a second identity of one agent
 						if a.identity.people[person] == nil {
 							a.identity.people[person] = map[string]bool{}
@@ -785,7 +990,7 @@ func (p *pass) reconcile(pkgs []*pkg, identities []*identity, t *tally) []*agent
 			pending = true
 			continue
 		}
-		if a.identityID == "" {
+		if a.identityID == "" && len(a.owners) == 0 && !a.grouped {
 			withoutIdentity = true
 		}
 		agents = append(agents, a)
@@ -830,6 +1035,8 @@ func (p *pass) registryAgent(group []*pkg) (*agent, []string) {
 	var bots, idents, manifests, ids []string
 	pubs, chans, vers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	blocked, available, pending, known := false, false, false, false
+	draft, notActivated, grouped := false, false, false
+	var owners []string
 	builtWith, name, studioBuilt := "", "", false
 	for _, k := range group {
 		bots = append(bots, k.bots...)
@@ -860,16 +1067,37 @@ func (p *pass) registryAgent(group []*pkg) (*agent, []string) {
 		if name == "" {
 			name = strings.TrimSpace(string(k.DisplayName))
 		}
-		if k.IsBlocked.set {
-			known = true
-			blocked = blocked || k.IsBlocked.value
+		for _, o := range k.Owners {
+			grouped = grouped || o.is("group")
+			if a := p.users[strings.ToLower(string(o.ResourceID))]; o.is("user") && a != "" {
+				owners = append(owners, a)
+			}
 		}
-		switch strings.ToLower(string(k.AvailableTo)) {
-		case "":
-		case "none", "allowedfornone":
+		// The registry's own category decides, when it is one this knows. Else
+		// whether it is blocked and who it is available to say.
+		switch strings.ToLower(string(k.CatalogStatus)) {
+		case "blocked":
+			known, blocked = true, true
+		case "available":
+			known, available = true, true
+		case "draft":
+			known, draft = true, true
+		case "notactivated":
+			known, notActivated = true, true
+		case "notavailable":
 			known = true
 		default:
-			known, available = true, true
+			if k.IsBlocked.set {
+				known = true
+				blocked = blocked || k.IsBlocked.value
+			}
+			switch strings.ToLower(string(k.AvailableTo)) {
+			case "":
+			case "none", "allowedfornone":
+				known = true
+			default:
+				known, available = true, true
+			}
 		}
 		if string(k.RequestStatus) != "" {
 			known = true
@@ -877,7 +1105,8 @@ func (p *pass) registryAgent(group []*pkg) (*agent, []string) {
 		}
 	}
 	bots, idents, manifests, ids = sortedSet(bots), sortedSet(idents), sortedSet(manifests), sortedSet(ids)
-	a := &agent{environment: p.tenant, builtWith: builtWith, publishers: keys(pubs), channels: keys(chans), versions: keys(vers)}
+	a := &agent{environment: p.tenant, builtWith: builtWith, publishers: keys(pubs), channels: keys(chans), versions: keys(vers),
+		owners: sortedSet(owners), grouped: grouped}
 	switch {
 	case !known:
 	case blocked:
@@ -886,6 +1115,10 @@ func (p *pass) registryAgent(group []*pkg) (*agent, []string) {
 		a.status = "available"
 	case pending:
 		a.status = "pending"
+	case notActivated:
+		a.status = "not-activated"
+	case draft:
+		a.status = "draft"
 	default:
 		a.status = "unavailable"
 	}
@@ -969,7 +1202,8 @@ func keys(set map[string]bool) []string {
 }
 
 // observations are an agent's record as the schema's objects: one, or one for
-// each person its identity's owners and sponsors are, saying which they are.
+// each person who is an owner the registry names, or an owner or sponsor of its
+// identity, saying which they are.
 // It counts the values left out.
 func (a *agent) observations(now time.Time) ([]schema.Observation, int) {
 	evidence := schema.Evidence{"kind": "platform_record", "platform": a.platform, "agent_id": a.agentID}
@@ -995,23 +1229,38 @@ func (a *agent) observations(now time.Time) ([]schema.Observation, int) {
 	single("built_with", a.builtWith)
 	single("status", a.status)
 	single("agent_identity", a.identityID)
-	var people []string
+	roles := map[string]map[string]bool{}
+	tie := func(person, role string) {
+		if roles[person] == nil {
+			roles[person] = map[string]bool{}
+		}
+		roles[person][role] = true
+	}
+	for _, person := range a.owners {
+		tie(person, "owner")
+	}
 	if i := a.identity; i != nil {
 		single("identity_state", i.state())
 		if b := strings.ToLower(string(i.BlueprintID)); guidShape.MatchString(b) {
 			single("blueprint", b)
 		}
-		for person := range i.people {
-			people = append(people, person)
+		for person, has := range i.people {
+			for role := range has {
+				tie(person, role)
+			}
 		}
+	}
+	var people []string
+	for person := range roles {
+		people = append(people, person)
+	}
+	sort.Strings(people)
+	if len(people) > maxPeople {
+		// Owners first, so a sponsor never takes the place of one.
+		sort.SliceStable(people, func(x, y int) bool { return roles[people[x]]["owner"] && !roles[people[y]]["owner"] })
+		dropped += len(people) - maxPeople
+		people = people[:maxPeople]
 		sort.Strings(people)
-		if len(people) > maxPeople {
-			// Owners first, so a sponsor never takes the place of one.
-			sort.SliceStable(people, func(x, y int) bool { return i.people[people[x]]["owner"] && !i.people[people[y]]["owner"] })
-			dropped += len(people) - maxPeople
-			people = people[:maxPeople]
-			sort.Strings(people)
-		}
 	}
 	// The keys: the record's own platform key, and the agent identity's object
 	// and app, so the same agent seen by Entra merges with this record.
@@ -1060,7 +1309,7 @@ func (a *agent) observations(now time.Time) ([]schema.Observation, int) {
 		for k, v := range evidence {
 			o.Evidence[k] = v
 		}
-		o.Evidence["person_roles"] = keys(a.identity.people[person])
+		o.Evidence["person_roles"] = keys(roles[person])
 		o.Person = person
 		o.Role = schema.RoleIdentity
 		out = append(out, o)

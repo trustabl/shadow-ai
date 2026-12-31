@@ -112,14 +112,11 @@ func TestInfo_IsValid(t *testing.T) {
 		t.Errorf("roles %v", info.Roles)
 	}
 	equal(t, "needs", info.Needs, []string{connector.NeedPlatform("copilot-studio")})
-	if len(info.Gaps) != 0 {
-		t.Errorf("gaps %v", info.Gaps)
-	}
+	equal(t, "gaps", info.Gaps, []string{GapRegistryTools})
 }
 
 // Registry agents appear with their platform, publisher types, channels,
-// versions, status and owners, one record per agent across its packages; an
-// add-in is no agent.
+// versions, status and owners, one record per agent across its packages.
 func TestSync_RegistryAgentsAreOneRecordEach(t *testing.T) {
 	out := run(t, a3t.Sample(), connectortest.View{})
 	fps := byFingerprint(out.Observations)
@@ -412,8 +409,9 @@ func TestSync_OnlyReads(t *testing.T) {
 	if !slices.Contains(asked, "GET /v1.0/copilot/admin/catalog/packages/P_5f8b2c3d-hr-helper") {
 		t.Error("the bot package's details were not read")
 	}
-	if slices.Contains(asked, "GET /v1.0/copilot/admin/catalog/packages/P_19ae1zz1-56bc-505a-3d42-156df75a4xxy") {
-		t.Error("a declarative agent names no bot, so its details are not read")
+	// The list names no owners, so a declarative agent's details are read too.
+	if !slices.Contains(asked, "GET /v1.0/copilot/admin/catalog/packages/P_19ae1zz1-56bc-505a-3d42-156df75a4xxy") {
+		t.Error("an agent with no owner in the list did not have its details read")
 	}
 }
 
@@ -504,7 +502,8 @@ func TestSync_ASourceThatFailsIsAGap(t *testing.T) {
 		t.Error("an identity deleted mid-pass is no refusal")
 	}
 	hr := byFingerprint(out.Observations)["platform:entra-agent-id:"+a3t.SampleHRHelperIdentity]
-	if len(hr) != 1 || hr[0].Person != "dana@corp.test" {
+	// The registry still names its own owner.
+	if len(hr) != 2 || hr[0].Person != "dana@corp.test" || hr[1].Person != "hr.owner@corp.test" {
 		t.Errorf("hr %+v", hr)
 	}
 }

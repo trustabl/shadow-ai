@@ -113,9 +113,14 @@ func (g *graph) get(ctx context.Context, target, template string, into any) erro
 	if err != nil {
 		return err
 	}
+	header := http.Header{"Authorization": {"Bearer " + tok}}
+	if strings.HasPrefix(template, packagesPath) {
+		// Without it Graph gives the catalog status blocked and notActivated as
+		// unknownFutureValue.
+		header.Set("Prefer", "include-unknown-enum-members")
+	}
 	_, err = g.client.GetJSON(ctx, connector.Request{
-		URL: target, Template: template, API: apiGraph, MaxBody: maxPage,
-		Header: http.Header{"Authorization": {"Bearer " + tok}},
+		URL: target, Template: template, API: apiGraph, MaxBody: maxPage, Header: header,
 	}, into)
 	return err
 }

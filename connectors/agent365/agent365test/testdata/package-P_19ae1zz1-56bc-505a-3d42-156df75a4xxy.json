@@ -1,0 +1,46 @@
+{
+  "id": "P_19ae1zz1-56bc-505a-3d42-156df75a4xxy",
+  "displayName": "Acme Sales Agent",
+  "type": "custom",
+  "shortDescription": "PLANTED-SHORT-DESCRIPTION drafts quotes",
+  "catalogStatus": "available",
+  "isBlocked": false,
+  "supportedHosts": [
+    "teams",
+    "outlook",
+    "sharePoint"
+  ],
+  "lastModifiedDateTime": "2025-10-06T00:07:20.146Z",
+  "publisher": "Acme",
+  "availableTo": "all",
+  "deployedTo": "some",
+  "elementTypes": [
+    "declarativeAgent"
+  ],
+  "platform": "Microsoft 365 Copilot Agent Builder",
+  "version": "1.2.3",
+  "manifestVersion": "2.0",
+  "manifestId": "acme-sales-agent",
+  "appId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  "assetId": "asset-00042",
+  "agentIdentityId": "2c8424d5-16e1-4b19-99f4-8c87d114b1b3",
+  "governanceMetadata": "PromptAgent",
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#copilot/admin/catalog/packages/$entity",
+  "owners": [
+    {
+      "resourceId": "c8e256da-843d-4005-acdd-74ede0a23b01",
+      "resourceType": "user"
+    }
+  ],
+  "elementDetails": [
+    {
+      "elementType": "declarativeAgent",
+      "elements": [
+        {
+          "id": "dcp-001",
+          "definition": "{\"id\": \"dcp-001\", \"name\": \"Acme Sales Agent\", \"instructions\": \"PLANTED-INSTRUCTIONS\"}"
+        }
+      ]
+    }
+  ]
+}
