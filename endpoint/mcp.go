@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"errors"
+	"path"
 	"strings"
 
 	"github.com/trustabl/shadow-ai/endpoint/internal/safefs"
@@ -41,9 +42,36 @@ func (s *scanner) mcpConfigs() ([]MCPUse, []Finding) {
 	seen := map[MCPUse]bool{}
 	foundAt := map[string]bool{}
 
+	add := func(client string, h *Home, cfg string, srv parts.MCPServer) {
+		u, keep := s.mcpUse(client, h, cfg, srv)
+		if !keep || seen[u] {
+			return
+		}
+		seen[u] = true
+		uses = append(uses, u)
+		if f, ok := s.mcpFinding(u); ok {
+			k := f.Product.ID + "\x00" + u.Config + "\x00" + homeKey(u.Home)
+			if !foundAt[k] {
+				foundAt[k] = true
+				finds = append(finds, f)
+			}
+		}
+	}
+
 	// A file is decoded, every key of it is read, and the decoded document
 	// is dropped before the next file.
 	one := func(g mcpGroup, fp string, h *Home, class string) {
+		cfg := reportPath(fp, h)
+		if g.format == "mcpb" {
+			if srv, ok := s.desktopExtension(fp, class); ok {
+				// The folder of an extension can hold the name of its author, so the
+				// report gets the one that holds them all.
+				for _, c := range g.cfgs {
+					add(c.Client, h, path.Dir(path.Dir(cfg)), srv)
+				}
+			}
+			return
+		}
 		data, err := s.fs.ReadFile(fp, class)
 		if err != nil {
 			return
@@ -53,26 +81,13 @@ func (s *scanner) mcpConfigs() ([]MCPUse, []Finding) {
 			s.fs.Count(GapUnparsed, 1)
 			return
 		}
-		cfg := reportPath(fp, h)
 		for _, c := range g.cfgs {
 			servers, whole := parts.MCPServers(doc, c.Key, c.Types...)
 			if !whole {
 				s.fs.Count(GapLabel, 1)
 			}
 			for _, srv := range servers {
-				u, keep := s.mcpUse(c.Client, h, cfg, srv)
-				if !keep || seen[u] {
-					continue
-				}
-				seen[u] = true
-				uses = append(uses, u)
-				if f, ok := s.mcpFinding(u); ok {
-					k := f.Product.ID + "\x00" + u.Config + "\x00" + homeKey(u.Home)
-					if !foundAt[k] {
-						foundAt[k] = true
-						finds = append(finds, f)
-					}
-				}
+				add(c.Client, h, cfg, srv)
 			}
 		}
 	}
@@ -111,6 +126,42 @@ func (s *scanner) mcpConfigs() ([]MCPUse, []Finding) {
 		}
 	}
 	return uses, finds
+}
+
+// desktopExtension reads one installed extension of the Claude desktop app. ok is false for
+// one that is turned off or that cannot be read. The app keeps whether an extension is on in
+// a file of its own, in a folder beside the one that holds them all, and takes one without
+// that file for turned off. When the file is there and the scan cannot open it, the
+// extension is listed, because it may be on.
+func (s *scanner) desktopExtension(manifest, class string) (srv parts.MCPServer, ok bool) {
+	dir := path.Dir(manifest)
+	set, err := s.fs.ReadFile(path.Dir(dir)+" Settings/"+path.Base(dir)+".json", class)
+	if fsMissing(err) {
+		return srv, false
+	}
+	if err == nil {
+		on, err := parts.ExtensionOn(set)
+		if err != nil {
+			s.fs.Count(GapUnparsed, 1)
+		}
+		if !on {
+			return srv, false
+		}
+	}
+	data, err := s.fs.ReadFile(manifest, class)
+	if err != nil {
+		return srv, false
+	}
+	srv, ok, err = parts.DesktopExtension(data, s.env.OS, func(name string) bool {
+		return validLabel(name, 128) && servername.Token(name) != ""
+	})
+	switch {
+	case err != nil:
+		s.fs.Count(GapUnparsed, 1)
+	case !ok:
+		s.fs.Count(GapLabel, 1)
+	}
+	return srv, ok
 }
 
 // mcpUse builds a use, dropping a server whose name is not a valid label. One with a

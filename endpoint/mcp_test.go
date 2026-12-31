@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -117,6 +118,10 @@ startup_timeout_sec = 30
 url = "https://mcp.corp.test/PLANTED"
 headers = { "x-session" = "PLANTED" }
 `,
+	"server": `{"manifest_version":"0.3","name":"acme-files","display_name":"files","version":"1.0.0",
+	  "description":"PLANTED","author":{"name":"PLANTED","email":"PLANTED"},"server":{"type":"node","entry_point":"server/index.js",
+	  "mcp_config":{"command":"node","args":["${__dirname}/server/index.js","PLANTED"],"env":{"TOKEN":"PLANTED"}}},
+	  "tools":[{"name":"PLANTED"}],"user_config":{"key":{"type":"string","title":"PLANTED","default":"PLANTED"}}}`,
 	"antigravity mcpServers": `{"mcpServers":{
 	  "files":{"command":"node","args":["/usr/local/bin/files.js","PLANTED"],"env":{"DB_PATH":"PLANTED"}},
 	  "docs":{"serverUrl":"https://mcp.corp.test/PLANTED/","headers":{"Authorization":"Bearer PLANTED"},"timeoutSeconds":600}}}`,
@@ -285,8 +290,14 @@ func TestMCP_EveryPlaceOfTheBundle(t *testing.T) {
 				if c.Scope == "user" {
 					full = env.Current.Path + shown[1:]
 				}
-				files[strings.TrimPrefix(strings.Replace(full, ":", "", 1), "/")] = strings.ReplaceAll(text, "PLANTED", planted)
+				full = strings.TrimPrefix(strings.Replace(full, ":", "", 1), "/")
+				files[full] = strings.ReplaceAll(text, "PLANTED", planted)
 				want[c.Client+" "+shown] = []string{"docs", "files"}
+				if c.Format == "mcpb" { // an extension is one server, and its settings are beside it
+					delete(want, c.Client+" "+shown)
+					want[c.Client+" "+strings.TrimSuffix(shown, "/work/manifest.json")] = []string{"files"}
+					files[strings.TrimSuffix(full, "/work/manifest.json")+" Settings/work.json"] = `{"isEnabled":true,"userConfig":{"key":"` + planted + `"}}`
+				}
 			}
 			writeTree(t, root, files)
 			uses, _ := s.mcpConfigs()
@@ -408,6 +419,69 @@ func TestMCP_ServerWithNoName(t *testing.T) {
 		}
 		if got := s.fs.Gaps()[GapLabel]; got != c.left {
 			t.Errorf("%s: %s is %d, want %d", c.name, GapLabel, got, c.left)
+		}
+	}
+}
+
+// An extension of the Claude desktop app is an MCP server for as long as it is turned on.
+func TestMCP_DesktopExtensions(t *testing.T) {
+	const (
+		folder   = "Library/Application Support/Claude/Claude Extensions"
+		on       = `{"isEnabled":true,"userConfig":{"key":"` + planted + `"}}`
+		manifest = `{"name":"acme-files","display_name":"Acme Files","server":{"type":"node","mcp_config":{"command":"node","args":["server.js"]}}}`
+		named    = `{"name":"acme-files","display_name":"%s","server":{"mcp_config":{"command":"node"}}}`
+	)
+	for _, c := range []struct{ name, manifest, settings, want, gap string }{
+		{"on", manifest, on, "Acme Files node", ""},
+		{"off", manifest, `{"isEnabled":false}`, "", ""},
+		{"no settings", manifest, "", "", ""},
+		{"settings that do not say", manifest, `{"userConfig":{}}`, "", ""},
+		{"settings of another form", manifest, `{"isEnabled":"yes"}`, "", GapUnparsed},
+		{"settings with a byte order mark", manifest, "\ufeff" + on, "Acme Files node", ""},
+		{"no name for people", `{"name":"acme-files","server":{"mcp_config":{"command":"node"}}}`, on, "acme-files node", ""},
+		{"a name that does not fit", fmt.Sprintf(named, "Acme [Files]"), on, "acme-files node", ""},
+		{"a name in another script", fmt.Sprintf(named, "チケット"), on, "acme-files node", ""},
+		{"a blank name", fmt.Sprintf(named, "  "), on, "acme-files node", ""},
+		{"another program on this system", `{"name":"acme-files","server":{"mcp_config":{"command":"npx","args":["mcp-server-fetch"],
+		  "platform_overrides":{"darwin":{"command":"uvx"},"win32":{"command":"node"}}}}}`, on, "acme-files uvx mcp-server-fetch", ""},
+		{"nothing on how to start it", `{"name":"acme-files","server":{"type":"uv","entry_point":"main.py"}}`, on, "acme-files", ""},
+		{"no name", `{"server":{"mcp_config":{"command":"node"}}}`, on, "", GapLabel},
+		{"no server", `{"name":"acme-files"}`, on, "", GapLabel},
+		{"no manifest", "PK", on, "", GapUnparsed},
+		{"no manifest, and off", "PK", `{"isEnabled":false}`, "", ""},
+	} {
+		env, root := testEnv(t, "darwin")
+		home := strings.TrimPrefix(env.Current.Path, "/") + "/"
+		files := map[string]string{home + folder + "/local.mcpb.dana-doe.acme-files/manifest.json": c.manifest}
+		if c.settings != "" {
+			files[home+folder+" Settings/local.mcpb.dana-doe.acme-files.json"] = c.settings
+		}
+		writeTree(t, root, files)
+		s := newTestScanner(t, env)
+		s.homes = []Home{env.Current}
+		uses, finds := s.mcpConfigs()
+		var got, want []string
+		for _, u := range uses {
+			got = append(got, strings.TrimSpace(u.Client+" "+u.Config+" "+u.Server.Name+" "+u.Server.Launcher+" "+u.Server.Package))
+		}
+		if c.want != "" {
+			want = []string{"claude-desktop ~/" + folder + " " + c.want}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, want)
+		}
+		gaps := map[string]int{}
+		if c.gap != "" {
+			gaps[c.gap] = 1
+		}
+		if g := s.fs.Gaps(); !maps.Equal(g, gaps) {
+			t.Errorf("%s: gaps %v, want %v", c.name, g, gaps)
+		}
+		// The folder of an extension that came from a file has its author in its name.
+		for _, never := range []string{planted, "dana-doe"} {
+			if strings.Contains(fmt.Sprintf("%+v %+v", uses, finds), never) {
+				t.Errorf("%s: %q came through", c.name, never)
+			}
 		}
 	}
 }
