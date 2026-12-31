@@ -18,7 +18,7 @@ Bitbucket Data Center is not supported yet.
 Two optional settings:
 
 - `max_repos`, for all four, is how many repos one run may clone. The default is 1000. Repos past the cap are not scanned, and the report says so.
-- `url`, for GitHub and GitLab only, is the address of your own server: GitHub Enterprise Server (`https://ghe.corp.test`) or self-managed GitLab. It must be an https address with no path.
+- `url`, for GitHub and GitLab only, is your own address: GitHub Enterprise Server (`https://ghe.corp.test`), GitHub Enterprise Cloud with data residency (`https://SUBDOMAIN.ghe.com`) or self-managed GitLab. It must be an https address with no path.
 
 Azure DevOps means `dev.azure.com` only.
 
@@ -44,7 +44,7 @@ An Azure DevOps personal access token that belongs to one organization reads onl
 
 When you set nothing, the tool looks for a credential you already have on the machine.
 
-- GitHub: `GH_TOKEN`, then `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server host), then the answer of `gh auth token`. It checks the token with GitHub before it uses it.
+- GitHub: `GH_TOKEN`, then `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server, but not when it names an address on `ghe.com`), then the answer of `gh auth token`. It checks the token with GitHub before it uses it.
 - GitLab: `GITLAB_TOKEN`, then the answer of `glab config get token`. It may ask `glab config get host` which server that is for, and checks the token with GitLab before it uses it.
 - Azure DevOps: `AZURE_DEVOPS_EXT_PAT`, then a token from `az account get-access-token`. It does not check the token first, because a token limited to Code (Read) cannot read a profile. A token from `az account get-access-token` lasts about an hour, so for a long run give a personal access token (`TRUSTABL_AZURE_DEVOPS_TOKEN`).
 - Bitbucket: nothing. It only notices a remote on bitbucket.org in the `.git/config` of the working folder. You still give a token.

@@ -2,7 +2,7 @@
 
 Source id `github`. Fills: found, identity, access, risk, control. Mode: snapshot.
 
-**Live-tested on 2026-12-17 against a free GitHub organization.** The live check scanned an organization with six repos, with a token from an organization owner. It found four agents in three repos, built with the OpenAI Agents SDK and LangGraph. It cloned a private repo with the token, skipped a repo with no agents on its manifests and paths, skipped an archived repo, and read an empty repo as empty. Its requests matched the Footprint table below. It covered the token form. The GitHub App form ran on 2026-12-18, in a run of the [nightly org scan recipe](../recipes/github.md#nightly-org-scan) on GitHub Actions: signed in as an App with read access to Contents and Metadata, it found the same four agents, the private repo's included. On 2026-12-30 the same organization was read again with an owner's token, now with the two calls about the organization itself. GitHub answered both. The one app installed there is not an AI app, there was no open alert, and secret scanning was off in every repo, so the report said the repos were not checked for leaked keys. Not run for real: an installed AI app, an open alert, a workflow file that starts an agent, GitHub Enterprise Server, a fine-grained token's permissions, an App that holds the two optional permissions and repos over 1 GiB. Its tests also run against a fake server built from the vendor's documented API. If you run it on another plan or host, please [send feedback](#feedback).
+**Live-tested on 2026-12-17 against a free GitHub organization.** The live check scanned an organization with six repos, with a token from an organization owner. It found four agents in three repos, built with the OpenAI Agents SDK and LangGraph. It cloned a private repo with the token, skipped a repo with no agents on its manifests and paths, skipped an archived repo, and read an empty repo as empty. Its requests matched the Footprint table below. It covered the token form. The GitHub App form ran on 2026-12-18, in a run of the [nightly org scan recipe](../recipes/github.md#nightly-org-scan) on GitHub Actions: signed in as an App with read access to Contents and Metadata, it found the same four agents, the private repo's included. On 2026-12-30 the same organization was read again with an owner's token, now with the two calls about the organization itself. GitHub answered both. The one app installed there is not an AI app, there was no open alert, and secret scanning was off in every repo, so the report said the repos were not checked for leaked keys. Not run for real: an installed AI app, an open alert, a workflow file that starts an agent, GitHub Enterprise Server, an enterprise on `ghe.com`, a fine-grained token's permissions, an App that holds the two optional permissions and repos over 1 GiB. Its tests also run against a fake server built from the vendor's documented API. If you run it on another plan or host, please [send feedback](#feedback).
 
 It lists the repos of a GitHub organization, decides from file paths and manifests which ones may hold an agent, clones those, and runs the code scan on each clone. It finds agents in code, and agents that a GitHub Actions workflow starts, and adds an owner, the things each agent touches and its risks. It also lists the [AI apps installed on the organization](#installed-ai-apps) and checks for [leaked keys of AI providers](#leaked-ai-keys). Setup, permissions and gaps for all four repo hosts are in [Scanning an organization's repos](../org-scan.md). This page adds the GitHub details.
 
@@ -17,7 +17,7 @@ It lists the repos of a GitHub organization, decides from file paths and manifes
 - `GET /orgs/{org}/secret-scanning/alerts` (100 per page): `state`, `secret_type`, `validity` and the repo's `full_name`. Every request carries `hide_secret=true`, so GitHub leaves the secret out of its answer, and the connector has no field that could hold one.
 - `GET /rate_limit`: only when it borrows a token, to check it.
 - With a GitHub App: `GET /orgs/{org}/installation` and `POST /app/installations/{id}/access_tokens`.
-- `git clone --depth 1` of each candidate repo from `https://github.com/{owner}/{repo}.git` (your Enterprise Server address when `url` is set), then the code scan reads the clone. See [Code scan](../code-scan.md).
+- `git clone --depth 1` of each candidate repo from `https://github.com/{owner}/{repo}.git` (your own address when `url` is set), then the code scan reads the clone. See [Code scan](../code-scan.md).
 
 ## Installed AI apps
 
@@ -50,12 +50,12 @@ The kinds of key asked for are `secret_types` in the [detection data](../signatu
 
 ## Set it up
 
-You need an organization on github.com (or GitHub Enterprise Server) and a credential that can read its repos.
+You need an organization and a credential that can read its repos. It can be on github.com, on `SUBDOMAIN.ghe.com` (GitHub Enterprise Cloud with data residency) or on a GitHub Enterprise Server.
 
 | Field | Variable | Needed | What it is |
 |---|---|---|---|
 | orgs | `TRUSTABL_GITHUB_ORGS` | yes | Organization names to scan. Each must be a GitHub organization name. |
-| url | `TRUSTABL_GITHUB_URL` | no | Your Enterprise Server address. https, no path. Default `https://github.com`. |
+| url | `TRUSTABL_GITHUB_URL` | no | Your own address: `https://SUBDOMAIN.ghe.com`, or the one of your Enterprise Server. https, no path. Default `https://github.com`. |
 | max_repos | `TRUSTABL_GITHUB_MAX_REPOS` | no | Most repos to clone in one run, 1 to 100000. Default 1000. |
 | token | `TRUSTABL_GITHUB_TOKEN` | with form token | A token on one line, no spaces. |
 | private_key | `TRUSTABL_GITHUB_PRIVATE_KEY` | with form app | The GitHub App's RSA private key, in PEM. |
@@ -63,7 +63,7 @@ You need an organization on github.com (or GitHub Enterprise Server) and a crede
 
 Give either a token or an App key. The code reads the token first, so a token wins when both are set. Prefer the App: the connector asks GitHub for an installation token that can only read contents and metadata, renews it before it ends, and drops it after the run. With a token, you control what it can do.
 
-Detect looks for, in order, `GH_TOKEN` and `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server host), then the output of `gh auth token`. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from these variables or from `gh` is used only when you name the source with `--only`, or name a GitHub organization with `--org`. Run `discover connect github` to store a credential in the OS keychain.
+Detect looks for, in order, `GH_TOKEN` and `GITHUB_TOKEN`, then the output of `gh auth token`. When `GH_HOST` names an Enterprise Server, it takes `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` instead of the first two. When `GH_HOST` names an address on `ghe.com`, it stays with the first two, as `gh` does. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from these variables or from `gh` is used only when you name the source with `--only`, or name a GitHub organization with `--org`. Run `discover connect github` to store a credential in the OS keychain.
 
 ### Which server a credential is for
 
@@ -74,8 +74,8 @@ A credential is sent only to the server it is for.
 
 Sometimes a credential may be for another server than that. Then it is not used until you set `TRUSTABL_GITHUB_URL`, also when it is for github.com. For one that `connect` stored with no `url`, run `connect` again. `doctor` and the run say so.
 
-- **`GH_HOST` names an Enterprise Server.** A credential that you give needs its `url`.
-- **`connect` stored the `url` of an Enterprise Server.** A credential that you give by variable needs its own `url`, also when it is for that server.
+- **`GH_HOST` names another server than github.com.** A credential that you give needs its `url`.
+- **`connect` stored the `url` of another server than github.com.** A credential that you give by variable needs its own `url`, also when it is for that server.
 - **Another variable names another server.** This counts when `GH_HOST` is not set: `GITHUB_SERVER_URL` or `GITHUB_API_URL`, which GitHub sets in a job, or `GITHUB_BASE_URL`, `GITHUB_URL`, `GH_URL`, `GITHUB_HOST` or `GH_REPO`, which `gh` and other tools read. `GH_TOKEN` and `GITHUB_TOKEN` are not borrowed, and a credential that you give needs its `url`. When neither of the two is set, the login that `gh` keeps for github.com is still used there.
 - **Something is stored for GitHub and cannot be read**, such as in a locked keychain. Nothing is borrowed, and a credential that you give by variable needs its `url` in a variable too.
 
@@ -98,7 +98,7 @@ Without an optional permission the rest of the scan is the same, and the report 
 | `POST /app/installations/{id}/access_tokens` | 1 per org, more on a long run | App form only. A new one when under 10 minutes of life is left. |
 | `GET /orgs/{org}/repos` | ceil(repo records / 100) per org | At most 1000 pages (100,000 records). More than that is a `repos-not-listed` gap. |
 | `GET /repos/{owner}/{repo}/git/trees/{ref}` | 1 per listed repo | Skipped when the default branch name is empty or has a `/`. |
-| `GET /orgs/{org}/installations` | ceil(installed apps / 100), at least 1, per org | At most 1000 pages. Not sent to an Enterprise Server, nor with an App that does not hold the permission. |
+| `GET /orgs/{org}/installations` | ceil(installed apps / 100), at least 1, per org | At most 1000 pages. Sent to github.com only, and not with an App that does not hold the permission. |
 | `GET /orgs/{org}/secret-scanning/alerts` | ceil(open alerts on AI keys / 100), at least 1, per org | As above. |
 | `GET /repos/{owner}/{repo}/contents/{path}` | 0 to 20 per repo | Up to 10 manifests and 10 workflow files. None when a marker path is seen. More than 10 of either means no reads and a clone. |
 | `git clone` (not an API call) | 1 per candidate repo | At most `max_repos` (default 1000), 5 minutes each. |
@@ -121,8 +121,8 @@ The first six are always listed. The rest appear when a pass meets them.
 - `workflow_scripts_not_read`: of a workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found.
 - `test_files_left_out`: what only test files show is not listed, such as a sample agent in a folder named `tests` or `testdata` ([Test files](../code-scan.md#test-files) has the rule). When the Analyzer finds agents there, the terminal and the HTML report say how many.
 - `workflow_files_not_read`: some workflow files could not be read in full, so an agent that one of them starts may be missing.
-- `installed-apps-not-checked`: the AI apps installed on an organization were not checked, or not all of them. `missing_permission` says the credential may not list them. `not_visible` says it is an Enterprise Server, which gives apps IDs of its own.
-- `leaked-keys-not-checked`: not every repo was checked for leaked AI keys. `missing_permission` says the credential may not list the alerts. `not_visible` says that secret scanning is off in a repo, that GitHub does not say whether it is on, or that it is an Enterprise Server, which may be too old to leave the secret out of its answer.
+- `installed-apps-not-checked`: the AI apps installed on an organization were not checked, or not all of them. `missing_permission` says the credential may not list them. `not_visible` says it is not on github.com: an Enterprise Server gives apps IDs of its own, and on `ghe.com` this was not checked yet.
+- `leaked-keys-not-checked`: not every repo was checked for leaked AI keys. `missing_permission` says the credential may not list the alerts. `not_visible` says that secret scanning is off in a repo, that GitHub does not say whether it is on, or that it is not on github.com: an Enterprise Server may be too old to leave the secret out of its answer, and on `ghe.com` this was not checked yet.
 - `repos-not-listed`: the repo list was cut short, for example by an error on a later page.
 - `repos-not-scanned`: a clone or scan failed, a repo had no usable name, or time ran out. The reason is one of `missing_permission`, `unreachable`, `timeout`, `provider_error`, `credential_refused`, `rate_limited`, `budget_spent` or `limit_reached`, and `partial` for a repo with no usable name.
 - `repos-over-limit`: more candidates than `max_repos`.

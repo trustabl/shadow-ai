@@ -30,7 +30,7 @@ func (h *githubHost) orgGaps() []string { return []string{GapInstalledApps, GapL
 
 // readOrg reads what GitHub says about org itself, on github.com only. An
 // Enterprise Server gives apps ids of its own, and one that is too old to know
-// hide_secret would answer with the secrets.
+// hide_secret would answer with the secrets. On ghe.com neither was checked yet.
 func (h *githubHost) readOrg(ctx context.Context, org string, l listing, in connector.Input, out *connector.Output) {
 	if h.nameHost != githubDefaultHost {
 		for _, g := range h.orgGaps() {
