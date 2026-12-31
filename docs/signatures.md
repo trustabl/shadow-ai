@@ -179,7 +179,7 @@ A file that is not newer than the built-in bundle is not an error. A recipe that
 
 ## Freshness
 
-The `version` is the bundle's date. `trustabl-discover version` prints it with its age, for example `signatures: 2026-12-30 (3 days old)`. When the data is more than 120 days old the tool warns on stderr that the detection data is stale, and a report records the gap as `signatures_stale`. Update the binary, or pass a newer bundle.
+The `version` is the bundle's date. `trustabl-discover version` prints it with its age, for example `signatures: 2026-12-31 (3 days old)`. When the data is more than 120 days old the tool warns on stderr that the detection data is stale, and a report records the gap as `signatures_stale`. Update the binary, or pass a newer bundle.
 
 ## Add an entry
 
