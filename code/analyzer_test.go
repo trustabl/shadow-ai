@@ -41,6 +41,43 @@ func TestLocateAnalyzer_Versions(t *testing.T) {
 	}
 }
 
+// CheckAnalyzer tells what a scan would meet, and has the Analyzer read an empty folder
+// offline to find out.
+func TestCheckAnalyzer(t *testing.T) {
+	if version, gap := CheckAnalyzer(context.Background(), filepath.Join(t.TempDir(), "none")); version != "" || gap != GapAnalyzerNotInstalled {
+		t.Errorf("none: %q, %q", version, gap)
+	}
+	for _, c := range []struct {
+		name, version, json, stderr, exit string
+		want                              string
+		gap                               string
+	}{
+		{"works", "Trustabl 0.1.24\n", `{"agents":null}`, "", "0", "0.1.24", ""},
+		{"too old", "Trustabl 0.1.12\n", `{"agents":null}`, "", "0", "0.1.12", GapAnalyzerTooOld},
+		{"another program", "hello\n", "", "", "0", "", GapAnalyzerVersionUnknown},
+		{"no rules", "Trustabl 0.1.24\n", "", "No usable rules found: none cached locally and none could be fetched.\n", "2", "0.1.24", GapAnalyzerRulesNotCached},
+		{"the company's Analyzer", "Trustabl 1.4.0\n", "", "a valid license is needed\n", "2", "1.4.0", GapAnalyzerWrongBinary},
+		{"rules past their date", "Trustabl 0.1.24\n", `{"rules_stale":true,"rules_skipped":["ADK-012"]}`, "", "0", "0.1.24", GapAnalyzerRulesStale},
+		{"older than its rules", "Trustabl 0.1.13\n", `{"rules_skipped":["ADK-012"]}`, "", "0", "0.1.13", GapAnalyzerRulesSkipped},
+		{"no JSON", "Trustabl 0.1.24\n", "hello", "", "0", "0.1.24", GapAnalyzerBadOutput},
+	} {
+		dir := t.TempDir()
+		out, log := filepath.Join(dir, "out.json"), filepath.Join(dir, "calls.log")
+		if err := os.WriteFile(out, []byte(c.json), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		exe := fakeAnalyzer(t, map[string]string{"CODE_FAKE_VERSION": c.version, "CODE_FAKE_STDOUT_FILE": out,
+			"CODE_FAKE_STDERR": c.stderr, "CODE_FAKE_EXIT": c.exit, "CODE_FAKE_LOG": log})
+		if version, gap := CheckAnalyzer(context.Background(), exe); version != c.want || gap != c.gap {
+			t.Errorf("%s: %q, %q, want %q, %q", c.name, version, gap, c.want, c.gap)
+		}
+		calls, _ := os.ReadFile(log)
+		if scans := strings.Count(string(calls), "scan"); scans > 0 && strings.Count(string(calls), "--no-rules-update") != scans {
+			t.Errorf("%s: a scan may fetch rules:\n%s", c.name, calls)
+		}
+	}
+}
+
 func fixture(t *testing.T) (string, []byte) {
 	t.Helper()
 	p, err := filepath.Abs(filepath.Join("testdata", "analyzer", "scan.json"))

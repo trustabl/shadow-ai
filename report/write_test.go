@@ -242,6 +242,33 @@ func TestWrite_DirIsAFile(t *testing.T) {
 	}
 }
 
+// What CheckFolder says of a folder is what Write then does with it, and it leaves
+// nothing behind.
+func TestCheckFolder_AgreesWithWrite(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, dir, says string }{
+		{"one that is there", t.TempDir(), ""},
+		{"one that is not", filepath.Join(t.TempDir(), "a", "b"), ""},
+		{"a file", file, "exists and is not a folder"},
+		{"one below a file", filepath.Join(file, "a"), ""},
+	} {
+		checked := CheckFolder(tc.dir)
+		if left, _ := os.ReadDir(filepath.Dir(filepath.Dir(tc.dir))); tc.name == "one that is not" && len(left) != 0 {
+			t.Errorf("%s: it left %v", tc.name, left)
+		}
+		_, err := Write(sampleReport(), Options{Dir: tc.dir, Now: fixedNow})
+		if (checked == nil) != (err == nil) {
+			t.Errorf("%s: CheckFolder says %v, and Write %v", tc.name, checked, err)
+		}
+		if tc.says != "" && (checked == nil || !strings.Contains(checked.Error(), tc.says)) {
+			t.Errorf("%s: %v", tc.name, checked)
+		}
+	}
+}
+
 func TestInWorkTree(t *testing.T) {
 	for _, tc := range []struct {
 		name string

@@ -48,7 +48,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	if _, err := c.git.lookPath(); err != nil {
 		return nil, connector.Problemf(connector.CodeProviderError, "git is not installed, so no repo can be cloned")
 	}
-	if err := c.git.checkVersion(ctx); err != nil {
+	if _, err := c.git.checkVersion(ctx); err != nil {
 		return nil, err
 	}
 	orgs := in.List(OrgsSetting)

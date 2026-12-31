@@ -24,8 +24,8 @@ func addSourceFlags(cmd *cobra.Command, f *sourceFlags) {
 const endpointID = "endpoint"
 
 // scanIDs are the scans built into this program. They are not connectors,
-// but --only and --skip name them as they name connectors, as sources and
-// doctor list them.
+// but --only and --skip name them as they name connectors, and sources lists
+// them.
 var scanIDs = []string{code.ConnectorID, endpointID}
 
 // scanLeftOut says why --only or --skip leaves a scan out, in the words the

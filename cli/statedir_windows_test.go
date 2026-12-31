@@ -55,11 +55,11 @@ func TestStateDir_PackagedApp(t *testing.T) {
 	saveState(t, private)
 	link("state.lock")
 	link("state.json")
-	if code, _, errOut := runDeps(d, "doctor"); code != 0 {
-		t.Errorf("default folder: exit %d: %s", code, errOut)
+	if code, out, _ := runDeps(d, "doctor"); code != 0 {
+		t.Errorf("default folder: exit %d: %s", code, out)
 	}
-	if code, _, errOut := runDeps(d, "doctor", "--state-dir", dir); code != 0 {
-		t.Errorf("--state-dir: exit %d: %s", code, errOut)
+	if code, out, _ := runDeps(d, "doctor", "--state-dir", dir); code != 0 {
+		t.Errorf("--state-dir: exit %d: %s", code, out)
 	}
 }
 
@@ -94,13 +94,14 @@ func TestStateDir_PackagedAppSplit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "state.lock"), nil, 0o600); err != nil { // makes the file in the copy
 		t.Fatal(err)
 	}
-	code, _, errOut := runDeps(d, "doctor")
+	code, out, _ := runDeps(d, "doctor")
+	_, _, errOut := aRun(t, d)
 	if code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
 	for _, want := range []string{"its own copy of AppData", "--state-dir", dir} {
-		if !strings.Contains(errOut, want) {
-			t.Errorf("stderr does not say %q: %q", want, errOut)
+		if !strings.Contains(out, want) || !strings.Contains(errOut, want) {
+			t.Errorf("doctor or a run does not say %q:\n%s%s", want, out, errOut)
 		}
 	}
 }

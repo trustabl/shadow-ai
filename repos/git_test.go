@@ -641,21 +641,26 @@ func TestCheckVersion(t *testing.T) {
 	cases := []struct {
 		name, out string
 		runErr    error
+		version   string
 		wantErr   string
 	}{
-		{name: "old", out: "git version 2.25.1\n", wantErr: "git 2.32 or later is needed, and this git is 2.25"},
-		{name: "just below", out: "git version 2.31.8\n", wantErr: "git 2.32 or later is needed, and this git is 2.31"},
-		{name: "floor", out: "git version 2.32.0\n"},
-		{name: "windows", out: "git version 2.45.1.windows.1\n"},
-		{name: "apple", out: "git version 2.39.3 (Apple Git-145)\n"},
-		{name: "next major", out: "git version 3.0.0\n"},
+		{name: "old", out: "git version 2.25.1\n", version: "2.25.1", wantErr: "git 2.32 or later is needed, and this git is 2.25"},
+		{name: "just below", out: "git version 2.31.8\n", version: "2.31.8", wantErr: "git 2.32 or later is needed, and this git is 2.31"},
+		{name: "floor", out: "git version 2.32.0\n", version: "2.32.0"},
+		{name: "windows", out: "git version 2.45.1.windows.1\n", version: "2.45.1"},
+		{name: "apple", out: "git version 2.39.3 (Apple Git-145)\n", version: "2.39.3"},
+		{name: "next major", out: "git version 3.0.0\n", version: "3.0.0"},
+		{name: "a release candidate", out: "git version 2.52.rc1\n", version: "2.52"},
 		{name: "empty", out: "", wantErr: "could not tell the git version"},
 		{name: "garbage", out: "hello", wantErr: "could not tell the git version"},
 		{name: "run error", runErr: errors.New("boom secret"), wantErr: "could not tell the git version"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := versionCloner(tc.out, tc.runErr, nil).checkVersion(context.Background())
+			version, err := versionCloner(tc.out, tc.runErr, nil).checkVersion(context.Background())
+			if version != tc.version {
+				t.Errorf("version %q, want %q", version, tc.version)
+			}
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("err = %v", err)
@@ -673,9 +678,16 @@ func TestCheckVersion(t *testing.T) {
 	}
 }
 
+func TestFindGit_NotInstalled(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if g := FindGit(context.Background()); g != (Git{}) {
+		t.Errorf("found %+v", g)
+	}
+}
+
 func TestCheckVersion_CommandIsMinimal(t *testing.T) {
 	var seen []*exec.Cmd
-	if err := versionCloner("git version 2.45.0\n", nil, &seen).checkVersion(context.Background()); err != nil {
+	if _, err := versionCloner("git version 2.45.0\n", nil, &seen).checkVersion(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if len(seen) != 1 {

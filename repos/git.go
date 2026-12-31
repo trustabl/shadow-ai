@@ -3,6 +3,7 @@ package repos
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
@@ -119,15 +120,37 @@ const (
 	gitVersionCap = 4 << 10
 )
 
-var gitVersionRe = regexp.MustCompile(`^git version (\d+)\.(\d+)`)
+var gitVersionRe = regexp.MustCompile(`^git version (\d+)\.(\d+)(?:\.\d+)?`)
 
-// checkVersion refuses a git older than 2.32. On an older git the credential
+// MinGit is the oldest git that clones a repo for a source.
+var MinGit = fmt.Sprintf("%d.%d", gitMinMajor, gitMinMinor)
+
+// Git is what a source finds when it looks for the git to clone with.
+type Git struct {
+	Found bool
+	// Version is empty when git did not tell it.
+	Version string
+	// TooOld is true for a version before MinGit.
+	TooOld bool
+}
+
+// FindGit looks for the git that a source clones with, and asks for its version.
+func FindGit(ctx context.Context) Git {
+	g := &gitCloner{}
+	if _, err := g.lookPath(); err != nil {
+		return Git{}
+	}
+	version, err := g.checkVersion(ctx)
+	return Git{Found: true, Version: version, TooOld: version != "" && err != nil}
+}
+
+// checkVersion refuses a git older than MinGit. On an older git the credential
 // switch is ignored and the machine's own config is read. Nothing git prints
-// reaches the error except the two version numbers.
-func (g *gitCloner) checkVersion(ctx context.Context) error {
+// is given back except the version, which an old git has too.
+func (g *gitCloner) checkVersion(ctx context.Context) (string, error) {
 	gitPath, err := g.lookPath()
 	if err != nil {
-		return connector.Problemf(connector.CodeProviderError, "could not tell the git version")
+		return "", connector.Problemf(connector.CodeProviderError, "could not tell the git version")
 	}
 	cctx, cancel := context.WithTimeout(ctx, gitVersionTimeout)
 	defer cancel()
@@ -146,18 +169,19 @@ func (g *gitCloner) checkVersion(ctx context.Context) error {
 		run = func(c *exec.Cmd) error { return c.Run() }
 	}
 	if err := run(cmd); err != nil {
-		return connector.Problemf(connector.CodeProviderError, "could not tell the git version")
+		return "", connector.Problemf(connector.CodeProviderError, "could not tell the git version")
 	}
 	m := gitVersionRe.FindStringSubmatch(strings.TrimSpace(out.String()))
 	if m == nil {
-		return connector.Problemf(connector.CodeProviderError, "could not tell the git version")
+		return "", connector.Problemf(connector.CodeProviderError, "could not tell the git version")
 	}
+	version := strings.TrimPrefix(m[0], "git version ")
 	major, _ := strconv.Atoi(m[1])
 	minor, _ := strconv.Atoi(m[2])
 	if major < gitMinMajor || (major == gitMinMajor && minor < gitMinMinor) {
-		return connector.Problemf(connector.CodeProviderError, "git %d.%d or later is needed, and this git is %d.%d", gitMinMajor, gitMinMinor, major, minor)
+		return version, connector.Problemf(connector.CodeProviderError, "git %s or later is needed, and this git is %d.%d", MinGit, major, minor)
 	}
-	return nil
+	return version, nil
 }
 
 // clone clones rawURL at depth one into d.repo. auth, when set, is a full

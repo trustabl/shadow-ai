@@ -77,7 +77,8 @@ func newRootWith(now func() time.Time, d deps) *cobra.Command {
 	root.SetHelpCommand(newHelpCommand(root))
 	root.AddCommand(newVersionCommand(now))
 	root.AddCommand(newDoctorCommand(now, d))
-	root.AddCommand(newConnectCommand(d))
+	root.AddCommand(newConnectionsCommand(now, d))
+	root.AddCommand(newConnectCommand(now, d))
 	root.AddCommand(newDisconnectCommand(d))
 	root.AddCommand(newCodeCommand(now, d))
 	root.AddCommand(newEndpointCommand(now, d))
@@ -152,6 +153,10 @@ func runWithContext(ctx context.Context, args []string, stdout, stderr io.Writer
 				fmt.Fprintf(stderr, "discover: %s\n", ee.msg)
 			}
 			return ee.code
+		}
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			fmt.Fprintln(stderr, "discover: stopped")
+			return ExitError
 		}
 		fmt.Fprintf(stderr, "discover: %v\n", err)
 		fmt.Fprintln(stderr, `Run "discover --help" for usage.`)

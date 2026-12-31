@@ -26,8 +26,7 @@ import (
 
 // runRule says when an unattended run uses a credential borrowed from the
 // machine: under --yes or in CI, for a source named with --only or --org. It
-// ends the --yes help and the CI line, so the two cannot differ. Doctor has no
-// --org and keeps a rule of its own.
+// ends the --yes help and the CI line, so the two cannot differ.
 const runRule = "a borrowed credential is used only for a source named with --only or --org"
 
 // discoverFlags are the flags of the root command, which runs the discovery.
@@ -180,10 +179,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 	if err != nil {
 		return err
 	}
-	var clientOpts connector.ClientOptions
-	if d.client != nil {
-		clientOpts = *d.client
-	}
+	clientOpts := d.clientOptions()
 	if n != nil {
 		clientOpts.Heard = n.r.Hear
 	}

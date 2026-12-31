@@ -13,6 +13,12 @@ import (
 	"github.com/trustabl/shadow-ai/state"
 )
 
+// aRun starts a discovery run that reads no machine and starts no Analyzer.
+func aRun(t *testing.T, d deps, args ...string) (int, string, string) {
+	t.Helper()
+	return runDeps(d, append([]string{"--no-endpoint", "--no-analyze", "--yes", "--out", filepath.Join(t.TempDir(), "report")}, args...)...)
+}
+
 func TestStateDir_InUse(t *testing.T) {
 	d := testDeps(t, threeSources(t), machine())
 	dir := t.TempDir()
@@ -21,7 +27,7 @@ func TestStateDir_InUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	code, _, errOut := runDeps(d, "doctor", "--state-dir", dir)
+	code, _, errOut := aRun(t, d, "--state-dir", dir)
 	if code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
@@ -35,7 +41,7 @@ func TestStateDir_Default(t *testing.T) {
 	base, _ := d.stateDir()
 	sub := filepath.Join(base, "made")
 	d.stateDir = func() (string, error) { return sub, nil }
-	if code, _, errOut := runDeps(d, "doctor"); code != 0 {
+	if code, _, errOut := aRun(t, d); code == 2 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	if fi, err := os.Stat(sub); err != nil || !fi.IsDir() {
@@ -46,7 +52,7 @@ func TestStateDir_Default(t *testing.T) {
 func TestStateDir_Flag(t *testing.T) {
 	d := testDeps(t, threeSources(t), machine())
 	dir := filepath.Join(t.TempDir(), "chosen")
-	if code, _, errOut := runDeps(d, "doctor", "--state-dir", dir); code != 0 {
+	if code, _, errOut := aRun(t, d, "--state-dir", dir); code == 2 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	if _, err := os.Stat(dir); err != nil {
@@ -60,7 +66,7 @@ func TestStateDir_DamagedFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut := runDeps(d, "doctor")
+	code, _, errOut := aRun(t, d)
 	if code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}

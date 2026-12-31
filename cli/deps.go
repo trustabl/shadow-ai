@@ -10,10 +10,12 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/trustabl/shadow-ai/code"
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/report"
+	"github.com/trustabl/shadow-ai/repos"
 	"github.com/trustabl/shadow-ai/state"
 )
 
@@ -39,6 +41,11 @@ type deps struct {
 	sleep           func(ctx context.Context, d time.Duration) error // nil: waits on the clock
 	inWorkTree      func(dir string) bool
 
+	// What doctor looks at besides the folders and the keychain.
+	findGit       func(ctx context.Context) repos.Git
+	checkAnalyzer func(ctx context.Context, path string) (version, gap string)
+	browsersKept  func(home string) (kept []string, there bool)
+
 	stdin io.Reader // what the mcp command answers; nil: the real one
 }
 
@@ -55,6 +62,10 @@ func defaultDeps() deps {
 		endpoint:   func() (endpoint.Env, error) { return localEnv() },
 		runID:      newRunID,
 		inWorkTree: report.InWorkTree,
+
+		findGit:       repos.FindGit,
+		checkAnalyzer: code.CheckAnalyzer,
+		browsersKept:  endpoint.BrowsersKept,
 	}
 }
 

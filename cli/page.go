@@ -149,7 +149,15 @@ func sentence(why string) string {
 	if why == "" {
 		return ""
 	}
-	return strings.ToUpper(why[:1]) + why[1:] + "."
+	return strings.TrimSuffix(capital(why), ".") + "."
+}
+
+// capital starts a text with a capital letter.
+func capital(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // variableSetup says how to set up a source where the OS keychain cannot be

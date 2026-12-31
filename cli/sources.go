@@ -25,6 +25,10 @@ var (
 	pseudoVersion = regexp.MustCompile(`[0-9]{14}-[0-9a-f]{12}$`)
 )
 
+// untestedLine closes any list that holds an untested source.
+const untestedLine = connector.UntestedLabel + ": an untested source has never run against a real account. " +
+	"Tell us how one went: discover feedback ID\n"
+
 func newSourcesCommand(d deps) *cobra.Command {
 	return &cobra.Command{
 		Use:   "sources",
@@ -68,6 +72,14 @@ func printSources(w io.Writer, infos []connector.Info, version string) error {
 	}
 	_, err := fmt.Fprint(w, sb.String())
 	return err
+}
+
+func rolesCell(roles []connector.Role) string {
+	parts := make([]string, len(roles))
+	for i, r := range roles {
+		parts[i] = string(r)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // docsPage is a source's setup page, from the top of the repo.

@@ -64,6 +64,25 @@ func TestCheckFolder_KeepsFolderOthersCannotWrite(t *testing.T) {
 	}
 }
 
+func TestTryWrite_SaysWhyNot(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(link+"-to-nowhere", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := owneronly.TryWrite(link); err == nil {
+		t.Error("a link that leads nowhere can be written to")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to any folder")
+	}
+	dir, _ := folderWithMode(t, 0o500)
+	for _, d := range []string{dir, filepath.Join(dir, "a", "b")} {
+		if err := owneronly.TryWrite(d); err == nil || err.Error() != "permission denied" {
+			t.Errorf("a folder of mode 500 gives %v", err)
+		}
+	}
+}
+
 // heldBy is a file that belongs to the user with this number.
 type heldBy struct {
 	fs.FileInfo

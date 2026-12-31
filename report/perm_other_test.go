@@ -76,6 +76,9 @@ func TestPerm_FolderOthersCanWriteIsRefused(t *testing.T) {
 			!strings.Contains(err.Error(), "other users can write to the folder") {
 			t.Errorf("mode %o: got %v", m, err)
 		}
+		if checked := CheckFolder(dir); checked == nil || checked.Error() != err.Error() {
+			t.Errorf("mode %o: CheckFolder says %v", m, checked)
+		}
 		checkMode(t, dir, m)
 		entries, err := os.ReadDir(dir)
 		if err != nil {
