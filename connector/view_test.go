@@ -10,8 +10,11 @@ func agentObs(fingerprint string, keys ...string) schema.Observation {
 	return schema.Observation{Kind: schema.KindAgent, Fingerprint: fingerprint, Keys: keys}
 }
 
+// hostObs is a whole record, for the runner keeps no other.
 func hostObs(host string) schema.Observation {
-	return schema.Observation{Kind: schema.KindAgent, Evidence: schema.Evidence{"kind": "network_connection", "host": host}}
+	return schema.Observation{Kind: schema.KindAgent, Role: schema.RoleFound, Source: "idp:okta", ObservedAt: "2026-12-10T09:00:00Z",
+		Layer: 3, AgentType: "workload", Name: host, Fingerprint: "process:agent", Confidence: 70,
+		Evidence: schema.Evidence{"kind": "network_connection", "host": host}}
 }
 
 func connectorsObs(items any) schema.Observation {

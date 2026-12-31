@@ -88,17 +88,18 @@ func Declared(value, container string) bool {
 	return false
 }
 
-// maxWorkload is the longest workload the schema takes.
-const maxWorkload = 128
+// maxName is the longest name of a workload or a cluster the schema takes.
+const maxName = 128
 
-// Clip keeps a workload's name inside the schema's 128 characters: a longer one
-// is cut and given the start of its own SHA-256, so it stays one spelling.
-func Clip(workload string) string {
-	if len(workload) <= maxWorkload {
-		return workload
+// Clip keeps the name of a workload or a cluster inside the schema's 128
+// characters: a longer one is cut and given the start of its own SHA-256, so it
+// stays one spelling. ECS takes 255 for a cluster and for a service.
+func Clip(name string) string {
+	if len(name) <= maxName {
+		return name
 	}
-	sum := sha256.Sum256([]byte(workload))
-	return workload[:maxWorkload-9] + "-" + hex.EncodeToString(sum[:])[:8]
+	sum := sha256.Sum256([]byte(name))
+	return name[:maxName-9] + "-" + hex.EncodeToString(sum[:])[:8]
 }
 
 // AgentType is the agent type a mark asks for.
@@ -227,7 +228,7 @@ func Observations(sightings []Sighting, now time.Time) (observations []schema.Ob
 func (s Sighting) Observation(now time.Time) schema.Observation {
 	evidence := schema.Evidence{"kind": "workload", "workload": Clip(s.Workload), "image": s.Image.String()}
 	if s.Cluster != "" {
-		evidence["cluster"] = s.Cluster
+		evidence["cluster"] = Clip(s.Cluster)
 	}
 	if s.Namespace != "" {
 		evidence["namespace"] = s.Namespace

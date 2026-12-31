@@ -82,7 +82,7 @@ The connector signs in (an STS call), then sends `POST` calls for list and descr
 - `unrecognised-resources`: a cluster ARN is not of the shape this reads, so the cluster was left out.
 - `image-labels-unread`: you listed registries, and an image's registry is not one of them, or its labels could not be read, or its container has not started yet, so whether a repo built it is not known.
 - `images-without-digest`: a container runs an image with no digest to name it, or a container that shows a sign of an agent has not started yet, so it has no digest.
-- `values-left-out`: a name or value did not fit the report format and was left out.
+- `values-left-out`: a name or value did not fit the report format and was left out. The name of a cluster or a service of more than 128 characters is cut instead, and ends in a short hash of the whole name.
 
 ## Feedback
 

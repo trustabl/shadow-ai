@@ -167,6 +167,7 @@ const OV_GAPS = {
   'values_left_out': 'Some values were left out of the report because it does not take them.',
   'values-left-out': 'Some values were left out of the report because it does not take them.',
   'records-left-out': 'Some records of agents name no person or machine the report can use, so they are left out.',
+  'records-invalid': 'Some records do not have the form the report needs, so they are left out.',
   // GitHub, GitLab, Bitbucket and Azure DevOps repos
   'default-branch-only': 'Only the default branch of each repo was read.',
   'repos-prefiltered': 'Repos whose manifests, workflow files and paths show no sign of an agent were not cloned or scanned.',

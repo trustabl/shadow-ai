@@ -2,6 +2,7 @@ package connector
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -234,6 +235,16 @@ func (r *Runner) pass(ctx context.Context, phase int, job Job, info Info, run Ru
 	var own []Gap
 	if err == nil && out != nil {
 		res.Output = out
+		for i := range out.Observations {
+			out.Observations[i].Connector = info.ID
+			out.Observations[i].SchemaVersion = schema.Version2
+		}
+		// A long run meets records newer than its own start.
+		at := now()
+		if t := time.Now(); t.After(at) {
+			at = t
+		}
+		out.fit(at)
 		own = cleanGaps(out.SortedGaps())
 		// The output keeps the cleaned gaps too, so no raw name reaches a report.
 		out.Gaps = own
@@ -242,10 +253,6 @@ func (r *Runner) pass(ctx context.Context, phase int, job Job, info Info, run Ru
 		}
 		out.Counts = cleanCounts(out.Counts)
 		out.Notes = cleanNotes(out.Notes)
-		for i := range out.Observations {
-			out.Observations[i].Connector = info.ID
-			out.Observations[i].SchemaVersion = schema.Version2
-		}
 	}
 	if ended && err == nil && out != nil && out.Read > 0 {
 		own = append(own, Gap{Name: gapPassTimeout, Reason: CodeTimeout})
@@ -309,6 +316,70 @@ func safeSync(ctx context.Context, c Connector, in Input, log *slog.Logger) (out
 		}
 	}()
 	return c.Sync(ctx, in)
+}
+
+// checkedAs stands in for the run's collector while a record is checked: a
+// connector leaves its own blank.
+const checkedAs = "discover"
+
+// fit makes every observation one that a strict reader of the report takes, for
+// whatever a provider sent. An optional value the report refuses is left out of
+// its record (values-left-out), and a record that is none without it is left out
+// whole (records-invalid). Most passes have nothing to leave out, so a report's
+// worth of them is checked at once, and only what that refuses is checked alone.
+func (o *Output) fit(now time.Time) {
+	kept := o.Observations[:0]
+	for part := range slices.Chunk(o.Observations, schema.MaxObservations) {
+		refused := refusedOf(part, now)
+		for i, obs := range part {
+			if refused[i] {
+				obs.Collector = checkedAs
+				fitted, removed, ok := schema.Fit(obs, "", now)
+				if !ok {
+					o.AddGap(GapRecordsInvalid, CodePartial)
+					continue
+				}
+				if removed > 0 {
+					o.AddGap(GapValuesLeftOut, CodeValuesLeftOut)
+				}
+				fitted.Collector = ""
+				obs = fitted
+			}
+			kept = append(kept, obs)
+		}
+	}
+	clear(o.Observations[len(kept):])
+	o.Observations = kept
+}
+
+// refusedOf says which of part a strict reader may refuse: all of them when the
+// part cannot be read as one report.
+func refusedOf(part []schema.Observation, now time.Time) []bool {
+	refused := make([]bool, len(part))
+	rep := schema.Report{SchemaVersion: schema.Version2, Collector: checkedAs, ReportedAt: now.UTC().Format("2006-01-02T15:04:05Z"),
+		Observations: slices.Clone(part)}
+	for i := range rep.Observations {
+		rep.Observations[i].Collector = checkedAs
+	}
+	raw, err := json.Marshal(rep)
+	var refusals []schema.Refusal
+	if err == nil {
+		_, refusals = schema.ParseReport(raw, now)
+	}
+	whole := err != nil
+	for _, r := range refusals {
+		if r.Index < 0 || r.Index >= len(part) || r.Block != "" {
+			whole = true
+			continue
+		}
+		refused[r.Index] = true
+	}
+	if whole {
+		for i := range refused {
+			refused[i] = true
+		}
+	}
+	return refused
 }
 
 func hasGap(gaps []Gap, name string) bool {

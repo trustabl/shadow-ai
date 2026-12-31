@@ -12,6 +12,11 @@ Each page says:
 - what it cannot see, by gap name;
 - how to send feedback.
 
+Whatever a provider answers, every record in the report fits the [report format](../report-schema.md). The run checks each one, so any source can name these two gaps, also where its page does not:
+
+- `values-left-out`: a value did not fit the report format, such as a name that is too long, and was left out of its record;
+- `records-invalid`: a record did not fit the format without such a value, so all of it was left out.
+
 ## Status in this version
 
 `doctor` finds these sources on your machine, `connect` stores their credentials and `sources` lists them. The discovery run (`trustabl-discover` with no command, see [run.md](../run.md)) reads every source it finds a credential for. Each connector page says what the connector reads.

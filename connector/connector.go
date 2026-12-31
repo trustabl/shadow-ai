@@ -429,6 +429,11 @@ const GapValuesLeftOut = "values-left-out"
 // so a connector lists it in SideGaps.
 const GapRecordsLeftOut = "records-left-out"
 
+// GapRecordsInvalid is the gap of a pass with records that are none under the
+// report's own rules, so they are left out: a provider sent an id in a form the
+// report does not know, for example. The runner names it, never a connector.
+const GapRecordsInvalid = "records-invalid"
+
 // GapNoPublicAPI is the standing gap of a source whose platform publishes no API
 // that lists its agents. Such a source reads nothing and cannot be connected. It
 // is listed so that the report names the gap.
