@@ -1,23 +1,20 @@
-package endpoint
+package schema
 
 import (
 	"encoding/json"
 	"strings"
 	"time"
-
-	"github.com/trustabl/shadow-ai/schema"
 )
-
-const timeLayout = "2006-01-02T15:04:05Z"
 
 // maxFitRounds bounds the remove-and-retry loop.
 const maxFitRounds = 32
 
-// fit runs one observation through the schema inside a minimal report. A
-// refused optional field is removed and the check retried; a refused
-// required field refuses the whole observation. It returns the observation
-// that passed, how many fields it removed, and false when it was refused.
-func fit(o schema.Observation, machine string, now time.Time) (schema.Observation, int, bool) {
+// Fit runs one observation through ParseReport inside a minimal report, from
+// machine ("" for none). A refused optional field is removed and the check
+// retried; a refused required field refuses the whole observation. It returns
+// the observation that passed, how many fields it removed, and false when it
+// was refused. It changes nothing of o.
+func Fit(o Observation, machine string, now time.Time) (Observation, int, bool) {
 	o = cloneObservation(o)
 	removed := 0
 	for round := 0; round < maxFitRounds; round++ {
@@ -35,25 +32,25 @@ func fit(o schema.Observation, machine string, now time.Time) (schema.Observatio
 
 // probeObservation returns the refusal of o, if any. A whole-report or block
 // refusal comes back as one with an empty field, which cannot be removed.
-func probeObservation(o schema.Observation, machine string, now time.Time) (schema.Refusal, bool) {
-	rep := schema.Report{
-		SchemaVersion: schema.Version2,
+func probeObservation(o Observation, machine string, now time.Time) (Refusal, bool) {
+	rep := Report{
+		SchemaVersion: Version2,
 		Collector:     o.Collector,
-		ReportedAt:    now.UTC().Format(timeLayout),
+		ReportedAt:    now.UTC().Format("2006-01-02T15:04:05Z"),
 		Machine:       machine,
-		Observations:  []schema.Observation{o},
+		Observations:  []Observation{o},
 	}
 	raw, err := json.Marshal(rep)
 	if err != nil {
-		return schema.Refusal{Index: schema.WholeReport}, true
+		return Refusal{Index: WholeReport}, true
 	}
-	_, refusals := schema.ParseReport(raw, now)
+	_, refusals := ParseReport(raw, now)
 	if len(refusals) == 0 {
-		return schema.Refusal{}, false
+		return Refusal{}, false
 	}
 	r := refusals[0]
 	if r.Index != 0 || r.Block != "" {
-		return schema.Refusal{Index: schema.WholeReport}, true
+		return Refusal{Index: WholeReport}, true
 	}
 	return r, true
 }
@@ -61,7 +58,7 @@ func probeObservation(o schema.Observation, machine string, now time.Time) (sche
 // removeField drops the field a refusal names when it is optional. It
 // returns false when the field is required, is absent already, or cannot be
 // named.
-func removeField(o *schema.Observation, r schema.Refusal) bool {
+func removeField(o *Observation, r Refusal) bool {
 	if r.Index != 0 || r.Field == "" {
 		return false
 	}
@@ -90,7 +87,7 @@ func removeField(o *schema.Observation, r schema.Refusal) bool {
 		}
 		var keep []string
 		for _, k := range o.Keys {
-			if _, ok := schema.ParseKey(k); ok {
+			if _, ok := ParseKey(k); ok {
 				keep = append(keep, k)
 			}
 		}
@@ -99,7 +96,7 @@ func removeField(o *schema.Observation, r schema.Refusal) bool {
 		}
 		o.Keys = keep
 	case "person":
-		if o.Kind == schema.KindLead || o.Person == "" {
+		if o.Kind == KindLead || o.Person == "" {
 			return false
 		}
 		o.Person = ""
@@ -109,16 +106,16 @@ func removeField(o *schema.Observation, r schema.Refusal) bool {
 	return true
 }
 
-func cloneObservation(o schema.Observation) schema.Observation {
+func cloneObservation(o Observation) Observation {
 	if o.Evidence != nil {
-		ev := make(schema.Evidence, len(o.Evidence))
+		ev := make(Evidence, len(o.Evidence))
 		for k, v := range o.Evidence {
 			ev[k] = v
 		}
 		o.Evidence = ev
 	}
 	if o.Attributes != nil {
-		at := make(schema.Attributes, len(o.Attributes))
+		at := make(Attributes, len(o.Attributes))
 		for k, v := range o.Attributes {
 			at[k] = v
 		}

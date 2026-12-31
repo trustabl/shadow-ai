@@ -282,6 +282,31 @@ func TestSync_ContainerWithoutADigest(t *testing.T) {
 	}
 }
 
+// AWS takes a cluster name of 255 characters and the report 128. The agent stays,
+// and its cluster keeps one spelling.
+func TestSync_ALongClusterName(t *testing.T) {
+	f := ecstest.Sample()
+	r := f.Regions[ecstest.SampleRegion]
+	name := strings.Repeat("customer-support-platform-", 7) + "prod"
+	r.Clusters = map[string][]map[string]any{"arn:aws:ecs:us-east-1:" + ecstest.SampleAccount + ":cluster/" + name: r.Clusters[ecstest.SampleCluster]}
+	f.Regions[ecstest.SampleRegion] = r
+	s := ecstest.NewServer(f)
+	defer s.Close()
+	got := syncWith(t, s, settings(), nil)
+	connectortest.Check(t, ecs.New().Info(), got)
+	if len(got.Observations) != 2 {
+		t.Fatalf("observations = %d, want the sample's 2", len(got.Observations))
+	}
+	for _, o := range got.Observations {
+		if c, _ := o.Evidence["cluster"].(string); len(c) != 128 || !strings.HasPrefix(c, "customer-support-platform-") {
+			t.Errorf("cluster = %q", c)
+		}
+		if !slices.ContainsFunc(o.Keys, func(k string) bool { return strings.Contains(k, "/"+name+"/") }) {
+			t.Errorf("no key holds the whole name: %v", o.Keys)
+		}
+	}
+}
+
 // Two containers of a task that run one image are two agents, and a container
 // with no sign beside them is none.
 func TestSync_ContainersThatShareAnImageAreTwoAgents(t *testing.T) {

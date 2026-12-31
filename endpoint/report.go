@@ -119,7 +119,7 @@ func BuildReport(res *Result, o ReportOptions) (Output, error) {
 	}
 
 	b := &builder{
-		res: res, collector: collector, at: at.Format(timeLayout), counts: counts,
+		res: res, collector: collector, at: at.Format("2006-01-02T15:04:05Z"), counts: counts,
 		deviceKeys: deviceKeys(res.Machine),
 	}
 	b.collect()
@@ -127,7 +127,7 @@ func BuildReport(res *Result, o ReportOptions) (Output, error) {
 	var kept []candidate
 	seen := map[string]bool{}
 	for _, c := range b.cands {
-		fitted, removed, ok := fit(c.obs, res.Machine.Name, now)
+		fitted, removed, ok := schema.Fit(c.obs, res.Machine.Name, now)
 		if removed > 0 {
 			counts[GapLabel] += removed
 		}

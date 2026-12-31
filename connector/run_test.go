@@ -327,12 +327,14 @@ func TestRun_CredentialClearedAfterThePass(t *testing.T) {
 }
 
 func TestRun_StampsConnectorAndVersion(t *testing.T) {
+	stamped, blank := hostObs("agents.corp.test"), hostObs("other.corp.test")
+	stamped.Connector, stamped.SchemaVersion = "other", "1"
 	res := runOne(t, &Runner{}, jobOf("acme", func(context.Context, Input) (*Output, error) {
-		return &Output{Read: 2, Observations: []schema.Observation{
-			{Kind: schema.KindAgent, Connector: "other", SchemaVersion: "1"},
-			{Kind: schema.KindAgent},
-		}}, nil
+		return &Output{Read: 2, Observations: []schema.Observation{stamped, blank}}, nil
 	}))
+	if len(res[0].Output.Observations) != 2 {
+		t.Fatalf("%d observations, want 2", len(res[0].Output.Observations))
+	}
 	for _, o := range res[0].Output.Observations {
 		if o.Connector != "acme" || o.SchemaVersion != schema.Version2 {
 			t.Errorf("observation stamped %q %q", o.Connector, o.SchemaVersion)
@@ -614,6 +616,60 @@ func TestRun_CountsAndNotesAreCleaned(t *testing.T) {
 	}
 	if res.Status != StatusUsed {
 		t.Errorf("status %q: a note or a count alone does not make a pass partial", res.Status)
+	}
+}
+
+// A value the report does not take is left out of its record, a record that is
+// none without it is left out whole, and both are named. Whatever a provider
+// sends, a strict reader takes every record that is left.
+func TestRun_KeepsOnlyRecordsThatFitTheReport(t *testing.T) {
+	now := time.Date(2026, time.December, 31, 6, 0, 0, 0, time.UTC)
+	record := func(evidence schema.Evidence) schema.Observation {
+		return schema.Observation{Kind: schema.KindAgent, Role: schema.RoleFound, Source: "aws-ecs:123456789012/us-east-1", ObservedAt: now.Format(time.RFC3339),
+			Layer: 2, AgentType: "workload", Name: "support", Fingerprint: "image:sha256:" + strings.Repeat("1f", 32), Confidence: 70, Evidence: evidence}
+	}
+	good := record(schema.Evidence{"kind": "workload", "workload": "service/support", "cluster": "agents"})
+	long := record(schema.Evidence{"kind": "workload", "workload": "service/support", "cluster": strings.Repeat("a", 200)})
+	broken := good
+	broken.Fingerprint = "image:latest"
+	unwritable := record(schema.Evidence{"kind": "workload", "workload": "service/support", "cluster": func() {}})
+
+	for _, tc := range []struct {
+		name   string
+		in     []schema.Observation
+		want   int
+		status string
+		gaps   []string
+	}{
+		{"all fit", slices.Repeat([]schema.Observation{good}, schema.MaxObservations+1), schema.MaxObservations + 1, StatusUsed, nil},
+		{"a value too long", []schema.Observation{good, long}, 2, StatusPartial, []string{GapValuesLeftOut}},
+		{"no such fingerprint", []schema.Observation{broken, good}, 1, StatusPartial, []string{GapRecordsInvalid}},
+		{"both, past the first report", append(slices.Repeat([]schema.Observation{good}, schema.MaxObservations), broken, long), schema.MaxObservations + 1, StatusPartial, []string{GapRecordsInvalid, GapValuesLeftOut}},
+		{"a value that cannot be written", []schema.Observation{good, unwritable}, 1, StatusPartial, []string{GapRecordsInvalid}},
+	} {
+		r := &Runner{Now: func() time.Time { return now }}
+		res := runOne(t, r, jobOf("ecs", func(context.Context, Input) (*Output, error) {
+			return &Output{Read: 1, Observations: tc.in}, nil
+		}))[0]
+		var gaps []string
+		for _, g := range res.Gaps {
+			gaps = append(gaps, g.Name)
+		}
+		if res.Status != tc.status || !slices.Equal(gaps, tc.gaps) || len(res.Output.Observations) != tc.want {
+			t.Errorf("%s: %s, gaps %v, %d records, want %s, %v, %d", tc.name, res.Status, gaps, len(res.Output.Observations), tc.status, tc.gaps, tc.want)
+		}
+		for i, o := range res.Output.Observations {
+			if o.Collector != "" || o.Connector != "ecs" {
+				t.Fatalf("%s: record %d: collector %q, connector %q", tc.name, i, o.Collector, o.Connector)
+			}
+			o.Collector = "discover"
+			if _, removed, ok := schema.Fit(o, "", now); !ok || removed > 0 {
+				t.Fatalf("%s: record %d does not fit the report", tc.name, i)
+			}
+		}
+	}
+	if long.Evidence["cluster"] == nil {
+		t.Error("the connector's own record was changed")
 	}
 }
 
