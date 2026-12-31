@@ -574,7 +574,7 @@ func TestConnect_KeychainTimeout(t *testing.T) {
 	d.keyring = func(bool) detect.Keyring { return timeoutKeyring{} }
 	term.Line("acme.okta.com").Secret(tok)
 	code, out, errOut := runDeps(d, "connect", "okta", "--form", "token")
-	want := "the OS keychain did not answer in time, so the credential may not be stored. Run \"trustabl-discover doctor\" to check"
+	want := "the OS keychain did not answer in time, so the credential may not be stored. Run \"discover doctor\" to check"
 	if code != 2 || !strings.Contains(errOut, want) {
 		t.Errorf("exit %d: %s", code, errOut)
 	}
@@ -587,7 +587,7 @@ func TestDisconnect_KeychainTimeout(t *testing.T) {
 	d := testDeps(t, registryOf(t, oktaConnectFake()), machine())
 	d.keyring = func(bool) detect.Keyring { return timeoutKeyring{} }
 	code, _, errOut := runDeps(d, "disconnect", "okta")
-	want := "the OS keychain did not answer in time, so the credential may still be stored. Run \"trustabl-discover doctor\" to check"
+	want := "the OS keychain did not answer in time, so the credential may still be stored. Run \"discover doctor\" to check"
 	if code != 2 || !strings.Contains(errOut, want) {
 		t.Errorf("exit %d: %s", code, errOut)
 	}

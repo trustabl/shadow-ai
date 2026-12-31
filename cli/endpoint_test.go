@@ -171,7 +171,7 @@ func TestEndpoint_NoReadableHome(t *testing.T) {
 	if out != "" {
 		t.Errorf("stdout %q", out)
 	}
-	if strings.TrimSpace(errOut) != "trustabl-discover: no home on this machine could be read" {
+	if strings.TrimSpace(errOut) != "discover: no home on this machine could be read" {
 		t.Errorf("stderr %q", errOut)
 	}
 }

@@ -336,7 +336,7 @@ func runDiscovery(cmd *cobra.Command, f *discoverFlags, now func() time.Time, d 
 			switch {
 			case f.baseSet:
 				gateBlind = true
-				fmt.Fprintln(stderr, "trustabl-discover: the code scan was not read in full, so the gate cannot pass; install the Analyzer and run without --no-analyze")
+				fmt.Fprintln(stderr, "discover: the code scan was not read in full, so the gate cannot pass; install the Analyzer and run without --no-analyze")
 			case report.ReadInFull(final.Sources):
 				fmt.Fprintln(stderr, "note: the code scan was not read in full, so the gate did not judge agents in code")
 			}

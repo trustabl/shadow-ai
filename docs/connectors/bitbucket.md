@@ -6,7 +6,7 @@ Source id `bitbucket`. Fills: found, identity, access, risk, control. Mode: snap
 
 It lists the repos of a Bitbucket Cloud workspace, decides from file paths and manifests which ones may hold an agent, clones those, and runs the code scan on each clone. It finds agents in code and adds an owner, the things each agent touches and its risks. Setup, permissions and gaps for all four repo hosts are in [Scanning an organization's repos](../org-scan.md). This page adds the Bitbucket details. Bitbucket Data Center is not supported.
 
-**Status in this build.** The discovery run (`trustabl-discover --org bitbucket:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
+**Status in this build.** The discovery run (`discover --org bitbucket:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
 
 ## What it reads
 
@@ -31,7 +31,7 @@ You need a Bitbucket Cloud workspace and a credential that can read its repos.
 
 Give either the email with an API token, or an access token. The code uses the API token form first when both are set. The code has no stated preference between the two forms.
 
-Detect borrows no credential. It only notices a remote on `bitbucket.org` in `.git/config` of the working folder. The connector also names `BITBUCKET_WORKSPACE` as a sign to look for, but it is not a credential. You still give a token. Run `trustabl-discover connect bitbucket` to store a credential in the OS keychain.
+Detect borrows no credential. It only notices a remote on `bitbucket.org` in `.git/config` of the working folder. The connector also names `BITBUCKET_WORKSPACE` as a sign to look for, but it is not a credential. You still give a token. Run `discover connect bitbucket` to store a credential in the OS keychain.
 
 ## Least permissions
 
@@ -77,4 +77,4 @@ Gaps from the code scan on a repo are added with the reason `partial`. Each gap 
 
 ## Feedback
 
-Run `trustabl-discover feedback bitbucket`. It writes `./trustabl-discover-feedback/bitbucket-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback bitbucket`. It writes `./trustabl-discover-feedback/bitbucket-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

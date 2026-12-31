@@ -19,10 +19,10 @@ COPY --from=analyzer /usr/local/bin/trustabl /usr/local/bin/trustabl
 COPY --from=rules /tmp/.cache/trustabl/bundles /usr/share/trustabl/bundles
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ARG TARGETPLATFORM
-COPY --chmod=0755 $TARGETPLATFORM/trustabl-discover /usr/local/bin/trustabl-discover
+COPY --chmod=0755 $TARGETPLATFORM/discover /usr/local/bin/discover
 # With this file here, the program reads AWS with an IAM role only and takes no
 # access key (cli/image.go). It is root's, so the image's user cannot remove it.
-COPY --chmod=0444 aws-roles-only /usr/local/bin/trustabl-discover.aws-roles-only
+COPY --chmod=0444 aws-roles-only /usr/local/bin/discover.aws-roles-only
 COPY $TARGETPLATFORM/LICENSE $TARGETPLATFORM/NOTICE $TARGETPLATFORM/THIRD_PARTY_NOTICES.md /usr/share/doc/trustabl-discover/
 # Any user id can run the image: everyone can read the rules, and the home and
 # work folders are shared the way /tmp is.

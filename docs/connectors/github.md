@@ -6,7 +6,7 @@ Source id `github`. Fills: found, identity, access, risk, control. Mode: snapsho
 
 It lists the repos of a GitHub organization, decides from file paths and manifests which ones may hold an agent, clones those, and runs the code scan on each clone. It finds agents in code, and agents that a GitHub Actions workflow starts, and adds an owner, the things each agent touches and its risks. It also lists the [AI apps installed on the organization](#installed-ai-apps) and checks for [leaked keys of AI providers](#leaked-ai-keys). Setup, permissions and gaps for all four repo hosts are in [Scanning an organization's repos](../org-scan.md). This page adds the GitHub details.
 
-**Status in this build.** The discovery run (`trustabl-discover --org github:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
+**Status in this build.** The discovery run (`discover --org github:NAME`, see [run.md](../run.md)) runs this connector and hands each clone to the code scan.
 
 ## What it reads
 
@@ -63,7 +63,7 @@ You need an organization on github.com (or GitHub Enterprise Server) and a crede
 
 Give either a token or an App key. The code reads the token first, so a token wins when both are set. Prefer the App: the connector asks GitHub for an installation token that can only read contents and metadata, renews it before it ends, and drops it after the run. With a token, you control what it can do.
 
-Detect looks for, in order, `GH_TOKEN` and `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server host), then the output of `gh auth token`. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from these variables or from `gh` is used only when you name the source with `--only`, or name a GitHub organization with `--org`. Run `trustabl-discover connect github` to store a credential in the OS keychain.
+Detect looks for, in order, `GH_TOKEN` and `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server host), then the output of `gh auth token`. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from these variables or from `gh` is used only when you name the source with `--only`, or name a GitHub organization with `--org`. Run `discover connect github` to store a credential in the OS keychain.
 
 ### Which server a credential is for
 
@@ -132,4 +132,4 @@ Gaps from the code scan on a repo are added with the reason `partial`. Each gap 
 
 ## Feedback
 
-Run `trustabl-discover feedback github`. It writes `./trustabl-discover-feedback/github-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback github`. It writes `./trustabl-discover-feedback/github-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

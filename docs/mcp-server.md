@@ -1,6 +1,6 @@
 # Ask about the report from a coding agent
 
-This page is for people who work with a coding agent. `trustabl-discover mcp` lets Claude Code, Codex, Cursor or VS Code ask what AI agents the newest report on this machine found. It is a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP): the coding agent starts it, talks to it on standard input and output, and stops it.
+This page is for people who work with a coding agent. `discover mcp` lets Claude Code, Codex, Cursor or VS Code ask what AI agents the newest report on this machine found. It is a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP): the coding agent starts it, talks to it on standard input and output, and stops it.
 
 It only reads a finished report. It starts no scan, opens no port, makes no network call and reads no credential.
 
@@ -21,7 +21,7 @@ Once it is set up, ask in your own words:
 
 ## Set it up
 
-1. Put `trustabl-discover` on your PATH and run it once. The run writes the report. See [run.md](run.md).
+1. Put `discover` on your PATH and run it once. The run writes the report. See [run.md](run.md).
 2. Add the server to your coding agent, as shown below.
 3. Start a new session in the coding agent and ask for a summary of the report.
 
@@ -30,7 +30,7 @@ Once it is set up, ask in your own words:
 ### Claude Code
 
 ```sh
-claude mcp add --transport stdio --scope user trustablDiscover -- trustabl-discover mcp
+claude mcp add --transport stdio --scope user trustablDiscover -- discover mcp
 ```
 
 `--scope user` adds it to all your projects. Without it, the server is only in the project you are in. `claude mcp list` says whether it connects. From the [Claude Code docs](https://code.claude.com/docs/en/mcp).
@@ -38,14 +38,14 @@ claude mcp add --transport stdio --scope user trustablDiscover -- trustabl-disco
 ### Codex
 
 ```sh
-codex mcp add trustablDiscover -- trustabl-discover mcp
+codex mcp add trustablDiscover -- discover mcp
 ```
 
 Or add this to `~/.codex/config.toml`, which the Codex CLI, its IDE extension and the ChatGPT desktop app share:
 
 ```toml
 [mcp_servers.trustablDiscover]
-command = "trustabl-discover"
+command = "discover"
 args = ["mcp"]
 ```
 
@@ -60,7 +60,7 @@ In `~/.cursor/mcp.json` for every project, or in `.cursor/mcp.json` for one:
   "mcpServers": {
     "trustablDiscover": {
       "type": "stdio",
-      "command": "trustabl-discover",
+      "command": "discover",
       "args": ["mcp"]
     }
   }
@@ -78,7 +78,7 @@ For GitHub Copilot in VS Code, in `~/.copilot/mcp-config.json`, or in the folder
   "mcpServers": {
     "trustablDiscover": {
       "type": "stdio",
-      "command": "trustabl-discover",
+      "command": "discover",
       "args": ["mcp"],
       "tools": ["*"]
     }
@@ -86,13 +86,13 @@ For GitHub Copilot in VS Code, in `~/.copilot/mcp-config.json`, or in the folder
 }
 ```
 
-Or run **MCP: Add Server** from the Command Palette, choose **Command (stdio)**, enter `trustabl-discover mcp`, and choose **Global** and then **Copilot Global**. Do not use `.vscode/mcp.json`: it has another format, and VS Code no longer recommends it for new servers. From the [VS Code docs](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+Or run **MCP: Add Server** from the Command Palette, choose **Command (stdio)**, enter `discover mcp`, and choose **Global** and then **Copilot Global**. Do not use `.vscode/mcp.json`: it has another format, and VS Code no longer recommends it for new servers. From the [VS Code docs](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
 
 ### If it does not work
 
 - **The file already lists other servers.** Add only the `trustablDiscover` entry to them.
-- **The coding agent cannot find the command.** Give its full path, such as `/usr/local/bin/trustabl-discover`. In JSON, write each backslash of a Windows path twice: `C:\\Tools\\trustabl-discover.exe`.
-- **It says there is no report.** Run `trustabl-discover` in a terminal, then ask again. There is no need to restart anything.
+- **The coding agent cannot find the command.** Give its full path, such as `/usr/local/bin/discover`. In JSON, write each backslash of a Windows path twice: `C:\\Tools\\discover.exe`.
+- **It says there is no report.** Run `discover` in a terminal, then ask again. There is no need to restart anything.
 - **On Windows, it does not find the report of your runs, or says that the state folder cannot be used.** Windows can give an installed app, such as the Claude desktop app, its own copy of that folder. Use one `--state-dir` outside AppData for your runs and for the server. See [state.md](state.md).
 
 To take the server out again, delete its entry.

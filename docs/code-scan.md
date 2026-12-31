@@ -8,8 +8,8 @@ discovery run ([run.md](run.md)) does the same scan of the local repos, and
 of each repo it clones for `--org`.
 
 ```
-trustabl-discover code --repo ./agents --repo ./tools
-trustabl-discover code --no-analyze
+discover code --repo ./agents --repo ./tools
+discover code --no-analyze
 ```
 
 `--repo` can be repeated and defaults to `.`. `--no-analyze` skips the

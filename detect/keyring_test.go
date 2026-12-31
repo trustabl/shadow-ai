@@ -21,6 +21,14 @@ func newTestKeyring(t *testing.T) Keyring {
 	return NewKeyring(KeyringOptions{Bus: upBus, Locked: func() bool { return false }})
 }
 
+// Every credential that an earlier version stored is under this name. It is the
+// product's name, not the command's.
+func TestKeyring_ServiceName(t *testing.T) {
+	if Service != "trustabl-discover" {
+		t.Errorf("the service is %q, so no stored credential would be found again", Service)
+	}
+}
+
 func TestKeyring_RoundTrip(t *testing.T) {
 	k := newTestKeyring(t)
 	want := Item{Form: "token", Settings: map[string]string{"domain": "acme.okta.com"}, Credential: Secret{"token": planted()}}

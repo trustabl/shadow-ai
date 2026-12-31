@@ -336,7 +336,7 @@ func TestPrepare_AWSChainRefused(t *testing.T) {
 		o := opts(t, registry(t, ecs.New()), awsMachine(nil, "[default]\nregion = us-east-1\n"))
 		term := detecttest.NewTerminal(t).Line(answer)
 		p := prep(t, o, term)
-		if !strings.HasSuffix(term.Transcript(), "\nSkipped. To add it later: trustabl-discover connect cloud-ecs\n") {
+		if !strings.HasSuffix(term.Transcript(), "\nSkipped. To add it later: discover connect cloud-ecs\n") {
 			t.Errorf("%q: transcript:\n%s", answer, term.Transcript())
 		}
 		if !o.Store.Skipped(ecs.ID) || len(p.Jobs()) != 0 {

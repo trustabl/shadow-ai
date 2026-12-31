@@ -8,7 +8,7 @@ Use this repository's Security tab on GitHub and choose "Report a vulnerability"
 
 ## What to include
 
-- The version, from `trustabl-discover version`.
+- The version, from `discover version`.
 - Your operating system.
 - The steps to reproduce the problem.
 - The impact you see.

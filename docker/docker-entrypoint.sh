@@ -43,10 +43,10 @@ trap 'exit 143' TERM
 # The rules are good for 30 days. After that, get the current ones first.
 if [ "$scan" = yes ]; then
   if ! seed 2>/dev/null; then
-    echo "trustabl-discover: cannot write to $HOME, so the code scan has no detection rules. Mount a folder there that this user can write to." >&2
+    echo "discover: cannot write to $HOME, so the code scan has no detection rules. Mount a folder there that this user can write to." >&2
   elif expired "$rules" && ! fetch; then
-    echo "trustabl-discover: the code scan's detection rules have expired, and the current ones could not be fetched. The scan uses the old ones." >&2
+    echo "discover: the code scan's detection rules have expired, and the current ones could not be fetched. The scan uses the old ones." >&2
   fi
 fi
 
-exec trustabl-discover "$@"
+exec discover "$@"

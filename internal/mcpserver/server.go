@@ -36,7 +36,7 @@ func (r refusal) Error() string { return string(r) }
 
 // ErrNoReport says that no run has made a report, and what makes one.
 const ErrNoReport = refusal("There is no Trustabl Discover report of this user account yet. " +
-	"Ask the person you work with to run trustabl-discover in a terminal: it makes a report, and the next question is answered from it. " +
+	"Ask the person you work with to run the command \"discover\" in a terminal: it makes a report, and the next question is answered from it. " +
 	"This server only reads a finished report and never starts a scan.")
 
 type server struct {
@@ -98,7 +98,7 @@ func (s *server) handle(ctx context.Context, l line) []byte {
 	}
 	answer, err := reply(r.id, result, e)
 	if err != nil {
-		fmt.Fprintf(s.Notes, "trustabl-discover: an answer could not be encoded: %v\n", err)
+		fmt.Fprintf(s.Notes, "discover: an answer could not be encoded: %v\n", err)
 		answer, _ = reply(r.id, nil, &rpcError{Code: codeInternal, Message: "Internal error"})
 	}
 	return answer
@@ -108,7 +108,7 @@ func (s *server) handle(ctx context.Context, l line) []byte {
 func (s *server) run(ctx context.Context, r request) (result any, e *rpcError) {
 	defer func() {
 		if fault := recover(); fault != nil {
-			fmt.Fprintf(s.Notes, "trustabl-discover: a request failed inside the server: %v\n", fault)
+			fmt.Fprintf(s.Notes, "discover: a request failed inside the server: %v\n", fault)
 			result, e = nil, &rpcError{Code: codeInternal, Message: "Internal error"}
 		}
 	}()

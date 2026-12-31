@@ -38,7 +38,7 @@ You need 1Password Device Trust on a plan with AI Insights: Device Trust Connect
 
 To make the key, sign in to Device Trust as an admin with Full Access. Open your profile, then Settings, Developers, API Keys, and choose Create New Key. Give it a name and the admin who answers for it.
 
-Detect finds nothing of its own, because no 1Password variable or command line tool holds a Device Trust key. It notices the Kolide app and `TRUSTABL_ONEPASSWORD_API_KEY` as signs. The 1Password app is not taken as a sign, because most people who have it use it for passwords only. Run `trustabl-discover connect onepassword` to store the key in the keychain.
+Detect finds nothing of its own, because no 1Password variable or command line tool holds a Device Trust key. It notices the Kolide app and `TRUSTABL_ONEPASSWORD_API_KEY` as signs. The 1Password app is not taken as a sign, because most people who have it use it for passwords only. Run `discover connect onepassword` to store the key in the keychain.
 
 ## Least permissions
 
@@ -101,4 +101,4 @@ The address and every path above were asked for on 2026-12-30 with no key. Each 
 
 ## Feedback
 
-Run `trustabl-discover feedback onepassword`. It writes `./trustabl-discover-feedback/onepassword-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback onepassword`. It writes `./trustabl-discover-feedback/onepassword-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

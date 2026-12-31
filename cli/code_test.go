@@ -137,7 +137,7 @@ func TestCode_BadRepo(t *testing.T) {
 	if out != "" {
 		t.Errorf("stdout not empty: %q", out)
 	}
-	if !strings.HasPrefix(errOut, "trustabl-discover:") {
+	if !strings.HasPrefix(errOut, "discover:") {
 		t.Errorf("stderr %q lacks the prefix", errOut)
 	}
 }

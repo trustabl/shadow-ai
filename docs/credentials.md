@@ -2,7 +2,7 @@
 
 This page is for users and CI owners. It says how Trustabl Discover finds the sources you can connect, where a credential can come from, where it is kept, and what it does with it.
 
-The rules below apply to every connector built into this version. `trustabl-discover doctor` lists them, and each has a setup page under [connectors](connectors/README.md).
+The rules below apply to every connector built into this version. `discover doctor` lists them, and each has a setup page under [connectors](connectors/README.md).
 
 ## How a source is found
 
@@ -64,9 +64,9 @@ A keychain keeps a credential from the other accounts of the machine, not from t
 
 ## Prompts
 
-When you start the discovery run (`trustabl-discover` with no command) in a terminal, it tells you once about each new source it finds. A source that takes no credential, such as `a2a-cards`, is told about once it can run. If a source has no credential, it asks for one. An AWS source is different: it asks for no key, only whether it may use the role the machine has, or the profile outside the Docker image. For the others, the first question is hidden. Press Enter to skip, and Discover remembers the skip and does not ask again. An answer that does not pass the source's checks is not stored. Press Ctrl-D to stop asking.
+When you start the discovery run (`discover` with no command) in a terminal, it tells you once about each new source it finds. A source that takes no credential, such as `a2a-cards`, is told about once it can run. If a source has no credential, it asks for one. An AWS source is different: it asks for no key, only whether it may use the role the machine has, or the profile outside the Docker image. For the others, the first question is hidden. Press Enter to skip, and Discover remembers the skip and does not ask again. An answer that does not pass the source's checks is not stored. Press Ctrl-D to stop asking.
 
-To add a skipped source later, run `trustabl-discover connect <id>`.
+To add a skipped source later, run `discover connect <id>`.
 
 ## Unattended runs
 
@@ -78,11 +78,11 @@ Programs that Discover runs get opt-outs for update checks, prompts and telemetr
 
 ## Commands
 
-`trustabl-discover doctor` shows each source, whether it was found, which credential it would use and where that comes from. It never shows a value. `--yes`, `--only` and `--skip` show what such a run would use. For a credential that can write or administer, it shows the scopes.
+`discover doctor` shows each source, whether it was found, which credential it would use and where that comes from. It never shows a value. `--yes`, `--only` and `--skip` show what such a run would use. For a credential that can write or administer, it shows the scopes.
 
-`trustabl-discover connect <id>` asks for a source's credential and stores it in the keychain. It needs a terminal, and it takes no secret on the command line. Use `--form <name>` to choose a credential form, otherwise it asks when there are several. For GitHub it offers the server in `GH_HOST` and for GitLab the one `glab` is set up for, so check that the `url` is the one your credential is for. When another variable names another server, it offers none and asks for the `url`. It makes no network call. In scripts and CI, set the variables instead.
+`discover connect <id>` asks for a source's credential and stores it in the keychain. It needs a terminal, and it takes no secret on the command line. Use `--form <name>` to choose a credential form, otherwise it asks when there are several. For GitHub it offers the server in `GH_HOST` and for GitLab the one `glab` is set up for, so check that the `url` is the one your credential is for. When another variable names another server, it offers none and asks for the `url`. It makes no network call. In scripts and CI, set the variables instead.
 
-`trustabl-discover disconnect <id>` removes the stored item. A credential in variables or a CLI session is still used. Pass `--skip <id>` to leave the source out of a run.
+`discover disconnect <id>` removes the stored item. A credential in variables or a CLI session is still used. Pass `--skip <id>` to leave the source out of a run.
 
 ## Read-only calls only
 

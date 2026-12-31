@@ -42,7 +42,7 @@ func newFeedbackCommand(now func() time.Time, d deps) *cobra.Command {
 		// A fixed message: cobra's own checks would echo the arguments.
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 1 {
-				return usageError("feedback takes one source id, such as: trustabl-discover feedback okta")
+				return usageError("feedback takes one source id, such as: discover feedback okta")
 			}
 			return nil
 		},
@@ -67,7 +67,7 @@ func runFeedback(cmd *cobra.Command, now func() time.Time, d deps, arg string) e
 	}
 	if !found {
 		// The argument is never repeated: it could be a path or a value.
-		return usageError("there is no source with that name; trustabl-discover sources lists them")
+		return usageError(`there is no source with that name; "discover sources" lists them`)
 	}
 
 	version := currentBuildInfo().Version

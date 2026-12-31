@@ -28,7 +28,7 @@ func TestReport_NoneYetAndThenOne(t *testing.T) {
 	s := start(t, o)
 	for tool, args := range everyTool {
 		text, failed := textOf(t, s.send(call(tool, args)))
-		if !failed || !strings.Contains(text, "run trustabl-discover in a terminal") || !strings.Contains(text, "this user account") {
+		if !failed || !strings.Contains(text, `run the command "discover" in a terminal`) || !strings.Contains(text, "this user account") {
 			t.Errorf("%s: got %q, want whose reports it looked for and the command that makes one", tool, text)
 		}
 	}
@@ -167,7 +167,7 @@ func TestReport_ItsFolderCanBeMoved(t *testing.T) {
 		t.Errorf("the folder cannot be moved while the server is up: %v", err)
 	}
 	text, failed := textOf(t, s.send(call("get_report_summary", "")))
-	if !failed || !strings.Contains(text, "is not there") || !strings.Contains(text, "run trustabl-discover") {
+	if !failed || !strings.Contains(text, "is not there") || !strings.Contains(text, `run the command "discover"`) {
 		t.Errorf("got %q, want an error that says the report is gone", text)
 	}
 }
@@ -205,9 +205,9 @@ func TestReport_ThatCannotBeUsed(t *testing.T) {
 		"a newer schema":     {strings.ReplaceAll(string(good), `"schema_version":"2"`, `"schema_version":"3"`), "newer version"},
 		"of another shape":   {`{"agents":{"dsc_1":{"score":{"value":82}}},"reported_at":"2030-01-01T00:00:00Z","schema_version":"3"}`, "newer version"},
 		"schema version 1":   {text(v1), "schema version 1"},
-		"one machine":        {text(machine), "trustabl-discover endpoint"},
-		"one machine, a run": {text(stoodIn), "trustabl-discover endpoint"},
-		"repos alone":        {text(repos), "trustabl-discover code"},
+		"one machine":        {text(machine), "discover endpoint"},
+		"one machine, a run": {text(stoodIn), "discover endpoint"},
+		"repos alone":        {text(repos), "discover code"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "report.json")

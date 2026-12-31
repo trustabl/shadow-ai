@@ -44,10 +44,10 @@ You need Tempo 2.6 or later, and agents that send it traces through one of the i
 Tempo has no sign-in of its own. Where a proxy in front of it wants one, give a token, or a user and a password. With both, the source does not run. With neither, it reads without a sign-in. This machine has to trust the server's certificate.
 
 ```
-TRUSTABL_TEMPO_URL=https://tempo.corp.test TRUSTABL_TEMPO_TENANT=team-a trustabl-discover
+TRUSTABL_TEMPO_URL=https://tempo.corp.test TRUSTABL_TEMPO_TENANT=team-a discover
 ```
 
-Or run `trustabl-discover connect tempo` to keep the address and the sign-in in the keychain. Leave the key empty when there is none. `connect` does not ask for `tenant` and `days`, so set their variables when you need them.
+Or run `discover connect tempo` to keep the address and the sign-in in the keychain. Leave the key empty when there is none. `connect` does not ask for `tenant` and `days`, so set their variables when you need them.
 
 Grafana Cloud keeps traces in Tempo too. Its documentation gives the address as `https://tempo-REGION.grafana.net/tempo`, the instance id of your stack as the user, and a Cloud Access Policy token with the scope `traces:read` as the password. This source was not tried with it.
 
@@ -100,4 +100,4 @@ The run prints how many spans it read, how many it tied to an agent, how many na
 
 ## Feedback
 
-Run `trustabl-discover feedback tempo`. It writes `./trustabl-discover-feedback/tempo-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host, query or the id of a trace. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback tempo`. It writes `./trustabl-discover-feedback/tempo-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host, query or the id of a trace. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

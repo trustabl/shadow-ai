@@ -1,5 +1,7 @@
 # yaml-language-server: $schema=https://goreleaser.com/static/schema.json
 version: 2
+# The product and its packages are called trustabl-discover, the program that
+# people type is discover.
 project_name: trustabl-discover
 
 # A variable set to an empty string counts as off. GitHub passes a missing
@@ -7,8 +9,8 @@ project_name: trustabl-discover
 
 builds:
   - id: trustabl-discover
-    main: ./cmd/trustabl-discover
-    binary: trustabl-discover
+    main: ./cmd/discover
+    binary: discover
     env:
       - CGO_ENABLED=0
     flags:
@@ -32,7 +34,7 @@ builds:
 universal_binaries:
   - id: trustabl-discover-universal
     ids: [trustabl-discover]
-    name_template: trustabl-discover
+    name_template: discover
     replace: true
 
 archives:
@@ -58,7 +60,7 @@ sboms:
   - id: binaries
     artifacts: binary
     documents:
-      - "{{ .Binary }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}.sbom.spdx.json"
+      - "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}.sbom.spdx.json"
     cmd: syft
     args: ["$artifact", "--output", "spdx-json=$document"]
 
@@ -88,7 +90,7 @@ release:
 homebrew_casks:
   - name: trustabl-discover
     ids: [default]
-    binaries: [trustabl-discover]
+    binaries: [discover]
     homepage: https://github.com/trustabl/shadow-ai
     description: Command-line tool that finds the AI agents a company runs
     repository:
@@ -103,7 +105,7 @@ homebrew_casks:
         install: |
           {{- if eq (envOrDefault "MACOS_SIGN_P12" "") "" }}
           if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/trustabl-discover"]
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/discover"]
           end
           {{- end }}
 

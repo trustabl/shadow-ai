@@ -667,7 +667,7 @@ func normPersonName(s string) string {
 
 func (b *Bundle) validate() error {
 	if b.Format != FormatVersion {
-		return perr("format", "this build reads format %d, the file is format %d; update trustabl-discover", FormatVersion, b.Format)
+		return perr("format", "this build reads format %d, the file is format %d; update Discover", FormatVersion, b.Format)
 	}
 	d, err := time.Parse("2006-01-02", b.Version)
 	if err != nil {

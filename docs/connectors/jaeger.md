@@ -39,10 +39,10 @@ You need Jaeger 1.55 or later, or any 2.x, and agents that send it traces throug
 Jaeger has no TLS and no sign-in until somebody sets them up. Discover needs the first, because traces cross your network: turn on TLS in Jaeger, or put a proxy in front of it. This machine has to trust the certificate. Discover needs no sign-in where Jaeger asks for none. Where it does, or a proxy does, give a token, or a user and a password. With both, the source does not run.
 
 ```
-TRUSTABL_JAEGER_URL=https://jaeger.corp.test trustabl-discover
+TRUSTABL_JAEGER_URL=https://jaeger.corp.test discover
 ```
 
-Or run `trustabl-discover connect jaeger` to keep the address and the sign-in in the keychain. Leave the key empty when there is none. `connect` does not ask for `days`, so set its variable when you need it.
+Or run `discover connect jaeger` to keep the address and the sign-in in the keychain. Leave the key empty when there is none. `connect` does not ask for `days`, so set its variable when you need it.
 
 A server with multi-tenancy turned on wants to be told a tenant. This source names none, so it cannot read such a server, and the run says so.
 
@@ -91,4 +91,4 @@ The run prints how many spans it read, how many it tied to an agent, how many na
 
 ## Feedback
 
-Run `trustabl-discover feedback jaeger`. It writes `./trustabl-discover-feedback/jaeger-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or the name of a service. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback jaeger`. It writes `./trustabl-discover-feedback/jaeger-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or the name of a service. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

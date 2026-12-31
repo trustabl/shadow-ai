@@ -71,7 +71,7 @@ Put the key on no team, and set no `allowed_routes` and no permission of its own
 
 LiteLLM shows this key only the agents granted to it, and those that other keys name are read one by one. To see the rest, put them in a LiteLLM access group and give the key that group (`access_group_ids`). Do not grant them on the key itself: that sets a permission on it, and MCP servers go missing.
 
-Run `trustabl-discover connect litellm` to store the key in the keychain. Detect finds no credential. It only notices the variable `LITELLM_PROXY_URL` on this machine, so you still give the address and the key.
+Run `discover connect litellm` to store the key in the keychain. Detect finds no credential. It only notices the variable `LITELLM_PROXY_URL` on this machine, so you still give the address and the key.
 
 ## Least permissions
 
@@ -123,4 +123,4 @@ The gateway's own list of models is not read: a model shows only where a key, a 
 
 ## Feedback
 
-Run `trustabl-discover feedback litellm`. It writes `./trustabl-discover-feedback/litellm-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback litellm`. It writes `./trustabl-discover-feedback/litellm-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

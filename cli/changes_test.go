@@ -272,7 +272,7 @@ func TestChanges_BadSet(t *testing.T) {
 	}{
 		"not packed":      {[]byte("{}"), "is damaged"},
 		"not a set":       {pack(`{"version":1,"agents":"Alpha"}`), "is damaged"},
-		"a newer version": {pack(`{"version":99}`), "was written by a newer version of trustabl-discover"},
+		"a newer version": {pack(`{"version":99}`), "was written by a newer version of Discover"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newPlatform(t)

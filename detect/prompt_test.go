@@ -120,7 +120,7 @@ func TestPrepare_SkipIsRemembered(t *testing.T) {
 	o := opts(t, registry(t, oktaFake()), oktaMachine(nil))
 	term := detecttest.NewTerminal(t).Secret("")
 	prep(t, o, term)
-	want := announce + firstLine + "  token (hidden): [hidden]\nSkipped. To add it later: trustabl-discover connect okta\n"
+	want := announce + firstLine + "  token (hidden): [hidden]\nSkipped. To add it later: discover connect okta\n"
 	if got := term.Transcript(); got != want {
 		t.Fatalf("transcript:\n%s", got)
 	}

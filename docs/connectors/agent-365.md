@@ -46,7 +46,7 @@ You need a Microsoft 365 tenant, with Microsoft Agent 365 for its registry. With
 
 Prefer the client secret, because the code asks the app for its own permissions. An access token is used as given and carries only the rights of the person it was issued to. With an access token, the tenant id is optional.
 
-Detection looks first for `TRUSTABL_ENTRA_TENANT_ID`, `TRUSTABL_ENTRA_CLIENT_ID` and `TRUSTABL_ENTRA_CLIENT_SECRET`, all three, shared with `copilot-studio`. Otherwise it runs `az account get-access-token --resource https://graph.microsoft.com` and borrows that token and its tenant. Detection never calls Microsoft. A credential borrowed from the Azure CLI is used under `--yes` or in CI only when you name the source with `--only agent-365`. Run `trustabl-discover connect agent-365` to store a credential in the OS keychain.
+Detection looks first for `TRUSTABL_ENTRA_TENANT_ID`, `TRUSTABL_ENTRA_CLIENT_ID` and `TRUSTABL_ENTRA_CLIENT_SECRET`, all three, shared with `copilot-studio`. Otherwise it runs `az account get-access-token --resource https://graph.microsoft.com` and borrows that token and its tenant. Detection never calls Microsoft. A credential borrowed from the Azure CLI is used under `--yes` or in CI only when you name the source with `--only agent-365`. Run `discover connect agent-365` to store a credential in the OS keychain.
 
 It reads Microsoft's public cloud only. A login of the Azure CLI is not used when the CLI is set up for another cloud, such as the US government or the China one. `az cloud show` prints which one it is. `doctor` says so, and so does a run that names the source or asks for its credential. Do not give it a credential of a tenant in another cloud either: it would be sent to the sign-in server of the public one.
 
@@ -98,4 +98,4 @@ A value the report format refuses is left out, and the report says so (`values-l
 
 ## Feedback
 
-Run `trustabl-discover feedback agent-365`. It writes `./trustabl-discover-feedback/agent-365-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback agent-365`. It writes `./trustabl-discover-feedback/agent-365-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

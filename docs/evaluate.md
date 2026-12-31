@@ -5,7 +5,7 @@ This page shows how to try Trustabl Discover on one machine and one repo, and ho
 ## Scan one machine
 
 ```sh
-./trustabl-discover endpoint > machine-report.json
+./discover endpoint > machine-report.json
 ```
 
 Run as yourself, it reads your own account and says how many other accounts it did not read. Run it as an administrator to read every account on the machine. On a Mac, macOS can keep some folders from it until the app you run it in has [Full Disk Access](endpoint.md#full-disk-access-on-a-mac).
@@ -21,7 +21,7 @@ It exits 0 when it read the machine in full, 5 when the report printed but part 
 ## Scan one repo
 
 ```sh
-./trustabl-discover code --repo ./my-agents > code-report.json
+./discover code --repo ./my-agents > code-report.json
 ```
 
 Pick a local clone with an `origin` remote. The report names a repo by that remote, so a folder without one gives no rows, only the `repo_no_remote` gap and a note on stderr. The scan reads the repo's manifests, imports, MCP client configs, coding-agent setup files and A2A agent cards. With the Analyzer installed (see [setup.md](setup.md)), each agent in the repo gets a row. Without it, or with `--no-analyze`, a repo where something was seen is listed once, as a candidate. [code-scan.md](code-scan.md) has the details.

@@ -334,7 +334,7 @@ const OV_MECH = {
 
 const OV_PROVIDERS = ['github', 'gitlab', 'bitbucket', 'azure-devops'];
 const OV_HOSTS = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'bitbucket.org': 'bitbucket', 'dev.azure.com': 'azure-devops' };
-// The sources that keep a credential: trustabl-discover connect <id> asks for it.
+// The sources that keep a credential: discover connect <id> asks for it.
 const OV_CONNECT = ['agent-365', 'bedrock-agentcore', 'agentforce', 'chrome-enterprise', 'contextforge', 'copilot-studio', 'cloud-ecs', 'entra', 'fleet', 'google-workspace', 'jaeger', 'litellm', 'n8n', 'okta', 'onepassword', 'slack', 'tempo'];
 // What a source adds for a result column, for the "Fill the gaps" lines.
 const OV_ADDS = {
@@ -451,9 +451,9 @@ function ovOrgCmd(provider) {
     const parts = repos[i].split('/');
     const p = OV_HOSTS[parts[0]];
     const owner = ovSafe(parts[1], '');
-    if (p && (!provider || p === provider) && owner) return 'trustabl-discover --org ' + p + ':' + owner;
+    if (p && (!provider || p === provider) && owner) return 'discover --org ' + p + ':' + owner;
   }
-  return 'trustabl-discover --org ' + (provider || 'github') + ':NAME';
+  return 'discover --org ' + (provider || 'github') + ':NAME';
 }
 
 // ovDomain is the company's mail domain, or '' when the run does not know it. The
@@ -470,21 +470,21 @@ function ovLeftOut(id) {
 
 // ovRunWith is the command that runs Discover with a variable set, for the shell it ran in.
 function ovRunWith(name, value) {
-  return PAGE.powershell ? '$env:' + name + " = '" + value + "'; trustabl-discover" : name + '=' + value + ' trustabl-discover';
+  return PAGE.powershell ? '$env:' + name + " = '" + value + "'; discover" : name + '=' + value + ' discover';
 }
 
 // ovSetupCmd is the command that sets up a source that was not set up, or ''.
 // A source that says itself how it is set up, or that a flag left out, has none.
 function ovSetupCmd(id) {
   if (sourceFacts(id).setup || ovLeftOut(id)) return '';
-  if (id === 'code') return 'trustabl-discover --repo FOLDER';
+  if (id === 'code') return 'discover --repo FOLDER';
   if (OV_PROVIDERS.indexOf(id) >= 0) return ovOrgCmd(id);
   if (id === 'a2a-cards') {
     const d = ovDomain();
     return ovRunWith('TRUSTABL_A2A_CARDS_HOSTS', d ? 'agents.' + d : 'HOST');
   }
   if (id === 'opentelemetry') return ovRunWith('TRUSTABL_OPENTELEMETRY_PATH', 'FOLDER');
-  if (OV_CONNECT.indexOf(id) >= 0) return 'trustabl-discover connect ' + id;
+  if (OV_CONNECT.indexOf(id) >= 0) return 'discover connect ' + id;
   return '';
 }
 
@@ -771,7 +771,7 @@ function ovFix(rec) {
       // The agents are on machines that this run did not scan. A scan there reports
       // that one machine, and names people by a mail domain it is given.
       lines.push('Run the machine scan on their machines: ' + adds + '. Each machine gets a report of its own.');
-      add('trustabl-discover endpoint' + (rec.column === 'owner' ? ' --person-domain DOMAIN' : ''));
+      add('discover endpoint' + (rec.column === 'owner' ? ' --person-domain DOMAIN' : ''));
     } else {
       const left = ovLeftOut(id);
       const how = left ? capital(left) + '.' : sourceFacts(id).setup;
@@ -782,12 +782,12 @@ function ovFix(rec) {
   const shown = lines.slice(0, 3);
   let more = null;
   if (lines.length > 3) {
-    more = 'And ' + (lines.length - 3) + ' more. trustabl-discover sources lists every source, what it fills and what it needs.';
-    add('trustabl-discover sources');
+    more = 'And ' + (lines.length - 3) + ' more. "discover sources" lists every source, what it fills and what it needs.';
+    add('discover sources');
   }
   if (fix) {
     shown.push('Doctor shows what each source is missing.');
-    cmds.unshift('trustabl-discover doctor');
+    cmds.unshift('discover doctor');
   }
   return { lines: shown, more: more, cmds: cmds.slice(0, 3) };
 }
@@ -1108,7 +1108,7 @@ function ovRest() {
   const variables = !!sourceFacts('okta').setup;
   const idp = ovRestCard('Your identity provider', 'Okta, Microsoft Entra ID or Google Workspace',
     'Adds the AI apps people granted access to, and the person behind each grant as its owner.',
-    variables ? 'trustabl-discover sources' : 'trustabl-discover connect okta',
+    variables ? 'discover sources' : 'discover connect okta',
     variables ? 'Lists the setup page of each. Each needs a read-only credential from an admin, set in the variables the Sources tab names.'
       : 'Or entra, or google-workspace. Each needs a read-only credential from an admin, kept in this machine’s keychain.',
     tested('okta'));
@@ -1119,7 +1119,7 @@ function ovRest() {
     tested('a2a-cards'));
   const machines = ovRestCard('Every machine', '',
     'Your MDM can run the endpoint scan on each machine and collect one report from each.',
-    'trustabl-discover endpoint --person-domain ' + (dom || 'DOMAIN'),
+    'discover endpoint --person-domain ' + (dom || 'DOMAIN'),
     h('span', null, h('span', { class: 'mono' }, '--person-domain'), ' turns each account into a person, so the account dana is dana@' + (dom || 'DOMAIN') + '.'));
   const code = ovRestCard('Code', '',
     (ovCodeRead() ? 'This run read ' + ovReposRead() + '. ' : 'This run read no repository. ') + 'Scan every repository in your organization.',
@@ -1127,7 +1127,7 @@ function ovRest() {
     'Uses your sign-in to the provider, or the token you set. The Analyzer checks each agent it finds.');
   const rest = ovRestCard('Everything else', '',
     'Cloud accounts, Microsoft 365, Slack, Kubernetes, n8n and more.',
-    'trustabl-discover sources',
+    'discover sources',
     'Lists every source, what it adds and what it needs.');
   return h('section', { class: 'ov-rest', 'aria-labelledby': 'ov-rest-h' },
     h('div', { class: 'ov-resth' },
@@ -1302,7 +1302,7 @@ function ovSetupText(src) {
     return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its address, and the sign-in if it has one, in your keychain.');
   }
   if (c) return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, c), ' stores its read-only credential in your keychain.');
-  return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, 'trustabl-discover doctor'), ' shows what it needs.');
+  return h('span', null, 'Not set up. ', h('span', { class: 'cmd' }, 'discover doctor'), ' shows what it needs.');
 }
 
 function ovFills(src) {
@@ -1418,7 +1418,7 @@ function ovUntested() {
     h('div', null, h('p', { class: 't' }, 'Untested, use at your own risk'),
       h('p', { class: 'd' }, (all ? 'Every source in this release is ' : plural(un.length, 'source is ', 'sources are ')) + TESTED.untested +
         ': none has run against a real account yet, so its results may be incomplete. Tell us how one went: ',
-        h('span', { class: 'cmd' }, 'trustabl-discover feedback ' + ovSafe(pick, 'SOURCE')),
+        h('span', { class: 'cmd' }, 'discover feedback ' + ovSafe(pick, 'SOURCE')),
         ' writes a redacted log for you to read first, and prints a link to a prefilled issue. Nothing is sent for you.')));
 }
 

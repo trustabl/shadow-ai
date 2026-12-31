@@ -55,7 +55,7 @@ Google's pages say `my_customer` works for the browser list and do not say it fo
 
 The connector never uses the `token_uri` in a key file. The token endpoint is always Google's.
 
-Detect finds a key only: the file named by `GOOGLE_APPLICATION_CREDENTIALS`, else gcloud's `application_default_credentials.json` (in `CLOUDSDK_CONFIG` or the default gcloud folder). It uses a file only when it is a service account key, so a person's own credentials file is passed over. It returns no admin address: you give that. With a client it checks the key with one token request for the service account itself, and keeps nothing from the answer. It also notices the file that enrolls Chrome on Linux and on a Mac as a sign that Chrome is managed. It does not read that file. Run `trustabl-discover connect chrome-enterprise` to store a credential in the keychain.
+Detect finds a key only: the file named by `GOOGLE_APPLICATION_CREDENTIALS`, else gcloud's `application_default_credentials.json` (in `CLOUDSDK_CONFIG` or the default gcloud folder). It uses a file only when it is a service account key, so a person's own credentials file is passed over. It returns no admin address: you give that. With a client it checks the key with one token request for the service account itself, and keeps nothing from the answer. It also notices the file that enrolls Chrome on Linux and on a Mac as a sign that Chrome is managed. It does not read that file. Run `discover connect chrome-enterprise` to store a credential in the keychain.
 
 ## Least permissions
 
@@ -99,4 +99,4 @@ Not verified, because it has never run against a real account:
 
 ## Feedback
 
-Run `trustabl-discover feedback chrome-enterprise`. It writes `./trustabl-discover-feedback/chrome-enterprise-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback chrome-enterprise`. It writes `./trustabl-discover-feedback/chrome-enterprise-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

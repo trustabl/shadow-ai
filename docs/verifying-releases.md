@@ -10,7 +10,7 @@ Each release has these files:
 - One SBOM per binary: `trustabl-discover_<version>_<os>_<arch>.sbom.spdx.json`.
 - `checksums.txt`, which lists the SHA-256 checksum of every file above.
 
-Each archive holds the `trustabl-discover` binary, `LICENSE`, `NOTICE`, `README.md` and `THIRD_PARTY_NOTICES.md`.
+Each archive holds the program (`discover`, on Windows `discover.exe`), `LICENSE`, `NOTICE`, `README.md` and `THIRD_PARTY_NOTICES.md`.
 
 ## Check the checksum
 
@@ -76,5 +76,5 @@ Release binaries are checksummed and attested. They do not carry an Apple Develo
 macOS may block a binary that you downloaded in a browser, because it is not notarized. Remove the quarantine flag after you have checked the checksum:
 
 ```sh
-xattr -d com.apple.quarantine ./trustabl-discover
+xattr -d com.apple.quarantine ./discover
 ```

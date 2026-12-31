@@ -1,11 +1,11 @@
 # The discovery run
 
-This page is for people who run the tool. `trustabl-discover` with no command does one whole run: it finds the sources you can reach, reads them, scans this machine and your repos, joins what it found into agents, scores them and writes the report files. This page says what it does, its flags, its exit codes and how to use it as a pull request check.
+This page is for people who run the tool. `discover` with no command does one whole run: it finds the sources you can reach, reads them, scans this machine and your repos, joins what it found into agents, scores them and writes the report files. This page says what it does, its flags, its exit codes and how to use it as a pull request check.
 
 ```
-trustabl-discover
-trustabl-discover --org github:acme --push https://console.example.com
-trustabl-discover --repo ./agents --no-endpoint --fail-on high --base origin/main
+discover
+discover --org github:acme --push https://console.example.com
+discover --repo ./agents --no-endpoint --fail-on high --base origin/main
 ```
 
 The report is written as files, not printed. The terminal gets a short summary and the paths of the files.
@@ -176,7 +176,7 @@ When more than one applies, the first of 2, 5, 4 and 6 wins. Code 3 belongs to t
 `--fail-on` turns the run into a check. It exits 4 when an agent scores at or above the band, and the summary lists those agents with their scores, under a line that says how the check scores them.
 
 ```
-trustabl-discover --fail-on high --base origin/main --no-endpoint --repo .
+discover --fail-on high --base origin/main --no-endpoint --repo .
 ```
 
 Without `--base`, every agent in the report counts. With `--base REF`, only agents the change adds or alters count, so a pull request is not blamed for agents that were already there. It compares the code of the local repos with a git ref, and needs no earlier run. Connected sources and this machine have no such ref: for them, see [only new agents](#only-new-agents).
@@ -187,7 +187,7 @@ Without `--base`, every agent in the report counts. With `--base REF`, only agen
 
 ```
 git fetch origin main
-trustabl-discover --fail-on high --base origin/main --no-endpoint
+discover --fail-on high --base origin/main --no-endpoint
 ```
 
 - **It needs the Analyzer.** The check judges agents in code, and those are scored by the Analyzer. If the code scan was not read in full (the Analyzer is not installed, or `--no-analyze` is set), a run with `--base` exits 5 and says so on stderr, because the check cannot pass what it did not read. Without `--base` the run keeps its exit code and prints a note that the check did not judge agents in code.
@@ -201,7 +201,7 @@ trustabl-discover --fail-on high --base origin/main --no-endpoint
 With `--new-only`, the check counts only agents that no earlier run with the same state folder saw. It fits a run on a schedule over your connected sources:
 
 ```
-trustabl-discover --fail-on high --new-only --state-dir ./discover-state
+discover --fail-on high --new-only --state-dir ./discover-state
 ```
 
 What counts depends on the two flags:

@@ -51,6 +51,6 @@ func warnIfStale(w io.Writer, b *signatures.Bundle, now time.Time) {
 	if !b.Stale(now) {
 		return
 	}
-	fmt.Fprintf(w, "warning: the detection data is %d days old (signatures %s). Update trustabl-discover, or pass --signatures with a newer bundle.\n",
+	fmt.Fprintf(w, "warning: the detection data is %d days old (signatures %s). Update Discover, or pass --signatures with a newer bundle.\n",
 		b.AgeDays(now), b.Version)
 }

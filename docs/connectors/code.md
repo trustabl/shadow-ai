@@ -55,4 +55,4 @@ The code scan names these in the report: `analyzer_not_installed`, `analyzer_ski
 
 ## Feedback
 
-This scan keeps no interaction log, because it makes no network call. `trustabl-discover feedback code` still writes a file with the source, version, system and status to `./trustabl-discover-feedback/code-<date>.log` and prints a link to open an issue. Read the file before you share it. Nothing is uploaded.
+This scan keeps no interaction log, because it makes no network call. `discover feedback code` still writes a file with the source, version, system and status to `./trustabl-discover-feedback/code-<date>.log` and prints a link to open an issue. Read the file before you share it. Nothing is uploaded.

@@ -39,7 +39,7 @@ You need a Microsoft Entra tenant with Copilot Studio, and an Entra app registra
 
 The inventory needs a person's token, because an app's own token is refused (403) by that API. Dataverse needs the app's own token. Use both when you can: the inventory finds agents in environments you did not list, and Dataverse names their tools. When a client secret is also given, it is sent with the refresh token. A new refresh token Entra returns is kept in memory for the run only and never written anywhere. The code does not say how to get a refresh token. How you get one is not verified.
 
-Detection reads only `TRUSTABL_ENTRA_TENANT_ID` and `TRUSTABL_ENTRA_CLIENT_ID` (both needed) and `TRUSTABL_ENTRA_CLIENT_SECRET`, shared with `agent-365`. It does not use an Azure CLI session, and it never calls Microsoft. You still give the `dataverse` list yourself. Run `trustabl-discover connect copilot-studio` to store a credential in the OS keychain.
+Detection reads only `TRUSTABL_ENTRA_TENANT_ID` and `TRUSTABL_ENTRA_CLIENT_ID` (both needed) and `TRUSTABL_ENTRA_CLIENT_SECRET`, shared with `agent-365`. It does not use an Azure CLI session, and it never calls Microsoft. You still give the `dataverse` list yourself. Run `discover connect copilot-studio` to store a credential in the OS keychain.
 
 ## Least permissions
 
@@ -83,4 +83,4 @@ A value the report format refuses is left out, and the report says so (`values-l
 
 ## Feedback
 
-Run `trustabl-discover feedback copilot-studio`. It writes `./trustabl-discover-feedback/copilot-studio-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback copilot-studio`. It writes `./trustabl-discover-feedback/copilot-studio-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

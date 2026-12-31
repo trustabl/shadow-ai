@@ -449,7 +449,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 		if name != "" {
 			if reached && len(item.Credential) > 0 {
-				r.notes, r.said = append(r.notes, "the stored credential was given for another "+name+`; run "trustabl-discover connect `+id+`" again`), true
+				r.notes, r.said = append(r.notes, "the stored credential was given for another "+name+`; run "discover connect `+id+`" again`), true
 			}
 		} else {
 			fill(merged, its)
@@ -457,7 +457,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 	case itemErr == nil, errors.Is(itemErr, ErrNotStored):
 	case errors.Is(itemErr, ErrItemDamaged):
-		r.notes, r.said = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`), true
+		r.notes, r.said = append(r.notes, `the stored credential cannot be read; run "discover connect `+id+`" again`), true
 	case errors.Is(itemErr, ErrKeychainLocked):
 		r.notes, r.said = append(r.notes, "what was stored for it is in the OS keychain, which is locked"+openLocked), true
 	default:

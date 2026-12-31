@@ -166,7 +166,7 @@ service:
 Then point Discover at the file, or at a folder of them:
 
 ```
-TRUSTABL_OPENTELEMETRY_PATH=/var/lib/otelcol/agents trustabl-discover
+TRUSTABL_OPENTELEMETRY_PATH=/var/lib/otelcol/agents discover
 ```
 
 In the [Docker image](../docker.md), mount the folder and give its path inside the container.
@@ -351,4 +351,4 @@ The run prints how many spans it read, how many it tied to an agent, how many na
 
 ## Feedback
 
-Run `trustabl-discover feedback opentelemetry`. It writes `./trustabl-discover-feedback/opentelemetry-<date>.log` and prints a link to open an issue with the source, version and status filled in. This connector makes no calls, so the file holds only the version, the system, how the last recorded pass ended, how long it took and which gaps it named, never a path, a file name or anything from a trace or a log record. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback opentelemetry`. It writes `./trustabl-discover-feedback/opentelemetry-<date>.log` and prints a link to open an issue with the source, version and status filled in. This connector makes no calls, so the file holds only the version, the system, how the last recorded pass ended, how long it took and which gaps it named, never a path, a file name or anything from a trace or a log record. Read the file before you share it. Nothing is uploaded.

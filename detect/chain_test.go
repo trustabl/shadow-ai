@@ -83,7 +83,7 @@ func TestResolve_VariablesOverrideSettings(t *testing.T) {
 	if r.status != StatusMissing || r.credential != nil {
 		t.Fatalf("status %q", r.status)
 	}
-	if !hasNote(r, `the stored credential was given for another domain; run "trustabl-discover connect okta" again`) {
+	if !hasNote(r, `the stored credential was given for another domain; run "discover connect okta" again`) {
 		t.Errorf("notes %v", r.notes)
 	}
 }
@@ -153,7 +153,7 @@ func TestResolve_MissingSetting(t *testing.T) {
 func TestResolve_DamagedItem(t *testing.T) {
 	found := connector.Availability{Detected: true, Credential: map[string]string{"token": "x"}, From: "okta-cli", Settings: map[string]string{"domain": "acme.okta.com"}}
 	r := resolve(oktaInfo(), vars(), nil, ErrItemDamaged, found)
-	if !hasNote(r, `the stored credential cannot be read; run "trustabl-discover connect okta" again`) {
+	if !hasNote(r, `the stored credential cannot be read; run "discover connect okta" again`) {
 		t.Errorf("notes %v", r.notes)
 	}
 	if r.status != StatusReady || r.origin != OriginFound {

@@ -1,4 +1,4 @@
-// Package all lists every connector built into trustabl-discover. The
+// Package all lists every connector built into Discover. The
 // command-line tool reads it. A connector is added by naming it in
 // Connectors.
 package all

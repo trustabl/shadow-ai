@@ -335,7 +335,7 @@ func Decode(data []byte) (*Set, error) {
 		return nil, damaged
 	}
 	if head.Version > setVersion {
-		return nil, errors.New("was written by a newer version of trustabl-discover")
+		return nil, errors.New("was written by a newer version of Discover")
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()

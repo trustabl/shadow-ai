@@ -217,7 +217,7 @@ func runEndpoint(cmd *cobra.Command, now func() time.Time, d deps, n *names) err
 	if f.Changed("push") {
 		line, err := sendReport(cmd, report, target, collector, now())
 		if err != nil {
-			fmt.Fprintf(stderr, "trustabl-discover: %v\n", err)
+			fmt.Fprintf(stderr, "discover: %v\n", err)
 			pushFailed = true
 		} else {
 			fmt.Fprintln(stderr, line)

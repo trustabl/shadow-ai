@@ -37,7 +37,7 @@ Set the regions, and the source reads with the IAM role of the place it runs on:
 
 ```sh
 export TRUSTABL_CLOUD_ECS_REGIONS=us-east-1
-trustabl-discover --only cloud-ecs
+discover --only cloud-ecs
 ```
 
 With `role_arn`, that role assumes the one you name, for example to read another account.
@@ -48,7 +48,7 @@ The role is used without asking when the regions come from `TRUSTABL_CLOUD_ECS_R
 
 Detect reads local signals only and never calls AWS or a metadata address. It takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, and notices, by name only, the variables that offer a role: `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_CONTAINER_CREDENTIALS_FULL_URI` and `AWS_WEB_IDENTITY_TOKEN_FILE`. An EC2 instance's role shows no sign, so set the regions variable there.
 
-Where there is a keychain, `trustabl-discover connect cloud-ecs` stores the regions in it.
+Where there is a keychain, `discover connect cloud-ecs` stores the regions in it.
 
 ## Least permissions
 
@@ -86,4 +86,4 @@ The connector signs in (an STS call), then sends `POST` calls for list and descr
 
 ## Feedback
 
-Run `trustabl-discover feedback cloud-ecs`. It writes `./trustabl-discover-feedback/cloud-ecs-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.
+Run `discover feedback cloud-ecs`. It writes `./trustabl-discover-feedback/cloud-ecs-<date>.log` and prints a link to open an issue with the source, version and status filled in. The file lists what the connector's last recorded pass sent: methods, path templates, page counts, retries, statuses, error codes and durations, never a header, body, token, host or record id. A run keeps a record of every pass that reached its source, and the file is built from the last one. Read the file before you share it. Nothing is uploaded.

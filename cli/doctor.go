@@ -17,7 +17,7 @@ const unattendedRule = "No prompts; a borrowed credential is used only for a sou
 
 // untestedLine closes any list that holds an untested source.
 const untestedLine = connector.UntestedLabel + ": an untested source has never run against a real account. " +
-	"Tell us how one went: trustabl-discover feedback ID\n"
+	"Tell us how one went: discover feedback ID\n"
 
 func newDoctorCommand(now func() time.Time, d deps) *cobra.Command {
 	var f sourceFlags
@@ -223,7 +223,7 @@ func sourceNotes(s detect.Source, keychain bool) []string {
 			verb = "has admin rights"
 		}
 		if verb != "" {
-			how := "trustabl-discover connect " + s.ID
+			how := "discover connect " + s.ID
 			if forms := s.Info.Spec.Credentials; !keychain && len(forms) > 0 {
 				how = "set " + detect.FormVars(s.ID, s.Info.Spec, forms[0], s.Settings)
 			}
@@ -233,7 +233,7 @@ func sourceNotes(s detect.Source, keychain bool) []string {
 	if forms := s.Info.Spec.Credentials; s.Status == detect.StatusMissing && len(forms) > 0 {
 		switch {
 		case keychain:
-			out = append(out, fmt.Sprintf(`%s: run "trustabl-discover connect %s" to add a credential`, s.ID, s.ID))
+			out = append(out, fmt.Sprintf(`%s: run "discover connect %s" to add a credential`, s.ID, s.ID))
 		case s.Why == "" || s.Info.Spec.Ambient != "":
 			// Any other Why names the variables already.
 			out = append(out, fmt.Sprintf("%s: set %s to add a credential", s.ID, detect.FormVars(s.ID, s.Info.Spec, forms[0], s.Settings)))

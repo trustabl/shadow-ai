@@ -48,10 +48,10 @@ case "$(uname -m)" in
   *) fail "unsupported CPU: $(uname -m)" ;;
 esac
 [ "$os" = darwin ] && arch=all
-bin=trustabl-discover
+bin=discover
 if [ "$os" = windows ]; then
   archive="${prefix}_${os}_${arch}.zip"
-  bin=trustabl-discover.exe
+  bin=discover.exe
 else
   archive="${prefix}_${os}_${arch}.tar.gz"
 fi

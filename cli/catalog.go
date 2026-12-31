@@ -89,5 +89,5 @@ func untestedNotice(w io.Writer, info connector.Info) {
 	if info.Tested.Live() {
 		return
 	}
-	fmt.Fprintf(w, "%s: %s. Tell us how it went: trustabl-discover feedback %s\n", info.ID, connector.UntestedLabel, info.ID)
+	fmt.Fprintf(w, "%s: %s. Tell us how it went: discover feedback %s\n", info.ID, connector.UntestedLabel, info.ID)
 }

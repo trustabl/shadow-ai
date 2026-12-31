@@ -96,13 +96,13 @@ type fault string
 func (f fault) Error() string { return string(f) }
 
 const (
-	runAgain = " Ask the person you work with to run trustabl-discover in a terminal to make a new one."
+	runAgain = " Ask the person you work with to run the command \"discover\" in a terminal to make a new one."
 
 	faultDamaged  = fault("is damaged, or is not a report of Trustabl Discover." + runAgain)
-	faultNewer    = fault("was made by a newer version of trustabl-discover than this one. Ask the person you work with to update trustabl-discover and to start this server again.")
+	faultNewer    = fault("was made by a newer version of Discover than this one. Ask the person you work with to update Discover and to start this server again.")
 	faultVersion1 = fault("is in schema version 1, which holds no agents." + runAgain)
-	faultMachine  = fault("is of trustabl-discover endpoint, which lists what is on one machine and does not make agents of it." + runAgain)
-	faultRepos    = fault("is of trustabl-discover code, which lists what is in repos and does not make agents of it." + runAgain)
+	faultMachine  = fault("is of \"discover endpoint\", which lists what is on one machine and does not make agents of it." + runAgain)
+	faultRepos    = fault("is of \"discover code\", which lists what is in repos and does not make agents of it." + runAgain)
 	faultFile     = fault("is not a plain file.")
 	faultNotOwn   = fault("belongs to another user of this machine, or other users can write to it. To answer from it anyway, name it with --report FILE in this server's settings.")
 )
