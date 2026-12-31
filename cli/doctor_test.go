@@ -202,7 +202,7 @@ func TestDoctor_NamesWhatIsMissing(t *testing.T) {
 	}
 	known := map[string]string{
 		"fleet":   "set TRUSTABL_FLEET_TOKEN",
-		"github":  "set TRUSTABL_GITHUB_TOKEN, or TRUSTABL_GITHUB_APP_ID and TRUSTABL_GITHUB_PRIVATE_KEY",
+		"github":  "set TRUSTABL_GITHUB_TOKEN, or TRUSTABL_GITHUB_APP_ID and TRUSTABL_GITHUB_PRIVATE_KEY (and TRUSTABL_GITHUB_URL for another server than https://github.com)",
 		"litellm": "set TRUSTABL_LITELLM_API_KEY",
 		"okta":    "set TRUSTABL_OKTA_CLIENT_ID and TRUSTABL_OKTA_PRIVATE_KEY, or TRUSTABL_OKTA_API_TOKEN",
 	}

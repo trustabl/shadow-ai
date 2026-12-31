@@ -27,7 +27,22 @@ You need a group on gitlab.com or on your own GitLab server, and a token that ca
 | max_repos | `TRUSTABL_GITLAB_MAX_REPOS` | no | Most projects to clone in one run, 1 to 100000. Default 1000. |
 | token | `TRUSTABL_GITLAB_TOKEN` | yes | A token on one line, no spaces. |
 
-There is one credential form, a token. Detect looks for `GITLAB_TOKEN`, then the output of `glab config get token`. `GITLAB_HOST` picks a self-managed host for that lookup and fills the `url` setting. It checks the token with GitLab before use. Under `--yes` or in CI, a token borrowed from `GITLAB_TOKEN` or `glab` is used only when you name the source with `--only`, or name a GitLab group with `--org`. Run `trustabl-discover connect gitlab` to store a token in the OS keychain.
+There is one credential form, a token. Detect looks for `GITLAB_TOKEN`, then the output of `glab config get token`, and may ask `glab config get host` which server that is for. It starts `glab` with its usage reports and update checks off, because a report carries the token in `GITLAB_TOKEN`. It checks the token with the server it is for before use. Under `--yes` or in CI, a token borrowed from `GITLAB_TOKEN` or `glab` is used only when you name the source with `--only`, or name a GitLab group with `--org`. Run `trustabl-discover connect gitlab` to store a token in the OS keychain.
+
+### Which server a token is for
+
+A token is sent only to the server it is for.
+
+- One that you give, by variable or with `connect`, is for the server in `url`, and for gitlab.com when `url` is left out.
+- One that is found on the machine is for the server that `glab` is set up for: the one in `GITLAB_HOST`, `GITLAB_URI` or `GL_HOST`, else the one in the settings of `glab`, else gitlab.com. That server fills `url`. When `url` names another one, the token is not used.
+
+Sometimes a token may be for another server than that. Then it is not used until you set `TRUSTABL_GITLAB_URL`, also when it is for gitlab.com. For one that `connect` stored with no `url`, run `connect` again. `doctor` and the run say so.
+
+- **`glab` is set up for another server.** A token that you give needs its `url`.
+- **`connect` stored the `url` of another server.** A token that you give by variable needs its own `url`, also when it is for that server.
+- **A variable names another server.** This counts when none of the three variables above is set: `CI_SERVER_URL`, which GitLab sets in a CI job, or `GITLAB_API_HOST`, `GITLAB_REPO`, `GITLAB_BASE_URL`, `GITLAB_URL` or `GL_URL`, which `glab` and other tools read. A token in a variable is not borrowed, and one that you give needs its `url`. When no variable holds a token, the login that `glab` keeps for its server is still used there.
+- **`glab` is installed and does not answer**, such as in an elevated run, where it is not started. A token in a variable is not borrowed, unless one of the three variables names the server, or `CI_SERVER_URL` names gitlab.com.
+- **Something is stored for GitLab and cannot be read**, such as in a locked keychain. Nothing is borrowed, and a token that you give by variable needs its `url` in a variable too.
 
 ## Least permissions
 

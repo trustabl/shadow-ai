@@ -322,9 +322,42 @@ func maxReposField() connector.Field {
 	return connector.Field{Name: "max_repos", Check: checkMaxRepos}
 }
 
-// urlField is the url setting, for a self-hosted provider.
-func urlField() connector.Field {
-	return connector.Field{Name: "url", Check: checkBaseURL}
+// urlField is the url setting, for a self-hosted provider. Left out, it means public.
+// here gives the server that this machine is set up for.
+func urlField(public string, here func(context.Context, connector.Env) (address, elsewhere string)) connector.Field {
+	return connector.Field{Name: "url", Check: checkBaseURL, Default: public, Here: here}
+}
+
+// addressOf is the address that v names: a URL, or a host with or without a port and a
+// path. User information is left out. It is "https://" for what is none.
+func addressOf(v string) string {
+	if !strings.Contains(v, "://") {
+		v = "https://" + v
+	}
+	u, err := url.Parse(v)
+	if err != nil {
+		return "https://"
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host) + strings.TrimRight(u.EscapedPath(), "/")
+}
+
+// elsewhere returns the first of these variables that names another server than the
+// hosts in here, or "". Each holds the server of a CI job, or the one that another tool
+// sends the same token to: a host, a URL of the server or of its API, or the address of
+// a repo there.
+func elsewhere(env connector.Env, here []string, names ...string) string {
+	for _, name := range names {
+		v, _ := env.Getenv(name)
+		if v = strings.TrimSpace(v); v != "" && !slices.Contains(here, remoteHost(v)) {
+			return name
+		}
+	}
+	return ""
+}
+
+// notBorrowed is Detect's note on the token in a variable that may be for another server.
+func notBorrowed(variable, since string) string {
+	return "the token in " + variable + " is not used, since " + since
 }
 
 // bearer is an Authorization value for a token.
@@ -365,18 +398,24 @@ func firstVar(env connector.Env, names ...string) (value, name string) {
 	return "", ""
 }
 
-// commandToken runs a program that prints a token. It runs nothing when the
-// program is not on PATH. The value must pass checkToken.
-func commandToken(ctx context.Context, env connector.Env, name string, args ...string) (string, bool) {
+// commandLine runs a program and returns what it prints, trimmed. It is "" and no error
+// when the program is not on PATH.
+func commandLine(ctx context.Context, env connector.Env, name string, args ...string) (string, error) {
 	if _, ok := env.LookPath(name); !ok || env.Commands == nil {
-		return "", false
+		return "", nil
 	}
 	out, err := env.Commands(ctx, name, args...)
 	if err != nil {
-		return "", false
+		return "", err
 	}
-	v := strings.TrimSpace(string(out))
-	if checkToken(v) != "" {
+	return strings.TrimSpace(string(out)), nil
+}
+
+// commandToken is commandLine for a program that prints a token. The value must pass
+// checkToken.
+func commandToken(ctx context.Context, env connector.Env, name string, args ...string) (string, bool) {
+	v, err := commandLine(ctx, env, name, args...)
+	if err != nil || checkToken(v) != "" {
 		return "", false
 	}
 	return v, true

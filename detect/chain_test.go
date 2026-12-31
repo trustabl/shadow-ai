@@ -96,6 +96,33 @@ func TestResolve_AddressEmptyDiffers(t *testing.T) {
 	}
 }
 
+func TestSameAddress(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"https://git.corp.test", "https://git.corp.test", true},
+		{"https://git.corp.test", " https://Git.Corp.Test/ ", true},
+		{"https://corp.test/git/", "https://corp.test/git", true},
+		{"https://git.corp.test", "http://git.corp.test", false},
+		{"https://git.corp.test", "https://git.corp.test:8443", false},
+		{"https://git.corp.test", "https://git.corp.test/x", false},
+		{"https://git.corp.test", "https://dana@git.corp.test", false},
+		// What is no URL, such as a domain or the name of a context, is one only as it is written.
+		{"acme.okta.com", "acme.okta.com", true},
+		{"acme.okta.com", " acme.okta.com ", true},
+		{"prod", "Prod", false},
+		{"/etc/kube/", "/etc/kube", false},
+	} {
+		if got := sameAddress(c.a, c.b); got != c.want {
+			t.Errorf("%q and %q: %v", c.a, c.b, got)
+		}
+		if got := sameAddress(c.b, c.a); got != c.want {
+			t.Errorf("%q and %q: %v", c.b, c.a, got)
+		}
+	}
+}
+
 func TestResolve_FoundForAnotherAddress(t *testing.T) {
 	item := &Item{Form: "token", Settings: map[string]string{"domain": "acme.okta.com"}, Credential: Secret{}}
 	found := connector.Availability{Detected: true, Credential: map[string]string{"token": "x"}, From: "okta-cli", Settings: map[string]string{"domain": "other.okta.com"}}
@@ -150,6 +177,53 @@ func TestResolve_KeychainLocked(t *testing.T) {
 	}
 	if r = resolve(oktaInfo(), vars(), nil, ErrKeychainLocked, connector.Availability{}); !r.given {
 		t.Error("the source is taken for one that nobody set up")
+	}
+}
+
+// Something is stored for this source and cannot be read, so its address is not known
+// either. A credential in a variable that names no address may be one for that address,
+// and does not go to the public server instead.
+func TestResolve_StoredAddressCannotBeRead(t *testing.T) {
+	info := oktaInfo()
+	info.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+	for _, c := range []struct {
+		what   string
+		vars   []string
+		err    error
+		status string
+		why    string
+	}{
+		{"locked", []string{"TRUSTABL_OKTA_TOKEN", planted()}, ErrKeychainLocked, StatusIncomplete,
+			"set TRUSTABL_OKTA_DOMAIN to the domain this credential is for, since the stored one cannot be read"},
+		{"damaged", []string{"TRUSTABL_OKTA_TOKEN", planted()}, ErrItemDamaged, StatusIncomplete,
+			"set TRUSTABL_OKTA_DOMAIN to the domain this credential is for, since the stored one cannot be read"},
+		{"locked, and the address given", []string{"TRUSTABL_OKTA_TOKEN", planted(), "TRUSTABL_OKTA_DOMAIN", "public.okta.com"}, ErrKeychainLocked, StatusReady, ""},
+		// These two do not say that something is stored.
+		{"nothing stored", []string{"TRUSTABL_OKTA_TOKEN", planted()}, ErrNotStored, StatusReady, ""},
+		{"no answer", []string{"TRUSTABL_OKTA_TOKEN", planted()}, errors.New("boom"), StatusReady, ""},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			r := resolve(info, vars(c.vars...), nil, c.err, connector.Availability{})
+			if r.status != c.status || r.why != c.why || r.origin != OriginEnv {
+				t.Errorf("%q (%q) from %q, want %q (%q)", r.status, r.why, r.origin, c.status, c.why)
+			}
+		})
+	}
+}
+
+// What was stored and is not used still sets the source up, so the run says why.
+func TestResolve_StoredOneSetAsideIsGiven(t *testing.T) {
+	item := &Item{Settings: map[string]string{"domain": "other.okta.com"}, Credential: Secret{"token": planted()}}
+	r := resolve(oktaInfo(), vars("TRUSTABL_OKTA_DOMAIN", "acme.okta.com"), item, nil, connector.Availability{})
+	if r.status != StatusMissing || !r.given || !hasNote(r, "the stored credential was given for another domain") {
+		t.Errorf("with another one set: status %q, given %v, notes %v", r.status, r.given, r.notes)
+	}
+	info := oktaInfo()
+	info.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+	here := connector.Availability{Detected: true, Settings: map[string]string{"domain": "acme.okta.com"}, Credential: map[string]string{"token": "x"}, From: "okta-cli"}
+	r = resolve(info, vars(), &Item{Credential: Secret{"token": planted()}}, nil, here)
+	if r.origin != OriginFound || !r.given || !hasNote(r, "the stored credential was given for another domain") {
+		t.Errorf("on a machine set up for another: origin %q, given %v, notes %v", r.origin, r.given, r.notes)
 	}
 }
 

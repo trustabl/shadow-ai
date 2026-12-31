@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"context"
 	"regexp"
 	"slices"
 	"sort"
@@ -25,7 +26,8 @@ type Spec struct {
 	Ways []Way
 	// AddressSettings name where the credential is sent, such as a domain or
 	// a tenant. Changing one needs the credential given again, so a stored
-	// credential never follows an address it was not given for.
+	// credential never follows an address it was not given for. One that names a
+	// server and may be left out has a Field.Default.
 	AddressSettings []string
 	// Ambient names the identity the connector finds by itself when it is
 	// given an empty credential, such as a cloud SDK's default credential
@@ -103,6 +105,14 @@ type Field struct {
 	List bool
 	// Check says what is wrong with a value, or "". It never repeats the value.
 	Check func(string) string
+	// Default is the address that an address setting means when it is left out, such as
+	// the vendor's public server. A credential that names no address is one for it.
+	Default string
+	// Here returns the address that this machine is set up for, such as the server that
+	// the vendor's own tool uses, or "", and the variable that names another one
+	// (Availability.Elsewhere), or "". It never looks for a credential. Nil means that
+	// nothing here tells.
+	Here func(ctx context.Context, env Env) (address, elsewhere string)
 }
 
 // SplitList splits a comma-separated value, trims each item and drops the

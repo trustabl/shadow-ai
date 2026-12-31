@@ -66,11 +66,11 @@ func newConnectCommand(d deps) *cobra.Command {
 			}
 			term := d.terminal(cmd.ErrOrStderr())
 			if !term.Interactive() {
-				return fmt.Errorf("connect asks for the credential, so it needs a terminal. In scripts and CI, set %s instead", formVars(info, chosen))
+				return fmt.Errorf("connect asks for the credential, so it needs a terminal. In scripts and CI, set %s instead", formVars(info, chosen, nil))
 			}
 			kr := d.keyring(true)
 			if ok, why := kr.Available(); !ok {
-				return fmt.Errorf("the OS keychain cannot be used here (%s), so nothing can be stored. Set %s instead", why, formVars(info, chosen))
+				return fmt.Errorf("the OS keychain cannot be used here (%s), so nothing can be stored. Set %s instead", why, formVars(info, chosen, nil))
 			}
 			if formName == "" && len(spec.Credentials) > 1 {
 				chosen, err = askForm(term, info)
@@ -83,7 +83,8 @@ func newConnectCommand(d deps) *cobra.Command {
 			if err != nil {
 				stored = detect.Item{}
 			}
-			getenv := d.machine().Getenv
+			m := d.machine()
+			getenv := m.Getenv
 			settings := map[string]string{}
 			for _, f := range settingsToAsk(spec, chosen) {
 				def := ""
@@ -95,16 +96,16 @@ func newConnectCommand(d deps) *cobra.Command {
 				if def == "" {
 					def = stored.Settings[f.Name]
 				}
-				prompt := "  " + f.Name + ": "
-				if def != "" {
-					prompt = "  " + f.Name + " [" + def + "]: "
+				elsewhere := ""
+				if def == "" && f.Here != nil {
+					def, elsewhere = f.Here(cmd.Context(), m.Env(info.ID, nil, nil))
 				}
-				a, err := term.Ask(prompt)
+				a, err := detect.AskSetting(term, f.Name, cmp.Or(def, f.Default), elsewhere)
 				if err != nil {
 					return errors.New(nothingStored)
 				}
-				if a = strings.TrimSpace(a); a == "" {
-					a = def
+				if a == "" && elsewhere != "" {
+					return fmt.Errorf("settings.%s is required, so nothing was stored", f.Name)
 				}
 				if a != "" {
 					settings[f.Name] = a
@@ -140,11 +141,11 @@ func newConnectCommand(d deps) *cobra.Command {
 			switch {
 			case err == nil:
 			case errors.Is(err, detect.ErrItemTooLarge):
-				return fmt.Errorf("the credential is too large for the OS keychain. Set %s instead", formVars(info, chosen))
+				return fmt.Errorf("the credential is too large for the OS keychain. Set %s instead", formVars(info, chosen, settings))
 			case errors.Is(err, detect.ErrKeychainTimeout):
 				return errors.New(`the OS keychain did not answer in time, so the credential may not be stored. Run "trustabl-discover doctor" to check`)
 			case errors.Is(err, detect.ErrNoKeychain):
-				return fmt.Errorf("the OS keychain cannot be used here, so nothing was stored. Set %s instead", formVars(info, chosen))
+				return fmt.Errorf("the OS keychain cannot be used here, so nothing was stored. Set %s instead", formVars(info, chosen, settings))
 			default:
 				return errors.New("the OS keychain would not take the credential, so nothing was stored")
 			}
@@ -236,10 +237,11 @@ func unknownForm(info connector.Info) error {
 
 // formVars names the variables that give what connect would store. A source
 // that can do without a key is set up by its settings, and the key's variables
-// are named too: the settings alone would run it as another identity.
-func formVars(info connector.Info, form connector.CredentialForm) string {
+// are named too: the settings alone would run it as another identity. settings are what
+// was typed.
+func formVars(info connector.Info, form connector.CredentialForm, settings map[string]string) string {
 	if info.Spec.Ambient == "" {
-		return detect.FormVars(info.ID, info.Spec, form)
+		return detect.FormVars(info.ID, info.Spec, form, settings)
 	}
 	vars := make([]string, len(form.Fields))
 	for i, f := range form.Fields {

@@ -266,6 +266,43 @@ func TestPrepare_NoKeychainUsesForThisRun(t *testing.T) {
 	}
 }
 
+// Where the address may be left out, the variables to set hold the one that was typed,
+// or else the credential would go to the public server.
+func TestPrepare_NoKeychainNamesTheAddress(t *testing.T) {
+	for typed, want := range map[string]string{
+		"acme.okta.com": "TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN",
+		"":              "TRUSTABL_OKTA_TOKEN",
+	} {
+		f := oktaFake()
+		f.Meta.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+		o := opts(t, registry(t, f), oktaMachine(nil))
+		o.Keyring = detecttest.BrokenKeyring(t, errors.New("down"))
+		term := detecttest.NewTerminal(t).Secret(planted()).Line(typed)
+		prep(t, o, term)
+		if !strings.HasSuffix(term.Transcript(), " Set "+want+" to keep it.\n") {
+			t.Errorf("typed %q:\n%s", typed, term.Transcript())
+		}
+	}
+	// Skipped, on a machine that is set up for another server and on one that is not.
+	for here, want := range map[string]string{
+		"acme.okta.com": "TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN",
+		"":              "TRUSTABL_OKTA_TOKEN (and TRUSTABL_OKTA_DOMAIN for another server than public.okta.com)",
+	} {
+		f := oktaFake()
+		f.Meta.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+		f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+			return connector.Availability{Detected: true, Settings: map[string]string{"domain": here}}, nil
+		}
+		o := opts(t, registry(t, f), oktaMachine(nil))
+		o.Keyring = detecttest.BrokenKeyring(t, errors.New("down"))
+		term := detecttest.NewTerminal(t).Secret("")
+		prep(t, o, term)
+		if !strings.HasSuffix(term.Transcript(), "Skipped. To add it later, set "+want+"\n") {
+			t.Errorf("here %q:\n%s", here, term.Transcript())
+		}
+	}
+}
+
 func TestPrepare_ReadyIsAnnouncedNotAsked(t *testing.T) {
 	f := oktaFake()
 	f.DetectFunc = foundOkta
@@ -296,6 +333,50 @@ func TestPrepare_DefaultsShown(t *testing.T) {
 	}
 }
 
+// An address that may be left out shows the server it then means, and is kept with
+// the credential.
+func TestPrepare_DefaultAddressShownAndStored(t *testing.T) {
+	f := oktaFake()
+	f.Meta.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+	o := opts(t, registry(t, f), oktaMachine(nil))
+	term := detecttest.NewTerminal(t).Secret(planted()).Line("")
+	prep(t, o, term)
+	if !strings.Contains(term.Transcript(), "  domain [public.okta.com]: \n") {
+		t.Fatalf("transcript:\n%s", term.Transcript())
+	}
+	if item, err := o.Keyring.Get("okta"); err != nil || item.Settings["domain"] != "public.okta.com" {
+		t.Errorf("stored %v, %v", item.Settings, err)
+	}
+}
+
+// Where a variable names another server, no address is offered, since either may be the
+// one that the credential is for. Nothing is stored without an answer.
+func TestPrepare_NoAddressOfferedWhenAVariableNamesAnother(t *testing.T) {
+	for here, than := range map[string]string{"": "public.okta.com", "acme.okta.com": "acme.okta.com"} {
+		for _, answer := range []string{"other.okta.com", ""} {
+			f := oktaFake()
+			f.Meta.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+			f.DetectFunc = func(context.Context, connector.Env) (connector.Availability, error) {
+				return connector.Availability{Detected: true, Settings: map[string]string{"domain": here}, Elsewhere: "OKTA_URL"}, nil
+			}
+			o := opts(t, registry(t, f), oktaMachine(nil))
+			term := detecttest.NewTerminal(t).Secret(planted()).Line(answer)
+			s := find(t, prep(t, o, term), "okta")
+			end, status := answer+"\nStored in the OS keychain.\n", detect.StatusReady
+			if answer == "" {
+				end, status = "\nNot stored: settings.domain is required.\n", detect.StatusMissing
+			}
+			if !strings.HasSuffix(term.Transcript(), "  OKTA_URL names another server than "+than+". Which one is the credential for?\n  domain: "+end) {
+				t.Errorf("here %q, answer %q:\n%s", here, answer, term.Transcript())
+			}
+			item, err := o.Keyring.Get("okta")
+			if s.Status != status || item.Settings["domain"] != answer || (answer == "") != errors.Is(err, detect.ErrNotStored) {
+				t.Errorf("here %q, answer %q: %s, stored %v, %v", here, answer, s.Status, item.Settings, err)
+			}
+		}
+	}
+}
+
 func TestPrepare_VariableSettingIsNotAsked(t *testing.T) {
 	o := opts(t, registry(t, oktaFake()), oktaMachine(map[string]string{"TRUSTABL_OKTA_DOMAIN": "acme.okta.com"}))
 	term := detecttest.NewTerminal(t).Secret(planted())
@@ -305,6 +386,10 @@ func TestPrepare_VariableSettingIsNotAsked(t *testing.T) {
 	}
 	if find(t, p, "okta").Status != detect.StatusReady {
 		t.Error("not ready")
+	}
+	// The credential is for that address, so it is kept with it.
+	if item, err := o.Keyring.Get("okta"); err != nil || item.Settings["domain"] != "acme.okta.com" {
+		t.Errorf("stored %v, %v", item.Settings, err)
 	}
 }
 

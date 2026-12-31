@@ -200,6 +200,15 @@ func checkSpec(spec Spec) string {
 			return "names the address setting " + n + ", which is not a setting"
 		}
 	}
+	for _, f := range spec.Settings {
+		switch {
+		case f.Default == "":
+		case f.Required || !slices.Contains(spec.AddressSettings, f.Name):
+			return "has a default for " + f.Name + ", which is not an address that may be left out"
+		case f.Check != nil && f.Check(f.Default) != "":
+			return "has a default for " + f.Name + " that is not valid"
+		}
+	}
 	if why := checkSpecWays(spec, settings); why != "" {
 		return why
 	}

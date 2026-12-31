@@ -21,7 +21,9 @@ The trace stores, `jaeger` and `tempo`, need no credential where the server asks
 
 A credential comes whole from one place. If a variable sets only part of a credential, the source shows as incomplete and names the missing variable. Discover does not fill the gap from the keychain. If you set an address or another setting for a source that needs a credential, and none is found for it, the source shows as missing, and `doctor` and the run name the variables it still needs.
 
-Settings, such as a domain, are merged field by field in the same order. Kubernetes can be pointed at a cluster in two ways, by an address or by a kubeconfig. The way you set is used alone, and nothing that was found in the other way is added. A stored credential is used only if the address it was stored for (a domain or tenant) matches the one in use. If not, run `connect` again.
+Settings, such as a domain, are merged field by field in the same order. Kubernetes can be pointed at a cluster in two ways, by an address or by a kubeconfig. The way you set is used alone, and nothing that was found in the other way is added. A stored credential is used only if the address it was stored for (a domain or tenant) matches the one in use. If not, run `connect` again. The same goes for a login that was found, which is not checked anywhere else either.
+
+For GitHub and GitLab, no address means [github.com](connectors/github.md#which-server-a-credential-is-for) or [gitlab.com](connectors/gitlab.md#which-server-a-token-is-for). On a machine or in a CI job that is set up for another server, a credential with no address may be for either, so Discover does not use it and asks for the address. The same goes for one that you give by variable while another address is stored.
 
 ## Roles on AWS
 
@@ -56,7 +58,7 @@ Each source has one item, with service `trustabl-discover` and the source id as 
 
 On Linux, the keychain is used only when a D-Bus session exists. Without one, and in most CI, credentials come from variables only. If the keychain does not answer or refuses, Discover carries on with variables and `doctor` says why.
 
-On a Mac, Discover reaches the keychain through Apple's own program, `/usr/bin/security`. Over SSH the login keychain is locked, and macOS asks nobody to open it. The run then names each source that misses its stored credential, and so does `doctor`. Open the keychain with `security unlock-keychain`, or give the credential by variable. While it is locked, `connect` stores nothing, `disconnect` removes nothing, and the run does not ask again for a credential you stored.
+On a Mac, Discover reaches the keychain through Apple's own program, `/usr/bin/security`. Over SSH the login keychain is locked, and macOS asks nobody to open it. The run then names each source that misses its stored credential, and so does `doctor`. Open the keychain with `security unlock-keychain`, or give the credential by variable. For GitHub and GitLab, give the `url` by variable too, because the stored one cannot be read either. Until then no login found on the machine is used for them. While it is locked, `connect` stores nothing, `disconnect` removes nothing, and the run does not ask again for a credential you stored.
 
 A keychain keeps a credential from the other accounts of the machine, not from the programs you run. While it is open, any program that runs as you can read these items. On a Mac no question shows, because macOS trusts the program that stored an item, and that is `/usr/bin/security`. Give Discover a credential that can only read, as each source's page describes.
 
@@ -78,7 +80,7 @@ Programs that Discover runs get opt-outs for update checks, prompts and telemetr
 
 `trustabl-discover doctor` shows each source, whether it was found, which credential it would use and where that comes from. It never shows a value. `--yes`, `--only` and `--skip` show what such a run would use. For a credential that can write or administer, it shows the scopes.
 
-`trustabl-discover connect <id>` asks for a source's credential and stores it in the keychain. It needs a terminal, and it takes no secret on the command line. Use `--form <name>` to choose a credential form, otherwise it asks when there are several. It makes no network call. In scripts and CI, set the variables instead.
+`trustabl-discover connect <id>` asks for a source's credential and stores it in the keychain. It needs a terminal, and it takes no secret on the command line. Use `--form <name>` to choose a credential form, otherwise it asks when there are several. For GitHub it offers the server in `GH_HOST` and for GitLab the one `glab` is set up for, so check that the `url` is the one your credential is for. When another variable names another server, it offers none and asks for the `url`. It makes no network call. In scripts and CI, set the variables instead.
 
 `trustabl-discover disconnect <id>` removes the stored item. A credential in variables or a CLI session is still used. Pass `--skip <id>` to leave the source out of a run.
 

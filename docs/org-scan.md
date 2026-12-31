@@ -43,9 +43,11 @@ A GitHub App is minted a short token for each organization, and the tool renews 
 When you set nothing, the tool looks for a credential you already have on the machine.
 
 - GitHub: `GH_TOKEN`, then `GITHUB_TOKEN` (or `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` when `GH_HOST` names an Enterprise Server host), then the answer of `gh auth token`. It checks the token with GitHub before it uses it.
-- GitLab: `GITLAB_TOKEN`, then the answer of `glab config get token`. It checks the token with GitLab.
+- GitLab: `GITLAB_TOKEN`, then the answer of `glab config get token`. It may ask `glab config get host` which server that is for, and checks the token with GitLab before it uses it.
 - Azure DevOps: `AZURE_DEVOPS_EXT_PAT`, then a token from `az account get-access-token`. It does not check the token first, because a token limited to Code (Read) cannot read a profile. A token from `az account get-access-token` lasts about an hour, so for a long run give a personal access token (`TRUSTABL_AZURE_DEVOPS_TOKEN`).
 - Bitbucket: nothing. It only notices a remote on bitbucket.org in the `.git/config` of the working folder. You still give a token.
+
+A GitHub or GitLab token is used only at the server it is for: the one in `GH_HOST`, or the one your `glab` is set up for, else github.com or gitlab.com. To read a server of your own with another token, give both its address (`TRUSTABL_GITHUB_URL` or `TRUSTABL_GITLAB_URL`) and the token. Do the same in a CI job of such a server, unless `GH_HOST` or your `glab` names it. The rules are on the [GitHub](connectors/github.md#which-server-a-credential-is-for) and [GitLab](connectors/gitlab.md#which-server-a-token-is-for) pages.
 
 ### Give the least permission
 
@@ -56,7 +58,7 @@ The tool only reads. Use a token that cannot write.
 - Azure DevOps: Code (Read).
 - Bitbucket: `read:repository:bitbucket`, or an access token that reads repositories.
 
-GitHub Actions gives each job its own `GITHUB_TOKEN`. That token sees only the repo that runs the job, so it cannot scan an organization. Use a token or an App with access to the organization, and pass it as `TRUSTABL_GITHUB_TOKEN`.
+GitHub Actions gives each job its own `GITHUB_TOKEN`. That token sees only the repo that runs the job, so it cannot scan an organization. Use a token or an App with access to the organization, and pass it as `TRUSTABL_GITHUB_TOKEN`. In a job on an Enterprise Server, set `TRUSTABL_GITHUB_URL` too.
 
 ## What a run does
 

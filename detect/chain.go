@@ -3,6 +3,7 @@ package detect
 import (
 	"errors"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -48,6 +49,12 @@ type resolved struct {
 
 func blank(s string) bool { return strings.TrimSpace(s) == "" }
 
+// cannotRead is true when something is stored for a source and cannot be read. What is
+// stored may name another address than the default one.
+func cannotRead(itemErr error) bool {
+	return errors.Is(itemErr, ErrItemDamaged) || errors.Is(itemErr, ErrKeychainLocked)
+}
+
 // settingsOf keeps the settings the Spec names. Blank values stay, so an
 // empty address still counts as a difference.
 func settingsOf(spec connector.Spec, in map[string]string) map[string]string {
@@ -60,16 +67,83 @@ func settingsOf(spec connector.Spec, in map[string]string) map[string]string {
 	return out
 }
 
+// withDefaults is settings with each address that was left out as the one it then
+// means (connector.Field.Default).
+func withDefaults(spec connector.Spec, settings map[string]string) map[string]string {
+	out := map[string]string{}
+	maps.Copy(out, settings)
+	for _, f := range spec.Settings {
+		if f.Default != "" && blank(out[f.Name]) {
+			out[f.Name] = f.Default
+		}
+	}
+	return out
+}
+
+// unsaid returns the first address that a credential came without although it may be for
+// another one than the default (connector.Field.Default), and why: this machine is set up
+// for another, a variable names another (connector.Availability.Elsewhere), another was
+// stored with another credential, or what was stored cannot be read (unread). Which of the
+// two it is for is not known. It returns "" when there is none. given are the settings
+// that came with the credential, and stored those that were stored with another one.
+func unsaid(spec connector.Spec, given, stored map[string]string, found connector.Availability, unread bool) (name, since string) {
+	for _, f := range spec.Settings {
+		if f.Default == "" || !blank(given[f.Name]) {
+			continue
+		}
+		other := func(v string) bool { return !blank(v) && !sameAddress(v, f.Default) }
+		switch {
+		case other(found.Settings[f.Name]):
+			return f.Name, "this machine is set up for another one than " + f.Default
+		case found.Elsewhere != "":
+			return f.Name, found.Elsewhere + " names another one than " + f.Default
+		case other(stored[f.Name]):
+			return f.Name, "the stored one is not " + f.Default
+		case unread:
+			return f.Name, "the stored one cannot be read"
+		}
+	}
+	return "", ""
+}
+
+// sameAddress is true when two values of an address setting name one place. In a URL
+// the case of the host and a slash at the end do not count. Anything else, such as a
+// domain or the name of a context, counts as it is written.
+func sameAddress(a, b string) bool {
+	plain := func(v string) string {
+		v = strings.TrimSpace(v)
+		u, err := url.Parse(v)
+		if err != nil || u.Host == "" {
+			return v
+		}
+		u.Host, u.Path = strings.ToLower(u.Host), strings.TrimRight(u.Path, "/")
+		return u.String()
+	}
+	return plain(a) == plain(b)
+}
+
+// refused is true for a value of a setting that its own check refuses.
+func refused(spec connector.Spec, name, v string) bool {
+	for _, f := range spec.Settings {
+		if f.Name == name && f.Check != nil && !f.List {
+			return f.Check(v) != ""
+		}
+	}
+	return false
+}
+
 // addressMismatch returns the first address setting the link came with that
 // differs from the value already merged. An empty value counts as a
-// difference. It returns "" when they agree.
+// difference. It returns "" when they agree. A link that brings a credential and may
+// leave the address out is given with its defaults (withDefaults). A merged value that
+// no run uses is no difference: nothing is sent to it, and that is what is told.
 func addressMismatch(spec connector.Spec, merged, link map[string]string) string {
 	for _, name := range spec.AddressSettings {
 		lv, ok := link[name]
 		if !ok {
 			continue
 		}
-		if mv := merged[name]; mv != "" && mv != lv {
+		if mv := merged[name]; mv != "" && !sameAddress(mv, lv) && !refused(spec, name, mv) {
 			return name
 		}
 	}
@@ -142,16 +216,43 @@ func RequiredVars(id string, spec connector.Spec) string {
 }
 
 // FormVars names the variables that give a source its credential in one form:
-// the settings the form needs, then its fields. Optional ones are left out.
-func FormVars(id string, spec connector.Spec, form connector.CredentialForm) string {
-	return missingVars(id, spec, form, nil)
+// the settings the form needs, then its fields. Optional ones are left out, but not an
+// address in settings that is another one than it means when it is left out
+// (connector.Field.Default): without it, the credential would go to that one. Where
+// settings hold no address, it says when to give one.
+func FormVars(id string, spec connector.Spec, form connector.CredentialForm, settings map[string]string) string {
+	return varsOf(id, spec, form, func(f connector.Field, needed bool) bool {
+		v := settings[f.Name]
+		return needed || f.Default != "" && !blank(v) && !sameAddress(v, f.Default)
+	}) + ifAnother(id, spec, settings)
 }
 
-// missingVars is FormVars without the settings that have a value already.
-func missingVars(id string, spec connector.Spec, form connector.CredentialForm, settings map[string]string) string {
+// ifAnother goes behind the variables that give a credential. It names the one of an
+// address that settings do not hold, and the server that the credential then goes to
+// (connector.Field.Default). It is "" when there is no such address.
+func ifAnother(id string, spec connector.Spec, settings map[string]string) string {
+	for _, f := range spec.Settings {
+		if f.Default != "" && blank(settings[f.Name]) {
+			return " (and " + VarName(id, f.Name) + " for another server than " + f.Default + ")"
+		}
+	}
+	return ""
+}
+
+// missingVars is FormVars for a source that has some settings already: it leaves those
+// out. address is one that the credential must come with (unsaid), or "".
+func missingVars(id string, spec connector.Spec, form connector.CredentialForm, settings map[string]string, address string) string {
+	return varsOf(id, spec, form, func(f connector.Field, needed bool) bool {
+		return f.Name == address || needed && blank(settings[f.Name])
+	})
+}
+
+// varsOf names the variables of the settings that name picks, and those of the fields
+// that a form requires. needed is true for a setting that the form cannot do without.
+func varsOf(id string, spec connector.Spec, form connector.CredentialForm, name func(f connector.Field, needed bool) bool) string {
 	var names []string
 	for _, f := range spec.Settings {
-		if (f.Required || slices.Contains(spec.FormSettings[form.Name], f.Name)) && blank(settings[f.Name]) {
+		if name(f, f.Required || slices.Contains(spec.FormSettings[form.Name], f.Name)) {
 			names = append(names, VarName(id, f.Name))
 		}
 	}
@@ -257,7 +358,10 @@ func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]str
 // completed from a later link. Settings merge field by field in the same
 // order. A link that came with an address setting different from the merged
 // one is skipped, and so is what Detect found by another way than the one that
-// was set (goesWith). With no credential at all, a source whose connector finds an
+// was set (goesWith). Where an address may be left out, a credential without one is
+// for the default (connector.Field.Default), unless it may be for another one: then it
+// is not used (unsaid). Each is judged by the address that came with it, not by one that
+// another link brings. With no credential at all, a source whose connector finds an
 // identity by itself (connector.Spec.Ambient) uses that, when something says
 // the source is here: a setting given to this tool, or a sign on this machine.
 // Any other that was given a setting names the variables it still needs.
@@ -278,6 +382,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 			merged[f.Name], r.byVar[f.Name] = v, true
 		}
 	}
+	byVariable := maps.Clone(merged)
 	envCred := Secret{}
 	var envNames []string
 	seen := map[string]bool{}
@@ -295,16 +400,20 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	}
 	reached := len(envCred) == 0
 
-	// The keychain item. again is true when it holds a credential that has to be given
-	// once more, which its note says.
+	// The keychain item. said is true once a note says what to do, such as to give the
+	// stored credential again.
 	var itemCred Secret
-	again := false
+	said := false
 	switch {
 	case itemErr == nil && item != nil:
 		its := settingsOf(spec, item.Settings)
-		if name := addressMismatch(spec, merged, its); name != "" {
+		name := addressMismatch(spec, merged, withDefaults(spec, its))
+		if name == "" {
+			name, _ = unsaid(spec, its, nil, found, false)
+		}
+		if name != "" {
 			if reached && len(item.Credential) > 0 {
-				r.notes, again = append(r.notes, "the stored credential was given for another "+name+`; run "trustabl-discover connect `+id+`" again`), true
+				r.notes, said = append(r.notes, "the stored credential was given for another "+name+`; run "trustabl-discover connect `+id+`" again`), true
 			}
 		} else {
 			fill(merged, its)
@@ -312,28 +421,47 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 	case itemErr == nil, errors.Is(itemErr, ErrNotStored):
 	case errors.Is(itemErr, ErrItemDamaged):
-		r.notes, again = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`), true
+		r.notes, said = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`), true
 	case errors.Is(itemErr, ErrKeychainLocked):
-		r.notes, again = append(r.notes, "what was stored for it is in the OS keychain, which is locked"+openLocked), true
+		r.notes, said = append(r.notes, "what was stored for it is in the OS keychain, which is locked"+openLocked), true
 	default:
 		r.notes = append(r.notes, "the OS keychain did not answer")
 	}
 
 	own := maps.Clone(merged)
 	r.own = own
-	r.given = len(own) > 0 || len(envCred) > 0 || len(itemCred) > 0 ||
-		errors.Is(itemErr, ErrItemDamaged) || errors.Is(itemErr, ErrKeychainLocked)
+	unread := cannotRead(itemErr)
+	r.given = len(own) > 0 || len(envCred) > 0 || itemErr == nil && item != nil || unread
+
+	address, since := unsaid(spec, byVariable, own, found, unread)
+	if address != "" && len(envCred) > 0 {
+		r.origin, r.from, r.settings = OriginEnv, strings.Join(envNames, ", "), merged
+		r.status = StatusIncomplete
+		r.why = "set " + VarName(id, address) + " to the " + address + " this credential is for, since " + since
+		return r
+	}
 
 	// What Detect found.
 	var foundCred Secret
 	fs := goesWith(spec, own, settingsOf(spec, found.Settings))
-	if name := addressMismatch(spec, merged, fs); name != "" {
-		if reached && len(itemCred) == 0 && len(found.Credential) > 0 {
-			r.notes = append(r.notes, "the credential found on this machine was given for another "+name)
-		}
+	notUsed := ""
+	if name := addressMismatch(spec, merged, withDefaults(spec, fs)); name != "" {
+		notUsed = "was given for another " + name
 	} else {
 		fill(merged, fs)
-		foundCred = found.Credential
+		if address != "" && unread {
+			notUsed = "is not used, since the stored " + address + " cannot be read"
+		} else {
+			foundCred = found.Credential
+		}
+	}
+	if reached && len(itemCred) == 0 {
+		if notUsed != "" && len(found.Credential) > 0 {
+			r.notes = append(r.notes, "the credential found on this machine "+notUsed)
+		}
+		if found.Note != "" {
+			r.notes = append(r.notes, found.Note)
+		}
 	}
 
 	choose := func(origin Origin, from string, cred map[string]string) resolved {
@@ -384,12 +512,15 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 	default:
 		r.status = StatusMissing
-		if len(own) > 0 && !again {
+		if (len(own) > 0 || found.Note != "") && !said {
 			forms := make([]string, len(spec.Credentials))
 			for i, form := range spec.Credentials {
-				forms[i] = missingVars(id, spec, form, merged)
+				forms[i] = missingVars(id, spec, form, merged, address)
 			}
 			r.why = "set " + strings.Join(forms, ", or ")
+			if address == "" {
+				r.why += ifAnother(id, spec, merged)
+			}
 		}
 	}
 	return r

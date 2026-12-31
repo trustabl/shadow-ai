@@ -159,8 +159,17 @@ type Availability struct {
 	Credential map[string]string
 	// From names where the credential came from: a variable or command name,
 	// never a value.
-	From     string
+	From string
+	// Settings are what Detect found besides, also with no credential. An address among
+	// them is the one that the credential is for.
 	Settings map[string]string
+	// Elsewhere is the variable that names another server than Settings do, or than the
+	// one that an address left out means: a variable of a CI job, or of another tool. A
+	// credential that comes without an address may be for either of the two.
+	Elsewhere string
+	// Note says in words why a credential that is here is not given, since it may be for
+	// another server than Settings name. It never holds a value.
+	Note string
 	// Validated is true when the vendor accepted the credential.
 	Validated bool
 	// Scopes are the scope names the found credential carries, as the vendor

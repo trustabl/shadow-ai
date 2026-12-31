@@ -24,9 +24,14 @@ func notElevated(t *testing.T) {
 // sets the mode the child runs in.
 func helperMode(t *testing.T, mode string) {
 	t.Helper()
+	helperNamed(t, "helper", mode)
+}
+
+// helperNamed is helperMode with another name. It returns the folder of the copy.
+func helperNamed(t *testing.T, name, mode string) string {
+	t.Helper()
 	notElevated(t)
 	dir := t.TempDir()
-	name := "helper"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
@@ -47,6 +52,7 @@ func helperMode(t *testing.T, mode string) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("DETECT_HELPER", mode)
+	return dir
 }
 
 func TestRunProgram_RefusesPaths(t *testing.T) {
@@ -63,6 +69,31 @@ func TestRunProgram_Output(t *testing.T) {
 	got, err := runProgram(context.Background(), "helper")
 	if err != nil || string(got) != "hello\n" {
 		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+// glab reads settings from the folder it runs in, and older ones take the server from
+// there. That folder may hold somebody else's files, and a token goes to that server.
+func TestRunProgram_GlabRunsInItsOwnFolder(t *testing.T) {
+	same := func(a, b string) bool {
+		x, errX := os.Stat(a)
+		y, errY := os.Stat(b)
+		return errX == nil && errY == nil && os.SameFile(x, y)
+	}
+	for _, name := range []string{"glab", "helper"} {
+		own, here := helperNamed(t, name, "folder"), t.TempDir()
+		t.Chdir(here)
+		got, err := runProgram(context.Background(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := here
+		if name == "glab" {
+			want = own
+		}
+		if !same(string(got), want) {
+			t.Errorf("%s ran in %q, want %q", name, got, want)
+		}
 	}
 }
 
@@ -124,6 +155,7 @@ func TestChildEnv(t *testing.T) {
 	got := childEnv([]string{"A=1", "NO_COLOR=0"})
 	want := []string{
 		"GH_NO_UPDATE_NOTIFIER=1", "GH_PROMPT_DISABLED=1",
+		"GLAB_SEND_TELEMETRY=false", "GLAB_CHECK_UPDATE=false",
 		"AZURE_CORE_COLLECT_TELEMETRY=false",
 		"CLOUDSDK_CORE_DISABLE_USAGE_REPORTING=true",
 		"CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK=true",

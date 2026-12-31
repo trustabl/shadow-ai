@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,6 +145,194 @@ func TestConnect_DefaultsFromVariablesAndItem(t *testing.T) {
 	}
 	if !strings.Contains(term.Transcript(), "  domain [env.okta.com]: \n") {
 		t.Errorf("transcript:\n%s", term.Transcript())
+	}
+}
+
+// An address that may be left out shows the server it then means, and is kept with
+// the credential.
+func TestConnect_DefaultAddressShownAndStored(t *testing.T) {
+	f := oktaConnectFake()
+	f.Meta.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+	d, term := connectDeps(t, registryOf(t, f))
+	term.Line("").Secret(planted())
+	if code, _, errOut := runDeps(d, "connect", "okta", "--form", "token"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if !strings.HasPrefix(term.Transcript(), "  domain [public.okta.com]: \n") {
+		t.Errorf("transcript:\n%s", term.Transcript())
+	}
+	if item, _ := d.keyring(true).Get("okta"); item.Settings["domain"] != "public.okta.com" {
+		t.Errorf("settings %v", item.Settings)
+	}
+}
+
+// connect offers the server that this machine is set up for, as the prompt of a run does.
+// It asks the vendor's own tool for that server, never for a login.
+func TestConnect_OffersTheServerOfThisMachine(t *testing.T) {
+	reg, err := builtIn(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		what, id string
+		vars     map[string]string
+		glab     string
+		stored   string
+		want     string
+	}{
+		{"nothing", "gitlab", nil, "", "", "https://gitlab.com"},
+		{"a variable", "gitlab", map[string]string{"GITLAB_HOST": "gitlab.corp.test", "GITLAB_TOKEN": "x"}, "other.corp.test", "", "https://gitlab.corp.test"},
+		{"glab's settings", "gitlab", nil, "gitlab.corp.test\n", "", "https://gitlab.corp.test"},
+		{"a stored one first", "gitlab", map[string]string{"GITLAB_HOST": "gitlab.corp.test"}, "", "https://kept.corp.test", "https://kept.corp.test"},
+		{"this tool's own variable first", "gitlab", map[string]string{"GITLAB_HOST": "gitlab.corp.test", "TRUSTABL_GITLAB_URL": "https://set.corp.test"}, "", "https://kept.corp.test", "https://set.corp.test"},
+		{"nothing", "github", nil, "", "", "https://github.com"},
+		{"a variable", "github", map[string]string{"GH_HOST": "ghe.corp.test", "GITHUB_TOKEN": "x"}, "", "", "https://ghe.corp.test"},
+	} {
+		t.Run(c.id+"/"+c.what, func(t *testing.T) {
+			m := machine()
+			m.Vars, m.Path, m.Output = c.vars, map[string]string{"gh": "/usr/bin/gh"}, map[string][]byte{}
+			if c.glab != "" {
+				m.Path["glab"], m.Output["glab config get host"] = "/usr/bin/glab", []byte(c.glab)
+			}
+			d := testDeps(t, reg, m)
+			real, ran := m.Machine(), []string{}
+			run := real.Run
+			real.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				ran = append(ran, name+" "+strings.Join(args, " "))
+				return run(ctx, name, args...)
+			}
+			d.machine = func() detect.Machine { return real }
+			term := detecttest.NewTerminal(t)
+			d.terminal = func(io.Writer) detect.Terminal { return term }
+			if c.stored != "" {
+				if err := d.keyring(true).Set(c.id, detect.Item{Form: "token", Settings: map[string]string{"url": c.stored}, Credential: detect.Secret{"token": "old"}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			term.Line("acme").Line("").Secret(planted())
+			if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 {
+				t.Fatalf("exit %d: %s\n%s", code, errOut, term.Transcript())
+			}
+			if !strings.Contains(term.Transcript(), "  url ["+c.want+"]: \n") {
+				t.Errorf("transcript:\n%s", term.Transcript())
+			}
+			if item, _ := d.keyring(true).Get(c.id); item.Settings["url"] != c.want {
+				t.Errorf("stored for %q, want %q", item.Settings["url"], c.want)
+			}
+			if len(ran) > 0 && !slices.Equal(ran, []string{"glab config get host"}) {
+				t.Errorf("it ran %q", ran)
+			}
+		})
+	}
+}
+
+// Where a variable names another server, the one this machine is set up for may be the
+// wrong one. connect then says so and offers none, and stores nothing without an answer.
+func TestConnect_OffersNoServerWhenAVariableNamesAnother(t *testing.T) {
+	reg, err := builtIn(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ id, name, value, glab, public, corp string }{
+		{"gitlab", "GITLAB_BASE_URL", "https://gitlab.corp.test/api/v4/", "", "https://gitlab.com", "https://gitlab.corp.test"},
+		{"gitlab", "CI_SERVER_URL", "https://gitlab.com", "gitlab.corp.test\n", "https://gitlab.corp.test", "https://gitlab.com"},
+		{"github", "GITHUB_API_URL", "https://ghe.corp.test/api/v3", "", "https://github.com", "https://ghe.corp.test"},
+	} {
+		start := func(vars map[string]string) (deps, *detecttest.Terminal) {
+			m := machine()
+			m.Vars, m.Path, m.Output = vars, map[string]string{}, map[string][]byte{}
+			if c.glab != "" {
+				m.Path["glab"], m.Output["glab config get host"] = "/usr/bin/glab", []byte(c.glab)
+			}
+			d := testDeps(t, reg, m)
+			term := detecttest.NewTerminal(t)
+			d.terminal = func(io.Writer) detect.Terminal { return term }
+			return d, term.Line("acme")
+		}
+		vars := map[string]string{c.name: c.value}
+		said := "  " + c.name + " names another server than " + c.public + ". Which one is the credential for?\n  url: "
+
+		d, term := start(vars)
+		term.Line(c.corp).Secret(planted())
+		if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 || !strings.Contains(term.Transcript(), said+c.corp+"\n") {
+			t.Errorf("%s: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
+		}
+		if item, _ := d.keyring(true).Get(c.id); item.Settings["url"] != c.corp {
+			t.Errorf("%s: stored for %q", c.name, item.Settings["url"])
+		}
+
+		d, term = start(vars)
+		term.Line("")
+		code, _, errOut := runDeps(d, "connect", c.id, "--form", "token")
+		if want := "settings.url is required, so nothing was stored"; code == 0 || !strings.Contains(errOut, want) || !strings.HasSuffix(term.Transcript(), said+"\n") {
+			t.Errorf("%s, no answer: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
+		}
+		if _, err := d.keyring(true).Get(c.id); !errors.Is(err, detect.ErrNotStored) {
+			t.Errorf("%s, no answer: stored, %v", c.name, err)
+		}
+
+		// One that was given to this tool is offered as ever.
+		vars[detect.VarName(c.id, "url")] = c.corp
+		d, term = start(vars)
+		term.Line("").Secret(planted())
+		if code, _, errOut := runDeps(d, "connect", c.id, "--form", "token"); code != 0 || !strings.Contains(term.Transcript(), "  url ["+c.corp+"]: \n") {
+			t.Errorf("%s, with the url given: exit %d: %s\n%s", c.name, code, errOut, term.Transcript())
+		}
+	}
+}
+
+// Where nothing can be asked or stored, the variables to set hold the address of
+// another server, since the credential may be for one.
+func TestConnect_NothingAskedNamesTheAddress(t *testing.T) {
+	const set = "set TRUSTABL_GITLAB_ORGS and TRUSTABL_GITLAB_TOKEN (and TRUSTABL_GITLAB_URL for another server than https://gitlab.com) instead"
+	reg, err := builtIn(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := testDeps(t, reg, machine())
+	if code, _, errOut := runDeps(d, "connect", "gitlab"); code == 0 || !strings.Contains(errOut, "needs a terminal") || !strings.Contains(errOut, set) {
+		t.Errorf("no terminal: exit %d: %s", code, errOut)
+	}
+	d.terminal = func(io.Writer) detect.Terminal { return detecttest.NewTerminal(t) }
+	d.keyring = func(bool) detect.Keyring { return detecttest.BrokenKeyring(t, errors.New("down")) }
+	if code, _, errOut := runDeps(d, "connect", "gitlab"); code == 0 || !strings.Contains(errOut, "nothing can be stored") || !strings.Contains(errOut, "S"+set[1:]) {
+		t.Errorf("no keychain: exit %d: %s", code, errOut)
+	}
+}
+
+// A credential that is not stored is set by variable instead, with the server it is for.
+func TestConnect_NotStoredNamesTheAddress(t *testing.T) {
+	for typed, want := range map[string]string{
+		"acme.okta.com": "Set TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN instead",
+		"":              "Set TRUSTABL_OKTA_TOKEN instead",
+	} {
+		f := oktaConnectFake()
+		f.Meta.Spec.Settings[0] = connector.Field{Name: "domain", Default: "public.okta.com"}
+		d, term := connectDeps(t, registryOf(t, f))
+		term.Line(typed).Secret(strings.Repeat("t", 4000))
+		if code, _, errOut := runDeps(d, "connect", "okta", "--form", "token"); code == 0 || !strings.Contains(errOut, want) {
+			t.Errorf("typed %q: exit %d: %s", typed, code, errOut)
+		}
+	}
+}
+
+// A source whose address may be left out says which one that means, so that a login for
+// it is never taken for one of another server. The tenant of agent-365 is no server:
+// every tenant is read at one address.
+func TestBuiltIn_AnAddressLeftOutHasADefault(t *testing.T) {
+	reg, err := builtIn(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range reg.IDs() {
+		c, _ := reg.Get(id)
+		spec := c.Info().Spec
+		for _, f := range spec.Settings {
+			mayBlank := slices.Contains(spec.AddressSettings, f.Name) && !f.Required && len(spec.Credentials) > 0
+			if mayBlank && f.Default == "" && id != "agent-365" {
+				t.Errorf("%s: the address %s may be left out and has no default", id, f.Name)
+			}
+		}
 	}
 }
 

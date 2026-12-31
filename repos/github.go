@@ -47,7 +47,7 @@ func githubProvider() provider {
 		spec: connector.Spec{
 			Settings: []connector.Field{
 				orgsField(githubCheckOrg),
-				urlField(),
+				urlField(githubDefaultGit, func(_ context.Context, env connector.Env) (address, elsewhere string) { return githubServer(env) }),
 				{Name: "app_id", Check: githubCheckAppID},
 				maxReposField(),
 			},
@@ -84,8 +84,10 @@ func githubBases(in connector.Input) (api, git, nameHost string, err error) {
 		if checkBaseURL(u) != "" {
 			return "", "", "", connector.Problemf(connector.CodeProviderError, "the GitHub address is not valid")
 		}
-		u = strings.TrimRight(u, "/")
-		api, git, nameHost = u+"/api/v3", u, hostOf(u)
+		if name := hostOf(u); name != githubDefaultHost {
+			u = strings.TrimRight(u, "/")
+			api, git, nameHost = u+"/api/v3", u, name
+		}
 	}
 	api = in.Endpoint("github-api", api)
 	git = in.Endpoint("github-git", git)
@@ -316,36 +318,56 @@ func (h *githubHost) forget() {
 	}
 }
 
-// githubDetect borrows a token from GitHub's own variables or the gh
-// program, and checks it with the rate limit call.
-func githubDetect(ctx context.Context, env connector.Env) (connector.Availability, error) {
-	hostName, api := githubDefaultHost, githubDefaultAPI
-	var settings map[string]string
-	vars := []string{"GH_TOKEN", "GITHUB_TOKEN"}
-	if gh, ok := env.Getenv("GH_HOST"); ok {
-		gh = strings.ToLower(strings.TrimSpace(gh))
-		if gh != "" && gh != githubDefaultHost && checkBaseURL("https://"+gh) == "" && hostOf("https://"+gh) == gh {
-			hostName, api = gh, "https://"+gh+"/api/v3"
-			settings = map[string]string{"url": "https://" + gh}
-			vars = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+// githubServer is the address of the server that a login found on this machine is for:
+// the one in GH_HOST, else github.com. An address that a run refuses, such as one with
+// plain http, is given as it is, so nothing is sent there and the reason is told. Without
+// GH_HOST, other is the variable that names another server, or "".
+func githubServer(env connector.Env) (server, other string) {
+	gh, _ := env.Getenv("GH_HOST")
+	if gh = strings.TrimSpace(gh); gh != "" {
+		if server = addressOf(gh); hostOf(server) == githubDefaultHost {
+			server = githubDefaultGit
 		}
+		return server, ""
 	}
+	// A CI job, Terraform, semantic-release and hub take the server of the same tokens
+	// from these.
+	names := []string{"GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_BASE_URL", "GITHUB_URL", "GH_URL", "GITHUB_HOST"}
+	// For gh, it is OWNER/REPO, HOST/OWNER/REPO, or the address of a repo.
+	if repo, _ := env.Getenv("GH_REPO"); strings.Contains(repo, ":") || strings.Count(repo, "/") > 1 {
+		names = append(names, "GH_REPO")
+	}
+	return githubDefaultGit, elsewhere(env, []string{githubDefaultHost, "www." + githubDefaultHost, hostOf(githubDefaultAPI)}, names...)
+}
+
+// githubDetect borrows a token from GitHub's own variables or the gh
+// program, and checks it with the rate limit call. The server is the one in GH_HOST,
+// else github.com. It is given also when there is no token.
+func githubDetect(ctx context.Context, env connector.Env) (connector.Availability, error) {
+	server, other := githubServer(env)
+	av := connector.Availability{Elsewhere: other}
+	api, vars := githubDefaultAPI, []string{"GH_TOKEN", "GITHUB_TOKEN"}
+	if server != githubDefaultGit {
+		api = server + "/api/v3"
+		av.Settings = map[string]string{"url": server}
+		vars = []string{"GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+	}
+	usable := checkBaseURL(server) == ""
 	token, from := firstVar(env, vars...)
-	if token == "" {
-		if v, ok := commandToken(ctx, env, "gh", "auth", "token", "--hostname", hostName); ok {
+	if token != "" && other != "" {
+		av.Note = notBorrowed(from, "it may be for the server in "+other)
+		return av, nil
+	}
+	if token == "" && usable {
+		if v, ok := commandToken(ctx, env, "gh", "auth", "token", "--hostname", strings.TrimPrefix(server, "https://")); ok {
 			token, from = v, "gh auth token"
 		}
 	}
 	if token == "" {
-		return connector.Availability{}, nil
+		return av, nil
 	}
-	av := connector.Availability{
-		Detected:   true,
-		Credential: map[string]string{"token": token},
-		From:       from,
-		Settings:   settings,
-	}
-	if env.Client == nil {
+	av.Detected, av.Credential, av.From = true, map[string]string{"token": token}, from
+	if env.Client == nil || !usable {
 		return av, nil
 	}
 	_, err := env.Client.Do(ctx, func() (*connector.Request, error) {
