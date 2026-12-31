@@ -50,14 +50,25 @@ func TestLocalEnv(t *testing.T) {
 	if len(want) > limit {
 		want = want[:limit]
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Stat(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range procs {
 		got := strings.ToLower(strings.TrimSuffix(p.Name, ".exe"))
 		if len(got) > limit {
 			got = got[:limit]
 		}
-		if got == want {
+		if got != want {
+			continue
+		}
+		if f, err := os.Stat(p.Path); err == nil && os.SameFile(f, self) {
 			return
 		}
 	}
-	t.Fatalf("test binary %q not among %d processes", want, len(procs))
+	t.Fatalf("test binary %q, with the path of its file, not among %d processes", want, len(procs))
 }

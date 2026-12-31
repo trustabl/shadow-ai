@@ -75,6 +75,33 @@
       "row": {
         "kind": "process",
         "name": "claude",
+        "path": "~/Library/Application Support/Claude/claude-code/2.1.299/4fa9694b7975/claude.app/Contents/MacOS/claude"
+      },
+      "want": "claude",
+      "version": "2.1.299"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "claude",
+        "path": "~/Library/Application Support/Claude/claude-code-fixed/a/claude.app/Contents/MacOS/claude"
+      },
+      "want": "claude",
+      "version": ""
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "2.1.358-4cc2f1deb5b9",
+        "path": "~/.claude/remote/ccd-cli/2.1.358-4cc2f1deb5b9"
+      },
+      "want": "claude",
+      "version": "2.1.358"
+    },
+    {
+      "row": {
+        "kind": "process",
+        "name": "claude",
         "path": "~/.local/share/claude/versions/2.1.347"
       },
       "want": "claude",

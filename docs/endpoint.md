@@ -273,7 +273,7 @@ An empty value, a placeholder value on the bundle's junk list, and an all-`F` UU
 
 ## Known limits
 
-- On macOS, a process row carries a name only (no program path), and no serial number is read, because it takes a system library this build does not load. The hardware id is read, with the system call osquery uses. So a Mac that Fleet also lists is one device in a run. A source that lists a Mac by its serial number alone gives a second one. This has not been checked on a real Mac yet.
+- On macOS, no serial number is read, because it takes a system library this build does not load. The hardware id is read, with the system call osquery uses. So a Mac that Fleet also lists is one device in a run. A source that lists a Mac by its serial number alone gives a second one. This has not been checked on a real Mac yet.
 - On Windows, a profile whose registry hive is not loaded gives no uninstall keys and no WSL distributions. Its MSIX packages and the files in its home are still read, and `registry_unloaded` is named. A Claude Code policy of the account's own is in that hive too. Where the machine has a policy, that one wins and nothing is missed. Where it has none and the account uses Claude Code, the stage of Claude Code on that machine says "not checked".
 - Inside a WSL distribution there is no serial number or hardware id, so the scan there has only the name you give it.
 - On macOS, managed preferences are read at the device level only (`/Library/Managed Preferences/<domain>.plist`). The per-user folders under it name an account, so they are not read.

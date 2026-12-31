@@ -37,8 +37,8 @@ func darwinFirmware() (serial, uuid string, err error) {
 	return "", formatUUID(id), nil
 }
 
-// darwinProcesses lists process names from kern.proc.all. Paths need cgo, so
-// they stay empty.
+// darwinProcesses lists the running programs: the names from kern.proc.all, and
+// the path of each one's file from programPath.
 func darwinProcesses() ([]Process, error) {
 	s, err := syscall.Sysctl("kern.proc.all")
 	if err != nil {
@@ -53,5 +53,24 @@ func darwinProcesses() ([]Process, error) {
 	if len(buf)%kinfoSize != 0 {
 		return nil, fmt.Errorf("kern.proc.all: unexpected length %d", len(buf))
 	}
-	return kinfoProcs(buf), nil
+	return kinfoProcs(buf, programPath), nil
+}
+
+// programPath returns the path of the file a process runs, or "" when the system
+// does not give it, as for a process that has ended. It makes the system call
+// behind proc_pidpath, which any account may make for every process. The
+// arguments and the environment take another call, which is never made.
+func programPath(pid int32) string {
+	const (
+		pidInfo  = 2    // PROC_INFO_CALL_PIDINFO
+		pathInfo = 11   // PROC_PIDPATHINFO
+		maxSize  = 4096 // PROC_PIDPATHINFO_MAXSIZE
+	)
+	buf := make([]byte, maxSize)
+	_, _, errno := syscall.Syscall6(syscall.SYS_PROC_INFO, pidInfo, uintptr(pid), pathInfo, 0,
+		uintptr(unsafe.Pointer(&buf[0])), maxSize)
+	if errno != 0 {
+		return ""
+	}
+	return cString(buf)
 }

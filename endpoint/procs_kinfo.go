@@ -1,6 +1,9 @@
 package endpoint
 
-import "encoding/binary"
+import (
+	"bytes"
+	"encoding/binary"
+)
 
 // Layout of one kinfo_proc record from the macOS kern.proc.all sysctl.
 const (
@@ -10,25 +13,28 @@ const (
 	kinfoCommLen = 17
 )
 
-// kinfoProcs decodes a kern.proc.all buffer into process rows with names
-// only. A buffer that is not a whole number of records gives none.
-func kinfoProcs(buf []byte) []Process {
+// kinfoProcs decodes a kern.proc.all buffer into process rows, each with the
+// path that path gives for its number. A buffer that is not a whole number of
+// records gives none.
+func kinfoProcs(buf []byte, path func(pid int32) string) []Process {
 	if len(buf) == 0 || len(buf)%kinfoSize != 0 {
 		return nil
 	}
 	var out []Process
 	for off := 0; off+kinfoSize <= len(buf); off += kinfoSize {
 		rec := buf[off : off+kinfoSize]
-		_ = int32(binary.LittleEndian.Uint32(rec[kinfoPidOff:])) // pid, kept for layout checks
-		comm := rec[kinfoCommOff : kinfoCommOff+kinfoCommLen]
-		n := 0
-		for n < len(comm) && comm[n] != 0 {
-			n++
-		}
-		if n == 0 {
+		name := cString(rec[kinfoCommOff : kinfoCommOff+kinfoCommLen])
+		if name == "" {
 			continue
 		}
-		out = append(out, Process{Name: string(comm[:n])})
+		pid := int32(binary.LittleEndian.Uint32(rec[kinfoPidOff:]))
+		out = append(out, Process{Name: name, Path: path(pid)})
 	}
 	return out
+}
+
+// cString returns the text in buf up to its first NUL byte.
+func cString(buf []byte) string {
+	text, _, _ := bytes.Cut(buf, []byte{0})
+	return string(text)
 }

@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"encoding/binary"
+	"slices"
 	"testing"
 )
 
@@ -13,18 +14,17 @@ func kinfoRecord(pid int32, name string) []byte {
 }
 
 func TestKinfoProcs(t *testing.T) {
+	paths := map[int32]string{42: "/opt/homebrew/bin/claude"}
+	path := func(pid int32) string { return paths[pid] }
 	buf := append(kinfoRecord(1, "launchd"), kinfoRecord(42, "claude")...)
-	got := kinfoProcs(buf)
-	if len(got) != 2 || got[0].Name != "launchd" || got[1].Name != "claude" {
+	got := kinfoProcs(buf, path)
+	if want := []Process{{Name: "launchd"}, {Name: "claude", Path: "/opt/homebrew/bin/claude"}}; !slices.Equal(got, want) {
 		t.Fatalf("got %+v", got)
 	}
-	if got[0].Path != "" {
-		t.Fatalf("path should be empty, got %q", got[0].Path)
-	}
-	if p := kinfoProcs(make([]byte, kinfoSize-1)); len(p) != 0 {
+	if p := kinfoProcs(make([]byte, kinfoSize-1), path); len(p) != 0 {
 		t.Fatalf("short buffer gave %+v", p)
 	}
-	if p := kinfoProcs(buf[:len(buf)-1]); len(p) != 0 {
+	if p := kinfoProcs(buf[:len(buf)-1], path); len(p) != 0 {
 		t.Fatalf("ragged buffer gave %+v", p)
 	}
 }

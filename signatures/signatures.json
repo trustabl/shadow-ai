@@ -56,7 +56,9 @@
       ],
       "paths": [
         "/\\.local/bin/claude\\.exe$",
-        "/Roaming/Claude/claude-code/([^/]+)/(?:[^/]+/)*claude\\.exe$",
+        "/Claude/claude-code/([0-9][^/]*)/(?:[^/]+/)*claude(?:\\.exe)?$",
+        "/Claude/claude-code-fixed/(?:[^/]+/)+claude$",
+        "/\\.claude/remote/ccd-cli/([0-9][0-9.]*)",
         "/\\.local/share/claude/versions/([^/]+)",
         "/node_modules/@anthropic-ai/claude-code/",
         "/(?:Cellar|Caskroom)/claude-code(?:@[^/]+)?/([^/]+)/",
@@ -382,7 +384,10 @@
         "https://code.claude.com/docs/en/setup",
         "https://snapcraft.io/claude-code",
         "https://formulae.brew.sh/cask/claude-code@latest",
-        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Anthropic/ClaudeCode"
+        "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Anthropic/ClaudeCode",
+        "https://github.com/anthropics/claude-code/issues/119026",
+        "https://github.com/anthropics/claude-code/issues/120934",
+        "https://github.com/anthropics/claude-code/issues/111250"
       ],
       "note": "The JetBrains name 'claude code' is kept from real installs; the marketplace lists the plugin as 'Claude Code [Beta]'. The snap is not made by Anthropic. Its page says it packages Claude Code unchanged."
     },
