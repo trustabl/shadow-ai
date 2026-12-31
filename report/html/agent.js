@@ -154,14 +154,23 @@ function adUse(m) {
   return sourceName('onepassword') + ' saw it ' + (ways.length ? 'used ' + list(ways.map((w) => AD_WAYS[w])) : 'in use') + '.';
 }
 
+// adAgentBuilder says whether an agent that Copilot Studio's inventory lists was made in
+// Agent Builder, which is a product of its own.
+function adAgentBuilder(m) {
+  const records = m.obs.filter((o) => o.connector === 'copilot-studio');
+  return records.length > 0 && records.every((o) => (o.evidence || {}).built_with === 'microsoft-365-copilot-agent-builder');
+}
+
 // adGovernedIn names the platforms where an admin can limit or block an agent, or ''. For
 // an agent identity that the Agent 365 registry gives no status, it names Entra, where an
-// admin can control every agent identity.
+// admin can control every agent identity. An agent made in Agent Builder is blocked in the
+// Microsoft 365 admin center, not in Copilot Studio.
 function adGovernedIn(m) {
   const records = m.obs.filter((o) => o.connector === 'agent-365').map((o) => o.evidence || {});
   const identityOnly = records.length > 0 && records.every((e) => e.platform === 'entra-agent-id' && !e.status);
   return list((m.a.sources || []).filter((id) => PLATFORMS.indexOf(id) >= 0)
-    .map((id) => (id === 'agent-365' && identityOnly ? 'Microsoft Entra' : sourceName(id))));
+    .map((id) => (id === 'agent-365' && identityOnly ? 'Microsoft Entra'
+      : id === 'copilot-studio' && adAgentBuilder(m) ? 'the Microsoft 365 admin center' : sourceName(id))));
 }
 
 function adMono(t) {
@@ -500,7 +509,8 @@ function adDescription(m) {
   if (a.agent_type === 'builder_agent') {
     const env = adFirstEvidence(m.obs, 'environment');
     // Agent 365 lists agents wherever they were built. Any other platform is where its agents were built.
-    const on = list((a.sources || []).filter((id) => id !== 'agent-365' && m.obs.some((o) => o.connector === id && o.layer === 3)).map(sourceName));
+    const on = list((a.sources || []).filter((id) => id !== 'agent-365' && m.obs.some((o) => o.connector === id && o.layer === 3))
+      .map((id) => (id === 'copilot-studio' && adAgentBuilder(m) ? 'Microsoft 365 Copilot Agent Builder' : sourceName(id))));
     return h('p', { class: 'ad-desc' }, on ? 'Built on ' + on : 'Listed in ' + adGovernedIn(m), env ? [', in environment ', h('span', { class: 'mono' }, env)] : '', '.');
   }
   if (a.agent_type === 'mcp_server') {

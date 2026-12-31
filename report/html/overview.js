@@ -49,12 +49,14 @@ const OV_GAPS = {
   'contextforge-agents': 'Its agents could not be read in full, so some may be missing.',
   // Microsoft Copilot Studio
   'classic-agents': 'Classic chatbots are not in its inventory.',
-  'unpublished-agents': 'An agent shows once it is published.',
+  'unpublished-changes': 'Changes to a published agent that are not published yet are not in its inventory.',
   'environments-without-dataverse': 'Some environments have no Dataverse this run can read, so their agents’ tools and knowledge sources are not fully known.',
   'unlisted-environments': 'Only the environments you name are read.',
   'dataverse-unreadable': 'Dataverse could not be read in one environment.',
   'components-unreadable': 'Some components of an agent could not be read, so a tool or knowledge source may be missing.',
   'inventory-unread': 'The inventory could not be read, so agents that only the inventory holds are missing.',
+  'component-collections-unread': 'Which agents use the shared component collections could not be read, so some tools and knowledge sources may be missing.',
+  'connectors-cut': 'The inventory lists at most 200 connectors and operations of an agent, so some of an agent’s may be missing.',
   // Amazon ECS, Kubernetes and other workloads
   'regions': 'The clusters of a region could not be listed.',
   'clusters': 'The tasks or task definitions of a cluster could not be read.',

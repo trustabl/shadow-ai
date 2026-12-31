@@ -19,9 +19,9 @@ import (
 // It takes only a person's delegated token, from someone holding Power
 // Platform administrator, Dynamics 365 administrator, Global reader, AI
 // administrator or AI reader; an app's own token is refused with 403. It lists
-// V2 agents only, not the classic chatbots of Power Virtual Agents, shows a
-// published agent's structure and not drafts, and shows a change within 15 to
-// 20 minutes of it being made.
+// V2 agents only, not the classic chatbots of Power Virtual Agents, shows
+// drafts and published agents but not a published agent's changes that are not
+// published yet, and shows a change within 15 to 20 minutes of it being made.
 const (
 	inventoryAPIVersion = "2024-10-01"
 	inventoryScope      = "https://api.powerplatform.com/.default"
@@ -69,6 +69,7 @@ type inventoryRow struct {
 		Name                    string `json:"name"`
 		BotID                   string `json:"botId"`
 		SchemaName              string `json:"schemaName"`
+		CreatedIn               string `json:"createdIn"`
 		EnvironmentID           string `json:"environmentId"`
 		PowerPlatformConnectors []struct {
 			ConnectorID string `json:"connectorId"`
@@ -79,7 +80,24 @@ type inventoryRow struct {
 			} `json:"operations"`
 		} `json:"powerPlatformConnectors"`
 		IsWebSearchEnabledForKnowledge *bool `json:"isWebSearchEnabledForKnowledge"`
+		// CapabilitiesCounts holds the true numbers, past what the lists hold.
+		CapabilitiesCounts struct {
+			Connectors *int `json:"distinctPowerPlatformConnectors"`
+			Operations *int `json:"distinctPowerPlatformConnectorsOperations"`
+		} `json:"capabilitiesCounts"`
 	} `json:"properties"`
+}
+
+// cut reports whether a list of the row may be short: it holds as many as the
+// inventory lists, and the count is higher or missing.
+func (r inventoryRow) cut() bool {
+	operations := 0
+	for _, c := range r.Properties.PowerPlatformConnectors {
+		operations += len(c.Operations)
+	}
+	short := func(listed int, count *int) bool { return listed >= inventoryCap && (count == nil || *count > listed) }
+	counts := r.Properties.CapabilitiesCounts
+	return short(len(r.Properties.PowerPlatformConnectors), counts.Connectors) || short(operations, counts.Operations)
 }
 
 // botID is the agent's Dataverse id, from whichever field the row fills.

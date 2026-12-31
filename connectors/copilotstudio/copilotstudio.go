@@ -4,8 +4,8 @@
 //
 // It reads two Microsoft APIs, either or both. The Power Platform inventory API
 // lists every V2 agent in the tenant, with the connectors and connector
-// operations each uses, but only with a person's delegated token, only once
-// published, and up to 20 minutes late. Dataverse, read per environment with
+// operations each uses, but only with a person's delegated token, without the
+// changes not published yet, and up to 20 minutes late. Dataverse, read per environment with
 // the app's own token, holds each agent's every part, drafts and classic
 // chatbots too: its tools of every kind (connector, flow, MCP, REST, connected
 // agent) and its knowledge sources. With both, the inventory says which agents
@@ -23,7 +23,6 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,13 +38,18 @@ const ID = "copilot-studio"
 // Platform is the platform's name in a fingerprint and in evidence.
 const Platform = "copilot-studio"
 
+// builtWithAgentBuilder is the built_with of an agent made in Agent Builder, as
+// the agent-365 connector spells it.
+const builtWithAgentBuilder = "microsoft-365-copilot-agent-builder"
+
 // The gaps this connector names.
 const (
 	// GapClassicAgents: the inventory API leaves out classic chatbots (Power
 	// Virtual Agents, V1), which only Dataverse holds.
 	GapClassicAgents = "classic-agents"
-	// GapUnpublishedAgents: the inventory API shows an agent once published.
-	GapUnpublishedAgents = "unpublished-agents"
+	// GapUnpublishedChanges: the inventory API shows drafts and published
+	// agents, but not a published agent's changes that are not published yet.
+	GapUnpublishedChanges = "unpublished-changes"
 	// GapEnvironmentsWithoutDataverse: an environment the inventory lists
 	// agents in that this pass cannot read through Dataverse. Its agents' tools
 	// are only their connector operations, by operation id, and their knowledge
@@ -68,6 +72,15 @@ const (
 	// Dataverse was read in its place, so agents Dataverse does not hold are
 	// missing.
 	GapInventoryUnread = "inventory-unread"
+	// GapComponentCollectionsUnread: an environment has tools or knowledge
+	// sources in component collections, and which agents use them could not be
+	// read. Its agents may be missing some, and keep the tools the inventory
+	// named.
+	GapComponentCollectionsUnread = "component-collections-unread"
+	// GapConnectorsCut: the inventory lists at most 200 of each kind for an
+	// agent, and an agent reached that. Dataverse does not make up for it: what
+	// only a topic uses is in no part this reads.
+	GapConnectorsCut = "connectors-cut"
 )
 
 // Fixed parts of every observation.
@@ -89,6 +102,10 @@ const (
 // InventoryLag is how late the inventory can be. Microsoft says 15 minutes on
 // one page and 20 on another; the later figure is the safe one.
 const InventoryLag = 20 * time.Minute
+
+// inventoryCap is the most of one kind the inventory lists for an agent. Past
+// it, Microsoft lists a random 200.
+const inventoryCap = 200
 
 var (
 	tenantShape = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,127}$`)
@@ -131,14 +148,14 @@ func (c *Connector) Info() connector.Info {
 			AddressSettings: []string{"tenant_id"},
 			Requirements:    []string{"Microsoft Entra tenant with Copilot Studio"},
 			Permissions: []string{
-				"an Entra app registration; for the inventory, a refresh token of a person who holds AI reader (or Global reader); for Dataverse, a client secret and the app added as an application user with read access to bot, botcomponent and connectionreference in each environment",
+				"an Entra app registration; for the inventory, a refresh token of a person who holds AI reader (or Global reader); for Dataverse, a client secret and the app added as an application user with read access to bot, botcomponent, botcomponentcollection and connectionreference in each environment; the inventory also needs the delegated permission ResourceQuery.Resources.Read of the Power Platform API, with admin consent",
 			},
 		},
 		Probes: []connector.Probe{
 			{Kind: connector.ProbeCommand, Name: "az"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_ENTRA_TENANT_ID"},
 		},
-		Gaps: []string{GapClassicAgents, GapUnpublishedAgents},
+		Gaps: []string{GapClassicAgents, GapUnpublishedChanges},
 	}
 }
 
@@ -188,8 +205,13 @@ type agent struct {
 	environment, botID string
 	name, schemaName   string
 	tools              []string
-	connectors         []string
-	knowledge          []string
+	// topicTools are those of tools that the inventory says a topic uses.
+	topicTools []string
+	connectors []string
+	knowledge  []string
+	builtWith  string
+	// cut says the inventory's lists may be short.
+	cut bool
 }
 
 // Sync reads the tenant once.
@@ -283,7 +305,10 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 				continue
 			}
 			inventoryEnvironments[env] = true
-			a := &agent{environment: env, botID: bot, name: row.Properties.DisplayName, schemaName: row.Properties.SchemaName}
+			a := &agent{environment: env, botID: bot, name: row.Properties.DisplayName, schemaName: row.Properties.SchemaName, cut: row.cut()}
+			if strings.Contains(strings.ToLower(row.Properties.CreatedIn), "agent builder") {
+				a.builtWith = builtWithAgentBuilder
+			}
 			for _, conn := range row.Properties.PowerPlatformConnectors {
 				if conn.ConnectorID == "" {
 					continue
@@ -297,7 +322,11 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 					case "Tool", "Topic Tool":
 						// The inventory names a connector tool by its operation; the
 						// name the planner sees is in Dataverse.
-						a.tools = append(a.tools, conn.ConnectorID+"/"+op.OperationID)
+						tool := operationTool(conn.ConnectorID, op.OperationID)
+						a.tools = append(a.tools, tool)
+						if op.UsedAs == "Topic Tool" {
+							a.topicTools = append(a.topicTools, tool)
+						}
 					case "Knowledge":
 						a.knowledge = append(a.knowledge, "connector-"+knowledgeSlug(conn.ConnectorID))
 					}
@@ -326,7 +355,12 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	unreadable := 0
 	var firstErr, lastErr error
 	for _, env := range environments {
-		if err := readDataverse(ctx, readers[env], env, agents, key); err != nil {
+		collectionsErr, err := readDataverse(ctx, readers[env], env, agents, key)
+		if collectionsErr != nil {
+			log.Warn("copilot studio: component collections could not be read", "code", connector.ProblemOf(collectionsErr).Code)
+			out.AddGap(GapComponentCollectionsUnread, platform.GapReason(collectionsErr))
+		}
+		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
@@ -366,6 +400,9 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	sort.Strings(keys)
 	leftOut := 0
 	for _, k := range keys {
+		if agents[k].cut {
+			out.AddGap(GapConnectorsCut, connector.CodePartial)
+		}
 		o, dropped := agents[k].observation(in.Now)
 		out.Observations = append(out.Observations, o)
 		leftOut += dropped
@@ -384,28 +421,51 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 	return out, nil
 }
 
+// operationTool names a connector's tool by its operation, as the inventory
+// does.
+func operationTool(connector, operation string) string { return connector + "/" + operation }
+
 // readDataverse adds what one environment's Dataverse holds: every agent, the
 // ones the inventory has not got too, and for each its tools, connectors and
 // knowledge, which replace the inventory's operation ids for its tools. It
-// reads all three tables before it changes anything, so a read that fails part
-// way leaves the agents as the inventory had them.
-func readDataverse(ctx context.Context, dv *dataverseClient, env string, agents map[string]*agent, key func(string, string) string) error {
+// reads all it needs before it changes anything, so a read that fails part way
+// leaves the agents as the inventory had them.
+//
+// A tool or knowledge source can live in a component collection that several
+// agents use, and then names no agent. Which agents use a collection is read on
+// its own, only when there is such a part, so that an application user with no
+// right to read collections still reads the rest. When that read fails, it is
+// returned as collectionsErr and the rest goes on.
+func readDataverse(ctx context.Context, dv *dataverseClient, env string, agents map[string]*agent, key func(string, string) string) (collectionsErr, err error) {
 	bots, err := dv.bots(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	parts, err := dv.parts(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	refs, err := dv.connectors(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	byBot := map[string][]part{}
+	byBot, byCollection := map[string][]part{}, map[string][]part{}
 	for _, p := range parts {
-		byBot[p.botID] = append(byBot[p.botID], p)
+		switch {
+		case p.botID != "":
+			byBot[p.botID] = append(byBot[p.botID], p)
+		case p.collection != "":
+			byCollection[p.collection] = append(byCollection[p.collection], p)
+		}
 	}
+	var uses map[string][]string // the collections of each agent
+	if len(byCollection) > 0 {
+		uses, collectionsErr = dv.collections(ctx)
+		if collectionsErr != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	used := map[string]bool{}
 	for _, b := range bots {
 		bot := strings.ToLower(b.BotID)
 		if bot == "" {
@@ -422,18 +482,35 @@ func readDataverse(ctx context.Context, dv *dataverseClient, env string, agents 
 		if a.schemaName == "" {
 			a.schemaName = b.SchemaName
 		}
-		// Dataverse's tool names replace the inventory's operation ids, unless a
-		// component of this agent could not be read: then the tools it has stay
-		// and what Dataverse read is added to them.
-		unread := false
-		for _, p := range byBot[bot] {
+		own := byBot[bot]
+		for _, id := range uses[bot] {
+			used[id] = true
+			own = append(own, byCollection[id]...)
+		}
+		// Dataverse's tool names replace the inventory's operation ids. Of the ids
+		// no part of this agent stands for, those a topic uses stay, since topics
+		// are not read, and all stay when a part of it, or which collections it
+		// uses, could not be read.
+		unread := collectionsErr != nil
+		named := map[string]bool{}
+		for _, p := range own {
 			unread = unread || p.unreadable
+			if p.tool != "" && p.operation != "" {
+				named[strings.ToLower(operationTool(refs[p.connRef], p.operation))] = true
+			}
 		}
-		if !unread {
-			a.tools = nil
+		listed := a.topicTools
+		if unread {
+			listed = a.tools
 		}
-		for _, p := range byBot[bot] {
-			if p.tool != "" && (!unread || !slices.Contains(a.tools, p.tool)) {
+		a.tools = nil
+		for _, tool := range listed {
+			if !named[strings.ToLower(tool)] {
+				a.tools = append(a.tools, tool)
+			}
+		}
+		for _, p := range own {
+			if p.tool != "" {
 				a.tools = append(a.tools, p.tool)
 			}
 			if conn := refs[p.connRef]; conn != "" {
@@ -444,7 +521,15 @@ func readDataverse(ctx context.Context, dv *dataverseClient, env string, agents 
 			}
 		}
 	}
-	return nil
+	// A part of a collection that no agent uses belongs to no agent, so it is
+	// not missing from one.
+	for _, p := range parts {
+		unused := p.botID == "" && p.collection != "" && collectionsErr == nil && !used[p.collection]
+		if p.unreadable && !unused {
+			dv.tally.unreadable++
+		}
+	}
+	return collectionsErr, nil
 }
 
 // knowledgeOf names a knowledge source by its kind, and the host of its site
@@ -514,6 +599,9 @@ func (a *agent) observation(now time.Time) (schema.Observation, int) {
 		"platform":    Platform,
 		"agent_id":    a.botID,
 		"environment": a.environment,
+	}
+	if a.builtWith != "" {
+		evidence["built_with"] = a.builtWith
 	}
 	dropped := 0
 	for field, values := range map[string][]string{"tools": a.tools, "connectors": a.connectors, "knowledge": a.knowledge} {
