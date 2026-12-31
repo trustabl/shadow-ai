@@ -2,7 +2,9 @@ package entra_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/shadow-ai/connector"
@@ -12,16 +14,19 @@ import (
 	"github.com/trustabl/shadow-ai/connectors/internal/goldentest"
 )
 
-const azCommand = "az account get-access-token --resource-type ms-graph --output json"
+const (
+	azCommand = "az account get-access-token --resource-type ms-graph --output json"
+	azCloud   = "az cloud show --query name --output tsv"
+)
 
 // detectEnv is a machine with vars and az output, whose client, when withClient
 // is set, sends every request to the stand-in. FakeEnv's own client would reach
-// Microsoft, so it is always replaced.
+// Microsoft, so it is always replaced. Its az is set up for the public cloud.
 func detectEnv(t *testing.T, fake *entratest.Fake, vars map[string]string, az string) connector.Env {
 	t.Helper()
 	fe := connectortest.FakeEnv{GOOS: "linux", Home: "/home/test", Vars: vars}
 	if az != "" {
-		fe.Output = map[string][]byte{azCommand: []byte(az)}
+		fe.Output = map[string][]byte{azCommand: []byte(az), azCloud: []byte("AzureCloud\n")}
 	}
 	env := fe.Env()
 	env.Client = nil
@@ -188,6 +193,52 @@ func TestDetect_Incomplete(t *testing.T) {
 			av, err := entra.New().Detect(context.Background(), detectEnv(t, nil, nil, az))
 			if err != nil || av.Detected {
 				t.Fatalf("found %+v, %v", av, err)
+			}
+		})
+	}
+}
+
+// A login for another cloud than Microsoft's public one is not taken, nothing is sent,
+// and a note says why. One for the public cloud beside it still is.
+func TestDetect_AnotherCloud(t *testing.T) {
+	const government = "https://login.microsoftonline.us"
+	fake := entratest.Demo(secret, connectortest.Now)
+	tok := fake.IssueToken()
+	session := []byte(`{"accessToken": "` + tok + `", "tenant": "` + entratest.DemoTenant + `"}`)
+	for _, tc := range []struct {
+		name       string
+		vars       map[string]string
+		cloud      string
+		from, note string
+	}{
+		{name: "the variables", vars: map[string]string{"AZURE_AUTHORITY_HOST": government}, note: "AZURE_AUTHORITY_HOST"},
+		{name: "the variables, and az for the same cloud", vars: map[string]string{"AZURE_AUTHORITY_HOST": government}, cloud: "AzureUSGovernment", note: "AZURE_AUTHORITY_HOST"},
+		{name: "the variables, and az for the public one", vars: map[string]string{"AZURE_AUTHORITY_HOST": government}, cloud: "AzureCloud", from: "az account get-access-token"},
+		{name: "variables for the public one", vars: map[string]string{"AZURE_AUTHORITY_HOST": "https://login.microsoftonline.com/"}, from: "AZURE_CLIENT_SECRET"},
+		{name: "az", vars: map[string]string{"AZURE_CLIENT_SECRET": ""}, cloud: "AzureUSGovernment", note: "Azure CLI"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			vars := azureVars()
+			maps.Copy(vars, tc.vars)
+			fe := connectortest.FakeEnv{GOOS: "linux", Home: "/home/test", Vars: vars}
+			if tc.cloud != "" {
+				fe.Output = map[string][]byte{azCommand: session, azCloud: []byte(tc.cloud + "\n")}
+			}
+			env := fe.Env()
+			env.Client = goldentest.RoutedClient(t, fake.Handler())
+			before := len(fake.Requests())
+			av, err := entra.New().Detect(context.Background(), env)
+			if err != nil || av.From != tc.from || av.Detected != (tc.from != "") {
+				t.Fatalf("availability %+v, %v", av, err)
+			}
+			if tc.from != "" {
+				return
+			}
+			if av.Credential != nil || av.Settings != nil || !strings.Contains(av.Note, tc.note) || strings.Contains(av.Note, secret) {
+				t.Errorf("availability %+v", av)
+			}
+			if sent := len(fake.Requests()) - before; sent != 0 {
+				t.Errorf("%d requests", sent)
 			}
 		})
 	}

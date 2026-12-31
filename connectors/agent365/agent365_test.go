@@ -675,12 +675,15 @@ func TestRunner_AnEmptyTenantIsUsed(t *testing.T) {
 
 const azToken = `{"accessToken":"eyJfake-az-access-token","expiresOn":"2026-12-15 10:00:00.000000","subscription":"s","tenant":"` + a3t.SampleTenant + `","tokenType":"Bearer"}`
 
-const azLine = "az account get-access-token --resource https://graph.microsoft.com --output json"
+const (
+	azLine  = "az account get-access-token --resource https://graph.microsoft.com --output json"
+	azCloud = "az cloud show --query name --output tsv"
+)
 
 func TestDetect_AzToken(t *testing.T) {
 	env := connectortest.FakeEnv{
 		Path:   map[string]string{"az": "/usr/bin/az"},
-		Output: map[string][]byte{azLine: []byte(azToken)},
+		Output: map[string][]byte{azLine: []byte(azToken), azCloud: []byte("AzureCloud\n")},
 	}
 	a, err := New().Detect(context.Background(), env.Env())
 	if err != nil {
@@ -711,7 +714,7 @@ func TestDetect_FamilyVariablesWinOverAz(t *testing.T) {
 			"TRUSTABL_ENTRA_CLIENT_ID":     a3t.SampleClientID,
 			"TRUSTABL_ENTRA_CLIENT_SECRET": a3t.SampleClientSecret,
 		},
-		Output: map[string][]byte{azLine: []byte(azToken)},
+		Output: map[string][]byte{azLine: []byte(azToken), azCloud: []byte("AzureCloud\n")},
 	}
 	a, err := New().Detect(context.Background(), env.Env())
 	if err != nil {
@@ -749,6 +752,15 @@ func TestDetect_AzFailsQuietly(t *testing.T) {
 		if err != nil || a.Detected || len(a.Credential) != 0 || a.From != "" {
 			t.Errorf("%s: %+v, %v", name, a, err)
 		}
+	}
+}
+
+// The token of an az that is set up for another Microsoft cloud is not taken.
+func TestDetect_AzOfAnotherCloud(t *testing.T) {
+	env := connectortest.FakeEnv{Output: map[string][]byte{azLine: []byte(azToken), azCloud: []byte("AzureUSGovernment\n")}}
+	a, err := New().Detect(context.Background(), env.Env())
+	if err != nil || a.Detected || a.Credential != nil || a.Settings != nil || a.Note == "" {
+		t.Fatalf("availability %+v, %v", a, err)
 	}
 }
 

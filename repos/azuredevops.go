@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/internal/azurecloud"
 	"github.com/trustabl/shadow-ai/schema"
 )
 
@@ -218,7 +219,8 @@ func (h *adoHostState) gitAuth(context.Context, orgRepo) (string, error) { retur
 func (h *adoHostState) forget() { h.auth = "" }
 
 // adoDetect borrows a credential from the personal access token variable or
-// from the az session. It sends no request.
+// from the az session, unless az is set up for another cloud than Microsoft's
+// public one. It sends no request.
 func adoDetect(ctx context.Context, env connector.Env) (connector.Availability, error) {
 	// The probes (az, the variable, the config file) are checked by the
 	// caller, so only a credential marks the source found here.
@@ -227,6 +229,9 @@ func adoDetect(ctx context.Context, env connector.Env) (connector.Availability, 
 	}
 	if v, ok := commandToken(ctx, env, "az", "account", "get-access-token", "--resource", adoResource,
 		"--query", "accessToken", "--output", "tsv"); ok {
+		if note := azurecloud.CLI(ctx, env); note != "" {
+			return connector.Availability{Note: note}, nil
+		}
 		return connector.Availability{Detected: true, Credential: map[string]string{"access_token": v}, From: "az account get-access-token"}, nil
 	}
 	return connector.Availability{}, nil

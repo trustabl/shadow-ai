@@ -53,6 +53,21 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+// A login for another cloud than Microsoft's public one is not taken, as in the Entra
+// connector.
+func TestDetect_AnotherCloud(t *testing.T) {
+	fake := entratest.Demo(secret, connectortest.Now)
+	vars := azureVars()
+	vars["AZURE_AUTHORITY_HOST"] = "https://login.microsoftonline.us"
+	av, err := m365.New().Detect(context.Background(), detectEnv(t, fake, vars))
+	if err != nil || av.Detected || av.Credential != nil || av.Note == "" {
+		t.Fatalf("availability %+v, %v", av, err)
+	}
+	if reqs := fake.Requests(); len(reqs) != 0 {
+		t.Errorf("requests %v", reqs)
+	}
+}
+
 // A credential Microsoft refuses comes back found, with the problem.
 func TestDetect_Refused(t *testing.T) {
 	fake := entratest.Demo("another-client-secret-value", connectortest.Now)

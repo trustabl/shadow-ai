@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/trustabl/shadow-ai/connector"
+	"github.com/trustabl/shadow-ai/internal/azurecloud"
 )
 
 // detectTimeout bounds the az CLI's answer.
@@ -18,7 +19,8 @@ const detectTimeout = 20 * time.Second
 // az CLI's session: a Microsoft Graph access token and its tenant. It reads no
 // variable of the connector's own, which the detection layer reads, and it
 // never calls Microsoft. A missing or signed-out az, or an answer in a shape
-// this does not know, gives no credential and no error.
+// this does not know, gives no credential and no error. So does an az that is set
+// up for another cloud than Microsoft's public one, with a note that says so.
 func (c *Connector) Detect(ctx context.Context, env connector.Env) (connector.Availability, error) {
 	tenant, _ := env.Getenv("TRUSTABL_ENTRA_TENANT_ID")
 	client, _ := env.Getenv("TRUSTABL_ENTRA_CLIENT_ID")
@@ -44,6 +46,9 @@ func (c *Connector) Detect(ctx context.Context, env connector.Env) (connector.Av
 	}
 	if json.Unmarshal(raw, &res) != nil || strings.TrimSpace(res.AccessToken) == "" {
 		return connector.Availability{}, nil
+	}
+	if note := azurecloud.CLI(ctx, env); note != "" {
+		return connector.Availability{Note: note}, nil
 	}
 	a := connector.Availability{
 		Detected:   true,
