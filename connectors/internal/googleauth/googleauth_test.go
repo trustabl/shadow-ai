@@ -106,6 +106,8 @@ func TestRefusal(t *testing.T) {
 		{&connector.APIError{Status: 403, Code: "accessNotConfigured"}, off},
 		{&connector.APIError{Status: 403, Code: "SERVICE_DISABLED"}, off},
 		{&connector.APIError{Status: 403, Code: "PERMISSION_DENIED"}, ""},
+		{&connector.APIError{Status: 403, Code: "userRateLimitExceeded"}, "-"},
+		{&connector.APIError{Status: 403, Code: "quotaExceeded"}, "-"},
 		{&connector.APIError{Status: 401}, ""},
 		{&connector.APIError{Status: 503}, "-"},
 	} {

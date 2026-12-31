@@ -78,6 +78,7 @@ const OV_GAPS = {
   'google-workspace-token-sweep': 'Grants are read for a thousand people a run, and this run did not reach everyone.',
   'google-workspace-reports': 'The token audit log could not be read.',
   'google-workspace-reports-backlog': 'The token audit log holds more grants than one run reads.',
+  'google-workspace-studio': 'Agents and flows made in Google Workspace Studio are not read.',
   // Chrome Enterprise
   'chrome-browsers': 'The managed browsers could not be read in full. An extension on one that was not read is missing, or listed by person only, so it may show twice.',
   'chrome-profiles': 'The managed profiles could not be read in full.',

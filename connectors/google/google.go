@@ -30,6 +30,9 @@ const (
 	GapTokenSweep    = "google-workspace-token-sweep"
 	GapReports       = "google-workspace-reports"
 	GapBacklog       = "google-workspace-reports-backlog"
+	// GapStudio: Google logs what the agents and flows of Workspace Studio do
+	// apart from the grants of apps, and this reads the grants only.
+	GapStudio = "google-workspace-studio"
 )
 
 const (
@@ -86,6 +89,7 @@ func (*Connector) Info() connector.Info {
 			{Kind: connector.ProbeEnv, Name: "GOOGLE_APPLICATION_CREDENTIALS"},
 			{Kind: connector.ProbeEnv, Name: "TRUSTABL_GOOGLE_WORKSPACE_ADMIN_EMAIL"},
 		},
+		Gaps:     []string{GapStudio},
 		SideGaps: []string{connector.GapRecordsLeftOut},
 		Budgets:  []connector.Budget{{API: googleauth.API, Requests: 10}, {API: apiAdmin, Requests: 1500}},
 	}

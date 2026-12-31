@@ -186,8 +186,12 @@ func (s *SignIn) Token(ctx context.Context, scopes ...string) (token string, ok 
 
 // Refusal says why Google refused a read of one of its APIs: a sentence when a
 // setting explains it, "" when it was a plain permission refusal, and "-" when
-// it was something else.
+// it was something else. Google answers a spent rate limit with 403 too, which
+// says nothing about permissions.
 func Refusal(err error, api, what string) string {
+	if err != nil && connector.ProblemOf(err).Code == connector.CodeRateLimited {
+		return "-"
+	}
 	switch connector.CodeOf(err) {
 	case "accessNotConfigured", "SERVICE_DISABLED":
 		return "The " + api + " is not enabled in the service account's Google Cloud project, so " + what + " cannot be read."
