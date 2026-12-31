@@ -58,10 +58,11 @@ The connector requests access tokens as the admin it acts as, lists users, reads
 
 ## What it cannot see
 
-- `google-workspace-tokens`: the service account cannot read people's tokens. Grant delegation of the user and security scopes, and act as an admin who may read users' security settings. Also named when the Admin SDK API is not enabled.
-- `google-workspace-tokens-partial`: some people's tokens were not read, because the admin may not read them (a super admin's, say), because of a read failure, or because the request budget ran out. The next run reads the list again from the top.
+- `google-workspace-tokens`: people's tokens were not read, or not after the point where the list of people failed. When the reason is `missing_permission`, grant delegation of the user and security scopes, and act as an admin who may read users' security settings. When it is `rate_limited`, run again later. Also named when the Admin SDK API is not enabled.
+- `google-workspace-tokens-partial`: some people's tokens were not read, because the admin may not read them (a super admin's, say), because of a read failure such as Google's rate limit, or because the request budget ran out. The next run reads the list again from the top.
 - `google-workspace-token-sweep`: grants are read for 1,000 people a run, and this run did not reach everyone. The next run starts again from the top of the list, so it leaves out the same people.
-- `google-workspace-reports`: the token audit log could not be read. Grant delegation of the audit scope, and act as an admin who may read reports.
+- `google-workspace-reports`: the token audit log could not be read. When the reason is `missing_permission`, grant delegation of the audit scope, and act as an admin who may read reports. When it is `rate_limited`, run again later.
+- `google-workspace-studio`: agents and flows made in Google Workspace Studio are not read. Always named. Google logs what they do in a log of its own, apart from the grants of apps.
 - `google-workspace-reports-backlog`: the audit log holds more grants than one run reads. A run reads the newest week first and keeps no cursor, so the oldest weeks are not seen, and the next run stops the same way.
 - `records-left-out`: a grant to an agent names no person with an address the report can use, so it is left out.
 - `values-left-out`: some scopes of a grant were left out because the report does not take them.

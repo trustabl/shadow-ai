@@ -103,6 +103,9 @@ func TestInfo(t *testing.T) {
 	if !slices.Equal(info.Spec.Permissions, googletest.Scopes) {
 		t.Errorf("permissions %v", info.Spec.Permissions)
 	}
+	if !slices.Equal(info.Gaps, []string{google.GapStudio}) {
+		t.Errorf("gaps %v", info.Gaps)
+	}
 }
 
 // People's current grants and the audit log's grants of known agents, each tied
@@ -521,6 +524,34 @@ func TestSync_OnePersonsTokensFail(t *testing.T) {
 	}
 	if st := runnerStatus(t, s); st != connector.StatusPartial {
 		t.Errorf("runner status %s", st)
+	}
+}
+
+// Google answers a spent rate limit with 403, as it does a missing right. The
+// gap says the first, for one person's tokens and for the whole audit log.
+func TestSync_ARateLimitIsNotAMissingRight(t *testing.T) {
+	for path, gap := range map[string]string{
+		"/admin/directory/v1/users/100002/tokens":                 google.GapTokensPartial,
+		"/admin/reports/v1/activity/users/all/applications/token": google.GapReports,
+	} {
+		t.Run(gap, func(t *testing.T) {
+			s := newSetup(t, nil)
+			inner := s.fake.Handler()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == path {
+					w.WriteHeader(http.StatusForbidden)
+					fmt.Fprint(w, `{"error":{"code":403,"errors":[{"domain":"usageLimits","reason":"userRateLimitExceeded"}]}}`)
+					return
+				}
+				inner.ServeHTTP(w, r)
+			}))
+			defer srv.Close()
+			s.in.Endpoints = map[string]string{"google-oauth": srv.URL, "google-admin": srv.URL}
+			out := sync(t, s.in)
+			if gaps := gapCodes(out); len(gaps) != 1 || gaps[gap] != connector.CodeRateLimited {
+				t.Fatalf("gaps %v", out.Gaps)
+			}
+		})
 	}
 }
 
