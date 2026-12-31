@@ -26,8 +26,8 @@
 // must be on the page of its own agent only. What is new, changed or gone since the
 // last run must be listed as such, and what could not be compared must be counted
 // apart from it. The page of an agent that an admin controls on its platform must
-// name the platform. The keyboard alone must reach an
-// agent and open it. In the agent table, on screen and on paper, every cell must
+// name the platform, and must not say that it was built on a registry. The keyboard
+// alone must reach an agent and open it. In the agent table, on screen and on paper, every cell must
 // hold its own text. Printing draws every agent, and no page loses a text at the
 // edge of the paper. It prints one line per file and each problem, and exits 1
 // when there is a problem.
@@ -658,14 +658,15 @@ async function checkIsolationReason(context, name, url, agents) {
 
 // checkPlatforms: an admin controls the agents of these platforms there, so the page of such
 // an agent names the platform and says that it is not moved into a sandbox. The first one is
-// known only from its Entra agent identity, and the registry lists the second as well.
+// known only from its Entra agent identity, and the registry lists the second as well. Agent
+// 365 and Entra only list agents, so no agent was built on them.
 async function checkPlatforms(page, name, agents) {
-  for (const [agent, where] of [
-    ['Invoice reconciler', 'Microsoft Entra'],
-    ['Acme Sales Agent', 'Microsoft Agent 365'],
-    ['Researcher', 'Microsoft Agent 365'],
-    ['Customer Service Agent', 'Salesforce Agentforce'],
-    ['HR helper', 'Microsoft Agent 365 and Microsoft Copilot Studio'],
+  for (const [agent, where, line] of [
+    ['Invoice reconciler', 'Microsoft Entra', 'Listed in Microsoft Entra'],
+    ['Acme Sales Agent', 'Microsoft Agent 365', 'Listed in Microsoft Agent 365'],
+    ['Researcher', 'Microsoft Agent 365', 'Listed in Microsoft Agent 365'],
+    ['Customer Service Agent', 'Salesforce Agentforce', 'Built on Salesforce Agentforce'],
+    ['HR helper', 'Microsoft Agent 365 and Microsoft Copilot Studio', 'Built on Microsoft Copilot Studio'],
   ]) {
     const a = agents.find((x) => x.name === agent);
     if (!a) {
@@ -673,6 +674,7 @@ async function checkPlatforms(page, name, agents) {
       continue;
     }
     const own = 'agent/' + encodeURIComponent(a.id);
+    await checkSays(page, name, own, line + ', in environment ');
     await checkSays(page, name, own, 'an admin can control it in ' + where + '.');
     await checkSays(page, name, own, 'control it in ' + where + ', not to move it into a sandbox.');
   }

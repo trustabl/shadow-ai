@@ -499,7 +499,9 @@ function adDescription(m) {
   }
   if (a.agent_type === 'builder_agent') {
     const env = adFirstEvidence(m.obs, 'environment');
-    return h('p', { class: 'ad-desc' }, 'Built on ' + names, env ? [', in environment ', h('span', { class: 'mono' }, env)] : '', '.');
+    // Agent 365 lists agents wherever they were built. Any other platform is where its agents were built.
+    const on = list((a.sources || []).filter((id) => id !== 'agent-365' && m.obs.some((o) => o.connector === id && o.layer === 3)).map(sourceName));
+    return h('p', { class: 'ad-desc' }, on ? 'Built on ' + on : 'Listed in ' + adGovernedIn(m), env ? [', in environment ', h('span', { class: 'mono' }, env)] : '', '.');
   }
   if (a.agent_type === 'mcp_server') {
     return h('p', { class: 'ad-desc' }, 'An MCP server found through ' + names + (m.devices.length ? ', on ' + list(m.devices) : '') + '.');
