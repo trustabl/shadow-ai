@@ -105,6 +105,7 @@ The first six are always listed. The rest appear when a pass meets them.
 - `archived-repos`: archived and disabled repos were skipped.
 - `setup_parts_not_read`: the code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read.
 - `workflow_scripts_not_read`: of a workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found.
+- `test_files_left_out`: what only test files show is not listed, such as a sample agent in a folder named `tests` or `testdata` ([Test files](../code-scan.md#test-files) has the rule). When the Analyzer finds agents there, the terminal and the HTML report say how many.
 - `workflow_files_not_read`: some workflow files could not be read in full, so an agent that one of them starts may be missing.
 - `installed-apps-not-checked`: the AI apps installed on an organization were not checked, or not all of them. `missing_permission` says the credential may not list them. `not_visible` says it is an Enterprise Server, which gives apps IDs of its own.
 - `leaked-keys-not-checked`: not every repo was checked for leaked AI keys. `missing_permission` says the credential may not list the alerts. `not_visible` says that secret scanning is off in a repo, that GitHub does not say whether it is on, or that it is an Enterprise Server, which may be too old to leave the secret out of its answer.

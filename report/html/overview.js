@@ -153,6 +153,7 @@ const OV_GAPS = {
   'setup_parts_not_read': 'A coding-agent setup was found, but its parts were not read.',
   'workflow_scripts_not_read': 'An agent that a GitHub workflow starts from a script, inside another action or through a workflow of another repo is not found.',
   'workflow_files_not_read': 'Some GitHub workflow files could not be read in full, so an agent that one of them starts may be missing.',
+  'test_files_left_out': 'What only test files show is left out, such as a sample agent in a folder named tests, testdata or fixtures.',
   'values_left_out': 'Some values were left out of the report because it does not take them.',
   'values-left-out': 'Some values were left out of the report because it does not take them.',
   'records-left-out': 'Some records of agents name no person or machine the report can use, so they are left out.',

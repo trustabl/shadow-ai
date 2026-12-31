@@ -61,6 +61,7 @@ The first six are always listed. The rest appear when a pass meets them.
 - `archived-repos`: archived projects were skipped.
 - `setup_parts_not_read`: the code scan reads the parts of a Claude Code setup only, so the parts of any other client's setup, such as a `.mcp.json` that GitHub Copilot also uses, are not read.
 - `workflow_scripts_not_read`: of a GitHub Actions workflow file only the actions its steps name are read. An agent that a `run:` script starts, or that is inside another action or a workflow of another repo, is not found.
+- `test_files_left_out`: what only test files show is not listed, such as a sample agent in a folder named `tests` or `testdata` ([Test files](../code-scan.md#test-files) has the rule). When the Analyzer finds agents there, the terminal and the HTML report say how many.
 - `workflow_files_not_read`: some GitHub Actions workflow files could not be read in full, so an agent that one of them starts may be missing.
 - `repos-not-listed`: the project list was cut short, for example by an error on a later page.
 - `repos-not-scanned`: a clone or scan failed, a project had no usable path, or time ran out. The reason is one of `missing_permission`, `unreachable`, `timeout`, `provider_error`, `credential_refused`, `rate_limited`, `budget_spent` or `limit_reached`, and `partial` for a project with no usable name.

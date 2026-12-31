@@ -12,6 +12,7 @@ import (
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/endpoint"
 	"github.com/trustabl/shadow-ai/report"
+	"github.com/trustabl/shadow-ai/repos"
 	discover "github.com/trustabl/shadow-ai/run"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -75,6 +76,9 @@ func (f pageFacts) page() report.Page {
 		if pass.Output != nil && len(pass.Output.Counts) > 0 {
 			counts[pass.ID] = pass.Output.Counts
 		}
+	}
+	if f.res.Code != nil && f.res.Code.InTests() > 0 {
+		counts[code.ConnectorID] = []connector.Count{{What: repos.CountInTests, N: f.res.Code.InTests()}}
 	}
 	for _, entry := range f.res.Report.Sources {
 		info := infoFor(f.catalog, entry.ID)

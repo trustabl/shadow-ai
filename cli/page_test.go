@@ -15,6 +15,7 @@ import (
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/report"
+	"github.com/trustabl/shadow-ai/repos"
 	discover "github.com/trustabl/shadow-ai/run"
 	"github.com/trustabl/shadow-ai/schema"
 	"github.com/trustabl/shadow-ai/signatures"
@@ -218,6 +219,19 @@ func TestPage_StandingGaps(t *testing.T) {
 	p := pageFacts{catalog: []connector.Info{info}, res: &discover.Result{Report: &schema.Report{Sources: []schema.SourceEntry{src}}}}.page()
 	if got, want := p.Sources["x"].Standing, []string{"never-seen", "seldom-said"}; !slices.Equal(got, want) {
 		t.Errorf("standing gaps %v, want %v", got, want)
+	}
+}
+
+// The code scan's row says how many agents of test files are not listed.
+func TestPage_AgentsInTests(t *testing.T) {
+	for n, want := range map[int][]connector.Count{0: nil, 3: {{What: repos.CountInTests, N: 3}}} {
+		res := &discover.Result{
+			Code:   &code.Result{Repos: []code.RepoResult{{InTests: n}, {}}},
+			Report: &schema.Report{Sources: []schema.SourceEntry{{ID: code.ConnectorID, Status: connector.StatusUsed}}},
+		}
+		if got := (pageFacts{res: res}).page().Sources[code.ConnectorID].Counts; !slices.Equal(got, want) {
+			t.Errorf("%d left out: counts %+v, want %+v", n, got, want)
+		}
 	}
 }
 

@@ -66,7 +66,7 @@ func (s *repoScan) scan(ctx context.Context, t repos.Target) (*repos.Found, erro
 	}
 	s.setups = append(s.setups, rep.Setups...)
 	s.results = append(s.results, res)
-	return &repos.Found{Observations: rep.Observations, Gaps: res.Gaps}, nil
+	return &repos.Found{Observations: rep.Observations, Gaps: res.Gaps, InTests: res.InTests()}, nil
 }
 
 // swapRepos gives every repo connector the run's scan, and limits every other

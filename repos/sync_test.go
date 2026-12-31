@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -707,6 +708,31 @@ func TestSync_NoScanWired(t *testing.T) {
 	_, err := GitHub(nil).Sync(context.Background(), connectortest.Input(nil, nil))
 	if p := connector.ProblemOf(err); err == nil || p == nil || p.Code != connector.CodeProviderError {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSync_CountsAgentsInTests(t *testing.T) {
+	for _, tt := range []struct {
+		inTests int // in each of two repos
+		want    []connector.Count
+	}{{3, []connector.Count{{What: CountInTests, N: 6}}}, {0, nil}} {
+		r := syncNewRig(t, GitHubID)
+		r.add("acme", fakeRepo{Name: "bot", Files: syncAgentFiles})
+		r.add("acme", fakeRepo{Name: "desk", Files: syncAgentFiles})
+		out, err := r.sync(func(_ context.Context, tg Target) (*Found, error) {
+			return &Found{Observations: []schema.Observation{syncObs(tg)}, InTests: tt.inTests}, nil
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(out.Counts, tt.want) {
+			t.Errorf("counts %+v, want %+v", out.Counts, tt.want)
+		}
+		for _, c := range out.Counts {
+			if !connector.ValidCount(c) {
+				t.Errorf("a count that cannot be shown: %+v", c)
+			}
+		}
 	}
 }
 
