@@ -313,13 +313,16 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	case itemErr == nil, errors.Is(itemErr, ErrNotStored):
 	case errors.Is(itemErr, ErrItemDamaged):
 		r.notes, again = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`), true
+	case errors.Is(itemErr, ErrKeychainLocked):
+		r.notes, again = append(r.notes, "what was stored for it is in the OS keychain, which is locked"+openLocked), true
 	default:
 		r.notes = append(r.notes, "the OS keychain did not answer")
 	}
 
 	own := maps.Clone(merged)
 	r.own = own
-	r.given = len(own) > 0 || len(envCred) > 0 || len(itemCred) > 0 || errors.Is(itemErr, ErrItemDamaged)
+	r.given = len(own) > 0 || len(envCred) > 0 || len(itemCred) > 0 ||
+		errors.Is(itemErr, ErrItemDamaged) || errors.Is(itemErr, ErrKeychainLocked)
 
 	// What Detect found.
 	var foundCred Secret

@@ -470,6 +470,19 @@ func TestDoctor_KeychainDown(t *testing.T) {
 	}
 }
 
+// Over SSH the keychain of a Mac is locked. Only the source with an item in it says so.
+func TestDoctor_KeychainLocked(t *testing.T) {
+	d := testDeps(t, threeSources(t), machine())
+	d.keyring = func(bool) detect.Keyring { return detecttest.LockedKeyring("okta") }
+	code, out, _ := runDeps(d, "doctor")
+	if code != 0 || !strings.Contains(out, "keychain: not available (it is locked). Credentials come from environment variables only.\n") {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	if line := storedIsLocked + "\n"; !strings.Contains(out, "okta: "+line) || strings.Count(out, line) != 1 {
+		t.Errorf("want one line for okta:\n%s", out)
+	}
+}
+
 func TestDoctor_StaleSignatures(t *testing.T) {
 	code, _, errOut := runDepsAt(200, testDeps(t, threeSources(t), machine()), "doctor")
 	if code != 0 {

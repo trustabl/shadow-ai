@@ -112,6 +112,8 @@ func (f pageFacts) page() report.Page {
 				ps.Setup = roleSetup(info)
 				switch {
 				case ps.Setup != "":
+				case src != nil && src.Locked:
+					ps.Setup = sentence(whyNot(*src))
 				case src != nil && src.Status == detect.StatusIncomplete && (src.Unusable || len(info.Spec.Ways) > 0):
 					ps.Setup = sentence(src.Why)
 				case len(info.Spec.Ways) > 0:

@@ -50,14 +50,14 @@ The report says that it is pseudonymized: in `run.pseudonymized` of the JSON, in
 Every stand-in is made with a secret key. The run takes the first of these:
 
 1. **The variable `TRUSTABL_PSEUDONYM_KEY`.** It needs at least 32 characters and no spaces. `openssl rand -hex 32` makes a good one.
-2. **The key an earlier run kept.** It is in the OS keychain, as the item `pseudonym-key` of the service `trustabl-discover`. On a machine with no keychain, it is in the file `pseudonym.key` in the [state](state.md) folder, which only you can read.
+2. **The key an earlier run kept.** It is in the OS keychain, as the item `pseudonym-key` of the service `trustabl-discover`. Where the keychain cannot be used, as on a machine with none or over SSH on a Mac, it is in the file `pseudonym.key` in the [state](state.md) folder, which only you can read.
 3. **A new key,** which the run keeps in the same place. It says so on stderr.
 
 A run that cannot read the kept key, as from a scheduled job with the keychain locked, or cannot keep a new one, uses a key for that run alone. It says so on stderr: the stand-ins in its report match those of no other report. Do the first run with a new `--state-dir` where the keychain is open. If it is locked then, that folder gets a key of its own.
 
 - **Each account on each machine has a key of its own.** To give a person one stand-in in the reports of many machines or CI jobs, set the same variable everywhere.
 - **Keep the key as you keep a password.** Somebody with the key and a list of your people can find out who each stand-in is. Never send it along with a report. No output holds it.
-- **To start again with other stand-ins,** set the variable to another key, or take the kept one away: `trustabl-discover disconnect pseudonym-key` removes it from the keychain, and on a machine with none, delete `pseudonym.key`. The next run makes a new key.
+- **To start again with other stand-ins,** set the variable to another key, or take the kept one away: `trustabl-discover disconnect pseudonym-key` removes it from the keychain. If the key is in the state folder, delete `pseudonym.key`. The next run makes a new key.
 
 ## What it protects against
 

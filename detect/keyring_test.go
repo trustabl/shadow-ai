@@ -18,7 +18,7 @@ func upBus() (bool, string) { return true, "" }
 func newTestKeyring(t *testing.T) Keyring {
 	t.Helper()
 	keyring.MockInit()
-	return NewKeyring(KeyringOptions{Bus: upBus})
+	return NewKeyring(KeyringOptions{Bus: upBus, Locked: func() bool { return false }})
 }
 
 func TestKeyring_RoundTrip(t *testing.T) {
@@ -73,7 +73,7 @@ func TestKeyring_TooLarge(t *testing.T) {
 func TestKeyring_UnavailableWhenGetFails(t *testing.T) {
 	keyring.MockInitWithError(errors.New("no secret service"))
 	t.Cleanup(keyring.MockInit)
-	k := NewKeyring(KeyringOptions{Bus: upBus})
+	k := NewKeyring(KeyringOptions{Bus: upBus, Locked: func() bool { return false }})
 	ok, why := k.Available()
 	if ok || why == "" {
 		t.Fatalf("Available = %v, %q", ok, why)
@@ -101,6 +101,45 @@ func TestKeyring_BusDown(t *testing.T) {
 	}
 	if _, err := keyring.Get(Service, "okta"); !errors.Is(err, keyring.ErrNotFound) {
 		t.Fatalf("the store was reached")
+	}
+}
+
+// Over SSH a Mac says of a locked keychain what it does not hold, and gives and takes
+// nothing.
+func TestKeyring_Locked(t *testing.T) {
+	keyring.MockInit()
+	refused := errors.New("exit status 36")
+	oldGet, oldSet, oldDelete := getFn, setFn, deleteFn
+	t.Cleanup(func() { getFn, setFn, deleteFn = oldGet, oldSet, oldDelete })
+	getFn = func(_, id string) (string, error) {
+		if id == "okta" {
+			return "", refused
+		}
+		return "", keyring.ErrNotFound
+	}
+	setFn = func(_, _, _ string) error { return refused }
+	deleteFn = func(_, _ string) error { return refused }
+	asked := 0
+	k := NewKeyring(KeyringOptions{Bus: upBus, Locked: func() bool { asked++; return true }})
+	if _, err := k.Get("github"); !errors.Is(err, ErrNotStored) || asked != 0 {
+		t.Fatalf("an item it does not hold: %v, asked %d times", err, asked)
+	}
+	if ok, why := k.Available(); ok || !strings.Contains(why, "security unlock-keychain") || !k.Locked() {
+		t.Fatalf("Available = %v, %q, Locked = %v", ok, why, k.Locked())
+	}
+	item := Item{Form: "token", Credential: Secret{"token": planted()}}
+	_, got := k.Get("okta")
+	for name, err := range map[string]error{"Get": got, "Set": k.Set("github", item), "Delete": k.Delete("okta")} {
+		if !errors.Is(err, ErrKeychainLocked) || !errors.Is(err, ErrNoKeychain) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("asked %d times, want once", asked)
+	}
+	down := NewKeyring(KeyringOptions{Bus: func() (bool, string) { return false, "no D-Bus session" }, Locked: func() bool { return true }})
+	if ok, why := down.Available(); ok || why != "no D-Bus session" || down.Locked() {
+		t.Errorf("with no keychain: %v, %q, locked %v", ok, why, down.Locked())
 	}
 }
 

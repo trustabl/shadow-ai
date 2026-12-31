@@ -154,10 +154,10 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setupOf := func(t *testing.T, broken bool) func(id string) any {
+	setupOf := func(t *testing.T, keychain func() detect.Keyring) func(id string) any {
 		d := testDeps(t, reg, container(nil))
-		if broken {
-			kr := detecttest.BrokenKeyring(t, errors.New("no keychain"))
+		if keychain != nil {
+			kr := keychain()
 			d.keyring = func(bool) detect.Keyring { return kr }
 		}
 		dir := filepath.Join(t.TempDir(), "r")
@@ -175,7 +175,7 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 	}
 
 	const none = "The OS keychain cannot be used here, so set "
-	without := setupOf(t, true)
+	without := setupOf(t, func() detect.Keyring { return detecttest.BrokenKeyring(t, errors.New("no keychain")) })
 	for id, want := range map[string]any{
 		"okta":          none + "TRUSTABL_OKTA_DOMAIN, TRUSTABL_OKTA_CLIENT_ID and TRUSTABL_OKTA_PRIVATE_KEY.",
 		"fleet":         none + "TRUSTABL_FLEET_URL and TRUSTABL_FLEET_TOKEN.",
@@ -200,7 +200,15 @@ func TestPage_NoKeychainNamesTheVariables(t *testing.T) {
 		}
 	}
 
-	with := setupOf(t, false)
+	// What is stored and locked away is no source that nobody set up.
+	locked := setupOf(t, func() detect.Keyring { return detecttest.LockedKeyring("okta") })
+	for id, want := range map[string]any{"okta": sentence(storedIsLocked), "slack": without("slack"), ecs.ID: without(ecs.ID)} {
+		if got := locked(id); got != want {
+			t.Errorf("%s with the keychain locked: setup %v, want %v", id, got, want)
+		}
+	}
+
+	with := setupOf(t, nil)
 	for _, info := range catalog(reg) {
 		var want any
 		if len(info.Spec.Ways) > 0 {

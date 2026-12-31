@@ -40,6 +40,8 @@ var dialSites = map[string]string{
 		"repo and never on its settings, so git knows no remote and starts no program a repo names",
 	"detect/run.go runProgram os/exec.CommandContext": "starts a program detection asks about. A program is " +
 		"outside the guard; the e2e runs give detection a stand-in machine that answers for its programs",
+	"detect/keyring_lock_darwin.go keychainLocked os/exec.CommandContext": "asks two programs of macOS whether the " +
+		"keychain is locked. A program is outside the guard; the e2e runs have a keychain of their own",
 	"repos/git.go gitCloner.checkVersion os/exec.CommandContext": "starts git to ask its version",
 	"repos/git.go gitCloner.clone os/exec.CommandContext": "starts git to clone a repo a repo connector " +
 		"lists. A program is outside the guard, and the fixture org connects no repo connector",

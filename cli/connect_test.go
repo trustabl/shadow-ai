@@ -160,8 +160,23 @@ func TestConnect_NoKeychain(t *testing.T) {
 	kr := detecttest.BrokenKeyring(t, errors.New("locked"))
 	d.keyring = func(bool) detect.Keyring { return kr }
 	code, _, errOut := runDeps(d, "connect", "okta")
-	if code != 2 || !strings.Contains(errOut, "there is no OS keychain here (") || !strings.Contains(errOut, "Set TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN instead") {
+	if code != 2 || !strings.Contains(errOut, "the OS keychain cannot be used here (") || !strings.Contains(errOut, "Set TRUSTABL_OKTA_DOMAIN and TRUSTABL_OKTA_TOKEN instead") {
 		t.Errorf("exit %d: %s", code, errOut)
+	}
+}
+
+// Nobody types a secret that cannot be stored, and no answer says that a locked keychain
+// holds nothing.
+func TestConnect_KeychainLocked(t *testing.T) {
+	d, term := connectDeps(t, registryOf(t, oktaConnectFake()))
+	d.keyring = func(bool) detect.Keyring { return detecttest.LockedKeyring("okta") }
+	code, _, errOut := runDeps(d, "connect", "okta")
+	if code != 2 || !strings.Contains(errOut, "the OS keychain cannot be used here (it is locked), so nothing can be stored") || term.Transcript() != "" {
+		t.Errorf("connect: exit %d: %s%s", code, term.Transcript(), errOut)
+	}
+	code, _, errOut = runDeps(d, "disconnect", "okta")
+	if code != 2 || !strings.Contains(errOut, "the OS keychain cannot be used here (it is locked), so nothing was removed") {
+		t.Errorf("disconnect: exit %d: %s", code, errOut)
 	}
 }
 
@@ -328,7 +343,7 @@ func TestDisconnect_NoKeychain(t *testing.T) {
 	kr := detecttest.BrokenKeyring(t, errors.New("locked"))
 	d.keyring = func(bool) detect.Keyring { return kr }
 	code, _, errOut := runDeps(d, "disconnect", "okta")
-	if code != 2 || !strings.Contains(errOut, "so there is nothing to remove") {
+	if code != 2 || !strings.Contains(errOut, "so nothing was removed") {
 		t.Errorf("exit %d: %s", code, errOut)
 	}
 }
@@ -359,6 +374,7 @@ func TestConnect_ThenSurveyFindsIt(t *testing.T) {
 type timeoutKeyring struct{}
 
 func (timeoutKeyring) Available() (bool, string)       { return true, "" }
+func (timeoutKeyring) Locked() bool                    { return false }
 func (timeoutKeyring) Get(string) (detect.Item, error) { return detect.Item{}, detect.ErrNotStored }
 func (timeoutKeyring) Set(string, detect.Item) error   { return detect.ErrKeychainTimeout }
 func (timeoutKeyring) Delete(string) error             { return detect.ErrKeychainTimeout }
