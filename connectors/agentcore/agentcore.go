@@ -48,6 +48,10 @@ const (
 	// GapUnrecognisedResources: a runtime, gateway or target whose id or ARN
 	// is not of the shape AWS documents was left out rather than put in a URL.
 	GapUnrecognisedResources = "unrecognised-resources"
+	// GapGatewaysWithoutMCP: a gateway with nothing behind it that serves MCP,
+	// such as one for model traffic, is no MCP server and no agent, so it is not
+	// listed.
+	GapGatewaysWithoutMCP = "gateways-without-mcp"
 )
 
 const (
@@ -66,6 +70,16 @@ var (
 	arnShape       = regexp.MustCompile(`^arn:aws[a-z-]*:bedrock-agentcore:([a-z0-9-]+):([0-9]{12}):(runtime|gateway)/[A-Za-z0-9_-]+$`)
 	digestShape    = regexp.MustCompile(`@(sha256:[0-9a-f]{64})$`)
 )
+
+// protocolMCP is how AWS writes that a runtime, a gateway or a passthrough
+// target speaks MCP.
+const protocolMCP = "MCP"
+
+// awsConnectors are the built-in connectors that AWS runs itself. Every other
+// one is the hosted MCP server of another company.
+var awsConnectors = map[string]bool{
+	"aws-marketplace": true, "bedrock-knowledge-bases": true, "states": true, "web-answer": true, "web-search": true,
+}
 
 // Connector is the AgentCore connector.
 type Connector struct {
@@ -99,8 +113,9 @@ func (c *Connector) Info() connector.Info {
 				"Read-only access to AgentCore: bedrock-agentcore:ListAgentRuntimes, GetAgentRuntime, ListGateways, GetGateway, ListGatewayTargets and GetGatewayTarget",
 			},
 		},
-		Probes: awsread.Probes(),
-		Gaps:   []string{GapRuntimeTools, GapUnlistedRegions},
+		Probes:   awsread.Probes(),
+		Gaps:     []string{GapRuntimeTools, GapUnlistedRegions},
+		SideGaps: []string{GapGatewaysWithoutMCP},
 	}
 	if c.rolesOnly {
 		return awsread.RolesOnly(info)
@@ -142,6 +157,9 @@ type gatewaySummary struct {
 
 type gatewayDetail struct {
 	ARN string `json:"gatewayArn"`
+	// Protocol is MCP for a gateway that takes MCP targets only. Without it, the
+	// targets say what the gateway serves.
+	Protocol string `json:"protocolType"`
 }
 
 type targetSummary struct {
@@ -152,7 +170,8 @@ type targetSummary struct {
 
 type targetDetail struct {
 	Configuration struct {
-		MCP struct {
+		// MCP is a target whose tools the gateway offers as its own.
+		MCP *struct {
 			MCPServer *struct {
 				Endpoint string `json:"endpoint"`
 			} `json:"mcpServer"`
@@ -164,16 +183,54 @@ type targetDetail struct {
 			APIGateway *struct {
 				RestAPIID string `json:"restApiId"`
 			} `json:"apiGateway"`
+			Connector *struct {
+				Source struct {
+					ID string `json:"connectorId"`
+				} `json:"source"`
+			} `json:"connector"`
 		} `json:"mcp"`
-		HTTP struct {
+		// HTTP and Inference are web and model traffic that the gateway passes on.
+		HTTP *struct {
 			Runtime *struct {
 				ARN string `json:"arn"`
 			} `json:"agentcoreRuntime"`
 			Passthrough *struct {
 				Endpoint string `json:"endpoint"`
+				Protocol string `json:"protocolType"`
 			} `json:"passthrough"`
 		} `json:"http"`
+		Inference *struct{} `json:"inference"`
 	} `json:"targetConfiguration"`
+}
+
+// offersTools reports whether a client gets a target's tools from the gateway,
+// which makes the gateway an MCP server: an MCP target, or a runtime or a
+// passthrough that serves MCP. A kind of target that is not known here counts too,
+// so that no server is missed.
+func (r *region) offersTools(d targetDetail) bool {
+	c := d.Configuration
+	switch {
+	case c.MCP != nil:
+		return true
+	case c.HTTP != nil && c.HTTP.Runtime != nil:
+		return r.mcpRuntimes[c.HTTP.Runtime.ARN]
+	case c.HTTP != nil:
+		return c.HTTP.Passthrough != nil && c.HTTP.Passthrough.Protocol == protocolMCP
+	}
+	return c.Inference == nil
+}
+
+// offersNoTools reports whether the list alone says that a target has no tools for
+// a client. A passthrough and a built-in connector can be either, and so can a
+// runtime when one of the region's serves MCP.
+func (r *region) offersNoTools(t targetSummary) bool {
+	switch t.TargetType {
+	case "AGENTCORE_RUNTIME":
+		return len(r.mcpRuntimes) == 0
+	case "HTTP_CONNECTOR", "PROVIDER":
+		return true
+	}
+	return false
 }
 
 // pass is what one read gathers across regions.
@@ -231,7 +288,7 @@ func (c *Connector) Sync(ctx context.Context, in connector.Input) (*connector.Ou
 		if err != nil {
 			return nil, connector.Problemf(connector.CodeNotConnected, "the AgentCore address for %s is not usable", name)
 		}
-		r := &region{name: name, aws: &awsread.Client{
+		r := &region{name: name, mcpRuntimes: map[string]bool{}, aws: &awsread.Client{
 			HTTP: in.Client, Creds: creds, Service: SigningName, Region: name, API: "agentcore", Base: base}}
 		before := len(p.out.Observations)
 		if err := r.collect(ctx, p); err != nil {
@@ -356,8 +413,9 @@ func (r *region) runtimes(ctx context.Context, p *pass) (error, error) {
 			return nil, err
 		}
 		agentType := "workload"
-		if d.Protocol.ServerProtocol == "MCP" {
+		if d.Protocol.ServerProtocol == protocolMCP {
 			agentType = "mcp_server"
+			r.mcpRuntimes[rt.ARN] = true
 		}
 		var extra []string
 		if m := digestShape.FindStringSubmatch(d.Artifact.Container.URI); m != nil {
@@ -409,20 +467,25 @@ func (r *region) gateways(ctx context.Context, p *pass) (error, error) {
 			p.gap(GapUnrecognisedResources, connector.CodePartial)
 			continue
 		}
-		tools, connectors, err := r.targets(ctx, gw.ID, p)
+		tools, connectors, servesMCP, err := r.targets(ctx, gw.ID, p)
 		if err != nil {
 			return nil, err
+		}
+		if d.Protocol != protocolMCP && !servesMCP {
+			p.gap(GapGatewaysWithoutMCP, connector.CodePartial)
+			continue
 		}
 		p.add(observation(d.ARN, gw.ID, schema.NameOr(gw.ID, gw.Name), "mcp_server", tools, connectors, nil, p.now))
 	}
 	return nil, nil
 }
 
-// targets reads a gateway's targets: each is a tool the gateway offers (an
-// OpenAPI or Smithy target offers its operations under the target's name), with
-// what it reaches. Targets AWS will not show leave the gateway without them,
-// and a gap.
-func (r *region) targets(ctx context.Context, gatewayID string, p *pass) ([]string, []string, error) {
+// targets reads a gateway's targets. One that serves MCP is a tool the gateway
+// offers (an OpenAPI or Smithy target offers its operations under the target's
+// name), and every target adds what it reaches. servesMCP is false when all of
+// them were read and none serves MCP. Targets AWS will not show leave the gateway
+// without them, and a gap.
+func (r *region) targets(ctx context.Context, gatewayID string, p *pass) (tools, connectors []string, servesMCP bool, err error) {
 	var summaries []targetSummary
 	ok, err := r.pages(ctx, http.MethodGet, "/gateways/"+gatewayID+"/targets/", "/gateways/{id}/targets/", func(raw []byte) (string, error) {
 		var page struct {
@@ -435,16 +498,17 @@ func (r *region) targets(ctx context.Context, gatewayID string, p *pass) ([]stri
 	})
 	if refused(err) {
 		p.gap(GapTargetsUnreadable, platform.GapReason(err))
-		return nil, nil, nil
+		return nil, nil, true, nil
 	}
 	if err := p.complete(ok, err, GapTargetsUnreadable); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
-	var tools, connectors []string
+	servesMCP = !ok // a target past the page cap may be one
 	for _, t := range summaries {
 		p.out.Read++
 		if !targetIDShape.MatchString(t.ID) {
 			p.gap(GapUnrecognisedResources, connector.CodePartial)
+			servesMCP = servesMCP || !r.offersNoTools(t)
 			continue
 		}
 		var d targetDetail
@@ -455,46 +519,66 @@ func (r *region) targets(ctx context.Context, gatewayID string, p *pass) ([]stri
 		case refused(err):
 			// Named by the list, but what it reaches is not known.
 			p.gap(GapTargetsUnreadable, platform.GapReason(err))
-			tools = append(tools, t.Name)
+			if !r.offersNoTools(t) {
+				servesMCP = true
+				tools = append(tools, t.Name)
+			}
 			continue
 		case err != nil:
-			return nil, nil, err
+			return nil, nil, false, err
 		}
-		tools = append(tools, t.Name)
+		if r.offersTools(d) {
+			servesMCP = true
+			tools = append(tools, t.Name)
+		}
 		if reach := reachOf(d, t.TargetType); reach != "" {
 			connectors = append(connectors, reach)
 		}
 	}
-	return tools, connectors, nil
+	return tools, connectors, servesMCP, nil
 }
 
-// reachOf is what a target reaches, as a connector: a host, a function's name
-// or an API's id, never a path or a query; or the target's kind when it names
-// no more.
+// reachOf is what a target reaches, as a connector: a host, a function's name,
+// an API's id or the name of a hosted MCP server, never a path or a query; or the
+// target's kind when it names no more.
 func reachOf(d targetDetail, targetType string) string {
-	mcp, h := d.Configuration.MCP, d.Configuration.HTTP
-	switch {
-	case mcp.MCPServer != nil:
-		return hostOf("mcp", mcp.MCPServer.Endpoint)
-	case mcp.Lambda != nil:
-		if i := strings.LastIndex(mcp.Lambda.ARN, ":function:"); i >= 0 {
-			name, _, _ := strings.Cut(mcp.Lambda.ARN[i+len(":function:"):], ":")
-			return "lambda:" + name
+	if m := d.Configuration.MCP; m != nil {
+		switch {
+		case m.MCPServer != nil:
+			return hostOf("mcp", m.MCPServer.Endpoint)
+		case m.Lambda != nil:
+			if i := strings.LastIndex(m.Lambda.ARN, ":function:"); i >= 0 {
+				name, _, _ := strings.Cut(m.Lambda.ARN[i+len(":function:"):], ":")
+				return "lambda:" + name
+			}
+			return "lambda"
+		case m.APIGateway != nil && m.APIGateway.RestAPIID != "":
+			return "api-gateway:" + m.APIGateway.RestAPIID
+		case len(m.OpenAPI) > 0:
+			return "openapi"
+		case len(m.Smithy) > 0:
+			return "smithy"
+		case m.Connector != nil && awsConnectors[m.Connector.Source.ID]:
+			return m.Connector.Source.ID
+		case m.Connector != nil && m.Connector.Source.ID != "":
+			return "mcp:" + m.Connector.Source.ID
 		}
-		return "lambda"
-	case mcp.APIGateway != nil && mcp.APIGateway.RestAPIID != "":
-		return "api-gateway:" + mcp.APIGateway.RestAPIID
-	case len(mcp.OpenAPI) > 0:
-		return "openapi"
-	case len(mcp.Smithy) > 0:
-		return "smithy"
-	case h.Runtime != nil:
-		if i := strings.LastIndex(h.Runtime.ARN, "runtime/"); i >= 0 {
-			return "agentcore-runtime:" + h.Runtime.ARN[i+len("runtime/"):]
+	}
+	if h := d.Configuration.HTTP; h != nil {
+		switch {
+		case h.Runtime != nil:
+			if i := strings.LastIndex(h.Runtime.ARN, "runtime/"); i >= 0 {
+				return "agentcore-runtime:" + h.Runtime.ARN[i+len("runtime/"):]
+			}
+			return "agentcore-runtime"
+		case h.Passthrough != nil && h.Passthrough.Protocol == protocolMCP:
+			return hostOf("mcp", h.Passthrough.Endpoint)
+		case h.Passthrough != nil:
+			return hostOf("http", h.Passthrough.Endpoint)
 		}
-		return "agentcore-runtime"
-	case h.Passthrough != nil:
-		return hostOf("http", h.Passthrough.Endpoint)
+	}
+	if d.Configuration.Inference != nil {
+		return "model-provider"
 	}
 	return strings.ToLower(strings.ReplaceAll(targetType, "_", "-"))
 }
