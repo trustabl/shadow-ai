@@ -632,7 +632,7 @@ func planNotes(p *detect.Plan) []string {
 		switch s.Status {
 		case detect.StatusRefused, detect.StatusFailed:
 			out = append(out, "note: "+s.ID+" failed: "+why)
-		case detect.StatusIncomplete, detect.StatusMissing, detect.StatusNotDetected, detect.StatusNotNamed:
+		case detect.StatusIncomplete, detect.StatusMissing, detect.StatusNotDetected, detect.StatusNotNamed, detect.StatusNoHosts:
 			if (s.Asked || s.Unusable) && why != "" {
 				out = append(out, "note: "+s.ID+" is not connected: "+why)
 			}
@@ -678,7 +678,12 @@ func planSkips(p *detect.Plan) []discover.Skip {
 			out = append(out, discover.Skip{ID: s.ID, Status: connector.StatusFailed,
 				Problem: connector.Problemf(connector.CodeProviderError, "detection failed")})
 		default: // not detected, left out, not named, no hosts
-			out = append(out, discover.Skip{ID: s.ID, Status: "skipped"})
+			skip := discover.Skip{ID: s.ID, Status: "skipped"}
+			if s.Status == detect.StatusNoHosts && s.Asked {
+				skip.Status = connector.StatusNotConnected
+				skip.Problem = connector.Problemf(connector.CodeNotConnected, "no host is set for this source")
+			}
+			out = append(out, skip)
 		}
 	}
 	return out

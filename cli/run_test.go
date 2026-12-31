@@ -14,6 +14,7 @@ import (
 	"github.com/trustabl/shadow-ai/connector"
 	"github.com/trustabl/shadow-ai/connector/connectortest"
 	"github.com/trustabl/shadow-ai/connectors/all"
+	"github.com/trustabl/shadow-ai/connectors/openaifrontier"
 	"github.com/trustabl/shadow-ai/detect"
 	"github.com/trustabl/shadow-ai/detect/detecttest"
 	"github.com/trustabl/shadow-ai/feedback"
@@ -742,8 +743,8 @@ func TestDiscover_CountsAndNotesOfASource(t *testing.T) {
 }
 
 // A source that was tried and could not be read says why in its own words, since
-// the summary and the report hold only a code. One with no host to read was not
-// tried, and says nothing.
+// the summary and the report hold only a code. So does one that somebody set up and
+// that has no host to read, though it was not tried.
 func TestDiscover_SaysWhyASourceWasNotRead(t *testing.T) {
 	for _, c := range []struct {
 		name, ambient, code string
@@ -753,7 +754,8 @@ func TestDiscover_SaysWhyASourceWasNotRead(t *testing.T) {
 		{"no identity", "acme identity chain", connector.CodeNotConnected, nil, "Sources not connected: acme", "note: acme is not connected: use a viewer role\n"},
 		{"a setting it cannot use", "", connector.CodeNotConnected, nil, "Sources not connected: acme", "note: acme is not connected: use a viewer role\n"},
 		{"a credential it refuses", "", connector.CodeCredentialRefused, nil, "Sources failed: acme (credential_refused)", "note: acme failed: use a viewer role\n"},
-		{"no host to read", "", connector.CodeNotConnected, []string{connector.NeedHosts}, "Sources skipped: ", ""},
+		{"no host to read", "", connector.CodeNotConnected, []string{connector.NeedHosts}, "Sources not connected: acme",
+			"note: acme is not connected: no host to read: list hosts in TRUSTABL_ACME_HOSTS, or connect an identity, cloud or builder source\n"},
 	} {
 		f := connectortest.NewFake("acme")
 		f.Meta.Needs = c.needs
@@ -790,6 +792,33 @@ func TestDiscover_OrgWithNoCredential(t *testing.T) {
 	_, stdout, stderr := runDeps(testDeps(t, reg, detecttest.Machine{GOOS: "linux"}), "--org", "gitlab:acme", "--no-endpoint", "--out", filepath.Join(t.TempDir(), "r"))
 	if !strings.Contains(stdout, "\nSources not connected: gitlab\n") || !strings.Contains(stderr, "note: gitlab is not connected: set TRUSTABL_GITLAB_TOKEN (and TRUSTABL_GITLAB_URL for another server than https://gitlab.com)\n") {
 		t.Errorf("stdout:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+}
+
+// Who names a source that is not set up hears what it needs, for every source there is.
+// One that nobody named stays quiet.
+func TestDiscover_ANamedSourceSaysWhatItNeeds(t *testing.T) {
+	reg, err := all.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range reg.IDs() {
+		d := testDeps(t, reg, detecttest.Machine{GOOS: "linux"})
+		code, stdout, stderr := runDeps(d, "--only", id, "--no-endpoint", "--yes", "--out", filepath.Join(t.TempDir(), "r"))
+		if code != ExitPartial || !strings.Contains(stdout, "\nSources not connected: "+id+"\n") {
+			t.Errorf("%s: exit %d\n%s", id, code, stdout)
+		}
+		want := "TRUSTABL_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_")) + "_"
+		if id == openaifrontier.ID {
+			want = "publishes no API"
+		}
+		if _, why, found := strings.Cut(stderr, "note: "+id+" is not connected: "); !found || !strings.Contains(why, want) || strings.Count(stderr, "note: ") != 1 {
+			t.Errorf("%s: the run says %q", id, stderr)
+		}
+	}
+	_, stdout, stderr := runDeps(testDeps(t, reg, detecttest.Machine{GOOS: "linux"}), "--no-endpoint", "--yes", "--out", filepath.Join(t.TempDir(), "r"))
+	if strings.Contains(stdout, "Sources not connected") || strings.Contains(stderr, "note: ") {
+		t.Errorf("with no source named the run says\n%s%s", stdout, stderr)
 	}
 }
 

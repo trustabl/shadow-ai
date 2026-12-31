@@ -45,6 +45,9 @@ type resolved struct {
 	own   map[string]string
 	byVar map[string]bool
 	notes []string
+	// said is true when a note says what to do, such as to give the stored credential
+	// again.
+	said bool
 }
 
 func blank(s string) bool { return strings.TrimSpace(s) == "" }
@@ -239,6 +242,20 @@ func ifAnother(id string, spec connector.Spec, settings map[string]string) strin
 	return ""
 }
 
+// toSet says what a source with no credential still needs, for each form of one: "set A
+// and B, or C". address is as in missingVars.
+func toSet(id string, spec connector.Spec, settings map[string]string, address string) string {
+	forms := make([]string, len(spec.Credentials))
+	for i, form := range spec.Credentials {
+		forms[i] = missingVars(id, spec, form, settings, address)
+	}
+	why := "set " + strings.Join(forms, ", or ")
+	if address == "" {
+		why += ifAnother(id, spec, settings)
+	}
+	return why
+}
+
 // missingVars is FormVars for a source that has some settings already: it leaves those
 // out. address is one that the credential must come with (unsaid), or "".
 func missingVars(id string, spec connector.Spec, form connector.CredentialForm, settings map[string]string, address string) string {
@@ -352,6 +369,27 @@ func (r resolved) resolveAmbient(info connector.Info, own, merged map[string]str
 	return r
 }
 
+// named settles a source that somebody named while nothing here gives it away: it says
+// what the source needs. It never makes one ready that something has to be set for, so
+// naming a source reads no more than before.
+func (r resolved) named(info connector.Info) resolved {
+	id, spec := info.ID, info.Spec
+	vars := RequiredVars(id, spec)
+	r.status = StatusMissing
+	switch {
+	case r.said:
+	case spec.Ambient != "":
+		r.why = "to use the " + spec.Ambient + ", set " + vars
+	case len(spec.Credentials) > 0:
+		r.why = toSet(id, spec, r.settings, "")
+	case vars != "":
+		r.status, r.why = StatusIncomplete, "set "+vars
+	default:
+		r.status = StatusReady // it needs nothing, and its connector may still refuse
+	}
+	return r
+}
+
 // resolve runs the chain for one connector: variables, then the keychain
 // item, then what Detect found. A credential comes whole from the first link
 // that has any of its fields, and an incomplete one is reported, never
@@ -400,10 +438,8 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 	}
 	reached := len(envCred) == 0
 
-	// The keychain item. said is true once a note says what to do, such as to give the
-	// stored credential again.
+	// The keychain item.
 	var itemCred Secret
-	said := false
 	switch {
 	case itemErr == nil && item != nil:
 		its := settingsOf(spec, item.Settings)
@@ -413,7 +449,7 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 		if name != "" {
 			if reached && len(item.Credential) > 0 {
-				r.notes, said = append(r.notes, "the stored credential was given for another "+name+`; run "trustabl-discover connect `+id+`" again`), true
+				r.notes, r.said = append(r.notes, "the stored credential was given for another "+name+`; run "trustabl-discover connect `+id+`" again`), true
 			}
 		} else {
 			fill(merged, its)
@@ -421,9 +457,9 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 	case itemErr == nil, errors.Is(itemErr, ErrNotStored):
 	case errors.Is(itemErr, ErrItemDamaged):
-		r.notes, said = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`), true
+		r.notes, r.said = append(r.notes, `the stored credential cannot be read; run "trustabl-discover connect `+id+`" again`), true
 	case errors.Is(itemErr, ErrKeychainLocked):
-		r.notes, said = append(r.notes, "what was stored for it is in the OS keychain, which is locked"+openLocked), true
+		r.notes, r.said = append(r.notes, "what was stored for it is in the OS keychain, which is locked"+openLocked), true
 	default:
 		r.notes = append(r.notes, "the OS keychain did not answer")
 	}
@@ -512,15 +548,8 @@ func resolve(info connector.Info, getenv func(string) (string, bool), item *Item
 		}
 	default:
 		r.status = StatusMissing
-		if (len(own) > 0 || found.Note != "") && !said {
-			forms := make([]string, len(spec.Credentials))
-			for i, form := range spec.Credentials {
-				forms[i] = missingVars(id, spec, form, merged, address)
-			}
-			r.why = "set " + strings.Join(forms, ", or ")
-			if address == "" {
-				r.why += ifAnother(id, spec, merged)
-			}
+		if (len(own) > 0 || found.Note != "") && !r.said {
+			r.why = toSet(id, spec, merged, address)
 		}
 	}
 	return r

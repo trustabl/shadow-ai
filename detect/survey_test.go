@@ -159,6 +159,7 @@ func TestSurvey_Asked(t *testing.T) {
 		want   bool
 	}{
 		{"nothing", nil, false, nil, nil, detect.StatusNotDetected, false},
+		{"nothing, and named", nil, false, nil, []string{"okta"}, detect.StatusMissing, true},
 		{"only a setting", map[string]string{"TRUSTABL_OKTA_DOMAIN": "acme.okta.com"}, false, nil, nil, detect.StatusMissing, true},
 		{"only a credential", map[string]string{"TRUSTABL_OKTA_TOKEN": planted()}, false, nil, nil, detect.StatusIncomplete, true},
 		{"stored", nil, true, nil, nil, detect.StatusReady, true},

@@ -35,7 +35,12 @@ func (c *Connector) Detect(context.Context, connector.Env) (connector.Availabili
 	return connector.Availability{}, nil
 }
 
+var errNoAPI = connector.Problemf(connector.CodeNotConnected, "OpenAI Frontier publishes no API that lists its agents")
+
+// Check says that there is nothing to read, to who names the source.
+func (c *Connector) Check(connector.Input) error { return errNoAPI }
+
 // Sync reads nothing, because there is nothing to read.
 func (c *Connector) Sync(context.Context, connector.Input) (*connector.Output, error) {
-	return nil, connector.Problemf(connector.CodeNotConnected, "OpenAI Frontier publishes no API that lists its agents")
+	return nil, errNoAPI
 }

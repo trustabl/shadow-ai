@@ -60,9 +60,9 @@ func TestSurvey_AWSRolesOnly(t *testing.T) {
 		attended, yes, named_ string
 		origin                detect.Origin
 	}{
-		{name: "nothing set up", attended: notDetected, yes: notDetected, named_: notDetected},
+		{name: "nothing set up", attended: notDetected, yes: notDetected, named_: missing},
 		{name: "a region and no sign of a role", vars: map[string]string{"AWS_REGION": "us-east-1"},
-			attended: notDetected, yes: notDetected, named_: notDetected},
+			attended: notDetected, yes: notDetected, named_: missing},
 		// An instance role has no variable, so the regions are all there is.
 		{name: "own regions variable", vars: map[string]string{ecsRegions: "us-east-1"},
 			attended: ready, yes: ready, named_: ready, origin: detect.OriginAmbient},

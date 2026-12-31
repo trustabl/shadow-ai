@@ -455,6 +455,10 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			continue
 		}
 		r := resolve(info, getenv, item, itemErr, found)
+		named := slices.Contains(o.Only, id) || slices.Contains(o.Named, id)
+		if named && r.status == StatusNotDetected {
+			r = r.named(info)
+		}
 		if field, why := client.CheckAddresses(info.Spec, r.settings); why != "" && r.status == StatusReady {
 			r.status, r.why, src.Unusable = StatusIncomplete, r.say(id, field, why), true
 			r.form, r.credential = "", nil
@@ -487,7 +491,6 @@ func Survey(ctx context.Context, o Options) (*Plan, error) {
 			src.Scopes = found.Scopes
 			src.Access = found.Access
 		}
-		named := slices.Contains(o.Only, id) || slices.Contains(o.Named, id)
 		src.Asked = named || r.given
 		if src.Status == StatusReady && src.Borrowed() && plan.Unattended && !named {
 			src.Status = StatusNotNamed
